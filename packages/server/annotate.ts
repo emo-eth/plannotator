@@ -43,6 +43,7 @@ import type { AIEndpoints } from "@plannotator/ai";
 import { createHtmlAssetRegistry } from "./html-assets";
 import { createBunAgentTerminalBridge } from "./agent-terminal";
 import { isAgentTerminalWsRoute, supportsAnnotateAgentTerminalMode } from "@plannotator/shared/agent-terminal";
+import { createServerExposure } from "./exposure";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
@@ -96,7 +97,7 @@ export interface AnnotateServerOptions {
   /** Project name for keying per-file version history (powers the annotate version diff). */
   project?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
 }
 
 export interface AnnotateServerResult {
@@ -714,6 +715,14 @@ export async function startAnnotateServer(
 
   const port = server.port!;
   const serverUrl = `http://localhost:${port}`;
+  let exposure: ReturnType<typeof createServerExposure> = null;
+  try {
+    exposure = createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    server.stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
 
   // The cache warm must never gate the listening socket. Its async filesystem
   // walk yields between directories while requests remain serviceable.
@@ -721,15 +730,16 @@ export async function startAnnotateServer(
 
   // Notify caller that server is ready
   if (onReady) {
-    onReady(serverUrl, isRemote, port);
+    await onReady(publicUrl, isRemote, port);
   }
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
     stop: () => {
+      exposure?.cleanup();
       aiRuntime.dispose();
       agentTerminal.dispose();
       server.stop();

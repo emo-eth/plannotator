@@ -54,10 +54,12 @@ import { createExternalAnnotationHandler } from "./external-annotations";
 import { isWSL } from "./browser";
 import { AI_QUERY_ENDPOINT, createAIRuntime } from "./ai-runtime";
 import { isAIEndpointPath, type AIEndpoints } from "@plannotator/ai";
+import { createServerExposure } from "./exposure";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
 export { openBrowser } from "./browser";
+export { cleanupServerExposures } from "./exposure";
 export * from "./integrations";
 export * from "./storage";
 export { handleServerReady } from "./shared-handlers";
@@ -81,7 +83,7 @@ export interface ServerOptions {
   /** Base URL of the paste service API for short URL sharing */
   pasteApiUrl?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
   /** OpenCode client for querying available agents (OpenCode only) */
   opencodeClient?: OpencodeClient;
   /** When set to "archive", server runs in read-only archive browser mode */
@@ -587,6 +589,14 @@ export async function startPlannotatorServer(
 
   const port = server.port!;
   const serverUrl = `http://localhost:${port}`;
+  let exposure: ReturnType<typeof createServerExposure> = null;
+  try {
+    exposure = createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    server.stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
 
   // The cache warm must never gate the listening socket. Its async filesystem
   // walk yields between directories while requests remain serviceable.
@@ -594,16 +604,17 @@ export async function startPlannotatorServer(
 
   // Notify caller that server is ready
   if (onReady) {
-    onReady(serverUrl, isRemote, port);
+    await onReady(publicUrl, isRemote, port);
   }
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
     ...(donePromise && { waitForDone: () => donePromise }),
     stop: () => {
+      exposure?.cleanup();
       aiRuntime?.dispose();
       server.stop();
     },

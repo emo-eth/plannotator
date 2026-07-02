@@ -105,6 +105,7 @@ import {
   BUILTIN_DEFAULT_PROFILE,
   type ReviewProfilesResponse,
 } from "@plannotator/shared/review-profiles";
+import { createServerExposure } from "./exposure";
 
 // Review ingestion completion semantics (REVIEW_OUTPUT_FAILED,
 // markJobReviewFailed) now live in @plannotator/shared/agent-jobs.
@@ -148,7 +149,7 @@ export interface ReviewServerOptions {
   /** Custom base URL for share links (default: https://share.plannotator.ai) */
   shareBaseUrl?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
   /** OpenCode client for querying available agents (OpenCode only) */
   opencodeClient?: OpencodeClient;
   /** PR metadata when reviewing a pull request (PR mode) */
@@ -2531,20 +2532,29 @@ export async function startReviewServer(
 
   const port = server.port!;
   serverUrl = `http://localhost:${port}`;
+  let exposure: ReturnType<typeof createServerExposure> = null;
+  try {
+    exposure = createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    server.stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
   const exitHandler = () => agentJobs.killAll();
   process.once("exit", exitHandler);
 
   // Notify caller that server is ready
   if (onReady) {
-    onReady(serverUrl, isRemote, port);
+    await onReady(publicUrl, isRemote, port);
   }
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
     stop: () => {
+      exposure?.cleanup();
       process.removeListener("exit", exitHandler);
       agentJobs.killAll();
       aiRuntime.dispose();

@@ -61,6 +61,7 @@
  *   --help             - Show top-level usage information
  *   --version, -v      - Print version and exit
  *   --browser <name>   - Override which browser to open (e.g. "Google Chrome")
+ *   --expose tailnet   - Expose the session through Tailscale Serve
  *
  * Environment variables:
  *   PLANNOTATOR_REMOTE - Set to "1"/"true" for remote, "0"/"false" for local
@@ -68,6 +69,7 @@
  */
 
 import {
+  cleanupServerExposures,
   startPlannotatorServer,
   handleServerReady,
 } from "@plannotator/server";
@@ -160,6 +162,13 @@ const browserIdx = args.indexOf("--browser");
 if (browserIdx !== -1 && args[browserIdx + 1]) {
   process.env.PLANNOTATOR_BROWSER = args[browserIdx + 1];
   args.splice(browserIdx, 2);
+}
+
+// Global flag: --expose <provider>
+const exposeIdx = args.indexOf("--expose");
+if (exposeIdx !== -1 && args[exposeIdx + 1]) {
+  process.env.PLANNOTATOR_EXPOSE = args[exposeIdx + 1];
+  args.splice(exposeIdx, 2);
 }
 
 // Global flag: --no-jina (disables Jina Reader for URL annotation)
@@ -292,8 +301,14 @@ process.on("exit", () => unregisterSession());
 // children and stale `git worktree` registrations (the --local PR checkout
 // cleanup below is registered on "exit"). `once` keeps a second Ctrl-C as a
 // force-quit escape hatch if cleanup ever hangs.
-process.once("SIGINT", () => process.exit(130));
-process.once("SIGTERM", () => process.exit(143));
+process.once("SIGINT", () => {
+  cleanupServerExposures();
+  process.exit(130);
+});
+process.once("SIGTERM", () => {
+  cleanupServerExposures();
+  process.exit(143);
+});
 
 // Check if URL sharing is enabled (default: true)
 const sharingEnabled = resolveSharingEnabled(loadConfig());
