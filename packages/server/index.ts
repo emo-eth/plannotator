@@ -55,10 +55,12 @@ import { isWSL } from "./browser";
 import { AI_QUERY_ENDPOINT, createAIRuntime } from "./ai-runtime";
 import { isAIEndpointPath, type AIEndpoints } from "@plannotator/ai";
 import { isArchiveDocumentMutation } from "@plannotator/shared/archive-mode";
+import { createServerExposure } from "./exposure";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
 export { openBrowser } from "./browser";
+export { cleanupServerExposures } from "./exposure";
 export * from "./integrations";
 export * from "./storage";
 export { handleServerReady } from "./shared-handlers";
@@ -592,10 +594,12 @@ export async function startPlannotatorServer(
 
   const port = server.port!;
   const serverUrl = `http://localhost:${port}`;
+  let exposure: Awaited<ReturnType<typeof createServerExposure>> = null;
   let stopPromise: Promise<void> | undefined;
   const stop = () => {
     stopPromise ??= (async () => {
       try {
+        exposure?.cleanup();
         aiRuntime?.dispose();
       } finally {
         await server.stop(true);
@@ -603,6 +607,13 @@ export async function startPlannotatorServer(
     })();
     return stopPromise;
   };
+  try {
+    exposure = await createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
 
   // The cache warm must never gate the listening socket. Its async filesystem
   // walk yields between directories while requests remain serviceable.
@@ -611,7 +622,7 @@ export async function startPlannotatorServer(
   // Notify caller that server is ready
   if (onReady) {
     try {
-      await onReady(serverUrl, isRemote, port);
+      await onReady(publicUrl, isRemote, port);
     } catch (error) {
       await stop();
       throw error;
@@ -620,7 +631,7 @@ export async function startPlannotatorServer(
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
     ...(donePromise && { waitForDone: () => donePromise }),

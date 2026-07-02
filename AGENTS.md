@@ -132,6 +132,10 @@ claude --plugin-dir ./apps/hook
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_AGENT_TERMINAL_REMOTE` | Set to `1` / `true` to enable the annotate-mode agent terminal while `PLANNOTATOR_REMOTE` is active. Off by default because remote mode binds beyond localhost. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
+| `PLANNOTATOR_EXPOSE` | Set to `tailnet` to expose the active session with Tailscale Serve. Also available as `plannotator --expose tailnet ...`. |
+| `PLANNOTATOR_TAILNET_HOST` | Tailnet DNS host override for `PLANNOTATOR_EXPOSE=tailnet`. Default: detected from `tailscale status --json`. |
+| `PLANNOTATOR_TAILNET_PORT` | Public Tailnet HTTPS port for `PLANNOTATOR_EXPOSE=tailnet`. Default: the Plannotator server port. |
+| `PLANNOTATOR_TAILSCALE_BIN` | Tailscale executable for `PLANNOTATOR_EXPOSE=tailnet`. Default: `tailscale`. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open plans in. macOS: app name or path. Linux/Windows: executable path. |
 | `PLANNOTATOR_AI` | Set to `disabled` to disable Ask AI and the Review Agents / Guided Review execution surfaces, including provider and agent-job endpoints. Persisted guide data is retained and its server APIs remain available, but the in-app history browser is hidden while AI is disabled. External agents can still open reviews and submit annotations. The explicit annotate-mode agent terminal is separate and remains controlled by its own settings. Default: enabled. |
 | `PLANNOTATOR_SHARE` | Set to `disabled` to turn off URL sharing entirely. Default: enabled. Can also be set via `~/.plannotator/config.json` (`{ "share": "disabled" }`); the env var takes precedence. |
@@ -164,6 +168,19 @@ claude --plugin-dir ./apps/hook
 ```bash
 export PLANNOTATOR_REMOTE=1
 export PLANNOTATOR_PORT=9999
+```
+
+**Tailnet usage:** If Tailscale is installed and logged in, expose the session
+directly on your Tailnet without the hosted share portal:
+
+```bash
+plannotator --expose tailnet annotate README.md
+```
+
+For a stable Tailnet URL, combine it with a fixed port:
+
+```bash
+PLANNOTATOR_REMOTE=1 PLANNOTATOR_PORT=19432 plannotator --expose tailnet review
 ```
 
 ## Plan Review Flow

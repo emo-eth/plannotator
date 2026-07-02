@@ -79,6 +79,10 @@ When Claude Code calls `ExitPlanMode`, this hook intercepts and:
 |----------|-------------|
 | `PLANNOTATOR_REMOTE` | Set to `1` / `true` for remote mode, `0` / `false` for local mode, or leave unset for SSH auto-detection. Uses a fixed port in remote mode; browser-opening behavior depends on the environment. |
 | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. |
+| `PLANNOTATOR_EXPOSE` | Set to `tailnet` to expose the active session with Tailscale Serve. Also available as `plannotator --expose tailnet ...`. |
+| `PLANNOTATOR_TAILNET_HOST` | Tailnet DNS host override for `PLANNOTATOR_EXPOSE=tailnet`. Default: detected from `tailscale status --json`. |
+| `PLANNOTATOR_TAILNET_PORT` | Public Tailnet HTTPS port for `PLANNOTATOR_EXPOSE=tailnet`. Default: the Plannotator server port. |
+| `PLANNOTATOR_TAILSCALE_BIN` | Tailscale executable for `PLANNOTATOR_EXPOSE=tailnet`. Default: `tailscale`. |
 | `PLANNOTATOR_BROWSER` | Custom browser to open plans in. macOS: app name or path. Linux/Windows: executable path. |
 | `PLANNOTATOR_SHARE_URL` | Custom share portal URL for self-hosting. Default: `https://share.plannotator.ai`. |
 
@@ -102,6 +106,28 @@ This tells Plannotator to:
 ```
 Host your-server
     LocalForward 9999 localhost:9999
+```
+
+### Tailnet Exposure
+
+If the machine running Plannotator is on your Tailnet, you can expose the
+session directly with Tailscale Serve:
+
+```bash
+plannotator --expose tailnet annotate README.md
+```
+
+Plannotator detects the current node DNS name from `tailscale status --json`,
+runs a foreground `tailscale serve --https=<port>` process, and prints the
+Tailnet HTTPS URL after Tailscale reports that it is ready. The route exists
+only while the Plannotator session is running.
+
+For a stable URL in remote sessions:
+
+```bash
+export PLANNOTATOR_REMOTE=1
+export PLANNOTATOR_PORT=19432
+plannotator --expose tailnet review
 ```
 
 ## Slash Commands

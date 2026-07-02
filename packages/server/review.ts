@@ -118,6 +118,7 @@ import {
   BUILTIN_DEFAULT_PROFILE,
   type ReviewProfilesResponse,
 } from "@plannotator/shared/review-profiles";
+import { createServerExposure } from "./exposure";
 
 // Review ingestion completion semantics (REVIEW_OUTPUT_FAILED,
 // markJobReviewFailed) now live in @plannotator/shared/agent-jobs.
@@ -163,7 +164,7 @@ export interface ReviewServerOptions {
   /** Custom base URL for share links (default: https://share.plannotator.ai) */
   shareBaseUrl?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
   /** OpenCode client for querying available agents (OpenCode only) */
   opencodeClient?: OpencodeClient;
   /** PR metadata when reviewing a pull request (PR mode) */
@@ -2896,31 +2897,48 @@ export async function startReviewServer(
 
   const port = server.port!;
   serverUrl = `http://localhost:${port}`;
+  let exposure: Awaited<ReturnType<typeof createServerExposure>> = null;
   const exitHandler = () => agentJobs.killAll();
   process.once("exit", exitHandler);
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    exposure?.cleanup();
+    process.removeListener("exit", exitHandler);
+    agentJobs.killAll();
+    aiRuntime?.dispose();
+    server.stop();
+    if (options.onCleanup) {
+      try {
+        const result = options.onCleanup();
+        if (result instanceof Promise) result.catch(() => {});
+      } catch { /* best effort */ }
+    }
+  };
+  try {
+    exposure = await createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
 
   // Notify caller that server is ready
   if (onReady) {
-    onReady(serverUrl, isRemote, port);
+    try {
+      await onReady(publicUrl, isRemote, port);
+    } catch (error) {
+      stop();
+      throw error;
+    }
   }
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
-    stop: () => {
-      process.removeListener("exit", exitHandler);
-      agentJobs.killAll();
-      aiRuntime?.dispose();
-      server.stop();
-      // Invoke cleanup callback (e.g., remove temp worktree)
-      if (options.onCleanup) {
-        try {
-          const result = options.onCleanup();
-          if (result instanceof Promise) result.catch(() => {});
-        } catch { /* best effort */ }
-      }
-    },
+    stop,
   };
 }

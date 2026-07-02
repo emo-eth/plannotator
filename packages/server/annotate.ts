@@ -54,6 +54,7 @@ import { isAIEndpointPath, type AIEndpoints } from "@plannotator/ai";
 import { createHtmlAssetRegistry } from "./html-assets";
 import { createBunAgentTerminalBridge } from "./agent-terminal";
 import { isAgentTerminalWsRoute, supportsAnnotateAgentTerminalMode } from "@plannotator/shared/agent-terminal";
+import { createServerExposure } from "./exposure";
 
 // Re-export utilities
 export { isRemoteSession, getServerPort } from "./remote";
@@ -122,7 +123,7 @@ export interface AnnotateServerOptions {
   /** Project name for keying per-file version history (powers the annotate version diff). */
   project?: string;
   /** Called when server starts with the URL, remote status, and port */
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
 }
 
 export interface AnnotateServerResult {
@@ -902,6 +903,25 @@ export async function startAnnotateServer(
 
   const port = server.port!;
   const serverUrl = `http://localhost:${port}`;
+  let exposure: Awaited<ReturnType<typeof createServerExposure>> = null;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    exposure?.cleanup();
+    clientLease.cancel();
+    clientLease.closeSessions();
+    aiRuntime?.dispose();
+    agentTerminal.dispose();
+    server.stop();
+  };
+  try {
+    exposure = await createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
 
   // The cache warm must never gate the listening socket. Its async filesystem
   // walk yields between directories while requests remain serviceable.
@@ -909,20 +929,19 @@ export async function startAnnotateServer(
 
   // Notify caller that server is ready
   if (onReady) {
-    onReady(serverUrl, isRemote, port);
+    try {
+      await onReady(publicUrl, isRemote, port);
+    } catch (error) {
+      stop();
+      throw error;
+    }
   }
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
-    stop: () => {
-      clientLease.cancel();
-      clientLease.closeSessions();
-      aiRuntime?.dispose();
-      agentTerminal.dispose();
-      server.stop();
-    },
+    stop,
   };
 }

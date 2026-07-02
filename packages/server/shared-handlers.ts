@@ -184,6 +184,15 @@ export function isCodexDesktopHost(env: NodeJS.ProcessEnv = process.env): boolea
   return env.__CFBundleIdentifier === "com.openai.codex";
 }
 
+function isLocalBrowserUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
+  } catch {
+    return false;
+  }
+}
+
 /** Attempt to open the browser for the session URL. */
 export async function handleServerReady(
   url: string,
@@ -206,11 +215,12 @@ export async function handleServerReady(
   // sharing is enabled. The share link (gated on sharing) is an extra; this
   // reachable URL is the lifeline. Without it, a sharing-disabled remote user
   // saw no URL at all and the agent hung waiting on the review.
+  const isPublicUrl = !isLocalBrowserUrl(url);
   if (isRemote) {
     process.stderr.write(
       `\n  Plannotator session ready — open on your local machine (forward port ${port} if needed):\n  ${url}\n\n`,
     );
-  } else if (isCodexDesktopHost()) {
+  } else if (isCodexDesktopHost() || isPublicUrl) {
     process.stderr.write(`\n  Plannotator session ready:\n  ${url}\n\n`);
   }
 
