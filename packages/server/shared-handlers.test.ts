@@ -210,6 +210,37 @@ describe("handleServerReady", () => {
     expect(writes.join("")).toContain("http://localhost:3000");
   });
 
+  test("prints a public non-localhost URL even when the browser opens", async () => {
+    const writes: string[] = [];
+    const originalWrite = process.stderr.write.bind(process.stderr);
+    const originalBundleIdentifier = process.env.__CFBundleIdentifier;
+    (process.stderr as { write: unknown }).write = (chunk: unknown) => {
+      writes.push(String(chunk));
+      return true;
+    };
+    process.env.__CFBundleIdentifier = "com.apple.Terminal";
+    try {
+      await handleServerReady(
+        "https://emos-mac-studio.tail55aa7b.ts.net:19432/",
+        false,
+        19432,
+        {
+          openBrowser: async () => true,
+        },
+      );
+    } finally {
+      (process.stderr as { write: unknown }).write = originalWrite;
+      if (originalBundleIdentifier === undefined) {
+        delete process.env.__CFBundleIdentifier;
+      } else {
+        process.env.__CFBundleIdentifier = originalBundleIdentifier;
+      }
+    }
+    expect(writes.join("")).toContain(
+      "https://emos-mac-studio.tail55aa7b.ts.net:19432/",
+    );
+  });
+
   // Regression: a local session whose browser can't be opened (headless box,
   // devcontainer with no display) must still surface the URL, or the agent
   // hangs at waitForDecision with the user having no link to visit.

@@ -23,6 +23,7 @@ import {
   handleServerReady,
   handleUpload,
 } from "./shared-handlers";
+import { createServerExposure } from "./exposure";
 import { detectGitUser, getServerConfig, saveConfig } from "./config";
 import { isWSL } from "./browser";
 
@@ -32,7 +33,7 @@ export interface GoalSetupServerOptions {
   bundle: GoalSetupBundle;
   htmlContent: string;
   origin?: Origin;
-  onReady?: (url: string, isRemote: boolean, port: number) => void;
+  onReady?: (url: string, isRemote: boolean, port: number) => void | Promise<void>;
 }
 
 export interface GoalSetupServerResult {
@@ -238,13 +239,24 @@ export async function startGoalSetupServer(
 
   const port = server.port!;
   const serverUrl = `http://localhost:${port}`;
-  onReady?.(serverUrl, isRemote, port);
+  let exposure: ReturnType<typeof createServerExposure> = null;
+  try {
+    exposure = createServerExposure({ localUrl: serverUrl, port });
+  } catch (error) {
+    server.stop();
+    throw error;
+  }
+  const publicUrl = exposure?.url ?? serverUrl;
+  await onReady?.(publicUrl, isRemote, port);
 
   return {
     port,
-    url: serverUrl,
+    url: publicUrl,
     isRemote,
     waitForDecision: () => decisionPromise,
-    stop: () => server.stop(),
+    stop: () => {
+      exposure?.cleanup();
+      server.stop();
+    },
   };
 }
