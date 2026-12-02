@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Menu } from '@base-ui/react/menu';
-import type { InboxListGroupId, InboxListRow, InboxPriorityLevel } from '@plannotator/core/inbox-types';
+import type { InboxListGroupId, InboxListRow } from '@plannotator/core/inbox-types';
 import { focusAfterSwap, SnoozeTimes, type SnoozeView } from '@plannotator/ui/components/inbox-thread/SnoozeMenu';
 import { Icon, type IconName } from '../icons';
 import { rowMenuActions, type RowMenuAction } from '../rowMenu';
@@ -22,7 +22,7 @@ import { ListDrops, RowDragHelp, THREAD_DRAG_HELP_ID, useRowsDraggable } from '.
 import { canRenameThread } from '../data/actions/renameThread';
 import { startThreadRename } from '../thread/threadRename';
 import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
-import type { PriorityLevelsFor } from '../priority';
+import type { PriorityOrder } from '../priority';
 export { useRowDragA11y } from './listDrops';
 
 export interface ThreadRowMenuProps {
@@ -50,15 +50,8 @@ export interface ThreadRowMenuProps {
   pinnedOf?: (row: InboxListRow) => boolean | null;
   /** Whether Add to Priority or Remove from Priority is offered on a row whose machine is another one. Absent: every row. */
   prioritizesOf?: (row: InboxListRow) => boolean;
-  /**
-   * The Priority level item for a row (its level, whether it can move up or down a place), or null where the row's
-   * Inbox keeps no levels or Priority is not offered. Absent: no item.
-   */
-  priorityLevelsOf?: (row: InboxListRow) => PriorityLevelsFor | null;
-  /** Set a row's level (P0 to P3), adding it to Priority when it is not in it. */
-  onPriorityLevel?: (row: InboxListRow, level: InboxPriorityLevel) => unknown;
-  /** Move a row in Priority next to the one drawn above or below. */
-  onPriorityMove?: (row: InboxListRow, direction: 'up' | 'down') => unknown;
+  /** The Priority level item (P0 to P3, Move up and Move down) and a drag inside Priority. Absent: neither. */
+  priorityOrder?: PriorityOrder;
   /** A Mark read resolves false when its set-aside warning was cancelled (App.tsx `rowAction`; a drop on Quiet reads it). */
   onAction: (row: InboxListRow, action: RowMenuAction) => unknown;
   /** The row whose menu is open (its muted background), or null when it closes. */
@@ -222,7 +215,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
   const shownView = target ? snoozeView : null;
   const [tagView, setTagView] = useState(false);
   const shownTags = !!target && tagView;
-  const levels = target ? (props.priorityLevelsOf?.(target) ?? null) : null;
+  const levels = target ? (props.priorityOrder?.levelsOf(target) ?? null) : null;
   const [levelView, setLevelView] = useState(false);
   const shownLevels = !!levels && levelView;
   useLayoutEffect(() => {
@@ -305,7 +298,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
         }}>
         <RowDragHelp.Provider value={dragOff ? null : THREAD_DRAG_HELP_ID}>{props.children}</RowDragHelp.Provider>
       </ContextMenu.Trigger>
-      <ListDrops body={body} rowOf={props.rowOf} sectionOf={props.sectionOf} canMarkRead={props.canMarkRead} prioritizesOf={props.prioritizesOf} onAction={props.onAction} picks={props.picks} follow={menu.follow} off={dragOff} />
+      <ListDrops body={body} rowOf={props.rowOf} sectionOf={props.sectionOf} canMarkRead={props.canMarkRead} prioritizesOf={props.prioritizesOf} priorityOrder={props.priorityOrder} onAction={props.onAction} picks={props.picks} follow={menu.follow} off={dragOff} />
       <ContextMenu.Portal container={portal ?? undefined}>
         {props.phone && <ContextMenu.Backdrop className="ib-pm-scrim" />}
         <ContextMenu.Positioner className="ib-pm-pos" data-phone={props.phone ? '' : undefined}>
@@ -403,8 +396,8 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                   backed.current = '[data-priority-level-item]';
                   setLevelView(false);
                 }}
-                onLevel={(level) => void props.onPriorityLevel?.(target, level)}
-                onMove={(direction) => void props.onPriorityMove?.(target, direction)}
+                onLevel={(level) => void props.priorityOrder?.setLevel(target, level)}
+                onMove={(direction) => props.priorityOrder?.step(target, direction)}
               />
             ) : (
               <>

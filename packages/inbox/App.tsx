@@ -5355,8 +5355,7 @@ function Inbox() {
           onMarkUnread={(row) => void markUnread(row.thread_id)}
           onSendNow={(row) => void sendNowFromRow(row)}
           onRowAction={rowAction}
-          onPriorityLevel={(row, level) => void setPriorityLevel(row, level)}
-          onPriorityMove={(row, place) => void movePriority(row, place)}
+          priorityWrites={{ level: setPriorityLevel, move: movePriority }}
           bulk={bulk}
           bandTip={bandTipHost}
           onSnooze={snoozeOn ? (row, until) => void snooze(row, until) : undefined}

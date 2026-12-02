@@ -1880,11 +1880,7 @@ export const inboxApi = {
   /** Unpin's Undo, on the thread's own machine: pin this one thread again at its old index there, with the time it was first pinned. */
   pinRestore: (restore: { thread_id: string; index: number; pinned_at: string }) =>
     post<{ pins: { thread_id: string; pinned_at: string }[] }>(inboxUrl('/pins', undefined, machineOf(restore.thread_id)), { restore }),
-  /**
-   * Add the thread to Priority (`true`) or remove it; set its level (`{ level }`, P0 to P3, added when not in it);
-   * move it next to another thread in Priority (`{ place }`); or (`restore`) put back a `before` an earlier write
-   * answered. On the thread's own machine.
-   */
+  /** Add to Priority (`true`) or remove; set its `level` (P0-P3); `place` it beside another thread there; or `restore` a `before`. On the thread's own machine. */
   priority: (threadId: string, change: boolean | { level: InboxPriorityLevel } | { place: InboxPriorityPlace } | { restore: InboxPriorityBefore }) =>
     post<{ before: InboxPriorityBefore }>(threadUrl(threadId, '/priority'), typeof change === 'boolean' ? { priority: change } : change),
   /**

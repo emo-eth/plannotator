@@ -135,9 +135,14 @@ export function priorityWrites({ rowOf, threadRow, showError, showToast, dismiss
     const subject = row.subject ?? '(no subject)';
     return placeWrite(row.thread_id, { level }, { lead: `Priority ${words.short} · ${words.name}`, detail: `“${subject}”`, speech: `Set “${subject}” to ${words.short}, ${words.name}.`, undone: 'Priority level put back.' });
   };
-  /** Move up or Move down in Priority: just before or after the row drawn above or below (`place`), taking its level. */
+  /** Move up or Move down in Priority, or a drag there: just before or after another thread in Priority (`place`), taking
+   *  its level. Up or down is where that thread is drawn against this one: a drag up that lands after a row is still up. */
   const movePriority = (row: Pick<InboxListRow, 'thread_id'>, place: InboxPriorityPlace) => {
-    const lead = 'before' in place ? 'Moved up in Priority' : 'Moved down in Priority';
+    const anchor = 'before' in place ? place.before : place.after;
+    const drawn = shownRef.current?.find((section) => section.id === INBOX_PRIORITY_GROUP.id)?.threads.map((r) => r.thread_id) ?? [];
+    const from = drawn.indexOf(row.thread_id), to = drawn.indexOf(anchor);
+    const up = from >= 0 && to >= 0 ? to < from : 'before' in place;
+    const lead = up ? 'Moved up in Priority' : 'Moved down in Priority';
     return placeWrite(row.thread_id, { place }, { lead, speech: `${lead}.`, undone: 'Put back in its place.' });
   };
   return { setPriority, restorePriority, setPriorityLevel, movePriority };

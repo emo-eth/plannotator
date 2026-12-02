@@ -282,4 +282,30 @@ describe("the person's Priority", () => {
       expect(refused.status).toBe(422);
     }
   });
+
+  test("an agent's first level over MCP: the row's level, the person's level wins later, and a level out of range is refused", async () => {
+    const { dataDir, server, client } = await setup();
+    const project = join(dataDir, "..", "docs");
+    const send = async (body: string, extra: Record<string, unknown>) =>
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, ...extra } })) as {
+        content: { text: string }[];
+        isError?: boolean;
+        structuredContent: { thread_id: string; priority?: boolean; priority_level?: number };
+      };
+    const first = await send("Prod deploy is blocked on your call.", { subject: "Deploy blocked", priority: 0 });
+    expect(first.structuredContent).toMatchObject({ priority: true, priority_level: 0 });
+    const threadId = first.structuredContent.thread_id;
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ person: true, level: 0, rank: 0 });
+
+    // The person moves it to P2 in the window: the agent's next level does not move it back.
+    expect((await priority(server, threadId, { level: 2 })).status).toBe(200);
+    const later = await send("Still blocked.", { reply_to: threadId, priority: 0 });
+    expect(later.content[0]!.text).toContain("It stays P2");
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ level: 2 });
+
+    // The schema refuses a level outside 0 to 3: no message, no Priority change.
+    const bad = await send("Nope.", { reply_to: threadId, priority: 7 });
+    expect(bad.isError).toBe(true);
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ level: 2 });
+  });
 });

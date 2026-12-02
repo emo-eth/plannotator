@@ -6,6 +6,7 @@
 
 import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, INBOX_SECTIONS, inboxRowArchived, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
 import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
+import { machineTakes, type MachinesModel } from './machines';
 
 /** What the Priority level menu offers for a thread: its level (null: not in Priority), and whether it can go up or down a place. */
 export interface PriorityLevelsFor {
@@ -47,6 +48,65 @@ export function priorityMovePlace(shown: readonly InboxListSection[] | null, thr
   const other = rows[direction === 'up' ? at - 1 : at + 1];
   if (!other) return null;
   return direction === 'up' ? { before: other.thread_id } : { after: other.thread_id };
+}
+
+/**
+ * The open thread's header items (`ThreadPriorityItems`) from its list row, or undefined where none is offered: no
+ * row, or the row's machine does not take `priority` (`takes`). The level item needs `priority-levels` too.
+ */
+export function threadPriorityItems(
+  row: InboxListRow | null,
+  shown: readonly InboxListSection[] | null,
+  takes: (mark: 'priority' | 'priority-levels') => boolean,
+  write: { set: (on: boolean) => void; level: (level: InboxPriorityLevel) => void; move: (place: InboxPriorityPlace) => void },
+): ThreadPriorityItems | undefined {
+  const action = row && takes('priority') ? priorityAction(row) : null;
+  if (!row || !action) return undefined;
+  const levels = takes('priority-levels') ? priorityLevelsFor(row, shown) : null;
+  const onMove = (direction: 'up' | 'down') => {
+    const place = priorityMovePlace(shown, row.thread_id, direction);
+    if (place) write.move(place);
+  };
+  return { on: action === 'priority-remove', onToggle: () => write.set(action === 'priority-add'), ...(levels ? { levels: { shown: levels, onLevel: write.level, onMove } } : {}) };
+}
+
+/** The list's Priority order as the row menu and a drag read it (RowMenu.tsx, listDrops.tsx). */
+export interface PriorityOrder {
+  /** The rows drawn in Priority, in order. */
+  rows: readonly InboxListRow[];
+  /** Whether a row's Inbox keeps levels and the order (a linked machine's: mark `priority-levels`). */
+  takes: (row: InboxListRow) => boolean;
+  /** The row menu's Priority level item for a row, or null where it is not offered. */
+  levelsOf: (row: InboxListRow) => PriorityLevelsFor | null;
+  setLevel: (row: InboxListRow, level: InboxPriorityLevel) => unknown;
+  /** Move up or Move down: next to the row drawn above or below. */
+  step: (row: InboxListRow, direction: 'up' | 'down') => void;
+  /** Just before or after another thread in Priority (a drag). */
+  move: (row: InboxListRow, place: InboxPriorityPlace) => unknown;
+}
+
+/** The window's level and place writes (priorityWrites.ts). */
+export interface PriorityOrderWrites {
+  level: (row: InboxListRow, level: InboxPriorityLevel) => unknown;
+  move: (row: InboxListRow, place: InboxPriorityPlace) => unknown;
+}
+
+/** The list's `PriorityOrder` over its drawn groups (`shown`), or undefined where the window writes no levels. A
+ *  linked machine's row takes levels and the order only when that machine has `priority-levels` (`machines`). */
+export function priorityOrder(shown: readonly InboxListSection[], machines: MachinesModel | undefined, writes: PriorityOrderWrites | undefined): PriorityOrder | undefined {
+  if (!writes) return undefined;
+  const takes = (row: InboxListRow) => !machines || machineTakes(row, machines, 'priority-levels');
+  return {
+    rows: shown.find((section) => section.id === INBOX_PRIORITY_GROUP.id)?.threads ?? [],
+    takes,
+    levelsOf: (row) => (takes(row) ? priorityLevelsFor(row, shown) : null),
+    setLevel: writes.level,
+    step: (row, direction) => {
+      const place = priorityMovePlace(shown, row.thread_id, direction);
+      if (place) void writes.move(row, place);
+    },
+    move: writes.move,
+  };
 }
 
 /**
