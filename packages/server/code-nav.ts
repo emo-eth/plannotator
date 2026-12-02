@@ -2,16 +2,24 @@
  * Code navigation — Bun runtime adapter and request handler.
  */
 
+import { childEnv } from "@plannotator/shared/child-env";
 import {
   type CodeNavRequest,
   type CodeNavRuntime,
   type CodeNavResponse,
+  type CodeNavHoverResponse,
+  CODE_NAV_MAX_FILE_BYTES,
   resolveCodeNav,
+  resolveCodeNavHover,
   validateCodeNavRequest,
   extractChangedFiles,
 } from "@plannotator/shared/code-nav";
 
-export type { CodeNavRequest, CodeNavResponse };
+import { readFileCapped } from "@plannotator/shared/repo-file";
+import { resolve } from "node:path";
+import { decodeBunText } from "./git";
+
+export type { CodeNavRequest, CodeNavResponse, CodeNavHoverResponse };
 
 const bunCodeNavRuntime: CodeNavRuntime = {
   async runCommand(command, args, options) {
@@ -19,8 +27,10 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     try {
       proc = Bun.spawn([command, ...args], {
         cwd: options?.cwd,
+        env: childEnv(),
         stdout: "pipe",
         stderr: "pipe",
+        windowsHide: true,
       });
     } catch {
       return { stdout: "", stderr: "command not found", exitCode: 1 };
@@ -40,6 +50,15 @@ const bunCodeNavRuntime: CodeNavRuntime = {
     if (timer) clearTimeout(timer);
     return { stdout, stderr, exitCode };
   },
+
+  async readFile(path, options) {
+    // Capped at what rg searches, non-blocking (repo-file.ts).
+    const read = await readFileCapped(options?.cwd ? resolve(options.cwd, path) : path, {
+      maxBytes: CODE_NAV_MAX_FILE_BYTES,
+      decode: decodeBunText,
+    });
+    return read.ok ? read.content : null;
+  },
 };
 
 export async function handleCodeNavResolve(
@@ -55,6 +74,39 @@ export async function handleCodeNavResolve(
     }
 
     const result = await resolveCodeNav(
+      bunCodeNavRuntime,
+      body,
+      cwd,
+      changedFiles,
+    );
+
+    return Response.json(result);
+  } catch (err) {
+    return Response.json(
+      { error: err instanceof Error ? err.message : "Code navigation failed" },
+      { status: 500 },
+    );
+  }
+}
+
+/**
+ * Hover card resolution. A separate handler from {@link handleCodeNavResolve}
+ * on purpose: the two answer different shapes, and Cmd+click's handler stays
+ * untouched by construction.
+ */
+export async function handleCodeNavHover(
+  req: Request,
+  cwd: string,
+  changedFiles: string[],
+): Promise<Response> {
+  try {
+    const body = (await req.json()) as CodeNavRequest;
+    const error = validateCodeNavRequest(body);
+    if (error) {
+      return Response.json({ error }, { status: 400 });
+    }
+
+    const result = await resolveCodeNavHover(
       bunCodeNavRuntime,
       body,
       cwd,

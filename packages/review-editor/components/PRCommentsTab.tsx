@@ -1,50 +1,27 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import type { PRContext, PRComment, PRReview, PRReviewThread } from '@plannotator/shared/pr-types';
-import { MarkdownBody } from './PRSummaryTab';
+import { PanelEmptyState } from './PanelEmptyState';
+import { getPlatformLabel, type Platform, type PRContext, type PRComment, type PRMetadata, type PRReview, type PRReviewThread } from '@plannotator/shared/pr-types';
+import { MarkdownBody } from './MarkdownBody';
 import { CopyButton } from './CopyButton';
 import { DiffHunkPreview } from './DiffHunkPreview';
+import { focusCommentHunk } from '../utils/commentHunkFocus';
 import { OverlayScrollArea } from '@plannotator/ui/components/OverlayScrollArea';
 import { getItem, setItem } from '@plannotator/ui/utils/storage';
-import * as Popover from '@radix-ui/react-popover';
+import { Popover } from '@base-ui/react/popover';
 import { CommentPopover } from '@plannotator/ui/components/CommentPopover';
 import { useReviewState } from '../dock/ReviewStateContext';
+import { proxiesGitHubImages } from '../utils/prImage';
+import { Avatar } from './Avatar';
+import { holdsImeEscape } from '@plannotator/ui/utils/commentSubmitKey';
 
 type AnnotateFn = (commentId: string, author: string, body: string, anchorEl: HTMLElement) => void;
 
 const HIDE_BOTS_KEY = 'plannotator-pr-hide-bots';
 
-/** Round author avatar with an initials fallback (and broken-image fallback). */
-function Avatar({ src, name, size = 22 }: { src?: string; name: string; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed) {
-    return (
-      <span
-        aria-hidden
-        className="shrink-0 inline-flex items-center justify-center rounded-full bg-muted text-muted-foreground font-semibold select-none"
-        style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
-      >
-        {(name || '?').charAt(0).toUpperCase()}
-      </span>
-    );
-  }
-  return (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      loading="lazy"
-      onError={() => setFailed(true)}
-      className="shrink-0 rounded-full bg-muted object-cover"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
 /** Small muted "bot" tag shown next to automation-account authors. */
 function BotTag() {
   return (
-    <span className="shrink-0 text-[9px] uppercase tracking-wide font-semibold px-1 py-px rounded bg-muted text-muted-foreground/70">
+    <span className="shrink-0 text-xs font-semibold px-1 py-px rounded bg-muted text-muted-foreground/70">
       bot
     </span>
   );
@@ -168,7 +145,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
   const [excludedAuthors, setExcludedAuthors] = useState<Set<string>>(new Set());
 
   // Comment annotation: the "Annotate" button on a card opens one comment box.
-  const { onAddCommentAnnotation, onAskAIForComment, commentScrollTarget } = useReviewState();
+  const { onAddCommentAnnotation, onAskAIForComment, commentScrollTarget, prMetadata } = useReviewState();
+  const authenticatedImages = proxiesGitHubImages(prMetadata);
   const [annotating, setAnnotating] = useState<{ commentId: string; author: string; body: string; anchorEl: HTMLElement } | null>(null);
   const handleAnnotate = useCallback<AnnotateFn>((commentId, author, body, anchorEl) => {
     setAnnotating({ commentId, author, body, anchorEl });
@@ -288,6 +266,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
 
   // --- Search input keyboard ---
   const handleSearchKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (holdsImeEscape(e)) return;
     if (e.key === 'Escape') {
       if (searchQuery) {
         setSearchQuery('');
@@ -321,14 +300,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
   // --- Empty state (no comments at all) ---
   if (baseTimeline.length === 0) {
     return (
-      <div className="h-full flex flex-col items-center justify-center text-center px-8">
-        <div className="w-10 h-10 rounded-full bg-muted/50 flex items-center justify-center mb-3">
-          <svg className="w-5 h-5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-          </svg>
-        </div>
-        <p className="text-xs text-muted-foreground">No comments on this PR.</p>
-      </div>
+      <PanelEmptyState>
+        <p>No comments on this PR yet.</p>
+      </PanelEmptyState>
     );
   }
 
@@ -360,7 +334,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
           />
           <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
             {searchQuery.trim() && (
-              <span className="text-[10px] text-muted-foreground tabular-nums">
+              <span className="text-xs text-muted-foreground tabular-nums">
                 {filteredTimeline.length} of {baseTimeline.length}
               </span>
             )}
@@ -379,34 +353,33 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
 
           {/* Filters popover — show/hide categories + per-author toggles */}
           <Popover.Root>
-            <Popover.Trigger asChild>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-md bg-muted text-muted-foreground hover:text-foreground transition-colors data-[state=open]:bg-background data-[state=open]:text-foreground data-[state=open]:shadow-sm"
-                title="Filter comments"
-              >
+            <Popover.Trigger
+              render={
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 h-7 px-2 text-xs rounded-md bg-muted text-muted-foreground hover:text-foreground transition-colors data-popup-open:bg-background data-popup-open:text-foreground data-popup-open:shadow-sm"
+                  title="Filter comments"
+                />
+              }
+            >
                 <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M3 5h18M6 12h12M10 19h4" />
                 </svg>
                 Filters
                 {activeFilterCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center justify-center min-w-3.5 h-3.5 px-1 rounded-full bg-primary/20 text-primary text-[9px] font-semibold tabular-nums">
+                  <span className="ml-0.5 inline-flex items-center justify-center min-w-3.5 h-3.5 px-1 rounded-full bg-primary/20 text-primary text-xs font-semibold tabular-nums">
                     {activeFilterCount}
                   </span>
                 )}
                 <svg className="w-2.5 h-2.5 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                   <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                 </svg>
-              </button>
             </Popover.Trigger>
             <Popover.Portal>
-              <Popover.Content
-                align="start"
-                sideOffset={6}
-                className="z-50 w-56 bg-popover text-popover-foreground border border-border rounded-lg shadow-lg origin-[var(--radix-popover-content-transform-origin)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
-              >
+              <Popover.Positioner align="start" sideOffset={6} className="z-50">
+                <Popover.Popup className="w-56 bg-popover text-popover-foreground border border-border rounded-lg shadow-lg origin-[var(--transform-origin)] transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0">
                 <div className="p-2 space-y-1">
-                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground/70 px-1">Show</div>
+                  <div className="text-xs text-muted-foreground/70 px-1">Show</div>
                   {hasBots && (
                     <FilterSwitch label="Bot comments" checked={!hideBots} onChange={toggleHideBots} />
                   )}
@@ -417,8 +390,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
                     <>
                       <div className="border-t border-border/50 my-1" />
                       <div className="flex items-center justify-between px-1">
-                        <span className="text-[10px] uppercase tracking-wide text-muted-foreground/70">Authors</span>
-                        <div className="flex items-center gap-1.5 text-[10px]">
+                        <span className="text-xs text-muted-foreground/70">Authors</span>
+                        <div className="flex items-center gap-1.5 text-xs">
                           <button
                             type="button"
                             onClick={() => setExcludedAuthors(new Set())}
@@ -453,7 +426,8 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
                     </>
                   )}
                 </div>
-              </Popover.Content>
+                </Popover.Popup>
+              </Popover.Positioner>
             </Popover.Portal>
           </Popover.Root>
 
@@ -485,7 +459,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
         {displayTimeline.length === 0 ? (
           <div className="text-center py-8">
             <p className="text-xs text-muted-foreground mb-2">No comments match your filters.</p>
-            <button onClick={clearFilters} className="text-[10px] text-primary hover:underline">
+            <button onClick={clearFilters} className="text-xs text-primary hover:underline">
               Clear filters
             </button>
           </div>
@@ -505,6 +479,9 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
                   onSelect={() => setSelectedId(isSelected ? null : id)}
                   onToggleCollapse={() => toggleCollapsed(id)}
                   onAnnotate={handleAnnotate}
+                  authenticatedImages={authenticatedImages}
+                  platform={prMetadata?.platform}
+                  forgejoPR={prMetadata}
                 />
               );
             }
@@ -527,25 +504,25 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
                 }`}
               >
                 <div
-                  className="flex items-center gap-2.5"
+                  className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
                   onClick={(e) => { e.stopPropagation(); toggleCollapsed(id); }}
                 >
                   <Avatar src={getEntryAvatar(entry)} name={entry.data.author} />
-                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                    <span className="text-[13px] font-semibold text-foreground truncate">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1 basis-36">
+                    <span className="text-[13px] font-semibold text-foreground truncate shrink-0 max-w-full">
                       {entry.data.author || 'unknown'}
                     </span>
                     {entry.data.isBot && (
                       <BotTag />
                     )}
                     {style && (
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded flex-shrink-0 ${style.bg} ${style.text}`}>
+                      <span className={`text-xs font-medium px-1.5 py-0.5 rounded flex-shrink-0 ${style.bg} ${style.text}`}>
                         {style.label}
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                  <div className="flex items-center gap-2 flex-shrink-0 ml-auto">
+                    <span className="text-xs text-muted-foreground tabular-nums">
                       {formatRelativeTime(getEntryTime(entry))}
                     </span>
                     <svg className={`w-3 h-3 text-muted-foreground/40 transition-transform duration-150 ${isCollapsed ? '' : 'rotate-180'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -556,7 +533,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
 
                 {!isCollapsed && entry.data.body && (
                   <div className="mt-2 review-comment-markdown">
-                    <MarkdownBody markdown={entry.data.body} textClassName="text-[13px]" />
+                    <MarkdownBody prMedia authenticatedImages={authenticatedImages} forgejoPR={prMetadata} markdown={entry.data.body} textClassName="text-[13px]" />
                   </div>
                 )}
 
@@ -567,6 +544,7 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
                     commentId={id}
                     author={entry.data.author || 'unknown'}
                     onAnnotate={handleAnnotate}
+                    platform={prMetadata?.platform}
                   />
                 )}
               </div>
@@ -600,13 +578,19 @@ export const PRCommentsTab: React.FC<PRCommentsTabProps> = React.memo(({ context
 // Subcomponents
 // ---------------------------------------------------------------------------
 
-function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollapse, onAnnotate }: {
+function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollapse, onAnnotate, authenticatedImages, platform, forgejoPR }: {
   thread: PRReviewThread;
   isSelected: boolean;
   isCollapsed: boolean;
   onSelect: () => void;
   onToggleCollapse: () => void;
   onAnnotate: AnnotateFn;
+  /** GitHub attachment images load through the proxy (`proxiesGitHubImages`). */
+  authenticatedImages: boolean;
+  /** The PR's platform: it names the comment link's forge. */
+  platform?: Platform;
+  /** A Forgejo PR: its own uploads load through the proxy. */
+  forgejoPR: PRMetadata | null;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
   const first = thread.comments[0];
@@ -631,40 +615,40 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
     >
       {/* Header */}
       <div
-        className="flex items-center gap-2.5"
+        className="flex flex-wrap items-center gap-x-2.5 gap-y-1"
         onClick={(e) => { e.stopPropagation(); onToggleCollapse(); }}
       >
         <Avatar src={first.avatarUrl} name={first.author} />
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <span className={`text-[13px] font-semibold truncate ${thread.isResolved ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 flex-1 basis-36">
+          <span className={`text-[13px] font-semibold truncate shrink-0 max-w-full ${thread.isResolved ? 'line-through text-muted-foreground' : 'text-foreground'}`}>
             {first.author || 'unknown'}
           </span>
           {first.isBot && (
             <BotTag />
           )}
           {thread.isOutdated && (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-warning/15 text-warning flex-shrink-0">
+            <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-warning/15 text-warning flex-shrink-0">
               Outdated
             </span>
           )}
           {thread.isResolved && (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-success/15 text-success flex-shrink-0">
+            <span className="text-xs font-medium px-1.5 py-0.5 rounded bg-success/15 text-success flex-shrink-0">
               Resolved
             </span>
           )}
           {thread.path && (
-            <span className="text-[10px] font-mono text-muted-foreground truncate flex-shrink min-w-0">
+            <span className="text-xs font-mono text-muted-foreground truncate shrink-0 max-w-full">
               {thread.path.split('/').pop()}{lineLabel ? `:${lineLabel}` : ''}
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0 ml-auto">
           {replies.length > 0 && (
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               {replies.length} repl{replies.length === 1 ? 'y' : 'ies'}
             </span>
           )}
-          <span className="text-[10px] text-muted-foreground">
+          <span className="text-xs text-muted-foreground">
             {formatRelativeTime(first.createdAt)}
           </span>
           <svg className={`w-3 h-3 text-muted-foreground/40 transition-transform duration-150 ${isCollapsed ? '' : 'rotate-180'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -679,7 +663,15 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
           {/* Diff hunk */}
           {first.diffHunk && (
             <div className="mt-2">
-              <DiffHunkPreview hunk={first.diffHunk} maxHeight={96} />
+              <DiffHunkPreview
+                hunk={first.diffHunk}
+                collapsedHunk={focusCommentHunk(first.diffHunk, {
+                  side: thread.diffSide,
+                  line: thread.line,
+                  startLine: thread.startLine,
+                })}
+                maxHeight={96}
+              />
             </div>
           )}
 
@@ -687,7 +679,7 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
           {first.body && (
             <div className={`relative mt-2 ${isDimmed && !isExpanded ? 'max-h-16 overflow-hidden' : ''}`}>
               <div className={`leading-relaxed review-comment-markdown ${isDimmed && !isExpanded ? 'text-muted-foreground' : 'text-foreground/85'}`}>
-                <MarkdownBody markdown={first.body} textClassName="text-[13px]" />
+                <MarkdownBody prMedia authenticatedImages={authenticatedImages} forgejoPR={forgejoPR} markdown={first.body} textClassName="text-[13px]" />
               </div>
               {isDimmed && !isExpanded && (
                 <div className="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-t from-card to-transparent pointer-events-none" />
@@ -699,7 +691,7 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
           {isDimmed && !isExpanded && (
             <button
               onClick={(e) => { e.stopPropagation(); setIsExpanded(true); }}
-              className="mt-1 text-[10px] text-primary/70 hover:text-primary transition-colors"
+              className="mt-1 text-xs text-primary/70 hover:text-primary transition-colors"
             >
               Show full comment{replies.length > 0 ? ` + ${replies.length} repl${replies.length === 1 ? 'y' : 'ies'}` : ''}
             </button>
@@ -712,14 +704,14 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
                 <div key={reply.id}>
                   <div className="flex items-center gap-2 mb-1">
                     <Avatar src={reply.avatarUrl} name={reply.author} size={16} />
-                    <span className="text-[11px] font-semibold text-foreground">{reply.author}</span>
+                    <span className="text-xs font-semibold text-foreground">{reply.author}</span>
                     {reply.isBot && (
                       <BotTag />
                     )}
-                    <span className="text-[10px] text-muted-foreground">{formatRelativeTime(reply.createdAt)}</span>
+                    <span className="text-xs text-muted-foreground">{formatRelativeTime(reply.createdAt)}</span>
                   </div>
                   <div className="pl-6 leading-relaxed review-comment-markdown text-foreground/85">
-                    <MarkdownBody markdown={reply.body} textClassName="text-[13px]" />
+                    <MarkdownBody prMedia authenticatedImages={authenticatedImages} forgejoPR={forgejoPR} markdown={reply.body} textClassName="text-[13px]" />
                   </div>
                 </div>
               ))}
@@ -733,6 +725,7 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
             commentId={thread.id}
             author={first.author || 'unknown'}
             onAnnotate={onAnnotate}
+            platform={platform}
           />
         </>
       )}
@@ -740,7 +733,18 @@ function ThreadCard({ thread, isSelected, isCollapsed, onSelect, onToggleCollaps
   );
 }
 
-function PRCommentLinkActions({ url, body, commentId, author, onAnnotate }: {
+/**
+ * The words of a comment's link to its forge, named by the PR's platform (a
+ * URL's text cannot tell a Forgejo host from a GitHub owner called `pulls`).
+ * With no PR loaded, the link's text guesses as it always did.
+ */
+export function commentLinkLabel(platform: Platform | undefined, url: string): string {
+  if (platform) return `View on ${getPlatformLabel({ platform })}`;
+  return url.includes('gitlab') ? 'View on GitLab' : url.includes('bitbucket.org') ? 'View on Bitbucket' : 'View on GitHub';
+}
+
+function PRCommentLinkActions({ url, body, commentId, author, onAnnotate, platform }: {
+  platform?: Platform;
   url?: string;
   body: string;
   commentId?: string;
@@ -750,12 +754,12 @@ function PRCommentLinkActions({ url, body, commentId, author, onAnnotate }: {
   if (!url && !body && !onAnnotate) return null;
 
   return (
-    <div className="mt-2 pt-2 border-t border-border/20 flex items-center justify-end gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity duration-100">
+    <div className="mt-2 pt-2 border-t border-border/20 flex items-center justify-end gap-1 opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-100">
       {onAnnotate && commentId && (
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onAnnotate(commentId, author || 'unknown', body, e.currentTarget); }}
-          className="mr-auto flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground px-1.5 py-0.5 rounded hover:bg-muted/30 transition-colors"
+          className="mr-auto flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 rounded hover:bg-muted/30 transition-colors"
         >
           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-4l-4 4v-4z" />
@@ -769,12 +773,12 @@ function PRCommentLinkActions({ url, body, commentId, author, onAnnotate }: {
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground px-1.5 py-0.5 rounded hover:bg-muted/30 transition-colors"
+          className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-1.5 py-0.5 rounded hover:bg-muted/30 transition-colors"
         >
           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
           </svg>
-          {url.includes('gitlab') ? 'View on GitLab' : 'View on GitHub'}
+          {commentLinkLabel(platform, url)}
         </a>
       )}
       <CopyButton text={body} variant="inline" label="Copy" />

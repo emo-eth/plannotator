@@ -1,77 +1,103 @@
-import React, { useEffect, useCallback, useState, useMemo } from 'react';
+import React, { useEffect, useCallback, useState, useMemo, useRef } from 'react';
+import { focusFileHeaderWhenLost } from '../utils/focusFileHeader';
+import { useCompactTouchLayout } from '@plannotator/ui/hooks/useIsMobile';
 import { CodeAnnotation } from '@plannotator/ui/types';
-import type { AvailableBranches, CompareTargetConfig, DiffOption, JjEvoLogEntry, RecentCommit, WorktreeInfo } from '@plannotator/shared/types';
-import { buildFileTree, getAncestorPaths, getAllFolderPaths, getVisualFileOrder } from '../utils/buildFileTree';
-import { FileTreeNodeItem } from './FileTreeNode';
-import { BaseBranchPicker } from './BaseBranchPicker';
+import type {
+  JjEvoLogEntry,
+  SinceBaseSections,
+  WorktreeInfo,
+} from '@plannotator/shared/types';
+import { buildFileTree, getAllFolderPaths, getVisualFileOrder, type FileTreeNode } from '../utils/buildFileTree';
+import { buildFileKindBlocks, type FileKindBlock } from '../utils/fileKindTree';
+import { buildFileStatusBlocks, FILE_STATUS_COVERS, FILE_STATUS_LABELS } from '../utils/fileStatusTree';
+import { FileKindIcon, FILE_KIND_LABELS } from '@plannotator/guide-viewer/FileKindIcon';
+import { ChangesTreeView, type ChangesTreeHandle } from './ChangesTreeView';
+import { useAfterFirstCode } from '../utils/firstCodePaint';
 import { EvoLogPicker } from './EvoLogPicker';
-import { DiffTypePicker } from './DiffTypePicker';
 import { WorktreePicker } from './WorktreePicker';
-import { getReviewSearchSideLabel, type ReviewSearchFileGroup, type ReviewSearchMatch } from '../utils/reviewSearch';
+import { type ReviewSearchFileGroup, type ReviewSearchMatch } from '../utils/reviewSearch';
 import type { DiffFile } from '../types';
 import { OverlayScrollArea } from '@plannotator/ui/components/OverlayScrollArea';
-import { GitHubIcon } from '@plannotator/ui/components/GitHubIcon';
+import { PRPlatformIcon } from '@plannotator/ui/components/PRPlatformIcon';
+import { Paperclip } from 'lucide-react';
+import { RepoTreeView, type RepoTreeHandle } from './RepoTreeView';
+import type { TreeMemory } from './treeMemory';
+import { NoMatchingReviewFiles, ReviewFileFilterControls, ReviewTreeSearchAccessory } from './ReviewFileFilter';
+import { ReviewPanelHeader, ScopeSwitch, reviewPanelBodyProps, type ReviewPanelHeaderModel } from './ReviewPanelHeader';
 
-/** Shared shell for the file-tree action rows (PR overview, Semantic diff, All files). */
-function SidebarActionRow({
-  active,
-  onClick,
-  title,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  title?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs transition-colors mb-0.5 ${
-        active
-          ? 'bg-primary/15 text-primary font-medium'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
+import type { TreeScope } from '../hooks/useTreeScope';
+import type { RepoFiles } from '../hooks/useRepoFiles';
+import type { OverlayScrollAreaHandle } from '@plannotator/ui/components/OverlayScrollArea';
+
+import { SidebarActionRow, SemanticDiffRow, CallFlowRow, AllChangesRow } from './PanelNavRows';
+import { PanelControlsRow, PanelSearchField } from './PanelChrome';
+import { countColumnVars, compactRowsProps } from './FileRowBits';
+import { useHiddenViewedFiles } from '../hooks/useHiddenViewedFiles';
+import { useReviewStateOptional } from '../dock/ReviewStateContext';
+import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 
 interface FileTreeProps {
+  controlsNotice?: React.ReactNode;
+  changesMemory?: TreeMemory;
+  repoMemory?: TreeMemory;
+  /** The top of the panel (views, the comparison sentence, Changes | All
+   *  files, Go to File), shared with the other views. Absent: no header. */
+  header?: ReviewPanelHeaderModel;
+  /** Changes | All files (approved design record "review-explorer"): which
+   *  list the tree draws. All files needs `repoFiles`. */
+  treeScope?: TreeScope;
+  /** The repository listing behind All files (`useRepoFiles`). */
+  repoFiles?: RepoFiles;
+  /** Opens a file of the listing that is not in the review (single click: preview; double: pin). */
+  onOpenRepoFile?: (path: string, options: { pin: boolean }) => void;
+  /** A file of the listing open outside the diff, highlighted in All files. */
+  activeRepoPath?: string | null;
+  /** Split the tree into Code / Tests / Generated blocks when the change holds
+   *  two or more kinds ("Group by kind" in the list options menu). */
+  groupByKind?: boolean;
+  onToggleGroupByKind?: () => void;
+  groupBy?: FileGroupBy;
+  onSelectGroupBy?: (groupBy: FileGroupBy) => void;
+  statusGroupingAvailable?: boolean;
+  /** The server's generated set: which files form the Generated block. */
+  generatedFiles?: ReadonlySet<string>;
+  /** Markdown files shown rendered, Changes or Read (an eye after the name). */
+  markdownPreviewedPaths?: ReadonlySet<string>;
   files: DiffFile[];
+  visiblePaths?: ReadonlySet<string>;
   activeFileIndex: number;
   onSelectFile: (index: number) => void;
   onDoubleClickFile?: (index: number) => void;
   annotations: CodeAnnotation[];
   viewedFiles: Set<string>;
-  onToggleViewed?: (filePath: string) => void;
   hideViewedFiles?: boolean;
   onToggleHideViewed?: () => void;
+  showViewedControls?: boolean;
+  onToggleShowViewedControls?: () => void;
   enableKeyboardNav?: boolean;
-  diffOptions?: DiffOption[];
+  /** The active diff type: the jj evolution picker shows under the header for `jj-evolog`. */
   activeDiffType?: string;
-  onSelectDiff?: (diffType: string) => void;
   isLoadingDiff?: boolean;
   width?: number;
   worktrees?: WorktreeInfo[];
   activeWorktreePath?: string | null;
   onSelectWorktree?: (path: string | null) => void;
   currentBranch?: string;
-  /** Compare target picker — base branch for Git, bookmark/revision for jj. */
-  availableBranches?: AvailableBranches;
+  /** The evolution entry compared against (jj-evolog), and its picker. */
   selectedBase?: string;
-  detectedBase?: string;
   onSelectBase?: (branch: string) => void;
-  compareTarget?: CompareTargetConfig;
-  /** HEAD ancestry for the commit-baseline picker (git only, #709). */
-  recentCommits?: RecentCommit[];
   /** Evolution log entries for the current jj change (jj-evolog mode only). */
   jjEvologs?: JjEvoLogEntry[];
   /** Default evolog commit ID to compare against (second evolog entry). */
   detectedEvoBase?: string;
-  stagedFiles?: Set<string>;
+  /** EFFECTIVE staged set from useGitAdd (sidecar + session overrides).
+   *  REQUIRED and the ONLY staging source surfaces may render from — the
+   *  sidecar's own `staged` flag is a snapshot and must never be ORed in. */
+  stagedFiles: Set<string>;
+  showStageControls?: boolean;
+  onToggleShowStageControls?: () => void;
+  autoViewed?: boolean;
+  onToggleAutoViewed?: () => void;
   onCopyRawDiff?: () => void;
   canCopyRawDiff?: boolean;
   copyRawDiffStatus?: 'idle' | 'success' | 'error';
@@ -92,47 +118,79 @@ interface FileTreeProps {
   isPROverviewActive?: boolean;
   /** PR number label (e.g. "#123") for the PR overview row; omit in non-PR reviews. */
   prOverviewNumber?: string;
+  /** Platform of the PR, for the overview row's icon ("github" when omitted). */
+  prOverviewPlatform?: string;
   /** PR title for the PR overview row. */
   prOverviewTitle?: string;
+  /** Opens the hosted PR/MR attachment gallery; omitted for local reviews. */
+  onSelectPRArtifacts?: () => void;
+  isPRArtifactsActive?: boolean;
+  prArtifactCount?: number;
   onSelectSemanticDiff?: () => void;
   isSemanticDiffActive?: boolean;
   semanticDiffAvailable?: boolean;
+  semanticDiffCount?: number;
+  onSelectCallFlow?: () => void;
+  isCallFlowActive?: boolean;
+  callFlowEnabled?: boolean;
+  callFlowCount?: number;
+  callFlowLoading?: boolean;
+  callFlowError?: boolean;
   onSelectAllFiles?: () => void;
   isAllFilesActive?: boolean;
   scrollHighlightIndex?: number;
   /** Absolute repo root for the "Copy full path" context menu item. Null/undefined hides the option (e.g. PR review mode). */
   repoRoot?: string | null;
+  /** Sections sidecar while the since-base diff is displayed as a tree:
+   * untracked letters and the git status groups. */
+  sinceBaseSections?: SinceBaseSections | null;
+  snapshotId?: string;
 }
 
 export const FileTree: React.FC<FileTreeProps> = ({
+  header,
+  treeScope = 'changes',
+  repoFiles,
+  onOpenRepoFile,
+  activeRepoPath,
+  groupByKind = false,
+  onToggleGroupByKind,
+  groupBy,
+  onSelectGroupBy,
+  statusGroupingAvailable = false,
+  generatedFiles,
+  markdownPreviewedPaths,
   files,
+  visiblePaths,
   activeFileIndex,
   onSelectFile,
   onDoubleClickFile,
   annotations,
   viewedFiles,
-  onToggleViewed,
   hideViewedFiles = false,
   onToggleHideViewed,
+  showViewedControls = true,
+  onToggleShowViewedControls,
   enableKeyboardNav = true,
-  diffOptions,
   activeDiffType,
-  onSelectDiff,
   isLoadingDiff,
   width,
   worktrees,
   activeWorktreePath,
   onSelectWorktree,
   currentBranch,
-  availableBranches,
   selectedBase,
-  detectedBase,
   onSelectBase,
-  compareTarget,
-  recentCommits,
   jjEvologs,
   detectedEvoBase,
   stagedFiles,
+  showStageControls = true,
+  onToggleShowStageControls,
+  autoViewed,
+  onToggleAutoViewed,
+  controlsNotice,
+  changesMemory,
+  repoMemory,
   onCopyRawDiff,
   canCopyRawDiff = false,
   copyRawDiffStatus = 'idle',
@@ -152,64 +210,137 @@ export const FileTree: React.FC<FileTreeProps> = ({
   onSelectPROverview,
   isPROverviewActive = false,
   prOverviewNumber,
+  prOverviewPlatform,
   prOverviewTitle,
+  onSelectPRArtifacts,
+  isPRArtifactsActive = false,
+  prArtifactCount,
   onSelectSemanticDiff,
   isSemanticDiffActive = false,
   semanticDiffAvailable = false,
+  semanticDiffCount,
+  onSelectCallFlow,
+  isCallFlowActive = false,
+  callFlowEnabled = false,
+  callFlowCount,
+  callFlowLoading,
+  callFlowError,
   onSelectAllFiles,
   isAllFilesActive = false,
   scrollHighlightIndex,
   repoRoot,
+  sinceBaseSections,
+  snapshotId,
 }) => {
-  const isSearchVisible = !!onSearchChange && (isSearchOpen || !!searchQuery.trim());
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const isSearchVisible = !!onSearchChange && (isSearchOpen || hasSearchQuery);
 
-  const tree = useMemo(() => buildFileTree(files), [files]);
-  const allFolderPaths = useMemo(() => getAllFolderPaths(tree), [tree]);
+  const effectiveGroupBy: FileGroupBy = groupBy ?? (groupByKind ? 'kind' : 'none');
+  const statusBlocks = useMemo(
+    () => (effectiveGroupBy === 'status' && sinceBaseSections ? buildFileStatusBlocks(files, sinceBaseSections, stagedFiles, visiblePaths) : null),
+    [effectiveGroupBy, files, sinceBaseSections, stagedFiles, visiblePaths],
+  );
+  // A staged file's row carries a Staged mark (#3683), as a viewed one is
+  // dimmed: off with the header's Git add button. The Changes tree leaves it
+  // out while grouped by git status, where the Staged group already says so;
+  // All files is a plain folder tree with no Staged group, so it keeps it.
+  const repoStagedFiles = showStageControls ? stagedFiles : undefined;
+  const rowStagedFiles = statusBlocks ? undefined : repoStagedFiles;
+  const kindBlocks = useMemo(
+    () => (effectiveGroupBy === 'kind' ? buildFileKindBlocks(files, generatedFiles, visiblePaths) : null),
+    [files, effectiveGroupBy, generatedFiles, visiblePaths],
+  );
+  const blocks = useMemo<FileGroupBlock[] | null>(() => {
+    if (statusBlocks) {
+      return statusBlocks.map((block) => ({
+        key: block.status,
+        group: 'status',
+        label: FILE_STATUS_LABELS[block.status],
+        tooltip: FILE_STATUS_COVERS[block.status],
+        tree: block.tree,
+        paths: block.paths,
+        additions: block.additions,
+        deletions: block.deletions,
+      }));
+    }
+    if (kindBlocks) {
+      return kindBlocks.map((block) => ({
+        key: block.kind,
+        group: 'kind',
+        label: FILE_KIND_LABELS[block.kind],
+        icon: <FileKindIcon kind={block.kind} />,
+        tooltip: KIND_COVERS[block.kind],
+        tree: block.tree,
+        paths: block.paths,
+        additions: block.additions,
+        deletions: block.deletions,
+      }));
+    }
+    return null;
+  }, [statusBlocks, kindBlocks]);
+  const tree = useMemo(() => (blocks ? blocks.flatMap((block) => block.tree) : buildFileTree(files, visiblePaths)), [files, blocks, visiblePaths]);
+  const plainTree = useMemo(() => (blocks ? [] : tree), [blocks, tree]);
+
+  const getSectionEntry = useMemo(() => {
+    if (!sinceBaseSections) return undefined;
+    return (filePath: string) => sinceBaseSections.files[filePath];
+  }, [sinceBaseSections]);
   const visualOrder = useMemo(() => getVisualFileOrder(tree), [tree]);
 
   // Keyboard navigation: j/k or arrow keys
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (!enableKeyboardNav) return;
+  const handleKeyDown = useCallback(
+    (e: KeyboardEvent) => {
+      if (!enableKeyboardNav || e.defaultPrevented) return;
 
-    // Don't interfere with input fields
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
-      return;
-    }
-
-    // Yield keyboard nav when a floating overlay owns the focus — Radix
-    // DropdownMenu / Popover / Dialog handle arrow keys themselves, and the
-    // old native <select> used to absorb these natively. `data-radix-popper-
-    // content-wrapper` is Radix's shared wrapper for every floating primitive
-    // (Popover, DropdownMenu, Tooltip, HoverCard), so it catches the base
-    // picker and worktree picker in addition to role-based dialogs/menus.
-    const active = document.activeElement;
-    if (
-      active instanceof HTMLElement &&
-      active.closest('[role="menu"], [role="dialog"], [role="listbox"], [data-radix-popper-content-wrapper]')
-    ) {
-      return;
-    }
-
-    const visualPos = visualOrder.indexOf(activeFileIndex);
-
-    if (e.key === 'j' || e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (visualPos < visualOrder.length - 1) {
-        onSelectFile(visualOrder[visualPos + 1]);
+      // Don't interfere with input fields. composedPath()[0] pierces shadow DOM
+      // (same guard as AllFilesCodeView): window-level e.target retargets to the
+      // shadow HOST, so keystrokes in the Pierre editor's contenteditable (edit
+      // sessions) would otherwise read as non-editable and Home/End/arrows would
+      // switch files mid-edit.
+      const origin = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null;
+      if (origin && (origin.tagName === 'INPUT' || origin.tagName === 'TEXTAREA' || origin.isContentEditable)) {
+        return;
       }
-    } else if (e.key === 'k' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (visualPos > 0) {
-        onSelectFile(visualOrder[visualPos - 1]);
+
+      // Yield keyboard nav when a floating overlay owns the focus — Base UI
+      // Menu / Popover / Dialog handle arrow keys themselves, and the old
+      // native <select> used to absorb these natively. Base UI popups carry
+      // ARIA roles directly (Menu.Popup role="menu", Popover.Popup
+      // role="dialog"), so the role selectors catch the base picker and
+      // worktree picker as well as dialogs/menus.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && active.closest('[role="menu"], [role="dialog"], [role="listbox"]')) {
+        return;
       }
-    } else if (e.key === 'Home') {
-      e.preventDefault();
-      onSelectFile(visualOrder[0]);
-    } else if (e.key === 'End') {
-      e.preventDefault();
-      onSelectFile(visualOrder[visualOrder.length - 1]);
-    }
-  }, [enableKeyboardNav, activeFileIndex, visualOrder, onSelectFile]);
+
+      if (e.composedPath?.().some((node) => node instanceof HTMLElement && (node.hasAttribute('data-changes-tree') || node.hasAttribute('data-repo-file-tree')))) return;
+
+      const visualPos = visualOrder.indexOf(activeFileIndex);
+
+      const select = (index: number) => {
+        onSelectFile(index);
+        focusFileHeaderWhenLost(files[index]?.path);
+      };
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (visualPos < visualOrder.length - 1) {
+          select(visualOrder[visualPos + 1]);
+        }
+      } else if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (visualPos > 0) {
+          select(visualOrder[visualPos - 1]);
+        }
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        select(visualOrder[0]);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        select(visualOrder[visualOrder.length - 1]);
+      }
+    },
+    [enableKeyboardNav, activeFileIndex, visualOrder, onSelectFile, files],
+  );
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -224,199 +355,172 @@ export const FileTree: React.FC<FileTreeProps> = ({
     return map;
   }, [annotations]);
 
-  const getAnnotationCount = useCallback((filePath: string) => {
-    return annotationCountMap.get(filePath) ?? 0;
-  }, [annotationCountMap]);
-
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set(allFolderPaths));
-  const [prevTree, setPrevTree] = useState(tree);
-
-  // Expand all folders when tree changes (initial render + diff switch)
-  if (tree !== prevTree) {
-    setPrevTree(tree);
-    setExpandedFolders(new Set(allFolderPaths));
-  }
-
-  // Auto-expand ancestors of the active file so j/k nav always reveals the target
-  useEffect(() => {
-    if (files[activeFileIndex]) {
-      const ancestors = getAncestorPaths(files[activeFileIndex].path);
-      setExpandedFolders(prev => {
-        const missing = ancestors.filter(p => !prev.has(p));
-        if (missing.length === 0) return prev;
-        const next = new Set(prev);
-        for (const p of missing) next.add(p);
-        return next;
-      });
-    }
-  }, [activeFileIndex, files]);
-
-  const handleToggleFolder = useCallback((path: string) => {
-    setExpandedFolders(prev => {
-      const next = new Set(prev);
-      if (next.has(path)) {
-        next.delete(path);
-      } else {
-        next.add(path);
-      }
-      return next;
-    });
-  }, []);
-
-  const areAllFoldersExpanded = allFolderPaths.length > 0 && allFolderPaths.every(path => expandedFolders.has(path));
-
+  const changesTreeRef = useRef<ChangesTreeHandle>(null);
+  const touchRows = useCompactTouchLayout();
+  const treeMounts = useAfterFirstCode();
+  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const allFolderPaths = useMemo(() => getAllFolderPaths(tree), [tree]);
   const handleToggleAllFolders = useCallback(() => {
-    setExpandedFolders(areAllFoldersExpanded ? new Set() : new Set(allFolderPaths));
-  }, [allFolderPaths, areAllFoldersExpanded]);
+    const next = !foldersExpanded;
+    setFoldersExpanded(next);
+    changesTreeRef.current?.setAllFoldersExpanded(next);
+  }, [foldersExpanded]);
 
-  return (
-    <aside className="border-r border-border/50 bg-card/30 flex flex-col flex-shrink-0 overflow-hidden" style={{ width: width ?? 256 }}>
-      {/* Header — panel label left, controls right. The viewed counter sits
-          immediately AFTER the hide-viewed eye toggle it relates to. */}
-      <div className="px-3 flex items-center border-b border-border/50" style={{ height: 'var(--panel-header-h)' }}>
-        <div className="w-full flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-            {searchQuery.trim() ? 'Results' : 'Files'}
-          </span>
-          <div className="flex items-center gap-1.5">
-            {stagedFiles && stagedFiles.size > 0 && (
-              <span className="text-xs text-primary font-medium">
-                {stagedFiles.size} added
-              </span>
-            )}
-            {onOpenSearch && (
-              <button
-                onClick={onOpenSearch}
-                className={`p-1 rounded transition-colors ${isSearchVisible ? 'bg-primary/15 text-primary' : 'hover:bg-muted text-muted-foreground'}`}
-                title="Search diff (Cmd/Ctrl+F)"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35m1.85-5.15a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
-                </svg>
-              </button>
-            )}
-            <button
-              onClick={handleToggleAllFolders}
-              disabled={allFolderPaths.length === 0}
-              className="p-1 rounded transition-colors hover:bg-muted text-muted-foreground disabled:opacity-50 disabled:cursor-not-allowed"
-              title={areAllFoldersExpanded ? 'Collapse all folders' : 'Expand all folders'}
-            >
-              {areAllFoldersExpanded ? (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 2l7 6 7-6" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 22l7-6 7 6" />
-                </svg>
-              ) : (
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 8l7-6 7 6" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 16l7 6 7-6" />
-                </svg>
-              )}
-            </button>
-            {onToggleHideViewed && (
-              <button
-                onClick={onToggleHideViewed}
-                className={`p-1 rounded transition-colors ${hideViewedFiles ? 'bg-primary/15 text-primary' : 'hover:bg-muted text-muted-foreground'}`}
-                title={hideViewedFiles ? "Show viewed files" : "Hide viewed files"}
-              >
-                {hideViewedFiles ? (
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                  </svg>
-                ) : (
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                  </svg>
-                )}
-              </button>
-            )}
-            <span className="text-xs text-muted-foreground">
-              {viewedFiles.size}/{files.length}
-            </span>
-          </div>
-        </div>
-      </div>
+  // --- All files -----------------------------------------------------------
+  const showAllFiles = treeScope === 'all' && !!repoFiles;
+  const repoState = repoFiles?.state;
+  const repoReady = repoState?.status === 'ready' ? repoState : null;
+  const repoTreeRef = useRef<RepoTreeHandle>(null);
+  const [repoFoldersOpen, setRepoFoldersOpen] = useState(true);
+  const toggleAllRepoFolders = useCallback(() => {
+    const next = !repoFoldersOpen;
+    setRepoFoldersOpen(next);
+    repoTreeRef.current?.setAllFoldersExpanded(next);
+  }, [repoFoldersOpen]);
+  const scrollAreaRef = useRef<OverlayScrollAreaHandle>(null);
 
-      {/* Search input */}
-      {isSearchVisible && (
-        <div className="px-2 flex items-center border-b border-border/50" style={{ height: 'var(--panel-header-h)' }}>
-          <div className="relative flex-1">
-            <svg className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/60 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35m1.85-5.15a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
-            </svg>
-            <input
-              ref={searchInputRef}
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
-                  e.preventDefault();
-                  return;
-                }
-                if (e.key === 'Enter' && searchMatches.length > 0 && !isSearchPending) {
-                  e.preventDefault();
-                  onStepSearchMatch?.(e.shiftKey ? -1 : 1);
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  if (searchQuery) {
-                    onSearchClear?.();
-                  } else {
-                    onSearchClose?.();
-                    (e.target as HTMLInputElement).blur();
-                  }
-                }
-              }}
-              placeholder="Search diff..."
-              className="w-full pl-7 py-1.5 pr-7 bg-muted rounded text-xs text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:ring-1 focus:ring-primary/50"
-            />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              {searchQuery.trim() && !isSearchPending && (
-                <span className="text-[10px] text-muted-foreground/40 tabular-nums">
-                  {searchMatches.length}
-                </span>
-              )}
-              <button
-                onClick={searchQuery ? onSearchClear : onSearchClose}
-                className="p-0.5 rounded hover:bg-background/50 text-muted-foreground hover:text-foreground transition-colors"
-                title={searchQuery ? 'Clear search' : 'Close search'}
-              >
-                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-          </div>
+  const reviewState = useReviewStateOptional();
+  const phoneFolds = !!reviewState?.isCompactTouchLayout && !!isAllFilesActive;
+  const panelWidth = width ?? 256;
+  const totalAdditions = files.reduce((sum, file) => sum + file.additions, 0);
+  const totalDeletions = files.reduce((sum, file) => sum + file.deletions, 0);
+  const { hiddenFiles, panelPointerProps } = useHiddenViewedFiles(viewedFiles, hideViewedFiles);
+
+  const panelControls = (
+    <PanelControlsRow
+      scope={header ? <ScopeSwitch model={header} width={panelWidth} progress={{ viewed: viewedFiles.size, total: files.length, staged: stagedFiles.size, showViewed: showViewedControls !== false }} /> : undefined}
+      stagedCount={stagedFiles.size}
+      isSearchVisible={isSearchVisible}
+      onOpenSearch={onOpenSearch}
+      onCloseSearch={hasSearchQuery ? onSearchClear : onSearchClose}
+      onToggleAllFolders={showAllFiles ? toggleAllRepoFolders : handleToggleAllFolders}
+      areAllFoldersExpanded={showAllFiles ? repoFoldersOpen : foldersExpanded}
+      collapseDisabled={showAllFiles ? !repoReady : allFolderPaths.length === 0}
+      onToggleHideViewed={onToggleHideViewed}
+      hideViewedFiles={hideViewedFiles}
+      onToggleFilesCollapsed={phoneFolds ? reviewState!.onToggleAllFilesCollapsed : undefined}
+      filesCollapsed={reviewState?.allFilesAllCollapsed}
+      viewedCount={viewedFiles.size}
+      totalCount={files.length}
+      onCopyRawDiff={onCopyRawDiff}
+      canCopyRawDiff={canCopyRawDiff}
+      copyRawDiffStatus={copyRawDiffStatus}
+      showViewedControls={showViewedControls}
+      onToggleShowViewedControls={onToggleShowViewedControls}
+      showStageControls={showStageControls}
+      onToggleShowStageControls={onToggleShowStageControls}
+      autoViewed={autoViewed}
+      onToggleAutoViewed={onToggleAutoViewed}
+      notice={controlsNotice}
+      groupByKind={groupByKind}
+      onToggleGroupByKind={onToggleGroupByKind}
+      groupBy={onSelectGroupBy ? effectiveGroupBy : undefined}
+      onSelectGroupBy={onSelectGroupBy}
+      statusGroupingAvailable={statusGroupingAvailable}
+    />
+  );
+
+  const rowActiveIndex =
+    isAllFilesActive || isSemanticDiffActive || isCallFlowActive || isPROverviewActive || isPRArtifactsActive
+      ? -1
+      : activeFileIndex;
+  const treeActivePath =
+    rowActiveIndex >= 0 ? files[rowActiveIndex]?.path ?? null : isAllFilesActive && scrollHighlightIndex != null ? files[scrollHighlightIndex]?.path ?? null : null;
+  const annotationCounts = annotationCountMap;
+  const noFilterMatches = visiblePaths?.size === 0 && (
+    !showAllFiles || hasSearchQuery || (!!repoReady && !repoFiles?.filtering &&
+      (repoReady.paths?.length ?? repoReady.dirs.get('')?.length) === 0)
+  );
+  const showChangesTree = !hasSearchQuery && !showAllFiles;
+  const showRepoTree = !hasSearchQuery && showAllFiles && !!repoReady;
+  const showTree = showChangesTree || showRepoTree;
+  const [repoVisited, setRepoVisited] = useState(false);
+  useEffect(() => {
+    if (showRepoTree) setRepoVisited(true);
+  }, [showRepoTree]);
+
+  const searchField = isSearchVisible ? (
+    <PanelSearchField
+      inputRef={searchInputRef}
+      query={searchQuery}
+      resultCount={searchMatches.length}
+      isPending={isSearchPending}
+      onChange={(value) => onSearchChange?.(value)}
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+          event.preventDefault();
+          return;
+        }
+        if (holdsImeEscape(event)) return;
+        if (event.key === 'Enter' && searchMatches.length > 0 && !isSearchPending && !isImeCompositionKey(event)) {
+          event.preventDefault();
+          onStepSearchMatch?.(event.shiftKey ? -1 : 1);
+        }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (searchQuery) {
+            onSearchClear?.();
+          } else {
+            onSearchClose?.();
+            event.currentTarget.blur();
+          }
+        }
+      }}
+      onClear={onSearchClear}
+      onClose={onSearchClose}
+    />
+  ) : null;
+
+  const fileFilter = header?.fileFilterInput;
+  const filterInTree = showTree && !isSearchVisible;
+  const filterControls = fileFilter ? (
+    <ReviewFileFilterControls
+      input={fileFilter}
+      active={header?.fileFilterActive ?? false}
+      shown={visiblePaths?.size}
+      total={files.length}
+      renderRow={filterInTree ? undefined : (toggle) => (
+        <div className="flex items-center justify-end gap-1">
+          {searchField && <div className="min-w-0 flex-1">{searchField}</div>}
+          {toggle}
         </div>
       )}
+    />
+  ) : null;
+  const filterEmptyState = noFilterMatches && fileFilter ? (
+    <NoMatchingReviewFiles onClear={fileFilter.clear} />
+  ) : null;
+  const searchAccessory = filterInTree && filterControls ? (
+    <ReviewTreeSearchAccessory>
+      {filterControls}
+      {filterEmptyState && (
+        <div className="z-10 col-span-full row-start-3 self-start">
+          {filterEmptyState}
+        </div>
+      )}
+    </ReviewTreeSearchAccessory>
+  ) : undefined;
 
-      {/* Worktree + diff selectors — combined row when both present */}
-      {((worktrees && worktrees.length > 0 && onSelectWorktree) || (diffOptions && diffOptions.length > 0 && onSelectDiff)) && (
-        <div className="px-2 py-1.5 border-b border-border/30 flex gap-2">
-          {worktrees && worktrees.length > 0 && onSelectWorktree && (
-            <div className="flex-1 min-w-0">
-              <WorktreePicker
-                worktrees={worktrees}
-                activeWorktreePath={activeWorktreePath ?? null}
-                currentBranch={currentBranch}
-                onSelect={onSelectWorktree}
-                disabled={isLoadingDiff}
-              />
-            </div>
-          )}
-          {diffOptions && diffOptions.length > 0 && onSelectDiff && (
-            <div className="flex-1 min-w-0">
-              <DiffTypePicker
-                options={diffOptions}
-                activeDiffType={activeDiffType || 'uncommitted'}
-                onSelect={onSelectDiff}
-                isLoading={isLoadingDiff}
-                hasBasePicker={!!onSelectBase && !!availableBranches}
-              />
-            </div>
-          )}
+  return (
+    <aside
+      data-review-sidebar=""
+      {...compactRowsProps(panelWidth)}
+      {...panelPointerProps}
+      className="review-sidebar border-r flex flex-col flex-shrink-0 overflow-hidden"
+      style={{ width: panelWidth }}
+    >
+      {header && <ReviewPanelHeader model={header} width={panelWidth} showFileFilter={false} />}
+
+      {/* Worktree picker */}
+      {worktrees && worktrees.length > 0 && onSelectWorktree && (
+        <div className="px-2 py-1.5 border-b border-border/30">
+          <WorktreePicker
+            worktrees={worktrees}
+            activeWorktreePath={activeWorktreePath ?? null}
+            currentBranch={currentBranch}
+            onSelect={onSelectWorktree}
+            disabled={isLoadingDiff}
+          />
         </div>
       )}
 
@@ -428,7 +532,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
         jjEvologs.length >= 2 &&
         detectedEvoBase && (
           <div className="px-2 py-1.5 border-b border-border/30 flex items-center gap-2">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground flex-shrink-0">
+            <span className="text-xs text-muted-foreground flex-shrink-0">
               from evolution
             </span>
             <div className="flex-1 min-w-0">
@@ -443,151 +547,210 @@ export const FileTree: React.FC<FileTreeProps> = ({
           </div>
         )}
 
-      {/* Compare target picker — only relevant for base-dependent diff types (not evolog) */}
-      {activeDiffType !== 'jj-evolog' &&
-        onSelectBase &&
-        selectedBase &&
-        detectedBase &&
-        availableBranches &&
-        activeDiffType &&
-        compareTarget?.diffTypes.includes(activeDiffType) && (
-          <div className="px-2 py-1.5 border-b border-border/30 flex items-center gap-2">
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground flex-shrink-0">
-              {compareTarget.picker.rowLabel}
-            </span>
-            <div className="flex-1 min-w-0">
-              <BaseBranchPicker
-                availableBranches={availableBranches}
-                selectedBase={selectedBase}
-                detectedBase={detectedBase}
-                onSelectBase={onSelectBase}
-                disabled={isLoadingDiff}
-                copy={compareTarget.picker}
-                recentCommits={recentCommits}
-              />
-            </div>
-          </div>
-        )}
-
-      {/* File tree or search results */}
-      <OverlayScrollArea className="flex-1 min-h-0">
-      <div className="px-1 py-1">
-        {searchQuery.trim() ? (
-          isSearchPending ? (
-            <div className="py-6 text-center text-xs text-muted-foreground/50">
-              Searching…
-            </div>
-          ) : searchGroups.length > 0 ? (
-            searchGroups.map((group) => (
-              <SearchFileGroup
-                key={group.filePath}
-                group={group}
-                searchQuery={searchQuery}
-                activeSearchMatchId={activeSearchMatchId ?? null}
-                onSelectMatch={onSelectSearchMatch}
-              />
-            ))
-          ) : (
-            <div className="py-6 text-center text-xs text-muted-foreground/50">
-              No matches found
-            </div>
-          )
-        ) : (
-          <>
+      {/* The list: the nav rows scroll with it; the tools and progress rows
+          stick to its top. Then the file tree, All files or search results. */}
+      <OverlayScrollArea ref={scrollAreaRef} className={showTree ? 'flex-none' : 'flex-1 min-h-0'}>
+        <div
+          {...reviewPanelBodyProps(header)}
+          data-review-panel-list=""
+          data-review-file-filter={fileFilter ? '' : undefined}
+          className={searchAccessory ? 'px-2' : 'px-2 pb-1'}
+          style={countColumnVars(totalAdditions, totalDeletions)}
+        >
+          <nav
+            aria-label="Review views"
+            className={`flex flex-col empty:hidden ${fileFilter ? '' : 'pb-1'}`}
+            data-review-views-nav=""
+          >
+          {onSelectAllFiles && files.length > 0 && (
+            <AllChangesRow
+              active={isAllFilesActive}
+              onClick={onSelectAllFiles}
+              additions={totalAdditions}
+              deletions={totalDeletions}
+            />
+          )}
           {prOverviewNumber && prOverviewTitle && onSelectPROverview && (
             <SidebarActionRow
               active={isPROverviewActive}
               onClick={onSelectPROverview}
               title={`${prOverviewNumber} · ${prOverviewTitle}`}
             >
-              <GitHubIcon className="w-3.5 h-3.5 flex-shrink-0" />
+              <PRPlatformIcon platform={prOverviewPlatform ?? 'github'} className="w-3.5 h-3.5 flex-shrink-0" />
               <span className="font-mono flex-shrink-0">{prOverviewNumber}</span>
               <span className="truncate text-muted-foreground/80">{prOverviewTitle}</span>
             </SidebarActionRow>
           )}
-          {semanticDiffAvailable && onSelectSemanticDiff && (
-            <SidebarActionRow active={isSemanticDiffActive} onClick={onSelectSemanticDiff}>
-              <span className="w-3.5 h-3.5 flex flex-shrink-0 items-center justify-center" aria-hidden="true">∆</span>
-              <span>Semantic diff</span>
-            </SidebarActionRow>
-          )}
-          {onSelectAllFiles && (
-            <SidebarActionRow active={isAllFilesActive} onClick={onSelectAllFiles}>
-              <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M6 6.878V6a2.25 2.25 0 012.25-2.25h7.5A2.25 2.25 0 0118 6v.878m-12 0c.235-.083.487-.128.75-.128h10.5c.263 0 .515.045.75.128m-12 0A2.25 2.25 0 004.5 9v.878m13.5-3A2.25 2.25 0 0119.5 9v.878m-13.5 0A2.25 2.25 0 003 12v3a2.25 2.25 0 002.25 2.25h13.5A2.25 2.25 0 0021 15v-3a2.25 2.25 0 00-2.25-2.25m-13.5 0h13.5" />
-              </svg>
-              <span>All files</span>
-              <span className="ml-auto text-[10px] tabular-nums opacity-60">
-                <span className="text-green-500">+{files.reduce((s, f) => s + f.additions, 0)}</span>
-                {' '}
-                <span className="text-red-500">-{files.reduce((s, f) => s + f.deletions, 0)}</span>
+          {onSelectPRArtifacts && prArtifactCount !== undefined && (
+            <SidebarActionRow
+              active={isPRArtifactsActive}
+              onClick={onSelectPRArtifacts}
+              title="View attachments shared in this pull request or merge request"
+            >
+              <Paperclip className="w-3.5 h-3.5 flex-shrink-0" />
+              <span>Artifacts</span>
+              <span className="ml-auto rounded bg-muted px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted-foreground" data-nav-count="">
+                {prArtifactCount}
               </span>
             </SidebarActionRow>
           )}
-          {tree.map(node => (
-            <FileTreeNodeItem
-              key={node.type === 'file' ? node.path : `folder:${node.path}`}
-              node={node}
-              expandedFolders={expandedFolders}
-              onToggleFolder={handleToggleFolder}
-              activeFileIndex={isAllFilesActive || isSemanticDiffActive || isPROverviewActive ? -1 : activeFileIndex}
-              scrollHighlightIndex={isAllFilesActive ? scrollHighlightIndex : undefined}
+          {semanticDiffAvailable && onSelectSemanticDiff && (
+            <SemanticDiffRow active={isSemanticDiffActive} onClick={onSelectSemanticDiff} count={semanticDiffCount} />
+          )}
+          {callFlowEnabled && onSelectCallFlow && (
+            <CallFlowRow
+              active={isCallFlowActive}
+              onClick={onSelectCallFlow}
+              count={callFlowCount}
+              loading={callFlowLoading}
+              error={callFlowError}
+            />
+          )}
+          </nav>
+          {panelControls}
+          {searchAccessory ? null : filterControls ?? searchField}
+          {showAllFiles && repoFiles?.filtering && repoReady && !hasSearchQuery && (
+            <div className="px-2 py-1 text-xs text-muted-foreground" role="status">Filtering files…</div>
+          )}
+
+          {!filterInTree && filterEmptyState ? filterEmptyState : hasSearchQuery ? (
+            isSearchPending ? (
+              <div className="py-6 text-center text-xs text-muted-foreground/50">Searching…</div>
+            ) : searchGroups.length > 0 ? (
+              searchGroups.map((group) => (
+                <SearchFileGroup
+                  key={group.filePath}
+                  group={group}
+                  searchQuery={searchQuery}
+                  activeSearchMatchId={activeSearchMatchId ?? null}
+                  onSelectMatch={onSelectSearchMatch}
+                />
+              ))
+            ) : (
+              <div className="py-6 text-center text-xs text-muted-foreground/50">No matches found</div>
+            )
+          ) : showAllFiles && !repoReady ? (
+            <RepoListingPlaceholder state={repoState} onRetry={repoFiles?.reload} />
+          ) : null}
+        </div>
+      </OverlayScrollArea>
+      <div
+        className={showTree ? 'relative min-h-0 flex-1' : 'hidden'}
+        style={countColumnVars(totalAdditions, totalDeletions)}
+      >
+        <div
+          className={`absolute inset-0 px-2 pb-2 ${showChangesTree ? '' : 'invisible pointer-events-none'}`}
+          inert={!showChangesTree}
+          data-changes-tree-wrap=""
+        >
+          {treeMounts && <ChangesTreeView
+            key={touchRows ? 'touch' : 'pointer'}
+            touch={touchRows}
+            searchAccessory={showChangesTree ? searchAccessory : undefined}
+            handleRef={changesTreeRef}
+            grouping={blocks ? effectiveGroupBy : 'none'}
+            tree={plainTree}
+            groups={blocks}
+            initiallyFoldedGroups={INITIALLY_FOLDED}
+            activePath={treeActivePath}
+            viewedFiles={viewedFiles}
+            hiddenFiles={hiddenFiles}
+            hideViewedFiles={hideViewedFiles}
+            showViewedControls={showViewedControls}
+            stagedFiles={rowStagedFiles}
+            getSectionEntry={getSectionEntry}
+            annotationCounts={annotationCounts}
+            markdownPreviewedPaths={markdownPreviewedPaths}
+            repoRoot={repoRoot}
+            onSelectFile={onSelectFile}
+            onDoubleClickFile={onDoubleClickFile}
+            memory={changesMemory}
+          />}
+        </div>
+        {repoReady && (showRepoTree || repoVisited) && (
+          <div
+            className={`absolute inset-0 px-2 pb-2 ${showRepoTree ? '' : 'invisible pointer-events-none'}`}
+            inert={!showRepoTree}
+            data-repo-tree-wrap=""
+          >
+            <RepoTreeView
+              key={touchRows ? 'touch' : 'pointer'}
+              touch={touchRows}
+              searchAccessory={showRepoTree ? searchAccessory : undefined}
+              handleRef={repoTreeRef}
+              repo={repoReady}
+              loadDir={repoFiles!.loadDir}
+              files={files}
+              visiblePaths={visiblePaths}
+              activePath={activeRepoPath ?? treeActivePath}
+              viewedFiles={viewedFiles}
+              showViewedControls={showViewedControls}
+              stagedFiles={repoStagedFiles}
+              getSectionEntry={getSectionEntry}
+              annotationCounts={annotationCounts}
+              markdownPreviewedPaths={markdownPreviewedPaths}
+              repoRoot={repoRoot}
               onSelectFile={onSelectFile}
               onDoubleClickFile={onDoubleClickFile}
-              viewedFiles={viewedFiles}
-              onToggleViewed={onToggleViewed}
-              hideViewedFiles={hideViewedFiles}
-              getAnnotationCount={getAnnotationCount}
-              stagedFiles={stagedFiles}
-              repoRoot={repoRoot}
+              onOpenRepoFile={onOpenRepoFile}
+              snapshotId={snapshotId}
+              memory={repoMemory}
             />
-          ))}
-          </>
+          </div>
         )}
-      </div>
-      </OverlayScrollArea>
-
-      {/* Footer */}
-      <div className="px-2 py-1.5 border-t border-border/50 text-xs text-muted-foreground">
-        <div className="flex items-center justify-between">
-          {onCopyRawDiff ? (
-            <button
-              onClick={onCopyRawDiff}
-              disabled={!canCopyRawDiff}
-              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              title="Copy all raw diffs to clipboard (Cmd/Ctrl+Shift+C)"
-            >
-              {copyRawDiffStatus === 'success' ? (
-                <svg className="w-3 h-3 text-success" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              ) : copyRawDiffStatus === 'error' ? (
-                <svg className="w-3 h-3 text-destructive" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              ) : (
-                <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                </svg>
-              )}
-              {copyRawDiffStatus === 'success' ? 'Copied' : copyRawDiffStatus === 'error' ? 'Failed' : 'Copy diffs'}
-            </button>
-          ) : (
-            <span />
-          )}
-          <span className="file-stats inline-flex items-center gap-1.5">
-            <span className="additions">
-              +{files.reduce((sum, f) => sum + f.additions, 0)}
-            </span>
-            <span className="deletions">
-              -{files.reduce((sum, f) => sum + f.deletions, 0)}
-            </span>
-          </span>
-        </div>
       </div>
     </aside>
   );
 };
+
+const INITIALLY_FOLDED: ReadonlySet<string> = new Set(['generated']);
+
+/** The All files list while it loads, or why there is none. */
+export const RepoListingPlaceholder: React.FC<{ state: RepoFiles['state'] | undefined; onRetry?: () => void }> = ({ state, onRetry }) => {
+  if (!state || state.status === 'idle' || state.status === 'loading') {
+    return <div className="py-6 text-center text-xs text-muted-foreground/60" data-repo-files-loading>Listing the repository…</div>;
+  }
+  if (state.status === 'unavailable') {
+    return <div className="px-3 py-6 text-center text-xs text-muted-foreground/70" data-repo-files-unavailable={state.reason}>{state.message}</div>;
+  }
+  if (state.status === 'error') {
+    return (
+      <div className="px-3 py-6 text-center text-xs text-muted-foreground/70" data-repo-files-error>
+        <div>The repository could not be listed.</div>
+        {onRetry && (
+          <button type="button" className="mt-2 text-primary hover:underline" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  }
+  return null;
+};
+
+/** What each kind block holds (`fileKind` in packages/core/file-kind.ts),
+ *  for its heading's tooltip and spoken name. The label stays "Code"
+ *  (approved design record "review-file-kinds"); this says what it means. */
+const KIND_COVERS: Record<FileKindBlock['kind'], string> = {
+  code: 'Everything that is not a test, documentation or a generated file, config included',
+  test: 'Test files (such as *.test.ts, *_test.go, test_*.py) and files in test folders (tests, __tests__, spec, e2e, fixtures)',
+  docs: 'Documentation: Markdown and other prose, READMEs, changelogs, licences, and files in docs folders',
+  generated: 'Generated files: lockfiles, minified and source-map files, and files marked linguist-generated in .gitattributes',
+};
+
+export type FileGroupBy = 'none' | 'kind' | 'status';
+
+interface FileGroupBlock {
+  key: string;
+  group: 'kind' | 'status';
+  label: string;
+  icon?: React.ReactNode;
+  tooltip: string;
+  tree: FileTreeNode[];
+  paths: string[];
+  additions: number;
+  deletions: number;
+}
 
 // --- Search result components ---
 
@@ -598,13 +761,17 @@ function highlightQuery(text: string, query: string) {
   const parts = text.split(regex);
   // split with a capturing group puts matches at odd indices (1, 3, 5...)
   return parts.map((part, i) =>
-    i % 2 === 1
-      ? <mark key={i} className="search-match-highlight">{part}</mark>
-      : part
+    i % 2 === 1 ? (
+      <mark key={i} className="search-match-highlight">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
   );
 }
 
-const SearchFileGroup: React.FC<{
+export const SearchFileGroup: React.FC<{
   group: ReviewSearchFileGroup;
   searchQuery: string;
   activeSearchMatchId: string | null;
@@ -619,17 +786,33 @@ const SearchFileGroup: React.FC<{
       {/* File header */}
       <button
         className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded text-xs hover:bg-muted transition-colors group"
-        onClick={() => setCollapsed(prev => !prev)}
+        onClick={() => setCollapsed((prev) => !prev)}
       >
-        <svg className={`w-3 h-3 text-muted-foreground/50 transition-transform flex-shrink-0 ${collapsed ? '' : 'rotate-90'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <svg
+          className={`w-3 h-3 text-muted-foreground/50 transition-transform flex-shrink-0 ${collapsed ? '' : 'rotate-90'}`}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+        >
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
         </svg>
-        <svg className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+        <svg
+          className="w-3.5 h-3.5 text-muted-foreground/60 flex-shrink-0"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={1.5}
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
+          />
         </svg>
         <span className="truncate text-foreground font-medium">{fileName}</span>
-        {dirPath && <span className="truncate text-muted-foreground/50 text-[10px]">{dirPath}</span>}
-        <span className="ml-auto flex-shrink-0 text-[10px] text-muted-foreground/50 bg-muted rounded px-1.5 py-0.5">
+        {dirPath && <span className="truncate text-muted-foreground/50 text-xs">{dirPath}</span>}
+        <span className="ml-auto flex-shrink-0 text-xs text-muted-foreground/50 bg-muted rounded px-1.5 py-0.5">
           {group.matches.length}
         </span>
       </button>
@@ -660,20 +843,22 @@ const SearchMatchRow: React.FC<{
   isActive: boolean;
   onSelect: () => void;
 }> = ({ match, searchQuery, isActive, onSelect }) => {
-  const sideLabel = getReviewSearchSideLabel(match.side);
-  const sideColor = match.side === 'addition' ? 'text-success' : match.side === 'deletion' ? 'text-destructive' : 'text-muted-foreground/60';
+  const sideColor =
+    match.side === 'addition'
+      ? 'text-success'
+      : match.side === 'deletion'
+        ? 'text-destructive'
+        : 'text-muted-foreground/60';
 
   return (
     <button
       className={`w-full text-left px-2 py-1 rounded-sm text-xs font-mono transition-colors flex items-start gap-1.5 ${
-        isActive
-          ? 'bg-primary/15 text-foreground'
-          : 'hover:bg-muted/50 text-muted-foreground'
+        isActive ? 'bg-[var(--sidebar-fill-strong)] text-foreground' : 'hover:bg-muted/50 text-muted-foreground'
       }`}
       onClick={onSelect}
     >
       <span className="flex-shrink-0 text-muted-foreground/40 w-7 text-right tabular-nums">{match.lineNumber}</span>
-      <span className={`flex-shrink-0 w-6 text-[10px] font-semibold uppercase ${sideColor}`}>{sideLabel}</span>
+      <span className={`flex-shrink-0 w-3 text-center ${sideColor}`} title={match.side === 'addition' ? 'Added line' : match.side === 'deletion' ? 'Removed line' : 'Unchanged line'} data-search-side={match.side}>{match.side === 'addition' ? '+' : match.side === 'deletion' ? '−' : ''}</span>
       <span className="truncate leading-relaxed">{highlightQuery(match.snippet, searchQuery)}</span>
     </button>
   );

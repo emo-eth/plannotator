@@ -13,21 +13,34 @@ function getWrappedMatchIndex(matchCount: number, currentIndex: number, directio
   return (currentIndex + direction + matchCount) % matchCount;
 }
 
-export function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null;
+export function eventOrigin(event: Event): EventTarget | null {
+  return event.composedPath?.()[0] ?? event.target;
+}
+
+export function isTypingTarget(source: Event | EventTarget | null): boolean {
+  const element = (source && 'composedPath' in source ? eventOrigin(source as Event) : source) as HTMLElement | null;
   if (!element) return false;
   const tagName = element.tagName;
   return tagName === 'INPUT' || tagName === 'TEXTAREA' || element.isContentEditable;
 }
 
+export function shouldHandleReviewSearchShortcut(
+  target: EventTarget | null,
+  searchInput: HTMLInputElement | null,
+): boolean {
+  return !isTypingTarget(target) || target === searchInput;
+}
+
 interface UseReviewSearchOptions {
   files: ReviewSearchableDiffFile[];
+  visiblePaths?: ReadonlySet<string>;
   activeFilePath: string | null;
   onRevealMatch?: (match: ReviewSearchMatch) => void;
 }
 
 export function useReviewSearch({
   files,
+  visiblePaths,
   activeFilePath,
   onRevealMatch,
 }: UseReviewSearchOptions) {
@@ -53,8 +66,8 @@ export function useReviewSearch({
   const searchIndex = useMemo(() => buildSearchIndex(files), [files]);
 
   const searchMatches = useMemo(() => {
-    return findMatchesInIndex(searchIndex, debouncedSearchQuery);
-  }, [searchIndex, debouncedSearchQuery]);
+    return findMatchesInIndex(searchIndex, debouncedSearchQuery, visiblePaths);
+  }, [searchIndex, debouncedSearchQuery, visiblePaths]);
 
   const searchGroups = useMemo(() => {
     return groupReviewSearchMatches(files, searchMatches);
@@ -72,7 +85,12 @@ export function useReviewSearch({
 
   const openSearch = useCallback(() => {
     setIsSearchOpen(true);
-    requestAnimationFrame(() => searchInputRef.current?.focus());
+    requestAnimationFrame(() => {
+      const input = searchInputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+    });
   }, []);
 
   const closeSearch = useCallback(() => {
@@ -116,7 +134,10 @@ export function useReviewSearch({
     activateSearchMatch(nextMatch);
   }, [searchMatches, activeSearchMatchId, activateSearchMatch]);
 
+  const previousVisiblePaths = useRef(visiblePaths);
   useEffect(() => {
+    const scopeChanged = previousVisiblePaths.current !== visiblePaths;
+    previousVisiblePaths.current = visiblePaths;
     if (!debouncedSearchQuery.trim() || searchMatches.length === 0) {
       setActiveSearchMatchId(null);
       return;
@@ -126,9 +147,11 @@ export function useReviewSearch({
       && searchMatches.some(match => match.id === activeSearchMatchId);
 
     if (!stillExists) {
-      activateSearchMatch(searchMatches[0]);
+      // Changing the file filter should not pull the reader out of their tab.
+      if (scopeChanged) setActiveSearchMatchId(searchMatches[0].id);
+      else activateSearchMatch(searchMatches[0]);
     }
-  }, [debouncedSearchQuery, searchMatches, activeSearchMatchId, activateSearchMatch]);
+  }, [debouncedSearchQuery, searchMatches, activeSearchMatchId, activateSearchMatch, visiblePaths]);
 
   return {
     searchQuery,

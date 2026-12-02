@@ -10,89 +10,9 @@
 // Context — what the AI session knows about
 // ---------------------------------------------------------------------------
 
-/** The surface the user is interacting with when they invoke AI. */
-export type AIContextMode = "plan-review" | "code-review" | "annotate";
-
-/**
- * Describes the parent agent session that originally produced the plan or diff.
- * Used to fork conversations with full history.
- */
-export interface ParentSession {
-  /** Session ID from the host agent (e.g. Claude Code session UUID). */
-  sessionId: string;
-  /** Working directory the parent session was running in. */
-  cwd: string;
-}
-
-/**
- * Snapshot of plan-review-specific context.
- * Passed when AIContextMode is "plan-review".
- */
-export interface PlanContext {
-  /** The full plan markdown as submitted by the agent. */
-  plan: string;
-  /** Previous plan version (if this is a resubmission). */
-  previousPlan?: string;
-  /** The version number in the plan's history. */
-  version?: number;
-  /** Total number of versions in the plan's history. */
-  totalVersions?: number;
-  /** Project/repository label used for plan history. */
-  project?: string;
-  /** Annotations the user has made so far (serialised for the prompt). */
-  annotations?: string;
-}
-
-/**
- * Snapshot of code-review-specific context.
- * Passed when AIContextMode is "code-review".
- */
-export interface CodeReviewContext {
-  /** The unified diff patch. Used as a fallback when the changeset can't be
-   *  reproduced locally with a single VCS command. */
-  patch: string;
-  /** The VCS diff type (e.g. "uncommitted", "branch", "merge-base"). When set
-   *  to a git-reproducible type, the prompt tells the agent how to inspect the
-   *  changes with git instead of pasting the whole diff. */
-  diffType?: string;
-  /** The base branch/ref the diff is computed against (for branch/merge-base). */
-  base?: string;
-  /** The specific file being discussed (if scoped). */
-  filePath?: string;
-  /** The line range being discussed (if scoped). */
-  lineRange?: { start: number; end: number; side: "old" | "new" };
-  /** The code snippet being discussed (if scoped). */
-  selectedCode?: string;
-  /** Summary of annotations the user has made. */
-  annotations?: string;
-}
-
-/**
- * Snapshot of annotate-mode context.
- * Passed when AIContextMode is "annotate".
- */
-export interface AnnotateContext {
-  /** The markdown file content being annotated. */
-  content: string;
-  /** Path to the file on disk. */
-  filePath: string;
-  /** Source attribution shown in the UI, such as an original URL or filename. */
-  sourceInfo?: string;
-  /** True when the document was converted from HTML or a remote reader result. */
-  sourceConverted?: boolean;
-  /** Render mode for the annotated content. */
-  renderAs?: "markdown" | "html";
-  /** Summary of annotations the user has made. */
-  annotations?: string;
-}
-
-/**
- * Union of mode-specific contexts, discriminated by `mode`.
- */
-export type AIContext =
-  | { mode: "plan-review"; plan: PlanContext; parent?: ParentSession }
-  | { mode: "code-review"; review: CodeReviewContext; parent?: ParentSession }
-  | { mode: "annotate"; annotate: AnnotateContext; parent?: ParentSession };
+import type { AIContext, AIContextMode, PlanContext, CodeReviewContext, AnnotateContext, ParentSession } from '@plannotator/core/ai-context';
+import type { CatalogModel } from '@plannotator/core/model-catalog';
+export type { AIContext, AIContextMode, PlanContext, CodeReviewContext, AnnotateContext, ParentSession, CatalogModel };
 
 // ---------------------------------------------------------------------------
 // Messages — what streams back from the AI
@@ -127,6 +47,9 @@ export interface AIErrorMessage {
   code?: string;
 }
 
+/** An error's `code` when the provider itself says the prompt was past the model's context window (Codex's `contextWindowExceeded`). */
+export const AI_ERROR_CONTEXT_WINDOW_EXCEEDED = "context_window_exceeded";
+
 export interface AIResultMessage {
   type: "result";
   sessionId: string;
@@ -150,6 +73,17 @@ export interface AIPermissionRequestMessage {
   toolUseId: string;
 }
 
+/**
+ * Progress of a question that has not started answering yet. Only the
+ * "Ask this session" provider emits it: `waiting` while a busy session
+ * finishes its turn, `interrupting` while it is being stopped, `running`
+ * once the question was delivered.
+ */
+export interface AIStatusMessage {
+  type: "status";
+  status: "waiting" | "interrupting" | "running";
+}
+
 export interface AIUnknownMessage {
   type: "unknown";
   /** The raw message from the provider, for debugging/transparency. */
@@ -164,7 +98,27 @@ export type AIMessage =
   | AIErrorMessage
   | AIResultMessage
   | AIPermissionRequestMessage
+  | AIStatusMessage
   | AIUnknownMessage;
+
+/** Per-question options. Providers that do not understand a field ignore it. */
+export interface AIQueryOptions {
+  /**
+   * What to do when the host session is busy ("Ask this session" only):
+   * `wait` holds the question until the session is idle, `interrupt` stops
+   * the session's current work first. Absent: report `agent_busy` and let the
+   * reviewer choose.
+   */
+  busyPolicy?: "wait" | "interrupt";
+  /**
+   * "Ask this session" only: the reviewer's unsubmitted (draft) annotations,
+   * as the plain list `formatDraftAnnotationsForAsk` builds. The bridge wraps
+   * it in a read-only frame (`formatSessionAskText`), never as feedback. An
+   * empty string means the drafts sent earlier were all removed; absent means
+   * nothing changed since the session last saw them.
+   */
+  draftAnnotations?: string;
+}
 
 // ---------------------------------------------------------------------------
 // Session — a live conversation with the AI
@@ -184,7 +138,7 @@ export interface AISession {
    * Send a prompt and stream back messages.
    * The returned async iterable yields messages as they arrive.
    */
-  query(prompt: string): AsyncIterable<AIMessage>;
+  query(prompt: string, options?: AIQueryOptions): AsyncIterable<AIMessage>;
 
   /**
    * Abort the current in-flight query.
@@ -253,10 +207,17 @@ export interface CreateSessionOptions {
    */
   maxBudgetUsd?: number;
   /**
-   * Reasoning effort level (Codex only).
+   * Reasoning effort level — one of the selected model's `reasoningEfforts`.
    * Controls how much thinking the model does before responding.
    */
-  reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh";
+  reasoningEffort?: string;
+  /**
+   * A single judgment, not a conversation (the Inbox's PR risk agent): this
+   * text is the whole system prompt, and the provider gives the agent no tools
+   * and keeps no session wherever its agent allows that. The context's prompt
+   * is not used.
+   */
+  oneShot?: { systemPrompt: string };
 }
 
 /**
@@ -278,15 +239,36 @@ export interface AIProvider {
   readonly capabilities: AIProviderCapabilities;
 
   /** Available models for this provider. */
-  readonly models?: ReadonlyArray<{
-    id: string;
-    label: string;
-    default?: boolean;
-    /** Reasoning-effort options this model supports (provider-reported). */
-    reasoningEfforts?: ReadonlyArray<{ id: string; label: string }>;
-    /** The model's default reasoning effort. */
-    defaultReasoningEffort?: string;
-  }>;
+  readonly models?: ReadonlyArray<CatalogModel>;
+
+  /**
+   * Where `models` came from, for providers that start on a static fallback:
+   * `fallback` until discovery succeeds, then `discovered`. Clients use it to
+   * retry a fallback answer on a later load instead of caching it.
+   */
+  readonly modelsSource?: 'fallback' | 'discovered';
+
+  /**
+   * The installed CLI's version, captured once during model discovery (never
+   * spawned on its own). Absent until discovery has run, or when the tool
+   * did not report one.
+   */
+  readonly toolVersion?: string;
+
+  /** Display label overriding the provider-name lookup (e.g. "Ask this session · Pi"). */
+  readonly label?: string;
+
+  /**
+   * Present only on the "Ask this session" provider: the live host status,
+   * reported by `/api/ai/capabilities` so the client can default to it.
+   */
+  readonly sessionBridge?: {
+    host: string;
+    status: "ready" | "busy" | "blocked" | "gone";
+    modes: { turn: boolean; transient: boolean };
+    /** `false` only when the host never interrupts the session's work. */
+    interruptible?: false;
+  };
 
   /**
    * Create a fresh session (no parent history).
@@ -392,10 +374,22 @@ export interface PiSDKConfig extends AIProviderConfig {
   piExecutablePath?: string;
 }
 
+export interface QwenSDKConfig extends AIProviderConfig {
+  type: "qwen-sdk";
+  /**
+   * Explicit path to the qwen CLI binary.
+   * Required when running inside a compiled binary where PATH resolution
+   * doesn't work the same way (e.g., bun build --compile).
+   */
+  qwenExecutablePath?: string;
+}
+
 export interface OpenCodeConfig extends AIProviderConfig {
   type: "opencode-sdk";
   /** Hostname for the OpenCode server. Default: "127.0.0.1". */
   hostname?: string;
-  /** Port for the OpenCode server. Default: 4096. */
+  /** Port for the spawned OpenCode server. Default: 0 (OS-assigned free port). */
   port?: number;
+  /** How long Ask AI waits for the event stream's first frame before it gives up. Default: 10000 ms. */
+  firstEventTimeoutMs?: number;
 }

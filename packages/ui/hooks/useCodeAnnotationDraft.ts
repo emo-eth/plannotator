@@ -7,21 +7,53 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CodeAnnotation, Annotation, CommentAnnotation } from '../types';
+import { getDraftTransport, type DraftTransport } from './useAnnotationDraft';
+import { flushBeforeReload } from '../utils/beforeReload';
 
 const DEBOUNCE_MS = 500;
+/** Bound on one read of a switched-onto target's draft (#1590). */
+export const TARGET_LOAD_TIMEOUT_MS = 5000;
+
+/** A target-bound transport refuses to write into a different review. The host
+ * must refresh/adopt a target before saving can resume; retrying cannot fix it. */
+export class DraftTargetChangedError extends Error {
+  constructor() { super('Review draft target changed'); }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('draft load timed out')), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
 
 interface DraftData {
   codeAnnotations: CodeAnnotation[];
   descriptionAnnotations?: Annotation[];
   commentAnnotations?: CommentAnnotation[];
   viewedFiles?: string[];
+  /**
+   * Files the reviewer manually un-viewed, which auto-mark-viewed must never
+   * re-check (the "come back to this" contract). Additive and optional: a
+   * draft written before this field restores fine, and a draft carrying it is
+   * ignored gracefully by an older build.
+   *
+   * Deliberately absent from `isEmpty` and from the engagement signal — a
+   * session whose only state is suppression is still an empty draft and is
+   * still cleared, keeping #948's clear-everything semantics untouched.
+   */
+  autoViewSuppressed?: string[];
   draftGeneration?: number;
+  /**
+   * Set by the review server (never by the client) when a draft is served
+   * through its target key for a patch different from the one it was
+   * saved on (#1590). The host re-checks line comments' anchors on restore.
+   */
+  patchChanged?: boolean;
   ts: number;
-}
-
-interface MissingDraftData {
-  found?: false;
-  draftGeneration?: number;
 }
 
 function readDraftGeneration(value: unknown): number | null {
@@ -40,57 +72,170 @@ function formatTimeAgo(ts: number): string {
 }
 
 interface UseCodeAnnotationDraftOptions {
+  /** Optional target-bound transport; the configured host transport is the default. */
+  transport?: DraftTransport;
   annotations: CodeAnnotation[];
   descriptionAnnotations?: Annotation[];
   commentAnnotations?: CommentAnnotation[];
   viewedFiles: Set<string>;
+  autoViewSuppressed?: Set<string>;
   isApiMode: boolean;
   submitted: boolean;
+  /** Hosts with independent review-progress storage omit viewed state from drafts. */
+  persistViewedFiles?: boolean;
+  /** Receives the unsent items found on a target the session switched onto
+   *  in place (#1590), already filtered to ids the session neither holds nor
+   *  deleted. The host adds them to its state; autosave then saves the merge.
+   *  Called synchronously before autosave resumes. */
+  onDraftTargetMerge?: (items: CodeDraftMergeItems) => void;
+  /** Bound on one read of a switched-onto target's draft. Default
+   *  `TARGET_LOAD_TIMEOUT_MS`; exposed for tests. */
+  targetLoadTimeoutMs?: number;
+}
+
+/** Items auto-merged from a switched-onto target's draft. */
+export interface CodeDraftMergeItems {
+  annotations: CodeAnnotation[];
+  descriptionAnnotations: Annotation[];
+  commentAnnotations: CommentAnnotation[];
+  /** The server served the draft for a patch other than it was saved on. */
+  patchChanged: boolean;
+}
+
+/** Draft state a review server reports after an in-place target switch
+ *  (PR switch / PR diff-scope switch, #1590). */
+export interface CodeDraftTargetState {
+  found: boolean;
+  draftGeneration: number | null;
 }
 
 interface UseCodeAnnotationDraftResult {
+  /** Flush pending edits, then hold autosave until adoptDraftTarget resumes it. */
+  flushBeforeSwitch: () => Promise<void>;
+  /** Keep unsaved annotations in memory and offer an in-place refresh. */
+  draftTargetChanged: boolean;
   draftBanner: { count: number; viewedCount: number; timeAgo: string } | null;
-  restoreDraft: () => { annotations: CodeAnnotation[]; descriptionAnnotations: Annotation[]; commentAnnotations: CommentAnnotation[]; viewedFiles: string[] };
+  /** `patchChanged` is true when the server served the draft for a patch other
+   *  than the one it was saved on (the host re-checks line anchors). */
+  restoreDraft: () => { annotations: CodeAnnotation[]; descriptionAnnotations: Annotation[]; commentAnnotations: CommentAnnotation[]; viewedFiles: string[]; autoViewSuppressed: string[]; patchChanged: boolean };
   getDraftGeneration: () => number;
   dismissDraft: () => void;
+  /** Call with the server's `draftState` after an in-place target switch.
+   *  Raises the generation counter to the new target's floor (so saves are
+   *  not rejected against an old tombstone there) and, when that target holds
+   *  a draft, loads it and hands its new items to `onDraftTargetMerge`. Until
+   *  that one load settles (success, failure, or a newer switch) autosave does
+   *  not write under the new target, so the switch cannot overwrite a draft
+   *  it has not read yet; nothing else ever waits. */
+  adoptDraftTarget: (state: CodeDraftTargetState | undefined, transport?: DraftTransport) => void;
 }
 
 export function useCodeAnnotationDraft({
+  transport: transportOverride,
   annotations,
   descriptionAnnotations = [],
   commentAnnotations = [],
   viewedFiles,
+  autoViewSuppressed,
   isApiMode,
   submitted,
+  onDraftTargetMerge,
+  targetLoadTimeoutMs = TARGET_LOAD_TIMEOUT_MS,
+  persistViewedFiles = true,
 }: UseCodeAnnotationDraftOptions): UseCodeAnnotationDraftResult {
+  const transport = transportOverride ?? getDraftTransport();
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
+  const pendingSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const savingRef = useRef<Promise<void> | null>(null);
+  const switchPausedRef = useRef(false);
+  /** False once the host unmounted (a failed region's notice took its place, the page goes). */
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  const [draftTargetChanged, setDraftTargetChanged] = useState(false);
+  const targetChangedRef = useRef(false);
   const [draftBanner, setDraftBanner] = useState<{ count: number; viewedCount: number; timeAgo: string } | null>(null);
   const draftDataRef = useRef<DraftData | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasMountedRef = useRef(false);
   const draftGenerationRef = useRef(0);
+  const persistViewedRef = useRef(persistViewedFiles);
+  persistViewedRef.current = persistViewedFiles;
   // True once the user has actually had annotations this session. Used to decide
   // whether an empty state is a real "cleared everything" edit (persist it) vs a
   // fresh/unengaged session (leave the server alone). Keyed on annotations only —
   // see the autosave effect for why viewedFiles must not count.
   const hasHadAnnotationsRef = useRef(false);
+  // In-place switch bookkeeping (#1590). Every adoptDraftTarget call starts a
+  // new switch id; a load that resolves for an older id is ignored. While the
+  // current switch's draft load is in flight, autosave skips writing (it
+  // would overwrite a draft it has not merged yet) and remembers that it did,
+  // so settling — success, failure, or supersede — always resumes saving.
+  const switchSeqRef = useRef(0);
+  const reportTargetChanged = (error: unknown, seq: number): boolean => {
+    if (!(error instanceof DraftTargetChangedError)) return false;
+    if (seq === switchSeqRef.current) {
+      targetChangedRef.current = true;
+      setDraftTargetChanged(true);
+    }
+    return true;
+  };
+  const awaitingTargetLoadRef = useRef(false);
+  const skippedWhileAwaitingRef = useRef(false);
+  // The switched-onto target's draft could not be read (both attempts failed
+  // or timed out). Autosave then does not write under that target — it would
+  // overwrite a draft nobody has seen — and instead retries the read on each
+  // save attempt; a successful read (or the next switch) clears it.
+  const targetUnreadableRef = useRef(false);
+  // Kicks a read of the current target's draft; set by adoptDraftTarget.
+  const retryTargetLoadRef = useRef<(() => void) | null>(null);
+  const [saveNudge, setSaveNudge] = useState(0);
+  const loadTimeoutRef = useRef(targetLoadTimeoutMs);
+  loadTimeoutRef.current = targetLoadTimeoutMs;
+  const onMergeRef = useRef(onDraftTargetMerge);
+  onMergeRef.current = onDraftTargetMerge;
+  const latestRef = useRef({ annotations, descriptionAnnotations, commentAnnotations });
+  latestRef.current = { annotations, descriptionAnnotations, commentAnnotations };
+  // Ids the reviewer removed during this session, so a later merge offer
+  // (switching back onto a target saved before the removal) never brings a
+  // deleted comment back. Re-adding an id (undo) clears it again.
+  const removedIdsRef = useRef(new Set<string>());
+  const seenIdsRef = useRef(new Set<string>());
+  {
+    const nowIds = new Set<string>([
+      ...annotations.map((a) => a.id),
+      ...descriptionAnnotations.map((a) => a.id),
+      ...commentAnnotations.map((a) => a.id),
+    ]);
+    for (const id of seenIdsRef.current) if (!nowIds.has(id)) removedIdsRef.current.add(id);
+    for (const id of nowIds) removedIdsRef.current.delete(id);
+    seenIdsRef.current = nowIds;
+  }
 
   // Load draft on mount
   useEffect(() => {
     if (!isApiMode) return;
+    const seq = switchSeqRef.current;
+    let cancelled = false;
 
-    fetch('/api/draft')
-      .then(async res => {
-        const data = await res.json().catch(() => null) as DraftData | MissingDraftData | null;
-        if (!res.ok) {
-          const generation = readDraftGeneration((data as MissingDraftData | null)?.draftGeneration);
-          if (generation !== null) {
-            draftGenerationRef.current = Math.max(draftGenerationRef.current, generation);
-          }
-          return null;
+    transportRef.current.load()
+      .then(({ data, generation }) => {
+        if (cancelled || seq !== switchSeqRef.current) return null;
+        if (generation !== null) {
+          draftGenerationRef.current = Math.max(draftGenerationRef.current, generation);
         }
-        return data;
+        return data as DraftData | null;
       })
       .then((data: DraftData | null) => {
+        if (cancelled || seq !== switchSeqRef.current) return;
+        // Keep even a viewed-only draft while independent progress support is
+        // unresolved; a failed/unsupported load may need to offer it later.
+        draftDataRef.current = data;
         const generation = readDraftGeneration(data?.draftGeneration);
         if (generation !== null) {
           draftGenerationRef.current = Math.max(draftGenerationRef.current, generation);
@@ -98,7 +243,7 @@ export function useCodeAnnotationDraft({
         const annotationCount = (Array.isArray(data?.codeAnnotations) ? data.codeAnnotations.length : 0)
           + (Array.isArray(data?.descriptionAnnotations) ? data.descriptionAnnotations.length : 0)
           + (Array.isArray(data?.commentAnnotations) ? data.commentAnnotations.length : 0);
-        const viewedCount = Array.isArray(data?.viewedFiles) ? data.viewedFiles.length : 0;
+        const viewedCount = persistViewedRef.current && Array.isArray(data?.viewedFiles) ? data.viewedFiles.length : 0;
         if (annotationCount > 0 || viewedCount > 0) {
           draftDataRef.current = data;
           setDraftBanner({
@@ -109,10 +254,23 @@ export function useCodeAnnotationDraft({
         }
         hasMountedRef.current = true;
       })
-      .catch(() => {
-        hasMountedRef.current = true;
+      .catch((error) => {
+        if (!cancelled && seq === switchSeqRef.current) {
+          reportTargetChanged(error, seq);
+          hasMountedRef.current = true;
+        }
       });
+    return () => { cancelled = true; };
   }, [isApiMode]);
+
+  useEffect(() => {
+    const data = draftDataRef.current;
+    if (!data) return;
+    const count = (data.codeAnnotations?.length ?? 0)
+      + (data.descriptionAnnotations?.length ?? 0) + (data.commentAnnotations?.length ?? 0);
+    const viewedCount = persistViewedFiles ? data.viewedFiles?.length ?? 0 : 0;
+    setDraftBanner(count || viewedCount ? { count, viewedCount, timeAgo: formatTimeAgo(data.ts || 0) } : null);
+  }, [persistViewedFiles]);
 
   // Debounced auto-save on annotation/viewed changes
   useEffect(() => {
@@ -128,7 +286,7 @@ export function useCodeAnnotationDraft({
     //     via `allAnnotations` and have their own lifecycle, separate from the draft.
     if (annotations.some((a) => !a.source) || descriptionAnnotations.length > 0 || commentAnnotations.length > 0) hasHadAnnotationsRef.current = true;
 
-    const isEmpty = annotations.length === 0 && descriptionAnnotations.length === 0 && commentAnnotations.length === 0 && viewedFiles.size === 0;
+    const isEmpty = annotations.length === 0 && descriptionAnnotations.length === 0 && commentAnnotations.length === 0 && (!persistViewedFiles || viewedFiles.size === 0);
     // Leave the server alone for an empty state until the user has actually had
     // annotations this session. This preserves an unrestored draft sitting on disk
     // at mount (the draft-recovery banner can still offer it).
@@ -136,17 +294,29 @@ export function useCodeAnnotationDraft({
 
     if (timerRef.current) clearTimeout(timerRef.current);
 
-    timerRef.current = setTimeout(() => {
+    const seq = switchSeqRef.current;
+    const persist = async () => {
+      if (targetChangedRef.current) return;
+      // The switched-onto target's draft is still loading: writing now would
+      // overwrite it unread. Settling the load re-runs this effect.
+      if (awaitingTargetLoadRef.current) {
+        skippedWhileAwaitingRef.current = true;
+        return;
+      }
+      if (targetUnreadableRef.current) {
+        skippedWhileAwaitingRef.current = true;
+        retryTargetLoadRef.current?.();
+        return;
+      }
       const draftGeneration = draftGenerationRef.current + 1;
       draftGenerationRef.current = draftGeneration;
 
       if (isEmpty) {
         // The user cleared everything (#948). Delete the draft with a generation
         // tombstone so it can't resurface on refresh and a late save can't revive
-        // it. Mirrors useAnnotationDraft.persistNow.
-        fetch(`/api/draft?generation=${draftGeneration}`, { method: 'DELETE' }).catch(() => {
-          // Silent failure
-        });
+        // it. Mirrors useAnnotationDraft.persistNow — routed through the draft
+        // transport seam so a host backend tombstones its own stored draft too.
+        await transport.remove(draftGeneration, { keepalive: false });
         return;
       }
 
@@ -154,29 +324,72 @@ export function useCodeAnnotationDraft({
         codeAnnotations: annotations,
         descriptionAnnotations,
         commentAnnotations,
-        viewedFiles: [...viewedFiles],
+        ...(persistViewedFiles ? { viewedFiles: [...viewedFiles] } : {}),
+        ...(persistViewedFiles && autoViewSuppressed && autoViewSuppressed.size > 0
+          ? { autoViewSuppressed: [...autoViewSuppressed] }
+          : {}),
         draftGeneration,
         ts: Date.now(),
       };
 
-      fetch('/api/draft', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      }).catch(() => {
-        // Silent failure
-      });
+      await transport.save(payload, { keepalive: false });
+    };
+    const save = async () => {
+      try { await persist(); } catch (error) {
+        reportTargetChanged(error, seq);
+        throw error;
+      }
+    };
+    pendingSaveRef.current = save;
+    timerRef.current = setTimeout(() => {
+      if (switchPausedRef.current) return;
+      pendingSaveRef.current = null;
+      savingRef.current = save();
+      savingRef.current.catch(() => {});
     }, DEBOUNCE_MS);
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
+      const waiting = pendingSaveRef.current === save;
+      pendingSaveRef.current = null;
+      // The host unmounted with this save still waiting for the pause (a render error took the review's place):
+      // send it now rather than drop it. A change of what is saved also runs this cleanup; it leaves the host mounted.
+      if (waiting) queueMicrotask(() => {
+        if (!mountedRef.current && !switchPausedRef.current) save().catch(() => {});
+      });
     };
-  }, [annotations, descriptionAnnotations, commentAnnotations, viewedFiles, isApiMode, submitted]);
+  }, [annotations, descriptionAnnotations, commentAnnotations, viewedFiles, autoViewSuppressed, isApiMode, submitted, saveNudge, persistViewedFiles, transport]);
+
+  // A failure box's Reload (ui's RegionBoundary) sends the save waiting for the pause first.
+  useEffect(() => flushBeforeReload(async () => {
+    if (switchPausedRef.current) return;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    await savingRef.current?.catch(() => {});
+    const pending = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (pending) await pending().catch(() => {});
+  }), []);
+
+  const flushBeforeSwitch = useCallback(async () => {
+    switchPausedRef.current = true;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    try {
+      // Persistence is best-effort: a rejected earlier write must neither
+      // block navigation nor skip a newer edit still waiting on debounce.
+      await savingRef.current?.catch(() => {});
+      const pending = pendingSaveRef.current;
+      pendingSaveRef.current = null;
+      if (pending) await pending().catch(() => {});
+    } finally {
+      savingRef.current = null;
+    }
+  }, []);
 
   const restoreDraft = useCallback(() => {
     // Cancel any pending autosave so it can't fire with pre-restore state and
     // overwrite what we're about to restore.
     if (timerRef.current) clearTimeout(timerRef.current);
+    pendingSaveRef.current = null;
     const data = draftDataRef.current;
     setDraftBanner(null);
     draftDataRef.current = null;
@@ -184,7 +397,9 @@ export function useCodeAnnotationDraft({
       annotations: data?.codeAnnotations ?? [],
       descriptionAnnotations: data?.descriptionAnnotations ?? [],
       commentAnnotations: data?.commentAnnotations ?? [],
-      viewedFiles: data?.viewedFiles ?? [],
+      patchChanged: data?.patchChanged === true,
+      viewedFiles: persistViewedRef.current ? data?.viewedFiles ?? [] : [],
+      autoViewSuppressed: persistViewedRef.current ? data?.autoViewSuppressed ?? [] : [],
     };
   }, []);
 
@@ -194,12 +409,129 @@ export function useCodeAnnotationDraft({
     // Cancel any pending autosave so a late save can't revive the draft the user
     // just dismissed.
     if (timerRef.current) clearTimeout(timerRef.current);
+    pendingSaveRef.current = null;
     const deletedGeneration = draftGenerationRef.current + 1;
     draftGenerationRef.current = deletedGeneration;
     setDraftBanner(null);
     draftDataRef.current = null;
-    fetch(`/api/draft?generation=${deletedGeneration}`, { method: 'DELETE' }).catch(() => {});
+    const seq = switchSeqRef.current;
+    transportRef.current.remove(deletedGeneration, { keepalive: false }).catch(error => {
+      reportTargetChanged(error, seq);
+    });
   }, []);
 
-  return { draftBanner, restoreDraft, getDraftGeneration, dismissDraft };
+  // Unmount supersedes any in-flight target read, so a retry never fires
+  // after the page (or a test host) is gone.
+  useEffect(() => () => { switchSeqRef.current += 1; }, []);
+
+  const adoptDraftTarget = useCallback((state: CodeDraftTargetState | undefined, nextTransport?: DraftTransport) => {
+    if (!isApiMode) return;
+    // undefined also resumes a FAILED switch, which has not repaired a
+    // target mismatch. Only an applied server response may clear the notice.
+    if (state) {
+      targetChangedRef.current = false;
+      setDraftTargetChanged(false);
+    }
+    if (switchPausedRef.current) {
+      switchPausedRef.current = false;
+      setSaveNudge(n => n + 1);
+    }
+    // A failed/superseded request did not adopt another target. Its current
+    // draft may still be loading (or unreadable); retain that write protection.
+    if (!state) return;
+    // An applied switch supersedes the page-load read (its seq guard drops
+    // the result), so it must open autosave itself. A failed/superseded
+    // switch must not: the page-load read may still be in flight, and
+    // saving before it settles could overwrite a draft the banner has not
+    // offered yet.
+    hasMountedRef.current = true;
+    const targetTransport = nextTransport ?? transportRef.current;
+    // Every switch starts clean: a previous switch's load (if still in
+    // flight) is superseded, an unreadable-target block is lifted, and any
+    // write either of them held back resumes (under the new target).
+    const seq = ++switchSeqRef.current;
+    const resumeHeldWrite = () => {
+      if (skippedWhileAwaitingRef.current) {
+        skippedWhileAwaitingRef.current = false;
+        setSaveNudge((n) => n + 1);
+      }
+    };
+    awaitingTargetLoadRef.current = false;
+    targetUnreadableRef.current = false;
+    retryTargetLoadRef.current = null;
+    const floor = readDraftGeneration(state.draftGeneration);
+    if (floor !== null) draftGenerationRef.current = Math.max(draftGenerationRef.current, floor);
+    if (!state.found) { resumeHeldWrite(); return; }
+
+    const applyDraft = (data: unknown, generation: number | null) => {
+      if (generation !== null) draftGenerationRef.current = Math.max(draftGenerationRef.current, generation);
+      const draft = data as DraftData | null;
+      if (!draft) return;
+      const loadedGeneration = readDraftGeneration(draft.draftGeneration);
+      if (loadedGeneration !== null) draftGenerationRef.current = Math.max(draftGenerationRef.current, loadedGeneration);
+      // Only what the session neither holds nor deleted: the target may
+      // carry this session's own blob from before a switch away and back.
+      const current = latestRef.current;
+      const skip = new Set<string>([
+        ...current.annotations.map((a) => a.id),
+        ...current.descriptionAnnotations.map((a) => a.id),
+        ...current.commentAnnotations.map((a) => a.id),
+        ...removedIdsRef.current,
+      ]);
+      const fresh = <T extends { id: string }>(items: T[] | undefined) =>
+        (Array.isArray(items) ? items : []).filter((item) => !skip.has(item.id));
+      const items: CodeDraftMergeItems = {
+        annotations: fresh(draft.codeAnnotations),
+        descriptionAnnotations: fresh(draft.descriptionAnnotations),
+        commentAnnotations: fresh(draft.commentAnnotations),
+        patchChanged: draft.patchChanged === true,
+      };
+      if (items.annotations.length + items.descriptionAnnotations.length + items.commentAnnotations.length > 0) {
+        onMergeRef.current?.(items);
+      }
+    };
+
+    // One read = up to two attempts, each bounded by TARGET_LOAD_TIMEOUT_MS so
+    // a hung GET takes the failure path instead of pausing autosave.
+    const read = () => {
+      if (switchSeqRef.current !== seq || awaitingTargetLoadRef.current) return;
+      awaitingTargetLoadRef.current = true;
+      const attempt = (remaining: number): void => {
+        if (switchSeqRef.current !== seq) return; // superseded or unmounted
+        withTimeout(targetTransport.load(), loadTimeoutRef.current)
+          .then(({ data, generation }) => {
+            if (switchSeqRef.current !== seq) return; // a newer switch owns the keys now
+            // A debounced save armed before the read settled captured the
+            // pre-merge state; drop it and save again from the merged render.
+            if (timerRef.current) {
+              clearTimeout(timerRef.current);
+              timerRef.current = null;
+              skippedWhileAwaitingRef.current = true;
+            }
+            applyDraft(data, generation);
+            awaitingTargetLoadRef.current = false;
+            targetUnreadableRef.current = false;
+            resumeHeldWrite();
+          })
+          .catch((error) => {
+            if (switchSeqRef.current !== seq) return;
+            if (reportTargetChanged(error, seq)) {
+              awaitingTargetLoadRef.current = false;
+              return;
+            }
+            if (remaining > 0) { attempt(remaining - 1); return; }
+            // Still unreadable: never overwrite it blind. Autosave keeps
+            // running for the session and retries this read on its next
+            // save attempt; the next switch lifts the block.
+            awaitingTargetLoadRef.current = false;
+            targetUnreadableRef.current = true;
+          });
+      };
+      attempt(1);
+    };
+    retryTargetLoadRef.current = read;
+    read();
+  }, [isApiMode]);
+
+  return { draftBanner, draftTargetChanged, restoreDraft, getDraftGeneration, dismissDraft, adoptDraftTarget, flushBeforeSwitch };
 }

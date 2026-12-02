@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { buildCsv } from './TableBlock';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { stripAuthorColor } from '../../utils/authorColor';
 
 interface TableToolbarProps {
   element: HTMLElement;
@@ -52,22 +54,21 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   }, [element]);
 
   const handleCopyMarkdown = async () => {
-    try {
-      await navigator.clipboard.writeText(markdown);
+    // Row by row: a code span never runs from one row into the next.
+    if (await copyTextToClipboard(markdown.split('\n').map(stripAuthorColor).join('\n'))) {
       setCopiedMd(true);
       setTimeout(() => setCopiedMd(false), 1500);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } else {
+      console.error('Failed to copy');
     }
   };
 
   const handleCopyCsv = async () => {
-    try {
-      await navigator.clipboard.writeText(buildCsv(markdown));
+    if (await copyTextToClipboard(buildCsv(markdown))) {
       setCopiedCsv(true);
       setTimeout(() => setCopiedCsv(false), 1500);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } else {
+      console.error('Failed to copy');
     }
   };
 
@@ -84,6 +85,7 @@ export const TableToolbar: React.FC<TableToolbarProps> = ({
   return createPortal(
     <div
       ref={toolbarRef}
+      data-table-toolbar=""
       className="fixed z-[100] bg-popover border border-border rounded-md shadow-md"
       style={style}
       onMouseDown={(e) => e.stopPropagation()}

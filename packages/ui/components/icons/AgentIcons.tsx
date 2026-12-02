@@ -4,6 +4,30 @@
  * PNG in the repo, so it rides as a base64 data-URI.
  */
 
+import { useId } from 'react';
+import type React from 'react';
+import { MUSE_MARK_GRADIENT, MUSE_MARK_PATH, MUSE_MARK_STOPS } from './museMark';
+import { HERMES_AGENT_MASK_DARK, HERMES_AGENT_MASK_LIGHT } from './hermesAgentMask';
+import { CLINE_BOT_PATHS } from './clineMark';
+
+const HERMES_AGENT_STYLE = {
+  '--ib-hermes-light': `url("${HERMES_AGENT_MASK_LIGHT}")`,
+  '--ib-hermes-dark': `url("${HERMES_AGENT_MASK_DARK}")`,
+  backgroundColor: 'currentColor',
+  WebkitMaskImage: 'var(--ib-hermes-mask, var(--ib-hermes-light))',
+  maskImage: 'var(--ib-hermes-mask, var(--ib-hermes-light))',
+  WebkitMaskSize: 'contain',
+  maskSize: 'contain',
+  WebkitMaskRepeat: 'no-repeat',
+  maskRepeat: 'no-repeat',
+  WebkitMaskPosition: 'center',
+  maskPosition: 'center',
+} as React.CSSProperties;
+
+export function HermesAgentIcon({ className }: { className?: string }) {
+  return <svg viewBox="0 0 24 24" className={className ? `ib-hermes ${className}` : 'ib-hermes'} style={HERMES_AGENT_STYLE} aria-hidden="true" focusable="false" data-mark="hermes" />;
+}
+
 export function ClaudeIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -17,6 +41,43 @@ const CODEX_DATA_URI =
 
 export function CodexIcon({ className }: { className?: string }) {
   return <img src={CODEX_DATA_URI} className={className} alt="" aria-hidden="true" draggable={false} />;
+}
+
+// Pi brand mark: the pi.dev logo (https://pi.dev/logo.svg), the same paths as
+// ProviderIcons.tsx's PiIcon and apps/marketing/public/assets/icon-pi.svg. Its
+// own three colours in every theme; the viewBox crops pi.dev's 800-unit canvas
+// to the mark plus an even margin so it sits level with the other marks.
+export function PiIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="130 130 540 540" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <path fill="#F09082" d="M165.29 165.29H517.36V400H400V282.65H165.29Z" />
+      <path fill="#4D9ABF" d="M165.29 282.65H282.65V400H400V517.36H282.65V634.72H165.29Z" />
+      <path fill="#F1BE58" d="M517.36 400H634.72V634.72H517.36Z" />
+    </svg>
+  );
+}
+
+// GitHub Copilot brand mark — path from the official agent icon set
+// (welcome.developers.workers.dev/icons/agents/copilot); the dark/light
+// variants there differ only by fill, so one currentColor component covers
+// both themes, like OpenCodeIcon.
+export function CopilotIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 256 208" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <path fill="currentColor" d="M205.3 31.4c14 14.8 20 35.2 22.5 63.6 6.6 0 12.8 1.5 17 7.2l7.8 10.6c2.2 3 3.4 6.6 3.4 10.4v28.7a12 12 0 0 1-4.8 9.5C215.9 187.2 172.3 208 128 208c-49 0-98.2-28.3-123.2-46.6a12 12 0 0 1-4.8-9.5v-28.7c0-3.8 1.2-7.4 3.4-10.5l7.8-10.5c4.2-5.7 10.4-7.2 17-7.2 2.5-28.4 8.4-48.8 22.5-63.6C77.3 3.2 112.6 0 127.6 0h.4c14.7 0 50.4 2.9 77.3 31.4ZM128 78.7c-3 0-6.5.2-10.3.6a27.1 27.1 0 0 1-6 12.1 45 45 0 0 1-32 13c-6.8 0-13.9-1.5-19.7-5.2-5.5 1.9-10.8 4.5-11.2 11-.5 12.2-.6 24.5-.6 36.8 0 6.1 0 12.3-.2 18.5 0 3.6 2.2 6.9 5.5 8.4C79.9 185.9 105 192 128 192s48-6 74.5-18.1a9.4 9.4 0 0 0 5.5-8.4c.3-18.4 0-37-.8-55.3-.4-6.6-5.7-9.1-11.2-11-5.8 3.7-13 5.1-19.7 5.1a45 45 0 0 1-32-12.9 27.1 27.1 0 0 1-6-12.1c-3.4-.4-6.9-.5-10.3-.6Zm-27 44c5.8 0 10.5 4.6 10.5 10.4v19.2a10.4 10.4 0 0 1-20.8 0V133c0-5.8 4.6-10.4 10.4-10.4Zm53.4 0c5.8 0 10.4 4.6 10.4 10.4v19.2a10.4 10.4 0 0 1-20.8 0V133c0-5.8 4.7-10.4 10.4-10.4Zm-73-94.4c-11.2 1.1-20.6 4.8-25.4 10-10.4 11.3-8.2 40.1-2.2 46.2A31.2 31.2 0 0 0 75 91.7c6.8 0 19.6-1.5 30.1-12.2 4.7-4.5 7.5-15.7 7.2-27-.3-9.1-2.9-16.7-6.7-19.9-4.2-3.6-13.6-5.2-24.2-4.3Zm69 4.3c-3.8 3.2-6.4 10.8-6.7 19.9-.3 11.3 2.5 22.5 7.2 27a41.7 41.7 0 0 0 30 12.2c8.9 0 17-2.9 21.3-7.2 6-6.1 8.2-34.9-2.2-46.3-4.8-5-14.2-8.8-25.4-9.9-10.6-1-20 .7-24.2 4.3ZM128 56c-2.6 0-5.6.2-9 .5.4 1.7.5 3.7.7 5.7 0 1.5 0 3-.2 4.5 3.2-.3 6-.3 8.5-.3 2.6 0 5.3 0 8.5.3-.2-1.6-.2-3-.2-4.5.2-2 .3-4 .7-5.7-3.4-.3-6.4-.5-9-.5Z" />
+    </svg>
+  );
+}
+
+// Cline's bot (clineMark.ts), in currentColor like OpenCodeIcon.
+export function ClineIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 112 112" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-mark="cline">
+      {CLINE_BOT_PATHS.map((d) => (
+        <path key={d} d={d} fill="currentColor" />
+      ))}
+    </svg>
+  );
 }
 
 // Cursor brand mark — from packages/ui/components/icons/app/cursor.svg
@@ -37,6 +98,59 @@ export function OpenCodeIcon({ className }: { className?: string }) {
     <svg viewBox="0 0 32 32" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
       <path d="M3 32V0h26v32zM22 7H10v18h12z" fill="currentColor" />
       <path d="M10 13h12v12H10z" fill="currentColor" opacity={0.4} />
+    </svg>
+  );
+}
+
+// T3 Code brand mark: the plain "T3" of T3 Code's own logo (github.com/pingdotgg/t3code,
+// apps/mobile/assets/widget/T3Mark.svg, MIT). Single colour there, so currentColor here; the
+// viewBox is the mark's square with an even margin.
+export function T3Icon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="12.7 15.5 100 100" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-mark="t3">
+      <path
+        d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+// Orca's mark: the one path of Orca's own logo (github.com/stablyai/orca, resources/logo.svg at 2d4f43d8e8, MIT,
+// "Copyright (c) 2026 Lovecast Inc."). White there, so currentColor here; the shape itself unchanged, its group's
+// translate folded into the viewBox, which is cropped to the shape so it reads at 16px.
+export function OrcaIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="6.67 70.67 318.6 202.67" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-mark="orca">
+      <path
+        d="m 177.81311,248.33334 c 23.82304,-41.29793 40.54045,-66.84626 49.51207,-75.66667 6.81685,-6.70196 10.07373,-8.7374 20.07265,-12.54475 34.57822,-13.16655 61.04674,-26.78733 72.37222,-37.24295 9.62924,-8.88966 9.34286,-9.01142 -23.43671,-9.964 -35.71756,-1.03796 -43.72989,0.42119 -62.17546,11.323 -16.72118,9.88265 -34.20103,30.11225 -42.74704,49.47157 -2.57353,5.82985 -14.81294,44.3056 -27.96399,87.90747 -2.86036,9.48343 -3.02466,11.71633 -0.86213,11.71633 0.44382,0 7.29659,-11.25 15.22839,-25 z m -65.14644,-8.32267 C 120,239.3326 130.5,237.50979 136,235.95998 c 5.5,-1.5498 12.25,-3.13783 15,-3.52895 2.75,-0.39111 5,-0.95485 5,-1.25275 0,-0.29789 2.15135,-7.58487 4.78078,-16.19328 8.49209,-27.80201 12.21334,-40.41629 21.13747,-71.65166 4.81891,-16.86667 11.23502,-39.185 14.25802,-49.596301 5.12803,-17.66103 5.74763,-23.07037 2.64253,-23.07037 -1.84887,0 -4.07048,6.908293 -16.72243,52.000001 -21.78975,77.65896 -20.80806,74.74393 -26.84794,79.72251 -7.5925,6.25838 -25.03916,14.82524 -36.10856,17.73044 -17.0947,4.48656 -33.410599,3.86724 -53.116765,-2.01622 -18.569242,-5.54403 -23.142662,-5.80284 -33.639754,-1.9037 -5.875424,2.18242 -9.864152,5.04363 -16.716684,11.99127 -4.95,5.0187 -9.0000001,10.02884 -9.0000001,11.13364 0,1.75174 5.9276921,2.00299 46.3333351,1.96383 25.483334,-0.0247 52.333338,-0.59969 59.666668,-1.27777 z M 252.69513,104.63708 c 12.18267,-3.48651 15.77304,-7.895503 9.63821,-11.835773 -10.19296,-6.546726 -36.19849,-1.77301 -41.19436,7.561863 -1.2556,2.3461 -0.98698,3.2037 1.68353,5.375 2.69471,2.19098 4.59991,2.47691 12.53928,1.88189 5.14899,-0.3859 12.94899,-1.72824 17.33334,-2.98298 z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export const GROK_BOT_CIRCLE_PATH = "M73.61 46A27.61 27.61 0 0 0 46 18.39A27.61 27.61 0 0 0 18.39 46A27.61 27.61 0 0 0 46 73.61A27.61 27.61 0 0 0 73.61 46Z";
+export const GROK_BOT_EYES_PATH = "M39.06 53.42L39.44 53.2L39.76 52.94L39.98 52.72L40.18 52.49L40.41 52.13L40.61 51.73L40.74 51.32L40.83 50.91L40.86 50.51L40.85 50.1L40.81 48.87L40.79 48.05L40.77 46.81L40.76 45.98L40.77 44.74L40.78 43.92L40.81 42.69L40.84 41.87L40.85 41.46L40.81 41.05L40.73 40.65L40.59 40.24L40.53 40.09L40.4 39.84L40.16 39.48L39.97 39.25L39.75 39.03L39.42 38.77L39.18 38.63L39.04 38.55L38.66 38.39L38.28 38.29L37.89 38.24L37.5 38.23L37.12 38.27L36.72 38.36L36.33 38.5L35.93 38.7L35.72 38.83L35.44 39.04L35.12 39.34L35.03 39.44L34.86 39.64L34.72 39.85L34.48 40.25L34.26 40.77L34.18 41.06L34.11 41.47L34.07 41.88L34.02 43.11L33.99 43.93L33.97 45.17L33.97 45.99L33.98 47.23L34 48.06L34.04 49.29L34.08 50.11L34.12 50.52L34.19 50.92L34.32 51.33L34.49 51.74L34.72 52.12L34.88 52.35L35.14 52.65L35.54 53.02L35.74 53.16L35.95 53.29L36.35 53.49L36.74 53.62L37.13 53.71L37.52 53.75L37.91 53.74L38.3 53.69L38.68 53.58L39.06 53.42ZM52.56 53.22L52.94 53.44L53.32 53.6L53.7 53.71L54.09 53.76L54.48 53.77L54.87 53.73L55.26 53.65L55.65 53.51L56.05 53.31L56.26 53.18L56.46 53.04L56.86 52.67L57.12 52.37L57.28 52.14L57.51 51.76L57.68 51.35L57.81 50.95L57.88 50.54L57.92 50.13L57.96 49.31L58 48.08L58.02 47.25L58.03 46.02L58.03 45.19L58.01 43.95L57.98 43.13L57.93 41.9L57.89 41.49L57.82 41.09L57.74 40.79L57.52 40.27L57.28 39.87L57.14 39.66L56.97 39.46L56.88 39.36L56.56 39.06L56.28 38.85L56.07 38.72L55.67 38.52L55.28 38.38L54.88 38.29L54.49 38.25L54.11 38.26L53.72 38.31L53.34 38.42L52.96 38.57L52.82 38.65L52.58 38.8L52.25 39.05L52.03 39.27L51.84 39.51L51.6 39.86L51.47 40.11L51.41 40.26L51.27 40.67L51.19 41.08L51.15 41.48L51.16 41.89L51.19 42.71L51.22 43.94L51.23 44.77L51.24 46.01L51.23 46.83L51.21 48.07L51.19 48.89L51.15 50.12L51.14 50.53L51.17 50.94L51.26 51.34L51.39 51.75L51.59 52.16L51.82 52.51L52.02 52.75L52.24 52.97L52.56 53.22Z";
+export function GrokBotIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="16 16 60 60" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+      <path className="ib-gk-body" d={GROK_BOT_CIRCLE_PATH} fill="#0b0b0c" />
+      <path className="ib-gk-eyes" d={GROK_BOT_EYES_PATH} fill="#fff" />
+    </svg>
+  );
+}
+
+export function MuseIcon({ className }: { className?: string }) {
+  const id = `muse-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <svg viewBox="0 0 100 100" className={className} xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" data-mark="muse">
+      <defs>
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" {...MUSE_MARK_GRADIENT}>
+          {MUSE_MARK_STOPS.map((s) => <stop key={s.offset} offset={s.offset} stopColor={s.color} />)}
+        </linearGradient>
+      </defs>
+      <path d={MUSE_MARK_PATH} fill={`url(#${id})`} stroke="none" />
     </svg>
   );
 }

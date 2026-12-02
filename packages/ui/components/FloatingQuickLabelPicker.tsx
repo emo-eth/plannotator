@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { type QuickLabel, getQuickLabels } from '../utils/quickLabels';
+import { type QuickLabel, getQuickLabels, quickLabelIndexForDigit } from '../utils/quickLabels';
 import { QuickLabelDropdown } from './QuickLabelDropdown';
 
 interface FloatingQuickLabelPickerProps {
@@ -18,7 +18,7 @@ const VIEWPORT_PADDING = 12;
 function computePosition(
   anchorEl: HTMLElement,
   cursorHint?: { x: number; y: number },
-): { top: number; left: number; flipAbove: boolean } {
+): { top: number; left: number; flipAbove: boolean; maxHeight: number } {
   const rect = anchorEl.getBoundingClientRect();
 
   // Vertical: use anchor rect for above/below decision + placement
@@ -40,7 +40,12 @@ function computePosition(
   // Clamp to viewport
   left = Math.max(VIEWPORT_PADDING, Math.min(left, window.innerWidth - PICKER_WIDTH - VIEWPORT_PADDING));
 
-  return { top, left, flipAbove };
+  // Height: what the chosen side leaves on screen, so a long list scrolls
+  // inside the picker instead of running past the window's edge.
+  const room = flipAbove ? rect.top - GAP - VIEWPORT_PADDING : window.innerHeight - top - VIEWPORT_PADDING;
+  const maxHeight = Math.max(120, Math.min(480, room));
+
+  return { top, left, flipAbove, maxHeight };
 }
 
 export const FloatingQuickLabelPicker: React.FC<FloatingQuickLabelPickerProps> = ({
@@ -49,7 +54,7 @@ export const FloatingQuickLabelPicker: React.FC<FloatingQuickLabelPickerProps> =
   onSelect,
   onDismiss,
 }) => {
-  const [position, setPosition] = useState<{ top: number; left: number; flipAbove: boolean } | null>(null);
+  const [position, setPosition] = useState<{ top: number; left: number; flipAbove: boolean; maxHeight: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const quickLabels = useMemo(() => getQuickLabels(), []);
 
@@ -78,7 +83,7 @@ export const FloatingQuickLabelPicker: React.FC<FloatingQuickLabelPickerProps> =
       if (isDigit && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         const digit = parseInt(e.code.slice(5), 10);
-        const index = digit === 0 ? 9 : digit - 1;
+        const index = quickLabelIndexForDigit(digit);
         if (index < quickLabels.length) {
           onSelect(quickLabels[index]);
         }
@@ -88,7 +93,10 @@ export const FloatingQuickLabelPicker: React.FC<FloatingQuickLabelPickerProps> =
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onDismiss, onSelect, quickLabels]);
 
-  // Click outside to dismiss
+  // Click outside to dismiss. Deliberately NOT useDismissablePopover: this
+  // picker needs deferred capture-phase registration (the selection gesture
+  // that opens it must not instantly dismiss it), and Escape is handled in
+  // the digit-key listener above.
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
@@ -135,7 +143,8 @@ export const FloatingQuickLabelPicker: React.FC<FloatingQuickLabelPickerProps> =
         }
       `}</style>
 
-      <div className="bg-popover border border-border/60 rounded-lg shadow-xl overflow-hidden">
+      {/* Any number of labels: a long list scrolls inside the picker instead of running off the screen. */}
+      <div className="bg-popover border border-border/60 rounded-lg shadow-xl overflow-x-hidden overflow-y-auto overscroll-contain" style={{ maxHeight: position.maxHeight }}>
         <QuickLabelDropdown labels={quickLabels} onSelect={onSelect} animate />
       </div>
     </div>,

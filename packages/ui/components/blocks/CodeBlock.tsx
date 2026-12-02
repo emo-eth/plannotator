@@ -1,60 +1,65 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import hljs from 'highlight.js';
-import 'highlight.js/styles/github-dark.css';
-import { Block } from '../../types';
+import type { Block } from '../../types';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { applyHighlight, codeBlockClassName, codeBlockKeepsLayout } from '../../utils/codeHighlight';
+import { useFenceTheme } from '../../hooks/useFenceTheme';
+import { sourceLineAttrs } from '../../utils/sourceLineAttrs';
 
 interface CodeBlockProps {
   block: Block;
-  onHover: (element: HTMLElement) => void;
-  onLeave: () => void;
+  onHover?: (element: HTMLElement) => void;
+  onLeave?: () => void;
   isHovered: boolean;
 }
 
-export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave, isHovered }) => {
+export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave }) => {
   const [copied, setCopied] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const codeRef = useRef<HTMLElement>(null);
+  const fenceTheme = useFenceTheme();
 
-  // Highlight code block on mount and when content/language changes
+  // Highlight on mount, on content/language change, and whenever the palette
+  // changes. Language-less fences stay plain text (#1212) — nothing is guessed.
   useEffect(() => {
     if (codeRef.current) {
-      // Reset any previous highlighting
-      codeRef.current.removeAttribute('data-highlighted');
-      codeRef.current.className = `hljs font-mono${block.language ? ` language-${block.language}` : ''}`;
-      hljs.highlightElement(codeRef.current);
+      codeRef.current.className = codeBlockClassName(block.language);
+      applyHighlight(codeRef.current, block.content, block.language, fenceTheme);
     }
-  }, [block.content, block.language]);
+  }, [block.content, block.language, fenceTheme]);
 
   const handleCopy = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(block.content);
+    if (await copyTextToClipboard(block.content)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy:', err);
+    } else {
+      console.error('Failed to copy');
     }
   }, [block.content]);
 
   const handleMouseEnter = () => {
-    if (containerRef.current) {
+    if (containerRef.current && onHover) {
       onHover(containerRef.current);
     }
   };
 
   // Build className for code element
-  const codeClassName = `hljs font-mono${block.language ? ` language-${block.language}` : ''}`;
+  const codeClassName = codeBlockClassName(block.language);
 
   return (
     <div
       ref={containerRef}
       className="relative group my-5"
       data-block-id={block.id}
-      onMouseEnter={handleMouseEnter}
+      // A whole-file code document: its text is the source, so the
+      // highlighter measures a selection's real offset in it.
+      data-content-start-line={typeof block.contentStartLine === 'number' ? block.contentStartLine : undefined}
+      onMouseEnter={onHover ? handleMouseEnter : undefined}
       onMouseLeave={onLeave}
+      {...sourceLineAttrs(block)}
     >
       <button
         onClick={handleCopy}
-        className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 transition-opacity z-10"
+        className="absolute top-2 right-2 p-1.5 rounded-md bg-muted/80 hover:bg-muted text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity z-10"
         title={copied ? 'Copied!' : 'Copy code'}
       >
         {copied ? (
@@ -68,7 +73,11 @@ export const CodeBlock: React.FC<CodeBlockProps> = ({ block, onHover, onLeave, i
         )}
       </button>
       <pre className="rounded-lg text-[13px] overflow-x-auto bg-muted/50 border border-border/30">
-        <code ref={codeRef} className={codeClassName}>{block.content}</code>
+        <code
+          ref={codeRef}
+          className={codeClassName}
+          data-keep-layout={codeBlockKeepsLayout(block.content) ? '' : undefined}
+        >{block.content}</code>
       </pre>
     </div>
   );

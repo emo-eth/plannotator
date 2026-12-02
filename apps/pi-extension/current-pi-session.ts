@@ -1,8 +1,31 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { currentPiHost } from "./pi-host.ts";
 
 type SendUserMessageContent = Parameters<ExtensionAPI["sendUserMessage"]>[0];
 type SendUserMessageOptions = Parameters<ExtensionAPI["sendUserMessage"]>[1];
 type NotificationType = "info" | "warning" | "error";
+
+/**
+ * The delivery for a message the agent should act on. Pi reads `deliverAs`
+ * only while a run is going and starts a turn when the agent is idle. Oh My
+ * Pi only queues a message that names one, even when idle, and drains that
+ * queue only when the transcript ends in an assistant reply: in a new
+ * session, or after a `!command`, the message never starts a turn. So on Oh
+ * My Pi an idle session gets the message without `deliverAs`.
+ */
+export function resolveIdleDeliveryOptions(
+	ctx: Pick<ExtensionContext, "isIdle"> | undefined,
+	options?: SendUserMessageOptions,
+): SendUserMessageOptions | undefined {
+	if (currentPiHost() !== "oh-my-pi" || !ctx || options?.deliverAs === undefined) return options;
+	try {
+		if (!ctx.isIdle()) return options;
+	} catch {
+		return options;
+	}
+	const { deliverAs: _, ...rest } = options;
+	return Object.keys(rest).length > 0 ? rest : undefined;
+}
 
 type CurrentPiSession = {
 	token: symbol;
@@ -26,6 +49,8 @@ export type CurrentPiSessionRegistration = {
 };
 
 export type PiSessionIdentity = {
+	/** In-process extension runtime identity; changes on reload even when the Pi session ID does not. */
+	runtimeToken?: symbol;
 	sessionId?: string;
 	sessionFile?: string;
 	sessionName?: string;
@@ -33,6 +58,35 @@ export type PiSessionIdentity = {
 };
 
 const globalStore = globalThis as PlannotatorGlobal;
+
+/**
+ * Whether a captured `ctx` still belongs to a live session.
+ *
+ * Pi invalidates an extension's `ctx` — and the `pi` API object it was created
+ * from — the moment its session is replaced or disposed (`/new`, `/reload`,
+ * fork, resume, `/quit`, and print-mode teardown all land there). Every guarded
+ * accessor on both objects then throws "This extension ctx is stale after
+ * session replacement or reload...".
+ *
+ * Pi exposes no `ctx.isStale` flag. The sanctioned signals are the
+ * `session_shutdown` event, which fires just before invalidation, and the
+ * `withSession` callback, which only applies to a replacement the extension
+ * itself requested. Neither helps a timer or a promise continuation that is
+ * already in flight, so probe: read one cheap guarded getter and treat a throw
+ * as "this session is gone". `ctx.mode` is a plain property read with no
+ * session work behind it, so this is safe to call from a hot poll.
+ *
+ * On hosts predating the guard nothing ever throws and this always reports
+ * alive, which is exactly the old behaviour.
+ */
+export function isCtxAlive(ctx: Pick<ExtensionContext, "mode">): boolean {
+	try {
+		void ctx.mode;
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 function getStore(): CurrentPiSessionStore {
 	globalStore.__plannotatorCurrentPiSession ??= {};
@@ -43,8 +97,9 @@ function getErrorMessage(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
 
-export function getPiSessionIdentity(ctx: ExtensionContext): PiSessionIdentity {
+export function getPiSessionIdentity(ctx: ExtensionContext, runtimeToken = getStore().current?.token): PiSessionIdentity {
 	return {
+		runtimeToken,
 		sessionId: ctx.sessionManager.getSessionId(),
 		sessionFile: ctx.sessionManager.getSessionFile(),
 		sessionName: ctx.sessionManager.getSessionName(),
@@ -54,6 +109,7 @@ export function getPiSessionIdentity(ctx: ExtensionContext): PiSessionIdentity {
 
 function isDifferentSession(origin: PiSessionIdentity, current: PiSessionIdentity | undefined): boolean {
 	if (!current) return false;
+	if (origin.runtimeToken && current.runtimeToken) return origin.runtimeToken !== current.runtimeToken;
 	if (origin.sessionId && current.sessionId) return origin.sessionId !== current.sessionId;
 	if (origin.sessionFile && current.sessionFile) return origin.sessionFile !== current.sessionFile;
 	return false;
@@ -63,14 +119,14 @@ function setCurrentPiSession(token: symbol, pi: ExtensionAPI, ctx?: ExtensionCon
 	const current: CurrentPiSession = {
 		token,
 		sendUserMessage: (content, options) => {
-			pi.sendUserMessage(content, options);
+			pi.sendUserMessage(content, resolveIdleDeliveryOptions(ctx, options));
 		},
 	};
 	if (ctx) {
 		current.notify = (message, type = "info") => {
 			ctx.ui.notify(message, type);
 		};
-		current.identity = getPiSessionIdentity(ctx);
+		current.identity = getPiSessionIdentity(ctx, token);
 	}
 	getStore().current = current;
 }
@@ -107,6 +163,11 @@ export function notifyCurrentPiSession(
 		console.error(`Plannotator current-session notification failed: ${getErrorMessage(err)}`);
 		return false;
 	}
+}
+
+/** Whether a Pi session is registered now (one that a browser tab's feedback can be delivered to). */
+export function hasCurrentPiSession(): boolean {
+	return !!getStore().current;
 }
 
 export function isCurrentPiSessionDifferentFrom(origin: PiSessionIdentity): boolean {

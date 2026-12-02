@@ -1,6 +1,6 @@
 {
   "name": "@plannotator/pi-extension",
-  "version": "0.21.4",
+  "version": "0.29.11",
   "type": "module",
   "description": "Plannotator Pi extension - interactive plan review with annotations, annotate agent messages, and review code/PRs",
   "author": "backnotprop",
@@ -14,46 +14,86 @@
   "bugs": {
     "url": "https://github.com/backnotprop/plannotator/issues"
   },
-  "keywords": ["pi-package", "plannotator", "plan-review", "ai-agent", "coding-agent"],
+  "keywords": [
+    "pi-package",
+    "plannotator",
+    "plan-review",
+    "ai-agent",
+    "coding-agent"
+  ],
+  "//pi": "skills/ is vendored by vendor.sh from apps/skills/core and is gitignored. It is deliberately NOT listed under pi.skills: bundled-skill.ts offers each skill from resources_discover only when no other skill with that name is loaded, so it cannot collide with the CLI installer's ~/.agents/skills copy (#1642).",
   "pi": {
-    "extensions": ["./"]
+    "extensions": [
+      "./"
+    ]
+  },
+  "//plannotator": "What this extension does that the Plannotator Inbox reads from the installed package (packages/server/inbox-agents.ts ompExtension): omp-inbox-tool-default, its plannotator_inbox tool is on in Oh My Pi with nothing configured.",
+  "plannotator": {
+    "features": [
+      "omp-inbox-tool-default"
+    ]
   },
   "files": [
     "index.ts",
+    "bundled-skill.ts",
+    "annotate-outcome.ts",
+    "review-outcome.ts",
     "assistant-message.ts",
+    "browser-session-error.ts",
     "current-pi-session.ts",
+    "pi-session-bridge.ts",
     "plannotator-browser.ts",
+    "plannotator-browser-runtime.ts",
     "plannotator-events.ts",
+    "session-events.ts",
+    "checklist-window.ts",
+    "plannotator-tool-host.ts",
+    "session-opened.ts",
+    "pi-host.ts",
+    "runtime-tls.ts",
+    "package-version.ts",
+    "auto-reload.ts",
+    "inbox.ts",
     "server.ts",
     "tool-scope.ts",
     "config.ts",
     "plannotator.json",
+    "release.json",
     "server/",
+    "todo-providers/",
     "generated/",
+    "skills/",
     "README.md",
     "plannotator.html",
-    "review-editor.html"
+    "review-editor.html",
+    "diagram-engine/",
+    "sem-diff/"
   ],
   "scripts": {
-    "build": "cp ../hook/dist/index.html plannotator.html && cp ../hook/dist/review.html review-editor.html && bash vendor.sh",
-    "prepublishOnly": "cd ../.. && bun run build:pi"
+    "build": "cp ../hook/dist/index.html plannotator.html && cp ../hook/dist/review.html review-editor.html && rm -rf diagram-engine && cp -R ../hook/dist/diagram-engine diagram-engine && rm -rf sem-diff && cp -R ../hook/dist/sem-diff sem-diff && bash vendor.sh",
+    "prepublishOnly": "cd ../.. && bun run build:viewer-pin && bun run build:pi"
   },
   "dependencies": {
-    "@joplin/turndown-plugin-gfm": "^1.0.64",
-    "@pierre/diffs": "1.2.8",
+    "@joplin/turndown-plugin-gfm": "^1.0.68",
+    "@pierre/diffs": "1.7.2",
     "@plannotator/webtui": "0.1.0",
     "chokidar": "^5.0.0",
+    "diff": "^8.0.4",
     "parse5": "^7.3.0",
+    "picomatch": "4.0.7",
     "turndown": "^7.2.4"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": ">=0.74.0"
+    "@earendil-works/pi-coding-agent": ">=0.79.1"
   },
+  "//engines": "No engines field on purpose (#902): for a bare or range install npm passes over a release whose engines the running Node misses, so Pi on an older Node silently stayed on an old Plannotator. runtime-tls.ts warns once per start instead. package-engines.test.ts fails if a node engines field comes back.",
   "devDependencies": {
+    "@plannotator/sem-jiff": "0.2.0",
     "glimpseui": "^0.8.0",
-    "@earendil-works/pi-coding-agent": ">=0.74.0",
-    "@earendil-works/pi-agent-core": ">=0.74.0",
-    "@earendil-works/pi-ai": ">=0.74.0",
-    "@earendil-works/pi-tui": ">=0.74.0"
+    "@earendil-works/pi-coding-agent": ">=0.79.1",
+    "@earendil-works/pi-agent-core": ">=0.79.1",
+    "@earendil-works/pi-ai": ">=0.79.1",
+    "@earendil-works/pi-tui": ">=0.79.1",
+    "@types/picomatch": "^4.0.2"
   }
 }

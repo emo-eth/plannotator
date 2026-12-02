@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as Popover from '@radix-ui/react-popover';
+import { Popover } from '@base-ui/react/popover';
 import type { AvailableBranches, CompareTargetPickerCopy, RecentCommit } from '@plannotator/shared/types';
 
 interface BaseBranchPickerProps {
@@ -11,6 +11,20 @@ interface BaseBranchPickerProps {
   copy: CompareTargetPickerCopy;
   /** HEAD ancestry from GitContext.recentCommits — enables picking a commit as the baseline (#709). */
   recentCommits?: RecentCommit[];
+  /**
+   * Draw the trigger as the caller's own button (the sidebar header's
+   * sentence) instead of the field. The popup and its keyboard are the same.
+   */
+  trigger?: PickerTrigger;
+  /** Popup alignment against the trigger. */
+  align?: 'start' | 'center' | 'end';
+}
+
+/** A caller-drawn trigger: the button's class, its contents and its accessible name. */
+export interface PickerTrigger {
+  className: string;
+  content: React.ReactNode;
+  ariaLabel?: string;
 }
 
 type Tab = 'branches' | 'commits';
@@ -42,6 +56,8 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
   disabled,
   copy,
   recentCommits,
+  trigger,
+  align = 'start',
 }) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -152,43 +168,56 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
         }
       }}
     >
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          disabled={disabled}
-          title={`${copy.triggerTitlePrefix}: ${selectedBase}`}
-          className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-50 disabled:cursor-not-allowed ${
-            isCustom
-              ? 'bg-primary/10 border border-primary/30 text-foreground'
-              : 'bg-muted border border-transparent text-foreground'
-          }`}
+      {trigger ? (
+        <Popover.Trigger
+          render={
+            <button
+              type="button"
+              disabled={disabled}
+              title={`${copy.triggerTitlePrefix}: ${selectedBase}`}
+              aria-label={trigger.ariaLabel}
+              className={trigger.className}
+            />
+          }
         >
-          <span className="text-[10px] uppercase tracking-wide opacity-60 flex-shrink-0">
-            {copy.triggerLabel}
-          </span>
-          <span className="truncate flex-1 text-left">{chipLabel(selectedBase)}</span>
-          <svg
-            className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </button>
-      </Popover.Trigger>
+          {trigger.content}
+        </Popover.Trigger>
+      ) : (
+        <Popover.Trigger
+          render={
+            <button
+              type="button"
+              disabled={disabled}
+              title={`${copy.triggerTitlePrefix}: ${selectedBase}`}
+              className={`w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-primary/50 disabled:opacity-50 disabled:cursor-not-allowed ${
+                isCustom
+                  ? 'bg-primary/10 border border-primary/30 text-foreground'
+                  : 'bg-muted border border-transparent text-foreground'
+              }`}
+            />
+          }
+        >
+            <span className="text-xs opacity-60 flex-shrink-0">
+              {copy.triggerLabel}
+            </span>
+            <span className="truncate flex-1 text-left">{chipLabel(selectedBase)}</span>
+            <svg
+              className="w-3.5 h-3.5 text-muted-foreground flex-shrink-0"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+            </svg>
+        </Popover.Trigger>
+      )}
       <Popover.Portal>
-        <Popover.Content
-          side="bottom"
-          align="start"
-          sideOffset={4}
-          className="z-50 w-80 bg-popover text-popover-foreground border border-border rounded shadow-lg overflow-hidden origin-[var(--radix-popover-content-transform-origin)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-            searchRef.current?.focus();
-          }}
-        >
+        <Popover.Positioner side="bottom" align={align} sideOffset={4} className="z-50">
+          <Popover.Popup
+            className="w-80 max-w-[calc(100vw-16px)] bg-popover text-popover-foreground border border-border rounded shadow-lg overflow-hidden origin-[var(--transform-origin)] transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0"
+            initialFocus={() => searchRef.current}
+          >
           <div className="p-2 border-b border-border/50">
             <input
               ref={searchRef}
@@ -217,7 +246,7 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
                 <span className="flex-1 truncate">
                   Use <span className="font-mono">{trimmedQuery}</span> as base
                 </span>
-                <span className="text-[10px] uppercase tracking-wide text-muted-foreground px-1 py-0.5 rounded bg-muted">
+                <span className="text-xs text-muted-foreground px-1 py-0.5 rounded bg-muted">
                   commit
                 </span>
               </button>
@@ -247,7 +276,8 @@ export const BaseBranchPicker: React.FC<BaseBranchPickerProps> = ({
               </button>
             </div>
           )}
-        </Popover.Content>
+          </Popover.Popup>
+        </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
   );
@@ -289,7 +319,7 @@ const BranchGroup: React.FC<BranchGroupProps> = ({
   onSelect,
 }) => (
   <div className="py-1">
-    <div className="px-3 pb-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+    <div className="px-3 pb-1 text-xs text-muted-foreground">
       {title}
     </div>
     {branches.map((branch) => {
@@ -313,7 +343,7 @@ const BranchGroup: React.FC<BranchGroupProps> = ({
           </span>
           <span className="truncate flex-1">{branch}</span>
           {isDetected && (
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground px-1 py-0.5 rounded bg-muted">
+            <span className="text-xs text-muted-foreground px-1 py-0.5 rounded bg-muted">
               detected
             </span>
           )}
@@ -352,7 +382,7 @@ const CommitList: React.FC<CommitListProps> = ({ commits, selectedBase, onSelect
           </span>
           <span className="font-mono text-muted-foreground flex-shrink-0">{c.shortSha}</span>
           <span className="truncate flex-1">{c.subject}</span>
-          <span className="text-[10px] text-muted-foreground flex-shrink-0">{c.relativeDate}</span>
+          <span className="text-xs text-muted-foreground flex-shrink-0">{c.relativeDate}</span>
         </button>
       );
     })}

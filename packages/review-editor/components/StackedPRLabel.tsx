@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import * as Popover from '@radix-ui/react-popover';
-import { getPlatformLabel } from '@plannotator/shared/pr-types';
+import { Popover } from '@base-ui/react/popover';
+import { getPlatformLabel, getPRPlatformCapabilities } from '@plannotator/shared/pr-types';
 import { buildMinimalStackTree } from '@plannotator/shared/pr-stack';
 import { getItem, setItem } from '@plannotator/ui/utils/storage';
 import type { PRMetadata } from '@plannotator/shared/pr-types';
@@ -18,16 +18,16 @@ interface StackedPRLabelProps {
   onNavigatePR?: (url: string) => void;
 }
 
-function nodeLabel(node: PRStackNode): string {
+function nodeLabel(node: PRStackNode, prefix: string): string {
   if (node.isDefaultBranch) return node.branch;
-  if (node.number != null && node.title) return `#${node.number} ${node.title}`;
-  if (node.number != null) return `#${node.number}`;
+  if (node.number != null && node.title) return `${prefix}${node.number} ${node.title}`;
+  if (node.number != null) return `${prefix}${node.number}`;
   return node.branch;
 }
 
-function shortNodeLabel(node: PRStackNode): string {
+function shortNodeLabel(node: PRStackNode, prefix: string): string {
   if (node.isDefaultBranch) return node.branch;
-  if (node.number != null) return `#${node.number}`;
+  if (node.number != null) return `${prefix}${node.number}`;
   return node.branch;
 }
 
@@ -58,6 +58,7 @@ export function StackedPRLabel({
   onNavigatePR,
 }: StackedPRLabelProps) {
   const [open, setOpen] = useState(false);
+  const { numberPrefix, changeLabel } = getPRPlatformCapabilities(metadata);
 
   const [hideMerged, setHideMerged] = useState(() => getItem(HIDE_MERGED_KEY) === 'true');
   function toggleHideMerged() {
@@ -88,7 +89,7 @@ export function StackedPRLabel({
     return !node.isCurrent && !node.isDefaultBranch && node.state === 'merged';
   }
 
-  const layerTarget = parentNode ? shortNodeLabel(parentNode) : (stackInfo?.baseBranch ?? 'base');
+  const layerTarget = parentNode ? shortNodeLabel(parentNode, numberPrefix) : (stackInfo?.baseBranch ?? 'base');
   const fullStackTarget = rootNode?.isDefaultBranch ? rootNode.branch : (stackInfo?.defaultBranch ?? 'main');
   const scopeTarget = scope === 'full-stack' ? fullStackTarget : layerTarget;
   const hasScopeOptions = scopeOptions.length > 0;
@@ -122,7 +123,7 @@ export function StackedPRLabel({
         return fullStackOption?.enabled
           ? 'Switch to full-stack diff'
           : 'Full-stack diff requires local checkout';
-      case 'navigate': return action.url ? `Review ${shortNodeLabel(node)}` : undefined;
+      case 'navigate': return action.url ? `Review ${shortNodeLabel(node, numberPrefix)}` : undefined;
     }
   }
 
@@ -146,13 +147,17 @@ export function StackedPRLabel({
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          disabled={isSwitchingScope}
-          title={`Stack: comparing vs ${scopeTarget}`}
-          className="text-[10px] text-annotation-comment/70 hover:text-annotation-comment inline-flex items-center gap-1 whitespace-nowrap transition-colors rounded px-1.5 py-0.5 hover:bg-muted/20 disabled:opacity-60 disabled:cursor-wait"
-        >
+      <Popover.Trigger
+        render={
+          <button
+            data-pn-touch-target
+            type="button"
+            disabled={isSwitchingScope}
+            title={`Stack: comparing vs ${scopeTarget}`}
+            className="h-7 text-xs text-annotation-comment/70 hover:text-annotation-comment inline-flex items-center gap-1 whitespace-nowrap transition-colors rounded px-1.5 hover:bg-muted/20 disabled:opacity-60 disabled:cursor-wait"
+          />
+        }
+      >
           <svg className="w-[18px] h-[18px] flex-shrink-0" viewBox="0 0 500 400" fill="none" stroke="currentColor" strokeWidth={28} strokeLinejoin="round" strokeLinecap="round">
             <polygon points="250,30 470,160 250,290 30,160" />
             <polyline points="30,220 250,350 470,220" />
@@ -168,28 +173,24 @@ export function StackedPRLabel({
           >
             <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
           </svg>
-        </button>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content
-          side="bottom"
-          align="start"
-          sideOffset={6}
-          className="z-50 w-80 bg-popover text-popover-foreground border border-border rounded shadow-lg overflow-hidden origin-[var(--radix-popover-content-transform-origin)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
-        >
+        <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50">
+          <Popover.Popup className="w-[min(20rem,calc(100vw-1rem))] max-h-[calc(var(--pn-viewport-height,100vh)-2rem-var(--pn-safe-top)-var(--pn-safe-bottom))] overflow-y-auto bg-popover text-popover-foreground border border-border rounded shadow-lg origin-[var(--transform-origin)] transition-opacity data-starting-style:opacity-0 data-ending-style:opacity-0">
           {/* Section 1: Stack Tree */}
           <div className="px-3 pt-3 pb-2">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[11px] font-medium text-muted-foreground">
-                Stack ({prNodes.length} {prNodes.length === 1 ? 'PR' : 'PRs'})
+              <span className="text-xs font-medium text-muted-foreground">
+                Stack ({prNodes.length} {prNodes.length === 1 ? changeLabel : `${changeLabel}s`})
                 {hideMerged && showToggle && (
-                  <span className="ml-1 text-[10px] text-muted-foreground/50">
+                  <span className="ml-1 text-xs text-muted-foreground/50">
                     · {mergedCount} merged hidden
                   </span>
                 )}
               </span>
               {showToggle && (
                 <button
+                  data-pn-touch-target
                   type="button"
                   onClick={toggleHideMerged}
                   title={hideMerged ? 'Show merged PRs' : 'Hide merged PRs'}
@@ -218,7 +219,7 @@ export function StackedPRLabel({
                   >
                     <div className="flex items-center flex-shrink-0 mt-[5px]">
                       {depth > 0 && (
-                        <span className="text-[10px] text-border/70 font-mono leading-none mr-0.5">
+                        <span className="text-xs text-border/70 font-mono leading-none mr-0.5">
                           {isLast ? '└─' : '├─'}
                         </span>
                       )}
@@ -227,6 +228,7 @@ export function StackedPRLabel({
                       }`} />
                     </div>
                     <button
+                      data-pn-touch-target
                       type="button"
                       disabled={disabled}
                       onClick={() => handleNodeClick(node)}
@@ -243,12 +245,12 @@ export function StackedPRLabel({
                                 : 'text-muted-foreground hover:text-annotation-comment hover:bg-muted/30 cursor-pointer'
                       }`}
                     >
-                      <span className={`truncate ${merged ? 'line-through' : ''}`}>{nodeLabel(node)}</span>
+                      <span className={`truncate ${merged ? 'line-through' : ''}`}>{nodeLabel(node, numberPrefix)}</span>
                       {node.isCurrent && (
-                        <span className="text-[9px] text-annotation-comment/60 whitespace-nowrap">reviewing</span>
+                        <span className="text-xs text-annotation-comment/60 whitespace-nowrap">reviewing</span>
                       )}
                       {merged && (
-                        <span className="text-[9px] text-muted-foreground/40 whitespace-nowrap border border-muted-foreground/20 rounded px-0.5 leading-tight">merged</span>
+                        <span className="text-xs text-muted-foreground/40 whitespace-nowrap border border-muted-foreground/20 rounded px-0.5 leading-tight">merged</span>
                       )}
                       {action.kind === 'navigate' && node.url && !disabled && (
                         <svg className="w-2.5 h-2.5 flex-shrink-0 opacity-40" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -268,11 +270,12 @@ export function StackedPRLabel({
 
           {/* Section 2: Scope Selector */}
           <div className="px-3 py-2">
-            <div className="text-[11px] font-medium text-muted-foreground mb-1.5">
+            <div className="text-xs font-medium text-muted-foreground mb-1.5">
               Comparing against
             </div>
             {layerOption && (
               <button
+                data-pn-touch-target
                 type="button"
                 disabled={!layerOption.enabled || isSwitchingScope}
                 onClick={() => handleSelect('layer')}
@@ -289,9 +292,9 @@ export function StackedPRLabel({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-medium truncate">
-                    {parentNode ? nodeLabel(parentNode) : (stackInfo?.baseBranch ?? 'base')}
+                    {parentNode ? nodeLabel(parentNode, numberPrefix) : (stackInfo?.baseBranch ?? 'base')}
                   </span>
-                  <span className="block text-[11px] leading-snug text-muted-foreground">
+                  <span className="block text-xs leading-snug text-muted-foreground">
                     Only changes in this PR
                   </span>
                 </span>
@@ -299,6 +302,7 @@ export function StackedPRLabel({
             )}
             {fullStackOption && (
               <button
+                data-pn-touch-target
                 type="button"
                 disabled={!fullStackOption.enabled || isSwitchingScope}
                 onClick={() => handleSelect('full-stack')}
@@ -316,7 +320,7 @@ export function StackedPRLabel({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-xs font-medium">{fullStackTarget}</span>
-                  <span className="block text-[11px] leading-snug text-muted-foreground">
+                  <span className="block text-xs leading-snug text-muted-foreground">
                     All changes from {fullStackTarget} to here
                   </span>
                 </span>
@@ -334,7 +338,7 @@ export function StackedPRLabel({
               href={metadata.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[11px] text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
+              className="text-xs text-muted-foreground hover:text-foreground transition-colors inline-flex items-center gap-1"
             >
               View {mrNumberLabel} on {getPlatformLabel(metadata)}
               <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -342,7 +346,8 @@ export function StackedPRLabel({
               </svg>
             </a>
           </div>
-        </Popover.Content>
+          </Popover.Popup>
+        </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
   );

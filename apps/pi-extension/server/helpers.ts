@@ -1,25 +1,41 @@
 /**
  * Core HTTP helpers for Pi extension servers.
- * parseBody, json, html, send, toWebRequest
+ * parseBody, parseJsonBody, json, handleApiNotFound, serveApp, send, toWebRequest
  */
 
-import type { IncomingMessage } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
+import type { PackedApp } from "../generated/packed-app.ts";
 
-export function parseBody(
-	req: IncomingMessage,
-): Promise<Record<string, unknown>> {
-	return new Promise((resolve) => {
+/** The raw request body as text (for endpoints where an empty body is meaningful, e.g. all-optional JSON). */
+export function readBody(req: IncomingMessage): Promise<string> {
+	return new Promise((resolve, reject) => {
 		let data = "";
 		req.on("data", (chunk: string) => (data += chunk));
-		req.on("end", () => {
-			try {
-				resolve(JSON.parse(data));
-			} catch {
-				resolve({});
-			}
-		});
+		req.on("end", () => resolve(data));
+		req.on("error", reject);
 	});
+}
+
+export async function parseBody(
+	req: IncomingMessage,
+): Promise<Record<string, unknown>> {
+	try {
+		return JSON.parse(await readBody(req));
+	} catch {
+		return {};
+	}
+}
+
+/**
+ * Decode a request body as JSON and reject malformed input.
+ *
+ * Use this for endpoints where an empty object is a valid command and parse
+ * failure must remain distinguishable from that command. Legacy endpoints
+ * continue to use {@link parseBody}, which deliberately falls back to `{}`.
+ */
+export async function parseJsonBody(req: IncomingMessage): Promise<unknown> {
+	return JSON.parse(await readBody(req));
 }
 
 export function json(
@@ -31,12 +47,31 @@ export function json(
 	res.end(JSON.stringify(data));
 }
 
-export function html(
+/** Return the shared JSON response for an unmatched API route. */
+export function handleApiNotFound(
 	res: import("node:http").ServerResponse,
-	content: string,
+	path: string,
 ): void {
-	res.writeHead(200, { "Content-Type": "text/html" });
-	res.end(content);
+	json(res, { error: "Not found", path }, 404);
+}
+
+/**
+ * Serve the built app to every route no other handler claimed: a chunk or
+ * asset packed into it under `/assets/`, else the page itself (SPA). Remote
+ * sessions get the page and text chunks compressed when the client accepts
+ * br/gzip (#1617); local sessions get them unchanged. Mirrors the Bun servers'
+ * `packedAppResponse` (generated/packed-app.ts, shared with them).
+ */
+export async function serveApp(
+	app: PackedApp,
+	req: IncomingMessage,
+	res: ServerResponse,
+	pathname: string,
+	compress: boolean,
+): Promise<void> {
+	const answer = await app.answer(pathname, req.method, req.headers["accept-encoding"], compress);
+	res.writeHead(answer.status, answer.headers);
+	res.end(answer.body);
 }
 
 export function send(

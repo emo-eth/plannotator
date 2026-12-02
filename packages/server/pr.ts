@@ -5,17 +5,26 @@
  * Pre-binds a Bun-based runtime so consumers get a clean API.
  */
 
+import { childEnv } from "@plannotator/shared/child-env";
+import { refRunnerKill } from "@plannotator/shared/ref-cards";
+import { loadConfig, resolveForgejoToken } from "@plannotator/shared/config";
 import type {
   PRRef,
   PRMetadata,
   PRContext,
   PRRuntime,
   PRReviewFileComment,
+  PRReviewFileLevelComment,
+  PRReviewAction,
+  PRReviewSubmissionResult,
   PRStackTree,
   PRListItem,
+  PRAuthResult,
 } from "@plannotator/shared/pr-types";
 import {
   parsePRUrl as parsePRUrlCore,
+  parseFileLevelComments as parseFileLevelCommentsCore,
+  parsePRReviewAction as parsePRReviewActionCore,
   prRefFromMetadata,
   getPlatformLabel,
   getMRLabel,
@@ -30,6 +39,8 @@ import {
   fetchPR as fetchPRCore,
   fetchPRContext as fetchPRContextCore,
   fetchPRFileContent as fetchPRFileContentCore,
+  fetchPRFileBytes as fetchPRFileBytesCore,
+  fetchPRTree as fetchPRTreeCore,
   submitPRReview as submitPRReviewCore,
   fetchPRViewedFiles as fetchPRViewedFilesCore,
   markPRFilesViewed as markPRFilesViewedCore,
@@ -37,31 +48,47 @@ import {
   fetchPRList as fetchPRListCore,
 } from "@plannotator/shared/pr-provider";
 
-export type { PRRef, PRMetadata, PRContext, PRReviewFileComment, PRStackTree, PRListItem } from "@plannotator/shared/pr-types";
-export { prRefFromMetadata, isSameProject, getPlatformLabel, getMRLabel, getMRNumberLabel, getDisplayRepo, getCliName, getCliInstallUrl } from "@plannotator/shared/pr-types";
+export type { PRAuthResult, PRRef, PRMetadata, PRContext, PRReviewFileComment, PRReviewFileLevelComment, PRReviewSubmissionResult, PRStackTree, PRListItem } from "@plannotator/shared/pr-types";
+export { prRefFromMetadata, isSameProject, getPlatformLabel, getMRLabel, getMRNumberLabel, getDisplayRepo, getCliName, getCliInstallUrl, getPRNumber, getPRPlatformCapabilities, getPRHeadFetchSpec, getPRCloneCommand } from "@plannotator/shared/pr-types";
 export type { GithubPRMetadata } from "@plannotator/shared/pr-types";
 
-const runtime: PRRuntime = {
-  async runCommand(cmd, args) {
+const bunCommandRuntime: PRRuntime = {
+  async runCommand(cmd, args, options) {
+    const signal = options?.signal;
+    // With a signal, its own process group (POSIX), so an abort also ends what the command started.
+    const group = !!signal && process.platform !== "win32";
     const proc = Bun.spawn([cmd, ...args], {
+      // The live env, plus (never replacing it) another gh account's token (#2157).
+      env: childEnv(options?.env),
       stdout: "pipe",
       stderr: "pipe",
+      detached: group,
+      windowsHide: true,
     });
+    const stop = () => refRunnerKill((sig) => (group ? process.kill(-proc.pid, sig) : proc.kill(sig)));
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop, { once: true });
 
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
+    try {
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
 
-    return { stdout, stderr, exitCode };
+      return { stdout, stderr, exitCode };
+    } finally {
+      signal?.removeEventListener("abort", stop);
+    }
   },
 
-  async runCommandWithInput(cmd, args, input) {
+  async runCommandWithInput(cmd, args, input, options) {
     const proc = Bun.spawn([cmd, ...args], {
+      env: childEnv(options?.env),
       stdout: "pipe",
       stderr: "pipe",
       stdin: "pipe",
+      windowsHide: true,
     });
 
     proc.stdin.write(input);
@@ -77,9 +104,44 @@ const runtime: PRRuntime = {
   },
 };
 
-export const parsePRUrl = parsePRUrlCore;
+// Tests replace the command runner (setPRCommandRuntimeForTests) so no test
+// ever runs the real `gh` / `glab`: the review server calls these at startup
+// in PR mode (the platform user, viewed files, PR context).
+let testRuntime: PRRuntime | null = null;
 
-export function checkPRAuth(ref: PRRef): Promise<void> {
+const runtime: PRRuntime = {
+  runCommand: (cmd, args, options) => (testRuntime ?? bunCommandRuntime).runCommand(cmd, args, options),
+  runCommandWithInput: (cmd, args, input, options) => {
+    const active = testRuntime ?? bunCommandRuntime;
+    if (!active.runCommandWithInput) return Promise.reject(new Error(`${cmd}: this runtime takes no input`));
+    return active.runCommandWithInput(cmd, args, input, options);
+  },
+  // The Forgejo token configured for exactly this origin; artifact fetches send it to that origin only.
+  forgejoToken: (origin) => resolveForgejoToken(loadConfig(), origin),
+};
+
+/**
+ * Tests only: run every PR platform command through `fake` instead of a real
+ * process (null puts the real runner back). Set it inside a test and restore
+ * it in afterEach: bun runs every test file in one process.
+ */
+export function setPRCommandRuntimeForTests(fake: PRRuntime | null): void {
+  testRuntime = fake;
+}
+
+/** The Bun command runner, exported for non-PR CLI consumers (commit avatars). */
+export const prCommandRuntime: PRRuntime = runtime;
+
+export const parsePRUrl = parsePRUrlCore;
+export const parseFileLevelComments = parseFileLevelCommentsCore;
+export const parsePRReviewAction = parsePRReviewActionCore;
+
+/**
+ * Fails when the review cannot start. For a GitHub PR the active gh account
+ * cannot see, answers the other signed-in account it will use (`notice`) and
+ * that account's token for this run's children (`childEnv`, never print it).
+ */
+export function checkPRAuth(ref: PRRef): Promise<PRAuthResult> {
   return checkAuthCore(runtime, ref);
 }
 
@@ -107,14 +169,25 @@ export function fetchPRFileContent(
   return fetchPRFileContentCore(runtime, ref, sha, filePath);
 }
 
+export function fetchPRFileBytes(ref: PRRef, sha: string, filePath: string, maxBytes: number) {
+  return fetchPRFileBytesCore(runtime, ref, sha, filePath, maxBytes);
+}
+
+/** Every file of one commit from the platform tree API (All files without a checkout). */
+export function fetchPRTree(ref: PRRef, sha: string) {
+  return fetchPRTreeCore(runtime, ref, sha);
+}
+
+/** Submit a review through the Bun command runtime. */
 export function submitPRReview(
   ref: PRRef,
   headSha: string,
-  action: "approve" | "comment",
+  action: PRReviewAction,
   body: string,
   fileComments: PRReviewFileComment[],
-): Promise<void> {
-  return submitPRReviewCore(runtime, ref, headSha, action, body, fileComments);
+  fileLevelComments: PRReviewFileLevelComment[] = [],
+): Promise<PRReviewSubmissionResult> {
+  return submitPRReviewCore(runtime, ref, headSha, action, body, fileComments, fileLevelComments);
 }
 
 export function fetchPRViewedFiles(

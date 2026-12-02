@@ -8,8 +8,8 @@
  * - Tracking whether current session is from a shared link
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Annotation, type ImageAttachment } from '../types';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Annotation, type DocumentRenderAs, type ImageAttachment } from '../types';
 import {
   type SharePayload,
   parseShareHash,
@@ -20,6 +20,7 @@ import {
   formatUrlSize,
   createShortShareUrl,
   loadFromPasteId,
+  shareFragmentValue,
 } from '../utils/sharing';
 
 export interface ImportResult {
@@ -76,6 +77,12 @@ interface UseSharingResult {
   clearShareLoadError: () => void;
 }
 
+type ShortShareUrlLifecycle =
+  | { readonly _tag: 'none' }
+  | { readonly _tag: 'incoming-hydration' }
+  | { readonly _tag: 'generating'; readonly requestContext: object }
+  | { readonly _tag: 'associated'; readonly requestContext: object }
+  | { readonly _tag: 'failed'; readonly requestContext: object };
 
 // Share payloads are base64url-encoded deflate output: charset [A-Za-z0-9_-],
 // realistically >=30 chars, and virtually always mixed-case because deflate
@@ -85,7 +92,7 @@ interface UseSharingResult {
 // of those signals. So: run share parsing only when the hash looks like a
 // share payload. Everything else is left for Viewer to scroll to (or ignore).
 function looksLikeSharePayload(rawHash: string): boolean {
-  const hash = rawHash.replace(/^#/, '').split('?')[0];
+  const hash = shareFragmentValue(rawHash.replace(/^#/, '').split('?')[0]);
   return hash.length >= 30 && /^[A-Za-z0-9_-]+$/.test(hash) && /[A-Z]/.test(hash);
 }
 
@@ -103,7 +110,10 @@ export function useSharing(
   resolveRawHtmlForShare?: () => Promise<string | null>,
   setRawHtml?: (h: string) => void,
   setShareHtml?: (h: string) => void,
-  setRenderAs?: (m: 'markdown' | 'html') => void,
+  setRenderAs?: (m: DocumentRenderAs) => void,
+  contentRevision = 0,
+  /** Render kind of the shared document; `asciidoc` travels as `r: 'asciidoc'`. */
+  renderAs?: DocumentRenderAs,
 ): UseSharingResult {
   const [isSharedSession, setIsSharedSession] = useState(false);
   const [isLoadingShared, setIsLoadingShared] = useState(true);
@@ -115,6 +125,25 @@ export function useSharing(
   const [pendingSharedAnnotations, setPendingSharedAnnotations] = useState<Annotation[] | null>(null);
   const [sharedGlobalAttachments, setSharedGlobalAttachments] = useState<ImageAttachment[] | null>(null);
   const [shareLoadError, setShareLoadError] = useState('');
+  // Identity token for in-flight share requests: a new token invalidates any
+  // response still on the wire. Content inputs only — resolveRawHtmlForShare
+  // is deliberately NOT a dependency: its identity changes when it caches the
+  // portable HTML mid-request (App memoizes it on shareHtml), and listing it
+  // would make the first short-link generation on an HTML session discard its
+  // own result. HTML refreshes invalidate through contentRevision instead.
+  const shareRequestContext = useMemo(() => ({}), [
+    markdown,
+    annotations,
+    globalAttachments,
+    shareBaseUrl,
+    pasteApiUrl,
+    rawHtml,
+    contentRevision,
+    renderAs,
+  ]);
+  const latestShareRequestContextRef = useRef(shareRequestContext);
+  latestShareRequestContextRef.current = shareRequestContext;
+  const shortShareUrlLifecycleRef = useRef<ShortShareUrlLifecycle>({ _tag: 'none' });
 
   const clearPendingSharedAnnotations = useCallback(() => {
     setPendingSharedAnnotations(null);
@@ -130,13 +159,23 @@ export function useSharing(
       const pathMatch = window.location.pathname.match(/^\/p\/([A-Za-z0-9]{6,16})$/);
       if (pathMatch) {
         const pasteId = pathMatch[1];
+        // Capture before the async fetch. Concurrent loads (including the
+        // development Strict Mode replay) can complete after an earlier load
+        // removes /p/<id> from history; every completion must preserve the
+        // original short URL.
+        const incomingShortUrl = window.location.href;
 
         // Extract key and optional paste origin from fragment: #key=<k>&paste=<base64url>
         const fragment = window.location.hash.slice(1);
         const params = new URLSearchParams(fragment);
-        const encryptionKey = params.get('key') ?? undefined;
-        const pasteFromFragment = params.get('paste')
-          ? atob(params.get('paste')!.replace(/-/g, '+').replace(/_/g, '/'))
+        const fragmentValue = (name: string) => {
+          const value = params.get(name);
+          return value === null ? undefined : shareFragmentValue(value);
+        };
+        const encryptionKey = fragmentValue('key');
+        const pastedOrigin = fragmentValue('paste');
+        const pasteFromFragment = pastedOrigin
+          ? atob(pastedOrigin.replace(/-/g, '+').replace(/_/g, '/'))
           : undefined;
 
         const payload = await loadFromPasteId(pasteId, pasteFromFragment ?? pasteApiUrl, encryptionKey);
@@ -148,7 +187,7 @@ export function useSharing(
             setMarkdown('');
           } else {
             setMarkdown(payload.p);
-            setRenderAs?.('markdown');
+            setRenderAs?.(payload.r === 'asciidoc' ? 'asciidoc' : 'markdown');
             setRawHtml?.('');
             setShareHtml?.('');
           }
@@ -162,7 +201,8 @@ export function useSharing(
 
           setPendingSharedAnnotations(restoredAnnotations);
           setIsSharedSession(true);
-          setShortShareUrl(window.location.href);
+          shortShareUrlLifecycleRef.current = { _tag: 'incoming-hydration' };
+          setShortShareUrl(incomingShortUrl);
           onSharedLoad?.();
 
           // Remove the /p/<id> path from browser history so a refresh doesn't
@@ -195,7 +235,7 @@ export function useSharing(
           setMarkdown('');
         } else {
           setMarkdown(payload.p);
-          setRenderAs?.('markdown');
+          setRenderAs?.(payload.r === 'asciidoc' ? 'asciidoc' : 'markdown');
           setRawHtml?.('');
           setShareHtml?.('');
         }
@@ -257,32 +297,62 @@ export function useSharing(
 
   // Generate share URL when markdown or annotations change
   const refreshShareUrl = useCallback(async () => {
+    const requestContext = shareRequestContext;
     try {
-      const url = await generateShareUrl(markdown, annotations, globalAttachments, shareBaseUrl, rawHtml);
+      const url = await generateShareUrl(markdown, annotations, globalAttachments, shareBaseUrl, rawHtml, renderAs);
+      if (latestShareRequestContextRef.current !== requestContext) return;
       setShareUrl(url ?? '');
       setShareUrlSize(url ? formatUrlSize(url) : '');
     } catch (e) {
+      if (latestShareRequestContextRef.current !== requestContext) return;
       console.error('Failed to generate share URL:', e);
       setShareUrl('');
       setShareUrlSize('');
     }
-  }, [markdown, annotations, globalAttachments, shareBaseUrl, rawHtml]);
+  }, [markdown, annotations, globalAttachments, shareBaseUrl, rawHtml, renderAs, shareRequestContext]);
 
   // Auto-refresh share URL when dependencies change
   useEffect(() => {
     refreshShareUrl();
   }, [refreshShareUrl]);
 
-  // Clear stale short URL when content changes (does NOT auto-regenerate —
-  // the user must explicitly click "Create short link" again).
-  // Skip on shared session load — the incoming short URL must survive.
-  const isSharedRef = useRef(false);
+  // An incoming short URL becomes associated with the fully hydrated share
+  // context on its first committed render. From then on it follows the same
+  // lifecycle as a locally generated URL: any shareable-content change makes
+  // the immutable paste stale, so discard the URL without auto-uploading a
+  // replacement. Markdown users can still use the fresh hash URL; creating a
+  // new short link remains an explicit action.
   useEffect(() => {
-    if (isSharedSession) { isSharedRef.current = true; return; }
-    if (isSharedRef.current) { isSharedRef.current = false; return; }
+    const lifecycle = shortShareUrlLifecycleRef.current;
+    if (lifecycle._tag === 'incoming-hydration') {
+      if (!shortShareUrl) return;
+      // Hydration writes fresh annotation and attachment arrays, so this first
+      // committed request context represents the loaded snapshot. If those
+      // setters ever preserve identity, replace this consume-on-next-effect
+      // handoff with an explicit post-hydration signal.
+      shortShareUrlLifecycleRef.current = {
+        _tag: 'associated',
+        requestContext: shareRequestContext,
+      };
+      return;
+    }
+    if (
+      (
+        lifecycle._tag === 'generating'
+        || lifecycle._tag === 'associated'
+        || lifecycle._tag === 'failed'
+      )
+      && lifecycle.requestContext === shareRequestContext
+    ) {
+      return;
+    }
+    if (lifecycle._tag === 'none' && !shortShareUrl) return;
+
+    shortShareUrlLifecycleRef.current = { _tag: 'none' };
+    setIsGeneratingShortUrl(false);
     setShortShareUrl('');
     setShortUrlError('');
-  }, [markdown, annotations, globalAttachments, rawHtml, isSharedSession]);
+  }, [shareRequestContext, shortShareUrl]);
 
   /**
    * Generate a short URL via the paste service.
@@ -295,6 +365,11 @@ export function useSharing(
 
     setIsGeneratingShortUrl(true);
     setShortUrlError('');
+    const requestContext = shareRequestContext;
+    shortShareUrlLifecycleRef.current = {
+      _tag: 'generating',
+      requestContext,
+    };
 
     try {
       const htmlForShare = rawHtml
@@ -306,24 +381,34 @@ export function useSharing(
         globalAttachments,
         { pasteApiUrl, shareBaseUrl },
         htmlForShare,
+        renderAs,
       );
 
+      if (latestShareRequestContextRef.current !== requestContext) return null;
+
       if (result) {
+        shortShareUrlLifecycleRef.current = {
+          _tag: 'associated',
+          requestContext,
+        };
         setShortShareUrl(result.shortUrl);
         return result.shortUrl;
       } else {
+        shortShareUrlLifecycleRef.current = { _tag: 'failed', requestContext };
         setShortShareUrl('');
         setShortUrlError('Short URL service unavailable');
         return null;
       }
     } catch (e) {
+      if (latestShareRequestContextRef.current !== requestContext) return null;
+      shortShareUrlLifecycleRef.current = { _tag: 'failed', requestContext };
       setShortShareUrl('');
       setShortUrlError(e instanceof Error ? e.message : 'Failed to generate short URL');
       return null;
     } finally {
-      setIsGeneratingShortUrl(false);
+      if (latestShareRequestContextRef.current === requestContext) setIsGeneratingShortUrl(false);
     }
-  }, [markdown, annotations, globalAttachments, shareBaseUrl, pasteApiUrl, rawHtml, resolveRawHtmlForShare]);
+  }, [markdown, annotations, globalAttachments, shareBaseUrl, pasteApiUrl, rawHtml, resolveRawHtmlForShare, renderAs, shareRequestContext]);
 
   // Import annotations from a teammate's share URL (supports both hash-based and short /p/<id> URLs)
   const importFromShareUrl = useCallback(async (url: string): Promise<ImportResult> => {
@@ -335,9 +420,15 @@ export function useSharing(
       if (shortMatch) {
         const pasteId = shortMatch[1];
         const fragParams = new URLSearchParams(shortMatch[2] ?? '');
-        const encryptionKey = fragParams.get('key') ?? undefined;
-        const pasteFromFragment = fragParams.get('paste')
-          ? atob(fragParams.get('paste')!.replace(/-/g, '+').replace(/_/g, '/'))
+        // A pasted link can carry the sentence's punctuation (`…#key=abc).`), as on page load.
+        const fragmentValue = (name: string) => {
+          const value = fragParams.get(name);
+          return value === null ? undefined : shareFragmentValue(value);
+        };
+        const encryptionKey = fragmentValue('key');
+        const pastedOrigin = fragmentValue('paste');
+        const pasteFromFragment = pastedOrigin
+          ? atob(pastedOrigin.replace(/-/g, '+').replace(/_/g, '/'))
           : undefined;
         const loaded = await loadFromPasteId(pasteId, pasteFromFragment ?? pasteApiUrl, encryptionKey);
         if (!loaded) {
@@ -350,7 +441,7 @@ export function useSharing(
         if (hashIndex === -1) {
           return { success: false, count: 0, planTitle: '', error: 'Invalid share URL: no hash fragment or short link found' };
         }
-        const hash = url.slice(hashIndex + 1);
+        const hash = shareFragmentValue(url.slice(hashIndex + 1));
         if (!hash) {
           return { success: false, count: 0, planTitle: '', error: 'Invalid share URL: empty hash' };
         }

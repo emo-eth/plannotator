@@ -9,6 +9,12 @@
  */
 
 import { spawn, type ChildProcess } from "node:child_process";
+import {
+	piCatalogFromRpc,
+	piThinkingLevelsSupported,
+	type CatalogModel,
+	type PiRpcModel,
+} from "@plannotator/core/model-catalog";
 import { BaseSession } from "../base-session.ts";
 import { buildEffectivePrompt, buildSystemPrompt } from "../context.ts";
 import type {
@@ -24,11 +30,15 @@ import {
 	killWindowsProcessTree,
 	resolveWindowsCommandShim,
 } from "./command-path.ts";
+import { createPiVersionProbe } from "./pi-version.ts";
+import { guardChildStreams, writeChildLine } from "./child-io.ts";
+import { askAiChildEnv } from "./ask-ai-env.ts";
 
 // Re-export mapPiEvent from shared (runtime-agnostic)
 export { mapPiEvent } from "./pi-events.ts";
 
 const PROVIDER_NAME = "pi-sdk";
+const PI_PROCESS_LABEL = "Pi process";
 
 // ---------------------------------------------------------------------------
 // JSONL subprocess wrapper (Node.js)
@@ -36,7 +46,8 @@ const PROVIDER_NAME = "pi-sdk";
 
 type EventListener = (event: Record<string, unknown>) => void;
 
-class PiProcessNode {
+/** Exported for the stdio-failure regression tests (#1378). */
+export class PiProcessNode {
 	private proc: ChildProcess | null = null;
 	private listeners: EventListener[] = [];
 	private pendingRequests = new Map<
@@ -61,9 +72,17 @@ class PiProcessNode {
 		let proc: ChildProcess;
 		try {
 			const [file, ...args] = command;
+			// stderr is "ignore", not "pipe": we never read it, and an
+			// un-drained stderr pipe deadlocks the child once its buffer fills
+			// (same reasoning as codex-app-server.ts).
 			proc = spawn(file, args, {
 				cwd,
-				stdio: ["pipe", "pipe", "pipe"],
+				// Plannotator's integration off in this throwaway Pi: Pi's RPC
+				// mode reports `ctx.hasUI`, so the Plannotator Pi extension would
+				// otherwise take it for a person's session (ask-ai-env.ts).
+				env: askAiChildEnv(),
+				stdio: ["pipe", "pipe", "ignore"],
+				windowsHide: true,
 			});
 		} catch (err) {
 			const error = err instanceof Error ? err : new Error(String(err));
@@ -72,6 +91,10 @@ class PiProcessNode {
 		}
 
 		this.proc = proc;
+		// Cover every pipe BEFORE the spawn handshake: an `error` event on a
+		// child stream with no listener becomes an uncaughtException and kills
+		// the host agent process, not just this provider (#1378).
+		guardChildStreams(proc, PI_PROCESS_LABEL, (error) => this.failProcess(error));
 		proc.once("exit", () => {
 			this.handleProcessEnd(new Error("Pi process exited unexpectedly"));
 		});
@@ -96,6 +119,24 @@ class PiProcessNode {
 			proc.once("spawn", onSpawn);
 			proc.once("error", onError);
 		});
+	}
+
+	/**
+	 * A pipe to the child broke. Resolve it as a provider failure: reject
+	 * everything in flight, tell listeners the process ended, and reap the
+	 * child so it cannot linger with an unusable RPC channel. `alive` flips
+	 * false, so the next query re-spawns a fresh process.
+	 */
+	private failProcess(error: Error): void {
+		const proc = this.proc;
+		this.handleProcessEnd(error);
+		if (proc) {
+			try {
+				if (!killWindowsProcessTree(proc.pid)) proc.kill();
+			} catch {
+				// Already gone.
+			}
+		}
 	}
 
 	private handleProcessEnd(error: Error): void {
@@ -152,9 +193,23 @@ class PiProcessNode {
 		}
 	}
 
+	/**
+	 * Send a command without waiting for a response.
+	 *
+	 * A closed or broken stdin is a provider failure, never a throw at the
+	 * caller and never an unhandled stream error: both the synchronous throw
+	 * and the asynchronous `error`/write-callback paths land in failProcess,
+	 * which rejects anything in flight (including the `sendAndWait` request
+	 * this call may be carrying).
+	 */
 	send(command: Record<string, unknown>): void {
-		if (!this.proc?.stdin || this.proc.stdin.destroyed) return;
-		this.proc.stdin.write(`${JSON.stringify(command)}\n`);
+		const error = writeChildLine(
+			this.proc,
+			`${JSON.stringify(command)}\n`,
+			PI_PROCESS_LABEL,
+			(err) => this.failProcess(err),
+		);
+		if (error) this.failProcess(error);
 	}
 
 	sendAndWait(
@@ -208,10 +263,16 @@ export class PiSDKNodeProvider implements AIProvider {
 		streaming: true,
 		tools: true,
 	};
-	models?: Array<{ id: string; label: string; default?: boolean }>;
+	models?: CatalogModel[];
 
 	private config: PiSDKConfig;
 	private sessions = new Map<string, PiSDKNodeSession>();
+	private versionProbe = createPiVersionProbe(() => this.config.piExecutablePath ?? "pi");
+
+	/** The installed pi's version, once `pi --version` has answered. */
+	get toolVersion(): string | undefined {
+		return this.versionProbe.version;
+	}
 
 	constructor(config: PiSDKConfig) {
 		this.config = config;
@@ -224,6 +285,8 @@ export class PiSDKNodeProvider implements AIProvider {
 			parentSessionId: null,
 			piExecutablePath: this.config.piExecutablePath ?? "pi",
 			model: options.model ?? this.config.model,
+			reasoningEffort: options.reasoningEffort,
+			thinkingLevelsSupported: async () => piThinkingLevelsSupported(await this.versionProbe.ensure()),
 		});
 		this.sessions.set(session.id, session);
 		return session;
@@ -249,6 +312,9 @@ export class PiSDKNodeProvider implements AIProvider {
 
 	async fetchModels(): Promise<void> {
 		const piPath = this.config.piExecutablePath ?? "pi";
+		// `pi --version` runs alongside discovery; it decides whether thinking
+		// levels are offered (see piThinkingLevelsSupported).
+		const versionProbe = this.versionProbe.ensure();
 		let proc: PiProcessNode | undefined;
 		try {
 			proc = new PiProcessNode();
@@ -259,15 +325,12 @@ export class PiSDKNodeProvider implements AIProvider {
 					setTimeout(() => reject(new Error("Timeout")), 10_000),
 				),
 			]);
-			const rawModels = (
-				data as { models?: Array<{ provider: string; id: string; name?: string }> }
-			).models;
-			if (rawModels && rawModels.length > 0) {
-				this.models = rawModels.map((m, i) => ({
-					id: `${m.provider}/${m.id}`,
-					label: m.name ?? m.id,
-					...(i === 0 && { default: true }),
-				}));
+			const rawModels = (data as { models?: PiRpcModel[] }).models;
+			if (Array.isArray(rawModels) && rawModels.length > 0) {
+				// Levels are offered only once the version says pi takes them
+				// session-scoped; the probe ran alongside get_available_models.
+				const models = piCatalogFromRpc(rawModels, await versionProbe);
+				if (models.length > 0) this.models = models;
 			}
 		} catch {
 			// Pi not configured or no models available
@@ -287,6 +350,13 @@ interface SessionConfig {
 	parentSessionId: string | null;
 	piExecutablePath: string;
 	model?: string;
+	/**
+	 * A thinking level the selected model lists (`piSupportedThinkingLevels`).
+	 * Unset means Auto: nothing is sent and pi keeps the user's default.
+	 */
+	reasoningEffort?: string;
+	/** Whether the installed pi takes `set_thinking_level` session-scoped. */
+	thinkingLevelsSupported: () => Promise<boolean>;
 }
 
 class PiSDKNodeSession extends BaseSession {
@@ -310,9 +380,19 @@ class PiSDKNodeSession extends BaseSession {
 
 		try {
 			if (!this.process || !this.process.alive) {
+				// The version check runs alongside the spawn, and only when a
+				// level was picked.
+				const levelAllowed = this.config.reasoningEffort
+					? this.config.thinkingLevelsSupported().catch(() => false)
+					: Promise.resolve(false);
 				this.process = new PiProcessNode();
 				await this.process.spawn(this.config.piExecutablePath, this.config.cwd);
 
+				// Set model if specified (format: "provider/modelId").
+				// Note: before pi 0.84.3 RPC `set_model` also rewrote the user's
+				// global default model (the same bug as `set_thinking_level`,
+				// below). It is left as is here: picking a model is the
+				// provider's core job, and that gate is a separate decision.
 				if (this.config.model) {
 					const [provider, ...rest] = this.config.model.split("/");
 					const modelId = rest.join("/");
@@ -320,6 +400,22 @@ class PiSDKNodeSession extends BaseSession {
 						try {
 							await this.process.sendAndWait({ type: "set_model", provider, modelId });
 						} catch { /* Continue with Pi's default model */ }
+					}
+				}
+
+				// Set the thinking level after the model: the levels a model
+				// accepts depend on which model is selected. Only on a pi that
+				// keeps it session-scoped (>= 0.84.3): older pi wrote it to the
+				// user's global settings, so there the level is not offered
+				// and, should one arrive anyway, not sent.
+				if (this.config.reasoningEffort && (await levelAllowed)) {
+					try {
+						await this.process.sendAndWait({
+							type: "set_thinking_level",
+							level: this.config.reasoningEffort,
+						});
+					} catch {
+						// Continue with Pi's own default thinking level
 					}
 				}
 

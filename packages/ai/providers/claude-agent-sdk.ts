@@ -11,6 +11,7 @@
  * to keep inline chat safe and cost-bounded.
  */
 
+import { execFile } from "node:child_process";
 import { buildSystemPrompt, buildForkPreamble, buildEffectivePrompt } from "../context.ts";
 import { BaseSession } from "../base-session.ts";
 import type {
@@ -21,6 +22,14 @@ import type {
   CreateSessionOptions,
   ClaudeAgentSDKConfig,
 } from "../types.ts";
+import {
+  CLAUDE_FALLBACK_MODELS,
+  claudeCatalogFromSdk,
+  cliVersionFrom,
+  type CatalogModel,
+  type ClaudeSdkModelInfo,
+} from "@plannotator/core/model-catalog";
+import { askAiChildEnv } from "./ask-ai-env.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -55,7 +64,9 @@ const DEFAULT_ALLOWED_TOOLS = [
 ];
 
 const DEFAULT_MAX_TURNS = 99;
-const DEFAULT_MODEL = "claude-sonnet-5";
+const DEFAULT_MODEL = "sonnet";
+/** Model discovery must never hang a picker: bound the `claude` spawn + reply. */
+const MODEL_DISCOVERY_TIMEOUT_MS = 10_000;
 
 // ---------------------------------------------------------------------------
 // Bedrock / Vertex model resolution
@@ -137,6 +148,8 @@ interface ClaudeSDKQueryOptions {
   model?: string;
   maxTurns: number;
   allowedTools: string[];
+  /** The built-in tools on offer; `[]` turns them all off. */
+  tools?: string[];
   cwd: string;
   abortController: AbortController;
   includePartialMessages: boolean;
@@ -149,7 +162,22 @@ interface ClaudeSDKQueryOptions {
   allowDangerouslySkipPermissions?: boolean;
   pathToClaudeCodeExecutable?: string;
   settingSources?: string[];
+  settings?: { disableAllHooks?: boolean };
+  effort?: string;
+  strictMcpConfig?: boolean;
+  /** The whole env of the `claude` process (the SDK does not merge it with process.env). */
+  env: Record<string, string | undefined>;
+  disallowedTools: string[];
 }
+
+/**
+ * Removed from every Ask AI session whatever the person's settings allow: the
+ * Plannotator Inbox MCP server, by its whole-server name (`mcp__<server>`, a
+ * server-level spec the SDK's `disallowedTools` takes). This covers an
+ * HTTP-transport `plannotator-inbox` entry too, which the env marker
+ * (ask-ai-env.ts) cannot reach.
+ */
+const ASK_AI_DISALLOWED_TOOLS = ["mcp__plannotator-inbox"];
 
 // ---------------------------------------------------------------------------
 // Provider
@@ -163,19 +191,12 @@ export class ClaudeAgentSDKProvider implements AIProvider {
     streaming: true,
     tools: true,
   };
-  readonly models = [
-    { id: 'claude-fable-5', label: 'Fable 5' },
-    { id: 'claude-opus-4-8', label: 'Opus 4.8' },
-    { id: 'claude-opus-4-8[1m]', label: 'Opus 4.8 (1M)' },
-    { id: 'claude-sonnet-5', label: 'Sonnet 5', default: true },
-    { id: 'claude-sonnet-4-6', label: 'Sonnet 4.6' },
-    { id: 'claude-sonnet-4-6[1m]', label: 'Sonnet 4.6 (1M)' },
-    { id: 'claude-opus-4-7', label: 'Opus 4.7' },
-    { id: 'claude-opus-4-7[1m]', label: 'Opus 4.7 (1M)' },
-    { id: 'claude-opus-4-6', label: 'Opus 4.6' },
-    { id: 'claude-opus-4-6[1m]', label: 'Opus 4.6 (1M)' },
-    { id: 'claude-haiku-4-5', label: 'Haiku 4.5' },
-  ] as const;
+  // Fallback used only until fetchModels() replaces it with the installed
+  // `claude`'s own list (the SDK's supportedModels()).
+  models: CatalogModel[] = CLAUDE_FALLBACK_MODELS;
+  modelsSource: 'fallback' | 'discovered' = 'fallback';
+  /** The installed `claude`'s version, from `claude --version` during discovery. */
+  toolVersion: string | undefined;
 
   private config: ClaudeAgentSDKConfig;
 
@@ -186,10 +207,11 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   async createSession(options: CreateSessionOptions): Promise<AISession> {
     return new ClaudeAgentSDKSession({
       ...this.baseConfig(options),
-      systemPrompt: buildSystemPrompt(options.context),
+      systemPrompt: options.oneShot?.systemPrompt ?? buildSystemPrompt(options.context),
       cwd: options.cwd ?? this.config.cwd ?? process.cwd(),
       parentSessionId: null,
       forkFromSession: null,
+      oneShot: !!options.oneShot,
     });
   }
 
@@ -223,6 +245,81 @@ export class ClaudeAgentSDKProvider implements AIProvider {
     });
   }
 
+  /**
+   * Populate `models` from the installed `claude` via the SDK's
+   * supportedModels(). Starts a throwaway CLI process with no prompt, no
+   * settings sources (so no user hooks or plugins run) and no MCP servers,
+   * reads the list from the initialize handshake, and closes it. Bounded by
+   * MODEL_DISCOVERY_TIMEOUT_MS. On failure the static fallback stays and the
+   * error propagates, so the runtime's once-wrapper may retry later.
+   */
+  async fetchModels(): Promise<void> {
+    // `claude --version` runs alongside discovery (once, since a success is
+    // kept for the process) and is kept even if discovery fails.
+    const versionProbe = this.toolVersion ? undefined : this.probeToolVersion();
+    try {
+      await this.discoverModels();
+    } finally {
+      const version = await versionProbe;
+      if (version) this.toolVersion = version;
+    }
+  }
+
+  /** The installed `claude`'s version; undefined without a path or on any failure. */
+  private probeToolVersion(): Promise<string | undefined> {
+    const path = this.config.claudeExecutablePath;
+    if (!path) return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      try {
+        execFile(path, ["--version"], { timeout: MODEL_DISCOVERY_TIMEOUT_MS, windowsHide: true }, (err, stdout) => {
+          resolve(err ? undefined : cliVersionFrom(String(stdout), /claude code/i));
+        });
+      } catch {
+        resolve(undefined);
+      }
+    });
+  }
+
+  private async discoverModels(): Promise<void> {
+    const abortController = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let q: { supportedModels: () => Promise<ClaudeSdkModelInfo[]>; close: () => void } | null = null;
+    try {
+      const queryFn = await getSDKQuery();
+      q = queryFn({
+        prompt: idlePrompt(abortController.signal),
+        options: {
+          cwd: this.config.cwd ?? process.cwd(),
+          abortController,
+          persistSession: false,
+          // On purpose: only the model list is read, so no user, project or
+          // local settings load (no hooks or plugins run). Sessions leave the
+          // option out, so the SDK loads every source, like the CLI.
+          settingSources: [],
+          strictMcpConfig: true,
+          env: askAiChildEnv(),
+          ...(this.config.claudeExecutablePath && {
+            pathToClaudeCodeExecutable: this.config.claudeExecutablePath,
+          }),
+        },
+      });
+      const infos = await Promise.race([
+        q!.supportedModels(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("model discovery timed out")), MODEL_DISCOVERY_TIMEOUT_MS);
+        }),
+      ]);
+      const models = claudeCatalogFromSdk(infos ?? []);
+      if (models.length === 0) throw new Error("claude reported no models");
+      this.models = models;
+      this.modelsSource = 'discovered';
+    } finally {
+      if (timer) clearTimeout(timer);
+      abortController.abort();
+      try { q?.close(); } catch { /* already closed */ }
+    }
+  }
+
   dispose(): void {
     // No persistent resources to clean up
   }
@@ -230,12 +327,16 @@ export class ClaudeAgentSDKProvider implements AIProvider {
   private baseConfig(options?: CreateSessionOptions) {
     return {
       model: options?.model ?? this.config.model ?? DEFAULT_MODEL,
+      effort: options?.reasoningEffort,
       maxTurns: options?.maxTurns ?? DEFAULT_MAX_TURNS,
       maxBudgetUsd: options?.maxBudgetUsd,
       allowedTools: this.config.allowedTools ?? DEFAULT_ALLOWED_TOOLS,
       permissionMode: this.config.permissionMode ?? "default",
       claudeExecutablePath: this.config.claudeExecutablePath,
-      settingSources: this.config.settingSources ?? ['user', 'project'],
+      // Left out unless a caller set it: the SDK then loads every source, as
+      // starting `claude` in that folder does (sdk.d.ts: "When omitted, all
+      // sources are loaded (matches CLI defaults)").
+      ...(this.config.settingSources && { settingSources: this.config.settingSources }),
     };
   }
 }
@@ -255,6 +356,14 @@ async function getSDKQuery() {
   return sdkQueryFn!;
 }
 
+/** A streaming-input prompt that sends nothing and ends when aborted. */
+async function* idlePrompt(signal: AbortSignal): AsyncGenerator<never> {
+  await new Promise<void>((resolve) => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener("abort", () => resolve(), { once: true });
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Session
 // ---------------------------------------------------------------------------
@@ -263,6 +372,7 @@ interface SessionConfig {
   systemPrompt: string | null;
   forkPreamble?: string;
   model: string;
+  effort?: string;
   maxTurns: number;
   maxBudgetUsd?: number;
   allowedTools: string[];
@@ -273,6 +383,8 @@ interface SessionConfig {
   resumeSessionId?: string;
   claudeExecutablePath?: string;
   settingSources?: string[];
+  /** A single judgment (`CreateSessionOptions.oneShot`). */
+  oneShot?: boolean;
 }
 
 class ClaudeAgentSDKSession extends BaseSession {
@@ -366,12 +478,18 @@ class ClaudeAgentSDKSession extends BaseSession {
     const resolvedModel = resolveSDKModel(this.config.model);
     const opts: ClaudeSDKQueryOptions = {
       ...(resolvedModel !== undefined && { model: resolvedModel }),
+      ...(this.config.effort && { effort: this.config.effort }),
       maxTurns: this.config.maxTurns,
       allowedTools: this.config.allowedTools,
+      disallowedTools: ASK_AI_DISALLOWED_TOOLS,
       cwd: this.config.cwd,
       abortController: this._currentAbort!,
       includePartialMessages: true,
       persistSession: true,
+      // Plannotator's integration off in this `claude` (ask-ai-env.ts): the
+      // plugin's ExitPlanMode hook exits at once instead of opening a review.
+      // The SDK replaces the child's env with this, so it is the full live env.
+      env: askAiChildEnv(),
       ...(this.config.claudeExecutablePath && {
         pathToClaudeCodeExecutable: this.config.claudeExecutablePath,
       }),
@@ -382,6 +500,22 @@ class ClaudeAgentSDKSession extends BaseSession {
 
     if (this.config.maxBudgetUsd) {
       opts.maxBudgetUsd = this.config.maxBudgetUsd;
+    }
+
+    // A single judgment: only this prompt, no tools, no MCP servers, no hooks and
+    // no session left behind. Settings load as they do for Ask AI: they can say
+    // where this person's Claude sends code (Bedrock, Vertex), and leaving them
+    // out would send a diff to whatever login it has instead.
+    if (this.config.oneShot) {
+      return {
+        ...opts,
+        systemPrompt: this.config.systemPrompt ?? "",
+        tools: [],
+        allowedTools: [],
+        settings: { disableAllHooks: true },
+        strictMcpConfig: true,
+        persistSession: false,
+      };
     }
 
     // After the first query resolves a real session ID, all subsequent
