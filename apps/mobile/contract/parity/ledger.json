@@ -25127,6 +25127,34 @@
       "ios": {
         "state": "not-started"
       }
+    },
+    {
+      "id": "undecided-field-inboxrowpriority-level",
+      "title": "field:InboxRowPriority.level",
+      "surface": [
+        "field:InboxRowPriority.level"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-02",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxrowpriority-rank",
+      "title": "field:InboxRowPriority.rank",
+      "surface": [
+        "field:InboxRowPriority.rank"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-02",
+      "ios": {
+        "state": "not-started"
+      }
     }
   ]
 }

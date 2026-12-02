@@ -1,7 +1,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ContextMenu } from '@base-ui/react/context-menu';
 import { Menu } from '@base-ui/react/menu';
-import type { InboxListGroupId, InboxListRow } from '@plannotator/core/inbox-types';
+import type { InboxListGroupId, InboxListRow, InboxPriorityLevel } from '@plannotator/core/inbox-types';
 import { focusAfterSwap, SnoozeTimes, type SnoozeView } from '@plannotator/ui/components/inbox-thread/SnoozeMenu';
 import { Icon, type IconName } from '../icons';
 import { rowMenuActions, type RowMenuAction } from '../rowMenu';
@@ -21,6 +21,8 @@ import type { BandMenuAction } from '../markAllRead';
 import { ListDrops, RowDragHelp, THREAD_DRAG_HELP_ID, useRowsDraggable } from './listDrops';
 import { canRenameThread } from '../data/actions/renameThread';
 import { startThreadRename } from '../thread/threadRename';
+import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
+import type { PriorityLevelsFor } from '../priority';
 export { useRowDragA11y } from './listDrops';
 
 export interface ThreadRowMenuProps {
@@ -48,6 +50,15 @@ export interface ThreadRowMenuProps {
   pinnedOf?: (row: InboxListRow) => boolean | null;
   /** Whether Add to Priority or Remove from Priority is offered on a row whose machine is another one. Absent: every row. */
   prioritizesOf?: (row: InboxListRow) => boolean;
+  /**
+   * The Priority level item for a row (its level, whether it can move up or down a place), or null where the row's
+   * Inbox keeps no levels or Priority is not offered. Absent: no item.
+   */
+  priorityLevelsOf?: (row: InboxListRow) => PriorityLevelsFor | null;
+  /** Set a row's level (P0 to P3), adding it to Priority when it is not in it. */
+  onPriorityLevel?: (row: InboxListRow, level: InboxPriorityLevel) => unknown;
+  /** Move a row in Priority next to the one drawn above or below. */
+  onPriorityMove?: (row: InboxListRow, direction: 'up' | 'down') => unknown;
   /** A Mark read resolves false when its set-aside warning was cancelled (App.tsx `rowAction`; a drop on Quiet reads it). */
   onAction: (row: InboxListRow, action: RowMenuAction) => unknown;
   /** The row whose menu is open (its muted background), or null when it closes. */
@@ -211,19 +222,23 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
   const shownView = target ? snoozeView : null;
   const [tagView, setTagView] = useState(false);
   const shownTags = !!target && tagView;
+  const levels = target ? (props.priorityLevelsOf?.(target) ?? null) : null;
+  const [levelView, setLevelView] = useState(false);
+  const shownLevels = !!levels && levelView;
   useLayoutEffect(() => {
     if (menu.open) return;
     setSnoozeView(null);
     setTagView(false);
+    setLevelView(false);
   }, [menu.open]);
   // Back from a swapped-in list: focus goes to the item that opened it, not to the item now at its old index.
   const backed = useRef<string | null>(null);
   useLayoutEffect(() => {
-    if (shownView !== null || shownTags || !backed.current) return;
+    if (shownView !== null || shownTags || shownLevels || !backed.current) return;
     const item = backed.current;
     backed.current = null;
     return focusAfterSwap(() => document.querySelector<HTMLElement>(`[data-row-menu="${target?.thread_id ?? ''}"] ${item}`));
-  }, [shownView, shownTags, target?.thread_id]);
+  }, [shownView, shownTags, shownLevels, target?.thread_id]);
   const tags = useThreadTags();
   // In a tag's list (approval "inbox-thread-tags"), a row in it offers Remove from <tag>.
   const listed = tags?.listed ?? null;
@@ -381,6 +396,16 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                   setTagView(false);
                 }}
               />
+            ) : shownLevels && target && levels ? (
+              <PriorityLevels
+                shown={levels}
+                onBack={() => {
+                  backed.current = '[data-priority-level-item]';
+                  setLevelView(false);
+                }}
+                onLevel={(level) => void props.onPriorityLevel?.(target, level)}
+                onMove={(direction) => void props.onPriorityMove?.(target, direction)}
+              />
             ) : (
               <>
                 {target && <OpenBesideItem threadId={target.thread_id} />}
@@ -405,6 +430,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                 )}
                 {/* Pin thread first, then Add to Priority, then Add tag (and Remove from, in a tag's list), in their own group. */}
                 {pinning.map(item)}
+                {levels && <PriorityLevelItem shown={levels} onOpen={() => setLevelView(true)} />}
                 {target && <AddTagItem threadId={target.thread_id} onOpen={() => setTagView(true)} />}
                 {removable && target && (
                   <Menu.Item className="ib-pmi" label={`Remove from ${removable.name}`} onClick={() => {
@@ -418,7 +444,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                     </span>
                   </Menu.Item>
                 )}
-                {(pinning.length > 0 || (target && tags?.can(target.thread_id))) && <Menu.Separator className="ib-pm-sep" />}
+                {(pinning.length > 0 || levels || (target && tags?.can(target.thread_id))) && <Menu.Separator className="ib-pm-sep" />}
                 {/* Mention in reply (approval "inbox-drag-threads"): first in the group on a phone's sheet, last on a computer. */}
                 {props.phone && target && <MentionMenuItem rows={[target]} phone />}
                 {/* Rename… leads the copies, as in the thread's ⋯ (CopyMenus.tsx), where the thread's machine takes it. */}

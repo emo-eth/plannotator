@@ -52,22 +52,22 @@ describe("the person's Priority in the store", () => {
     store.onPriorityChange(() => told++);
     const cursor = store.cursor();
 
-    expect(store.setPriority(a.thread_id, true)).toEqual({ at: null, off_at: null });
+    expect(store.setPriority(a.thread_id, true)).toEqual({ at: null, off_at: null, level: null, rank: null });
     const first = store.priorities().threads[0]!.at;
-    expect(store.setPriority(a.thread_id, true)).toEqual({ at: first, off_at: null });
+    expect(store.setPriority(a.thread_id, true)).toEqual({ at: first, off_at: null, level: 1, rank: 0 });
     expect(store.priorities().threads[0]!.at).toBe(first);
     expect(told).toBe(1);
 
-    expect(JSON.parse(readFileSync(file(dir), "utf8"))).toEqual({ v: 1, threads: [{ thread_id: a.thread_id, at: first }], off: [] });
+    expect(JSON.parse(readFileSync(file(dir), "utf8"))).toEqual({ v: 2, threads: [{ thread_id: a.thread_id, at: first, level: 1 }], off: [] });
     expect(statSync(file(dir)).mode & 0o777).toBe(0o600);
 
     const before = store.setPriority(a.thread_id, false);
-    expect(before).toEqual({ at: first, off_at: null });
+    expect(before).toEqual({ at: first, off_at: null, level: 1, rank: 0 });
     expect(added(store)).toEqual([]);
     expect(existsSync(file(dir))).toBe(false);
 
-    expect(store.restorePriority(a.thread_id, before)).toEqual({ at: null, off_at: null });
-    expect(store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first }]);
+    expect(store.restorePriority(a.thread_id, before)).toEqual({ at: null, off_at: null, level: null, rank: null });
+    expect(store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first, level: 1 }]);
     // None of it is a store line.
     expect(store.cursor()).toBe(cursor);
 
@@ -95,7 +95,7 @@ describe("the person's Priority in the store", () => {
     // Archive's Undo: unarchive, then the add comes back with its first time.
     store.resolveThread(a.id, false, "person");
     store.restorePriority(a.thread_id, { at: first, off_at: null });
-    expect(store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first }]);
+    expect(store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first, level: 1 }]);
 
     // An agent's resolve_message ends it too.
     store.resolveThread(a.id, true, "agent");
@@ -126,7 +126,7 @@ describe("the person's Priority in the store", () => {
   test("a newer priority.json is refused and kept; an unreadable one is moved aside, never wiped", () => {
     const { dir, store, project } = open();
     const a = store.sendMessage({ project_id: project.id, author: agent("ses_a"), body: "One" }).message;
-    const newer = JSON.stringify({ v: 2, threads: [{ thread: "x" }] });
+    const newer = JSON.stringify({ v: 3, threads: [{ thread: "x" }] });
     writeFileSync(file(dir), newer);
     expect(code(() => store.setPriority(a.thread_id, true))).toBe("priority_newer");
     expect(readFileSync(file(dir), "utf8")).toBe(newer);
@@ -145,6 +145,8 @@ describe("the person's Priority in the store", () => {
       | { kind: "send"; session: number; ask: boolean; name: number | null }
       | { kind: "add"; thread: number }
       | { kind: "remove"; thread: number }
+      | { kind: "level"; thread: number; level: 0 | 1 | 2 | 3 }
+      | { kind: "move"; thread: number; other: number; after: boolean }
       | { kind: "undo"; thread: number }
       | { kind: "read"; thread: number }
       | { kind: "resolve"; thread: number };
@@ -152,6 +154,8 @@ describe("the person's Priority in the store", () => {
       fc.record({ kind: fc.constant("send" as const), session: fc.nat(3), ask: fc.boolean(), name: fc.option(fc.nat(2), { nil: null }) }),
       fc.record({ kind: fc.constant("add" as const), thread: fc.nat(12) }),
       fc.record({ kind: fc.constant("remove" as const), thread: fc.nat(12) }),
+      fc.record({ kind: fc.constant("level" as const), thread: fc.nat(12), level: fc.constantFrom(0 as const, 1 as const, 2 as const, 3 as const) }),
+      fc.record({ kind: fc.constant("move" as const), thread: fc.nat(12), other: fc.nat(12), after: fc.boolean() }),
       fc.record({ kind: fc.constant("undo" as const), thread: fc.nat(12) }),
       fc.record({ kind: fc.constant("read" as const), thread: fc.nat(12) }),
       fc.record({ kind: fc.constant("resolve" as const), thread: fc.nat(12) }),
@@ -161,7 +165,7 @@ describe("the person's Priority in the store", () => {
         const withPriority = open();
         const twin = open();
         const threads: [string[], string[]] = [[], []];
-        const lastBefore = new Map<string, { at: string | null; off_at: string | null }>();
+        const lastBefore = new Map<string, unknown>();
         const view = (store: InboxStore, ids: string[]) =>
           store
             .listRows()
@@ -195,16 +199,138 @@ describe("the person's Priority in the store", () => {
           if (!id) continue;
           if (step.kind === "add") code(() => lastBefore.set(id, withPriority.store.setPriority(id, true)));
           if (step.kind === "remove") lastBefore.set(id, withPriority.store.setPriority(id, false));
+          if (step.kind === "level") code(() => lastBefore.set(id, withPriority.store.setPriorityLevel(id, step.level)));
+          if (step.kind === "move") {
+            const other = threads[0]![step.other];
+            if (other) code(() => lastBefore.set(id, withPriority.store.placePriority(id, step.after ? { after: other } : { before: other })));
+          }
           if (step.kind === "undo" && lastBefore.has(id)) withPriority.store.restorePriority(id, lastBefore.get(id));
           expect(withPriority.store.cursor()).toBe(cursorBefore);
           expect(view(withPriority.store, threads[0]!)).toEqual(view(twin.store, threads[1]!));
           const ids = added(withPriority.store);
           expect(new Set(ids).size).toBe(ids.length);
+          // The person's order is always by level: no level drawn after a less urgent one.
+          const levels = withPriority.store.priorities().threads.map((e) => e.level);
+          expect(levels).toEqual([...levels].sort((a, b) => a - b));
         }
         expect(view(withPriority.store, threads[0]!)).toEqual(view(twin.store, threads[1]!));
         expect(withPriority.store.cursor()).toBe(twin.store.cursor());
       }),
       { numRuns: 60 },
     );
+  });
+
+  test("property: a write and then its Undo leave the person's order exactly as it was", () => {
+    type Write = { kind: "add" } | { kind: "remove" } | { kind: "level"; level: 0 | 1 | 2 | 3 } | { kind: "move"; other: number; after: boolean };
+    const write: fc.Arbitrary<Write> = fc.oneof(
+      fc.constant({ kind: "add" as const }),
+      fc.constant({ kind: "remove" as const }),
+      fc.record({ kind: fc.constant("level" as const), level: fc.constantFrom(0 as const, 1 as const, 2 as const, 3 as const) }),
+      fc.record({ kind: fc.constant("move" as const), other: fc.nat(7), after: fc.boolean() }),
+    );
+    // A start: some of eight threads in Priority, each at a level, in a shuffled order; then one write and its Undo.
+    const start = fc.array(fc.record({ thread: fc.nat(7), level: fc.constantFrom(0 as const, 1 as const, 2 as const, 3 as const) }), { maxLength: 12 });
+    fc.assert(
+      fc.property(start, fc.nat(7), write, (seed, target, step) => {
+        const { store, project } = open();
+        const ids = Array.from({ length: 8 }, (_, i) => store.sendMessage({ project_id: project.id, author: agent(`ses_${i}`), body: `Thread ${i}` }).message.thread_id);
+        for (const { thread, level } of seed) store.setPriorityLevel(ids[thread]!, level);
+        const order = JSON.stringify(store.priorities().threads);
+        const id = ids[target]!;
+        let before: unknown;
+        const result = code(() => {
+          if (step.kind === "add") before = store.setPriority(id, true);
+          if (step.kind === "remove") before = store.setPriority(id, false);
+          if (step.kind === "level") before = store.setPriorityLevel(id, step.level);
+          if (step.kind === "move") before = store.placePriority(id, step.after ? { after: ids[step.other]! } : { before: ids[step.other]! });
+        });
+        if (result !== "ok") {
+          // A refused write changes nothing.
+          expect(JSON.stringify(store.priorities().threads)).toBe(order);
+          return;
+        }
+        store.restorePriority(id, before);
+        expect(JSON.stringify(store.priorities().threads)).toBe(order);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+
+describe("Priority levels and the person's order", () => {
+  function threadsIn(store: InboxStore, count: number) {
+    const project = store.ensureProject({ name: "repo", root: "/work/repo" });
+    return Array.from({ length: count }, (_, i) => store.sendMessage({ project_id: project.id, author: agent(`ses_${i}`), body: `Thread ${i}` }).message.thread_id);
+  }
+  const order = (store: InboxStore) => store.priorities().threads.map((e) => [e.thread_id, e.level] as const);
+
+  test("Add puts a thread last in P1; a level moves it to the end of that level; the same level again changes nothing", () => {
+    const { store } = open();
+    const [a, b, c] = threadsIn(store, 3);
+    store.setPriority(a!, true);
+    store.setPriority(b!, true);
+    expect(order(store)).toEqual([[a, 1], [b, 1]]);
+    store.setPriorityLevel(b!, 0);
+    expect(order(store)).toEqual([[b, 0], [a, 1]]);
+    // A thread not in Priority is added at the level it was given.
+    store.setPriorityLevel(c!, 0);
+    expect(order(store)).toEqual([[b, 0], [c, 0], [a, 1]]);
+    const before = store.setPriorityLevel(c!, 0);
+    expect(before).toEqual({ at: expect.any(String), off_at: null, level: 0, rank: 1 });
+    expect(order(store)).toEqual([[b, 0], [c, 0], [a, 1]]);
+  });
+
+  test("Move up and Move down take the other thread's level; a place beside a thread not in Priority is refused", () => {
+    const { store } = open();
+    const [a, b, c, d] = threadsIn(store, 4);
+    store.setPriorityLevel(a!, 0);
+    store.setPriorityLevel(b!, 1);
+    store.setPriorityLevel(c!, 2);
+    // Move up from the top of P2 goes just before b, in P1.
+    store.placePriority(c!, { before: b! });
+    expect(order(store)).toEqual([[a, 0], [c, 1], [b, 1]]);
+    // Move down from the end of P0 goes just after c, in P1.
+    store.placePriority(a!, { after: c! });
+    expect(order(store)).toEqual([[c, 1], [a, 1], [b, 1]]);
+    expect(code(() => store.placePriority(a!, { after: d! }))).toBe("priority_place_gone");
+    expect(code(() => store.placePriority(a!, { after: a! }))).toBe("priority_place_gone");
+    expect(order(store)).toEqual([[c, 1], [a, 1], [b, 1]]);
+  });
+
+  test("bad levels and places are refused before anything is written", () => {
+    const { dir, store } = open();
+    const [a] = threadsIn(store, 1);
+    for (const bad of [4, -1, 1.5, "1", null, undefined]) expect(code(() => store.setPriorityLevel(a!, bad))).toBe("validation_error");
+    for (const bad of [null, {}, { before: "x" }, { up: a }, { before: a, after: a }, [a]]) expect(code(() => store.placePriority(a!, bad))).toBe("validation_error");
+    expect(code(() => store.restorePriority(a!, { at: null, off_at: null, level: 7 }))).toBe("validation_error");
+    expect(existsSync(file(dir))).toBe(false);
+  });
+
+  test("a v1 file keeps every add at P1, in the order the list drew them (newest activity first), and is written as v2", () => {
+    let clock = Date.parse("2026-11-12T10:00:00.000Z");
+    const first = open(() => new Date((clock += 60_000)));
+    const [a, b, c] = threadsIn(first.store, 3);
+    // c is the newest; then a reply makes a newer than c.
+    first.store.sendMessage({ project_id: first.project.id, author: agent("ses_0"), body: "Again", reply_to: a! });
+    writeFileSync(file(first.dir), JSON.stringify({ v: 1, threads: [b, c, a].map((thread_id) => ({ thread_id, at: "2026-11-12T09:00:00.000Z" })), off: [] }));
+    const again = InboxStore.open(first.dir, {});
+    expect(order(again)).toEqual([[a, 1], [c, 1], [b, 1]]);
+    const written = JSON.parse(readFileSync(file(first.dir), "utf8"));
+    expect(written.v).toBe(2);
+    expect(written.threads.map((e: { thread_id: string; level: number }) => [e.thread_id, e.level])).toEqual([[a, 1], [c, 1], [b, 1]]);
+  });
+
+  test("an Undo from an older window or the phone (no level) keeps the thread's own level and place", () => {
+    const { store } = open();
+    const [a, b] = threadsIn(store, 2);
+    store.setPriorityLevel(a!, 2);
+    store.setPriorityLevel(b!, 2);
+    const at = store.priorities().threads.find((e) => e.thread_id === a)!.at;
+    store.restorePriority(a!, { at, off_at: null });
+    expect(order(store)).toEqual([[a, 2], [b, 2]]);
+    // Not in Priority: back at the default level, last.
+    store.setPriority(a!, false);
+    store.restorePriority(a!, { at, off_at: null });
+    expect(order(store)).toEqual([[a, 1], [b, 2]]);
   });
 });

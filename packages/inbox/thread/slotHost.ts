@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import type { InboxListRow, InboxListSection, InboxReaction, InboxThread, InboxTourChange } from '@plannotator/core/inbox-types';
+import type { InboxListRow, InboxListSection, InboxPriorityLevel, InboxPriorityPlace, InboxReaction, InboxThread, InboxTourChange } from '@plannotator/core/inbox-types';
 import type { CardsModel, OutboxView, SettingsModel, ThreadModel } from '../api';
 import type { Route } from '../app/route';
 import type { CanvasReplyFor } from '../canvas/replyPart';
@@ -70,6 +70,8 @@ export interface ThreadSlotHost {
   machines: MachinesModel;
   setPin: (row: Pick<InboxListRow, 'thread_id' | 'subject'>, pinned: boolean) => Promise<unknown>;
   setPriority: (thread: InboxThread, on: boolean) => unknown;
+  setPriorityLevel: (thread: InboxThread, level: InboxPriorityLevel) => unknown;
+  movePriority: (thread: InboxThread, place: InboxPriorityPlace) => unknown;
   snoozeOn: boolean;
   snooze: (thread: InboxThread, until: string) => unknown;
   unsnooze: (thread: InboxThread) => unknown;

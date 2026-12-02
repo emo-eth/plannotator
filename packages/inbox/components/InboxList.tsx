@@ -5,7 +5,7 @@ import { shortcutAria, useShortcutAria, withShortcut } from '../shortcuts/hint';
 import { inboxSearchShortcuts } from '../search/searchShortcut';
 import { inboxThreadShortcuts } from '../shortcuts/thread.shortcuts';
 import { inboxAppShortcuts } from '../shortcuts/app.shortcuts';
-import type { InboxListGroupId, InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
+import type { InboxListGroupId, InboxListRow, InboxListSection, InboxPriorityLevel, InboxPriorityPlace } from '@plannotator/core/inbox-types';
 import { formatCount } from '../format';
 import { RowTagName, rowTintOf, tintProps, type ListTagColours, type RowTintProps } from '../parts/RowTint';
 import { RowAgents, RowAgentTiles, rowScriptOf } from './RowAgents';
@@ -33,6 +33,7 @@ import { leadEmpty, leadParts } from './rowLead';
 import { TidyMenu, type TidyController } from './Tidy';
 import { ListFilterButton, RecentViewBar, RecentViewSaid, useTitleFilterList, type ListFilterSource } from './ListFilter';
 import { awayLine, machineTakes, type MachinesModel } from '../machines';
+import { priorityLevelsFor, priorityMovePlace } from '../priority';
 import { listLookClasses, useListLook } from '../listLook';
 import { flatRows, useListView, type ListPlaces, type ListSort } from '../listView';
 import { useStarredAbove } from '../starredPills';
@@ -167,6 +168,10 @@ export interface InboxListProps {
    * Mark unread, Archive). Absent: no menu, the browser's own.
    */
   onRowAction?: (row: InboxListRow, action: RowMenuAction) => unknown;
+  /** Set a row's Priority level (P0 to P3) from its menu; absent, the menu offers no levels. */
+  onPriorityLevel?: (row: InboxListRow, level: InboxPriorityLevel) => unknown;
+  /** Put a row in Priority just before or after the row drawn above or below it (Move up, Move down in its menu). */
+  onPriorityMove?: (row: InboxListRow, place: InboxPriorityPlace) => unknown;
   /** The picks' actions (bulkWrites.ts): rows can be picked, from the row menu, the ⋮ or ⌘ / Shift and a click. Absent: no picking. */
   bulk?: BulkWrites;
   /** The Group tip (bandTip.ts): a band's one-time tooltip about its menu. Absent: none. */
@@ -1142,6 +1147,12 @@ export function InboxList(props: InboxListProps) {
           onSnoozeBlocked={props.onSnoozeBlocked}
           pinnedOf={props.pinned ? (row) => (!props.machines || machineTakes(row, props.machines, 'star') ? props.pinned!.has(row.thread_id) : null) : undefined}
           prioritizesOf={props.machines ? (row) => machineTakes(row, props.machines!, 'priority') : undefined}
+          priorityLevelsOf={props.onPriorityLevel ? (row) => (props.machines && !machineTakes(row, props.machines, 'priority-levels') ? null : priorityLevelsFor(row, sections)) : undefined}
+          onPriorityLevel={props.onPriorityLevel}
+          onPriorityMove={(row, direction) => {
+            const place = priorityMovePlace(sections, row.thread_id, direction);
+            if (place) void props.onPriorityMove?.(row, place);
+          }}
           onTarget={(id) => setMenuRow(id)}
           onAction={(row, action) => onRowAction?.(row, action)}
           disabled={!onRowAction}

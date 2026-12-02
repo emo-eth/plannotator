@@ -693,6 +693,26 @@ describe('the Priority group', () => {
     // Waiting on the person, drawn in Priority: that is its place, not another group.
     expect(settlesOnBack(inPriority, { ...a, section: 'stopped', priority: on(6) })).toBe(false);
   });
+
+  test("levels: Priority is drawn by level, then the person's place; another tab's level or move reorders it", () => {
+    const ranked = (level: 0 | 1 | 2 | 3, rank: number) => ({ person: true, at: at(1), ask: null, level, rank }) as const;
+    // Newest activity would draw c, b, a; the person's order is a (P0), then c and b in P1 as they placed them.
+    const a = r('a', 'waiting', 1, { priority: ranked(0, 0) });
+    const b = r('b', 'new', 5, { priority: ranked(1, 1) });
+    const c = r('c', 'quiet', 9, { priority: ranked(1, 0) });
+    const shown = listGroups({ sections: six(a, b, c) });
+    expect(ids(shown)).toEqual(['priority:a,c,b']);
+    // Another tab moved b up past c, and set a to P2: both rows move, and c with them (its rank changed).
+    const latest = listGroups({ sections: six({ ...a, priority: ranked(2, 0) }, { ...b, priority: ranked(1, 0) }, { ...c, priority: ranked(1, 1) }) });
+    const moving = priorityChangedRows(shown, latest);
+    expect(moving.sort()).toEqual(['a', 'b', 'c']);
+    const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
+    expect(ids(next)).toEqual(['priority:b,c,a']);
+    expect(priorityChangedRows(next, latest)).toEqual([]);
+    // A row from an older Inbox (no level) sits at the default level, after the ranked rows there.
+    const old = r('old', 'waiting', 12, { priority: on(2) });
+    expect(ids(listGroups({ sections: six(a, b, c, old) }))).toEqual(['priority:a,c,b,old']);
+  });
 });
 
 // The open row is drawn read as its look goes out (the owner, 2026-11-02: its hover action must be Mark unread at

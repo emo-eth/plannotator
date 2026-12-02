@@ -29,6 +29,8 @@ import { MenuEmojiRow, offeredCells } from '../thread/ReactStrip';
 import { useSavedReactions } from '../reactions';
 import { canRenameThread } from '../data/actions/renameThread';
 import { startThreadRename, useThreadRenameHost } from '../thread/threadRename';
+import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
+import type { ThreadPriorityItems } from '../priority';
 
 /**
  * Copy a message, copy a thread (design record "inbox-copy-message", option
@@ -316,8 +318,8 @@ export interface ThreadMoreLaunch {
 export function ThreadMore(
   props: CopyMenuHost & {
     pin?: { pinned: boolean; onToggle: () => void };
-    /** Add to Priority (`on` false) or Remove from Priority; absent where the thread's row offers neither. */
-    priority?: { on: boolean; onToggle: () => void };
+    /** Add to Priority or Remove from Priority, and the Priority level item; absent where the thread's row offers neither. */
+    priority?: ThreadPriorityItems;
     /** Mark read (E), offered while something here waits on the person. */
     markRead?: () => void;
     markUnread?: () => void;
@@ -351,6 +353,9 @@ export function ThreadMore(
   const [tagView, setTagView] = useState(false);
   const tags = useThreadTags();
   const tagging = !!tags?.can(thread.thread_id);
+  // Priority level's list, swapped in the same way (GRO-244).
+  const [levelView, setLevelView] = useState(false);
+  const levels = priority?.levels;
   // Only a new request opens it: the menu mounting again (J/K into a thread) keeps it shut.
   const seenRequest = useRef(snoozeRequest);
   useEffect(() => {
@@ -387,15 +392,17 @@ export function ThreadMore(
   // Back from the times: focus goes to Snooze again, not to the item now at its old index.
   const backed = useRef(false);
   const tagBack = useRef(false);
+  const levelBack = useRef(false);
   const popup = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (view !== null || exportView || tagView || !backed.current) return;
+    if (view !== null || exportView || tagView || levelView || !backed.current) return;
     backed.current = false;
-    const item = exportBack.current ? '[data-thread-export-item]' : tagBack.current ? '[data-add-tag-item]' : '[data-thread-snooze-item]';
+    const item = exportBack.current ? '[data-thread-export-item]' : tagBack.current ? '[data-add-tag-item]' : levelBack.current ? '[data-priority-level-item]' : '[data-thread-snooze-item]';
     exportBack.current = false;
     tagBack.current = false;
+    levelBack.current = false;
     return focusAfterSwap(() => popup.current?.querySelector<HTMLElement>(item));
-  }, [view, exportView, tagView]);
+  }, [view, exportView, tagView, levelView]);
   useLayoutEffect(() => {
     if (!exportView) return;
     return focusAfterSwap(() => popup.current?.querySelector<HTMLElement>('[data-decision-export]'));
@@ -547,6 +554,7 @@ export function ThreadMore(
       {leadItems && (pin || priority || tagging) && <Menu.Separator className="ib-pm-sep" />}
       {pinItem}
       {priorityItem}
+      {levels && <PriorityLevelItem shown={levels.shown} onOpen={() => setLevelView(true)} />}
       <AddTagItem threadId={thread.thread_id} onOpen={() => setTagView(true)} />
     </>
   );
@@ -571,6 +579,7 @@ export function ThreadMore(
           setView(null);
           setExportView(false);
           setTagView(false);
+          setLevelView(false);
         }
       }}
     >
@@ -600,6 +609,24 @@ export function ThreadMore(
                   }}
                   onPick={snooze.onPick}
                   onClose={() => setOpen(false)}
+                />
+              </>
+            ) : levelView && levels ? (
+              <>
+                {phone && (
+                  <div className="ib-pm-title" dir="auto" aria-hidden="true">
+                    {thread.subject ?? '(no subject)'}
+                  </div>
+                )}
+                <PriorityLevels
+                  shown={levels.shown}
+                  onBack={() => {
+                    backed.current = true;
+                    levelBack.current = true;
+                    setLevelView(false);
+                  }}
+                  onLevel={levels.onLevel}
+                  onMove={levels.onMove}
                 />
               </>
             ) : tagView && tagging ? (

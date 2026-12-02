@@ -13224,3 +13224,14 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
 .ib-sknf { position: relative; display: block; }
 .ib-sknf > .ib-namer-in { width: 100%; }
 .pn-inbox .ib-namer-in[data-skill] { color: var(--primary); }
+
+/* Priority levels (GRO-244): a row in Priority leads its title with its level ("P1"), the menus' level items carry
+   the same chip. P0 in the destructive hue, P1 in the warning hue, P2 and P3 quiet, so the most urgent stand out. */
+.ib-plevel { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 16px; padding: 0 4px; border-radius: 4px; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.02em; color: var(--muted-foreground); background: var(--ib-fill); }
+.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklch, var(--destructive) 16%, transparent); }
+.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklch, var(--warning) 18%, transparent); }
+.ib-plevel[data-priority-level="3"] { opacity: 0.75; }
+.ib-lm-tt[data-take="level"] { gap: 6px; }
+.ib-mrow .ib-lm-tt[data-take="level"] > .ib-plevel, .ib-nrow .ib-l2 > .ib-lm-tt[data-take="level"] > .ib-plevel { margin-top: 1px; }
+.ib-pmi > .ib-plevel { margin-right: 2px; }
+.ib-zsub > .ib-plevel { margin-right: 4px; }

@@ -6896,6 +6896,18 @@
         },
         "ask": {
           "type": "null"
+        },
+        "level": {
+          "type": "number",
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "rank": {
+          "type": "number"
         }
       },
       "required": [

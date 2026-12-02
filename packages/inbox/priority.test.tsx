@@ -75,7 +75,7 @@ function withoutPriority(value: unknown): unknown {
   return out;
 }
 
-const TESTS = 7;
+const TESTS = 8;
 
 beforeAll(async () => {
   if (!hasDom) return;
@@ -234,7 +234,7 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its 
 
   await undo();
   await until(() => drawnIn(ids.waiting) === 'priority', 'the row back in Priority');
-  expect((await serverRow(ids.waiting))!.priority).toEqual({ person: true, at: first, ask: null });
+  expect((await serverRow(ids.waiting))!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
   await until(() => live().includes('Back in Priority.'), 'the live line');
 });
 
@@ -296,4 +296,47 @@ test.skipIf(!hasDom)("a project's page whose rows hold no Priority row draws no 
   await renderApp(`#project=${ids.project}`);
   expect(groups()[0]).toBe('priority');
   expect(drawnIn(ids.waiting)).toBe('priority');
+});
+
+test.skipIf(!hasDom)("Priority level in the row menu: a level reorders the group and draws the chip; Move up takes the row above's level; Undo puts it back", async () => {
+  await addOnServer(ids.waiting);
+  await addOnServer(ids.stopped);
+  // Earlier tests share this Inbox and leave their threads in Priority: the group starts empty here, so it is this test's alone.
+  const { serverSession, sections } = await serverList();
+  for (const row of sections.flatMap((s) => s.threads)) {
+    if (row.priority && row.thread_id !== ids.waiting && row.thread_id !== ids.stopped) await loopback(`/api/inbox/threads/${row.thread_id}/priority`, 'POST', JSON.stringify({ serverSession, priority: false }));
+  }
+  await renderApp();
+  const priorityRows = () => [...(header('priority')?.querySelectorAll('[data-thread-id]') ?? [])].map((el) => el.getAttribute('data-thread-id'));
+  const chip = (id: string) => rowButton(id)?.querySelector('.ib-plevel')?.textContent ?? null;
+  expect(priorityRows()).toEqual([ids.waiting, ids.stopped]);
+  expect([chip(ids.waiting), chip(ids.stopped)]).toEqual(['P1', 'P1']);
+
+  // P0 on the second row: it comes first, with its chip, and the toast says the level.
+  await openMenu(ids.stopped);
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-item]')!.click());
+  await until(() => !!menu()?.querySelector('[data-priority-levels]'), 'the levels');
+  expect([...menu()!.querySelectorAll('[data-priority-level-choice]')].map((el) => el.textContent?.trim())).toEqual(['P0Urgent', 'P1High', 'P2Normal', 'P3Low']);
+  expect(menu()!.querySelector('[data-priority-level-on]')!.getAttribute('data-priority-level-choice')).toBe('1');
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-choice="0"]')!.click());
+  await until(() => priorityRows()[0] === ids.stopped, 'the row first in Priority');
+  expect(chip(ids.stopped)).toBe('P0');
+  await until(() => toast()?.textContent?.includes('Priority P0 · Urgent') === true, 'the toast');
+  expect((await serverRow(ids.stopped))!.priority).toMatchObject({ level: 0, rank: 0 });
+
+  // Move up on the P1 row: just before the P0 row, taking P0.
+  await openMenu(ids.waiting);
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-item]')!.click());
+  await until(() => !!menu()?.querySelector('[data-priority-move="up"]'), 'Move up');
+  expect(menu()!.querySelector('[data-priority-move="down"]')).toBeNull();
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-move="up"]')!.click());
+  await until(() => priorityRows()[0] === ids.waiting, 'the row moved up');
+  expect([chip(ids.waiting), chip(ids.stopped)]).toEqual(['P0', 'P0']);
+  await until(() => toast()?.textContent?.includes('Moved up in Priority') === true, 'the toast');
+
+  await undo();
+  await until(() => priorityRows()[0] === ids.stopped, 'the row back in its place');
+  expect(chip(ids.waiting)).toBe('P1');
+  expect((await serverRow(ids.waiting))!.priority).toMatchObject({ level: 1, rank: 0 });
+  await until(() => live().includes('Put back in its place.'), 'the live line');
 });

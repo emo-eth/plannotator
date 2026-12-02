@@ -9650,15 +9650,19 @@ public struct InboxRowPriority: Codable, Hashable, Sendable {
   public var person: Bool
   public var at: String
   public var ask: JSONValue?
+  public var level: Double?
+  public var rank: Double?
   /// Fields this app does not know: kept, and written back when encoded.
   public var unknownFields: [String: JSONValue] = [:]
 
-  static let knownKeys: Set<String> = ["person", "at", "ask"]
+  static let knownKeys: Set<String> = ["person", "at", "ask", "level", "rank"]
 
-  public init(person: Bool, at: String, ask: JSONValue? = nil, unknownFields: [String: JSONValue] = [:]) {
+  public init(person: Bool, at: String, ask: JSONValue? = nil, level: Double? = nil, rank: Double? = nil, unknownFields: [String: JSONValue] = [:]) {
     self.person = person
     self.at = at
     self.ask = ask
+    self.level = level
+    self.rank = rank
     self.unknownFields = unknownFields
   }
 
@@ -9667,6 +9671,8 @@ public struct InboxRowPriority: Codable, Hashable, Sendable {
     self.person = try c.decode(Bool.self, forKey: WireKey("person"))
     self.at = try c.decode(String.self, forKey: WireKey("at"))
     self.ask = try c.decodeIfPresent(JSONValue.self, forKey: WireKey("ask"))
+    self.level = try c.decodeIfPresent(Double.self, forKey: WireKey("level"))
+    self.rank = try c.decodeIfPresent(Double.self, forKey: WireKey("rank"))
     self.unknownFields = try WireKey.rest(of: c, known: Self.knownKeys)
   }
 
@@ -9675,6 +9681,8 @@ public struct InboxRowPriority: Codable, Hashable, Sendable {
     try c.encode(self.person, forKey: WireKey("person"))
     try c.encode(self.at, forKey: WireKey("at"))
     try c.encode(self.ask, forKey: WireKey("ask"))
+    try c.encodeIfPresent(self.level, forKey: WireKey("level"))
+    try c.encodeIfPresent(self.rank, forKey: WireKey("rank"))
     try WireKey.write(unknownFields, to: &c)
   }
 }
@@ -13002,6 +13010,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable, RawRepresentable {
   case placeUnavailable
   case placeUnread
   case priorityNewer
+  case priorityPlaceGone
   case projectNotFound
   case projectUnresolved
   case questionAlreadySent
@@ -13041,7 +13050,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable, RawRepresentable {
   /// A value this app does not know (a newer Inbox).
   case unknown(String)
 
-  public static let known: [WireErrorCode] = [.ackAfterReply, .ackNotAllowed, .ackSent, .ackStale, .actionAlreadySent, .actionClosed, .agentHasIt, .agentNotAcceptedHere, .agentUnavailable, .alreadyCombined, .alreadyDelivered, .alreadyOwner, .annotationClosed, .annotationNotAllowed, .annotationNotFound, .appNotAvailable, .artifactNotFound, .artifactPinsNewer, .askBusy, .askDamaged, .askFull, .askNoBridge, .askNoLivePath, .askNoOwner, .askUnreadable, .attachmentChangedType, .attachmentMissing, .attachmentNotAudio, .attachmentNotFound, .attachmentNotHtml, .attachmentNotImage, .attachmentNotText, .attachmentNotVideo, .attachmentTooLarge, .batchIdReused, .cannotTakeBack, .cardBacklogPersonOnly, .cardDroppedByPerson, .cardNoProject, .cardNotFound, .cardOtherProject, .cardPersonOnly, .codeNotAcceptedHere, .codeReviewOff, .configNotSaved, .cookieHostEnvDecides, .cookieHostUrlHostInUse, .crossOrigin, .deviceNotFound, .deviceRevoked, .deviceRouteNotFound, .deviceTokenInvalid, .deviceTokenMissing, .draftConflict, .experimentalEnvDecides, .folderMissing, .folderUnavailable, .guideNotFound, .handoffSettled, .idempotencyKeyReused, .initiativeExists, .initiativeNotFound, .initiativePersonOnly, .internalError, .introductionPending, .invalidAnsweredInReply, .invalidDone, .invalidSupersedes, .lanUnavailable, .lastAgent, .launchInRex, .launchInT3, .launchNotFound, .launchOff, .linkFailed, .linkToSelf, .linkedPageMissing, .linkedPageNotHtml, .linkedPageOutside, .linkedPageRefused, .linkedPageTooLarge, .liveNotAnswering, .liveSiteNotFound, .liveUnavailable, .localOnly, .machineMismatch, .machineNeedsUpdate, .machineNotAcceptedHere, .machineNotLinked, .machineUnreachable, .machinesViewRefused, .markupTooLarge, .messageNotFound, .modeNeedsLive, .noWayBack, .notAddressed, .notInThread, .nothingToReask, .nothingToTidy, .offerExpired, .openNotAllowed, .openUnavailable, .originNotAllowed, .ownerOnly, .pairingCodeWrong, .pinsNewer, .placeUnavailable, .placeUnread, .priorityNewer, .projectNotFound, .projectUnresolved, .questionAlreadySent, .questionAnsweredInReply, .questionNotFound, .questionOpen, .questionRevisionConflict, .questionSetAside, .questionSuperseded, .relayUploadUnavailable, .scratchUnavailable, .sendNowUnavailable, .sessionNotLive, .sessionStillLive, .snoozePast, .snoozesNewer, .systemOff, .tagHostMismatch, .tagNeedsUpdate, .tagsNewer, .tailnetUnavailable, .tailscaleEnvDecides, .tailscaleUnavailable, .takenBack, .threadMovedOn, .threadNameTaken, .threadNotFound, .threadResolved, .trustFailed, .trustWarningChanged, .uploadNoSpace, .uploadNotFound, .uploadRefused, .uploadTooLarge, .validationError, .windowOnly]
+  public static let known: [WireErrorCode] = [.ackAfterReply, .ackNotAllowed, .ackSent, .ackStale, .actionAlreadySent, .actionClosed, .agentHasIt, .agentNotAcceptedHere, .agentUnavailable, .alreadyCombined, .alreadyDelivered, .alreadyOwner, .annotationClosed, .annotationNotAllowed, .annotationNotFound, .appNotAvailable, .artifactNotFound, .artifactPinsNewer, .askBusy, .askDamaged, .askFull, .askNoBridge, .askNoLivePath, .askNoOwner, .askUnreadable, .attachmentChangedType, .attachmentMissing, .attachmentNotAudio, .attachmentNotFound, .attachmentNotHtml, .attachmentNotImage, .attachmentNotText, .attachmentNotVideo, .attachmentTooLarge, .batchIdReused, .cannotTakeBack, .cardBacklogPersonOnly, .cardDroppedByPerson, .cardNoProject, .cardNotFound, .cardOtherProject, .cardPersonOnly, .codeNotAcceptedHere, .codeReviewOff, .configNotSaved, .cookieHostEnvDecides, .cookieHostUrlHostInUse, .crossOrigin, .deviceNotFound, .deviceRevoked, .deviceRouteNotFound, .deviceTokenInvalid, .deviceTokenMissing, .draftConflict, .experimentalEnvDecides, .folderMissing, .folderUnavailable, .guideNotFound, .handoffSettled, .idempotencyKeyReused, .initiativeExists, .initiativeNotFound, .initiativePersonOnly, .internalError, .introductionPending, .invalidAnsweredInReply, .invalidDone, .invalidSupersedes, .lanUnavailable, .lastAgent, .launchInRex, .launchInT3, .launchNotFound, .launchOff, .linkFailed, .linkToSelf, .linkedPageMissing, .linkedPageNotHtml, .linkedPageOutside, .linkedPageRefused, .linkedPageTooLarge, .liveNotAnswering, .liveSiteNotFound, .liveUnavailable, .localOnly, .machineMismatch, .machineNeedsUpdate, .machineNotAcceptedHere, .machineNotLinked, .machineUnreachable, .machinesViewRefused, .markupTooLarge, .messageNotFound, .modeNeedsLive, .noWayBack, .notAddressed, .notInThread, .nothingToReask, .nothingToTidy, .offerExpired, .openNotAllowed, .openUnavailable, .originNotAllowed, .ownerOnly, .pairingCodeWrong, .pinsNewer, .placeUnavailable, .placeUnread, .priorityNewer, .priorityPlaceGone, .projectNotFound, .projectUnresolved, .questionAlreadySent, .questionAnsweredInReply, .questionNotFound, .questionOpen, .questionRevisionConflict, .questionSetAside, .questionSuperseded, .relayUploadUnavailable, .scratchUnavailable, .sendNowUnavailable, .sessionNotLive, .sessionStillLive, .snoozePast, .snoozesNewer, .systemOff, .tagHostMismatch, .tagNeedsUpdate, .tagsNewer, .tailnetUnavailable, .tailscaleEnvDecides, .tailscaleUnavailable, .takenBack, .threadMovedOn, .threadNameTaken, .threadNotFound, .threadResolved, .trustFailed, .trustWarningChanged, .uploadNoSpace, .uploadNotFound, .uploadRefused, .uploadTooLarge, .validationError, .windowOnly]
 
   public init(rawValue: String) {
     switch rawValue {
@@ -13154,6 +13163,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable, RawRepresentable {
     case "place_unavailable": self = .placeUnavailable
     case "place_unread": self = .placeUnread
     case "priority_newer": self = .priorityNewer
+    case "priority_place_gone": self = .priorityPlaceGone
     case "project_not_found": self = .projectNotFound
     case "project_unresolved": self = .projectUnresolved
     case "question_already_sent": self = .questionAlreadySent
@@ -13305,6 +13315,7 @@ public enum WireErrorCode: Codable, Hashable, Sendable, RawRepresentable {
     case .placeUnavailable: return "place_unavailable"
     case .placeUnread: return "place_unread"
     case .priorityNewer: return "priority_newer"
+    case .priorityPlaceGone: return "priority_place_gone"
     case .projectNotFound: return "project_not_found"
     case .projectUnresolved: return "project_unresolved"
     case .questionAlreadySent: return "question_already_sent"
@@ -13461,6 +13472,7 @@ extension WireErrorCode {
     "place_unavailable": 409,
     "place_unread": 409,
     "priority_newer": 409,
+    "priority_place_gone": 409,
     "project_not_found": 404,
     "project_unresolved": 503,
     "question_already_sent": 409,

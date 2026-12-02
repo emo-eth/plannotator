@@ -60,7 +60,7 @@ test("the agent's mark is the person's own: the person's Remove takes it out, a 
   const thread = String((await w.send({ body: "Plan v3 is final.", subject: "Plan v3", priority: true })).structured.thread_id);
   const at = w.store.priorities().threads[0]!.at;
   await w.send({ body: "Still final.", reply_to: thread, priority: true });
-  expect(w.store.priorities().threads).toEqual([{ thread_id: thread, at }]);
+  expect(w.store.priorities().threads).toEqual([{ thread_id: thread, at, level: 1 }]);
 
   w.store.setPriority(thread, false);
   expect(w.marked(thread)).toBe(false);
