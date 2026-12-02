@@ -3924,10 +3924,13 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * is listed only while Routines are on, so the default entry and the Board's are unchanged by it (re-measured the same
  * way before the `ship` change, 16,141 bytes either way); with the Board, the Checklist and Routines on it took
  * 20,601 → 20,439 bytes and the description 2,200 → 2,039 characters.
+ * send_message's `priority` taking a level (0 to 3) as well as true/false (GRO-244): measured on the real Pi, main
+ * 16,536 bytes (4.1% over 15,890 by then) → 16,764 (+228). The entry states the measured 16,764; Board on the same
+ * +228 on its own, 18,047. Tokens scaled at each entry's own bytes per token: 4,510 and 4,927.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 15890, tokens: 4275 };
+const INBOX_TOOL_COST_NOW = { bytes: 16764, tokens: 4510 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 17819, tokens: 4864 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 18047, tokens: 4927 } as const;
 /**
  * What thread steps add to the entry when the person turns them on (the
  * `steps` action and send_message's `steps` field; approval
