@@ -105,7 +105,7 @@ import {
 } from './settle';
 import { ReviewWelcome, reviewWelcomeClear, useReviewOnly, useReviewWelcome } from './reviewOnly';
 import { plural, shortAgentName, tildePath } from './format';
-import { copyMarkdown, threadMarkdown } from './copyMarkdown';
+import { copyMarkdown, threadCopyCount, threadMarkdown } from './copyMarkdown';
 import { shellLine, type ConnectContext } from './harnesses';
 import { Sidebar } from './components/Sidebar';
 import { UsagePeek } from './components/Usage';
@@ -117,7 +117,7 @@ import { InboxList } from './components/InboxList';
 import { useTidy } from './components/Tidy';
 import { openPaneUnsaved } from './components/AttachmentPane';
 import { isNewTabClick } from '@plannotator/ui/components/LocalLinkContext';
-import { inboxLinkHash } from './links';
+import { adoptInboxAddresses, inboxAddresses, inboxLinkHash } from './links';
 import { SearchHost, type SearchLanding } from './components/SearchHost';
 import { onOpenSearchKey } from './search/searchShortcut';
 import { useShortcutScope } from '@plannotator/ui/shortcuts';
@@ -720,15 +720,15 @@ function Inbox() {
   const { observe: observeEvent, flush: flushNotifications, setReach: setNotifyReach, windowReport, reportWindow } = notifications;
 
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  // The addresses this Inbox advertises are kept where links are read without Settings in hand (links.ts).
+  settingsRef.current = adoptInboxAddresses(settings);
   /**
    * How a link to this Inbox opens in this window (links.ts), or null when it does not: the same history as a row or
    * a search result, so Back and a phone's stack treat it as one. The thread already open replaces its entry (once
    * `msg=` drops, a new one would equal the last and the first Back would do nothing).
    */
   const inboxLink = useCallback((href: string): (() => void) | null => {
-    const now = settingsRef.current;
-    const hash = inboxLinkHash(href, { origin: window.location.origin, addresses: [now?.url, now?.tailscale?.url] });
+    const hash = inboxLinkHash(href, { origin: window.location.origin, addresses: inboxAddresses() });
     if (hash === null) return null;
     return () => {
       searchLanding.current = null;
@@ -3063,7 +3063,7 @@ function Inbox() {
     let count = 0;
     const read = thread?.thread_id === row.thread_id ? Promise.resolve(thread) : inboxApi.thread(row.thread_id).then((model) => model.thread);
     const markdown = read.then((open) => {
-      count = open.messages.length;
+      count = threadCopyCount(open);
       return threadMarkdown(open);
     });
     void copyMarkdown(markdown).then((ok) =>

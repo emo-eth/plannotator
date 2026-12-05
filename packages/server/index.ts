@@ -56,7 +56,7 @@ import {
 import { getRepoInfo } from "./repo";
 import { createRefCardsWithLinear, refCardRouteResponse, type RefRunner } from "./ref-cards";
 import { detectProjectName } from "./project";
-import { agentSwitchConfigToSave, agentToolSaveFailed, cookieHostConfigWrite, loadConfig, saveConfig, detectGitUser, getServerConfig, parseDisplayOptionsConfig, resolveAIEnabled, resolveFeedbackHistory } from "./config";
+import { agentSwitchConfigToSave, agentToolSaveFailed, cookieHostConfigWrite, loadConfig, saveConfig, saveFirstRunSeen, permissionModeToSave, detectGitUser, getServerConfig, parseDisplayOptionsConfig, resolveAIEnabled, resolveFeedbackHistory } from "./config";
 import { getAutoUpdateAdvert, getUpdateAdvert, handleUpdateRoute } from "./auto-update";
 import { appendFeedbackRecord, type FeedbackDecision } from "@plannotator/shared/feedback-archive";
 import { isFaviconStyle, type FaviconStyle } from "@plannotator/shared/favicon";
@@ -642,12 +642,17 @@ export async function startPlannotatorServer(
               if (body.conventionalLabels !== undefined) toSave.conventionalLabels = body.conventionalLabels;
               if (body.quickLabels !== undefined) toSave.quickLabels = body.quickLabels;
               if (body.pfmReminder !== undefined) toSave.pfmReminder = body.pfmReminder;
+              // The permission mode chosen for after approval (#1052): a known mode or nothing is saved.
+              const permissionMode = permissionModeToSave(body);
+              if (permissionMode) toSave.permissionMode = permissionMode;
               // The cookie switch (#2184): its own write, which never replaces another urlHost;
               // refused in remote mode and --tailscale sessions.
               const cookieHostWrite = cookieHostConfigWrite((body as { cookieHost?: unknown }).cookieHost, isRemote);
               if (cookieHostWrite && cookieHostWrite.status !== 200) return Response.json(cookieHostWrite.body, { status: cookieHostWrite.status });
               if (Object.keys(toSave).length > 0 && !saveConfig(toSave as Parameters<typeof saveConfig>[0])) return Response.json({ error: "config.json could not be saved; nothing changed. A config.json that is not valid JSON is never written over: fix or remove it." }, { status: 500 });
               if (agentToolSaveFailed(toSave)) return Response.json({ error: "Could not save the setting to config.json." }, { status: 500 });
+              // The one-time dialogs seen (#1052), after the settings: a failure only warns, never fails the request.
+              saveFirstRunSeen((body as { firstRunSeen?: unknown }).firstRunSeen);
               return Response.json(cookieHostWrite ? cookieHostWrite.body : { ok: true });
             } catch {
               return Response.json({ error: "Invalid request" }, { status: 400 });

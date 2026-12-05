@@ -4,7 +4,8 @@
  * Agent-facing: the owner approves any change. `<host>` is the coordinator's agent named from its host ("Claude Code"),
  * never a name it gave itself.
  */
-import { INBOX_LAUNCHED_LINE, inboxLaunchedLines } from "./connection";
+import { INBOX_LAUNCHED_LINE, INBOX_MOVED_WAKE_INSTRUCTION, inboxLaunchedLines } from "./connection";
+import { COORDINATOR_MADE_NOTE, coordinatorWatchNoticeOf } from "./coordinator-watch-words";
 
 /**
  * The launched line without its first sentence ("they started this session from it"), which is not true of a session
@@ -38,12 +39,16 @@ export const coordinatorTellNotice = (host: string) =>
  * the command's `lead` (connection.ts `InboxReplyCommand.lead`): a host that names the tools its own way (Codex's
  * `send_message`, codexWakeText) words them as it words the rest of the wake, never the coordinator's words. Null: not one.
  */
-export function coordinatorWakeOf(message: { coordinator_note?: { kind: "start" | "tell" } | null }, body: string, host: string, launched?: unknown): { moved: true; notice: string; body: string; lead?: string } | null {
+export function coordinatorWakeOf(message: { coordinator_note?: { kind: "start" | "tell" | "watch" } | null }, body: string, host: string, launched?: unknown): { moved: true; notice: string; body: string; lead?: string } | null {
   const kind = message.coordinator_note?.kind;
   if (kind === "start") {
     const lead = [LAUNCHED_READS_LINE, ...inboxLaunchedLines(launched).slice(1), COORDINATOR_START_LINE, COORDINATOR_START_REPLY_LINE].join("\n");
     return { moved: true, notice: coordinatorStartNotice(host), body: `${lead}\n\n${body}`, lead };
   }
   if (kind === "tell") return { moved: true, notice: coordinatorTellNotice(host), body };
+  // The Inbox's watch, to the coordinator's own agent in its chat (server inbox-coordinator-watch.ts): a change note, a
+  // digest or a reminder, each with its own first line; the note that the chat was just made a coordinator takes the
+  // Inbox's plain notice line, being about no thread.
+  if (kind === "watch") return { moved: true, notice: body.startsWith(COORDINATOR_MADE_NOTE) ? INBOX_MOVED_WAKE_INSTRUCTION : coordinatorWatchNoticeOf(body), body };
   return null;
 }
