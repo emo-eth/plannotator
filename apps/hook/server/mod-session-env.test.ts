@@ -61,7 +61,7 @@ describe("variables the mod sets for its plugin's hooks only", () => {
     const source = readFileSync(join(import.meta.dir, "index.ts"), "utf8");
     const scrub = source.indexOf("\nconst modPlanReviewSwitch = scrubModSessionEnv();");
     expect(scrub).toBeGreaterThan(0);
-    expect(scrub).toBeLessThan(source.indexOf("const rawArgs = process.argv.slice(2);"));
+    expect(scrub).toBeLessThan(source.indexOf("let rawArgs = process.argv.slice(2);"));
     expect(source.indexOf("\ntakeEnvPullSessionBridgeConfig();")).toBeLessThan(scrub);
   });
 });
