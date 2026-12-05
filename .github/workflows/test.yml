@@ -380,9 +380,10 @@ jobs:
       - name: Generate Pi extension shared copies
         run: bash apps/pi-extension/vendor.sh
 
+      # Fork (PATCH.md ci-released-tags-from-upstream): the fork keeps no tags, so read these two from upstream.
       - name: Fetch the released plugins' tags
         if: matrix.lane == 'heavy-mod'
-        run: git fetch --no-tags --depth 1 origin tag v0.28.8 tag v0.28.30
+        run: git fetch --no-tags --depth 1 https://github.com/backnotprop/plannotator.git tag v0.28.8 tag v0.28.30
 
       - name: Run tests
         env:
