@@ -55,7 +55,7 @@ Otherwise it prints one line `<code>: <what is wrong>`:
 
 Pick what your platform has. Be honest with the person about which one you set up.
 
-**A wake (best).** The person's Inbox calls your webhook each time they write to you, with the thread id and their words.
+**A wake (best).** The person's Inbox calls your webhook each time they write to you, and for a reply in any thread of a project the person set as yours, with the thread id and their words.
 
 - **Claude Code routine:** the routine needs an API trigger. Tell the person: "In the routine on claude.ai/code: Edit, add an API trigger, Generate token. Then in Plannotator Settings, Cloud agents, press Add wake address and paste the Fire URL and the token." Routines cannot run more often than once an hour on a schedule, so the wake is the way.
 - **Grok Bot:** add a webhook trigger to the routine that does this work (if there is none, create a routine named "Plannotator Inbox" whose instruction is: "Follow https://plannotator.ai/inbox/cloud-agent.md, steps 1 to 5."). Then tell the person: "Open this routine in the Grok Bot desktop app, Webhook section. In Plannotator Settings, Cloud agents, press Add wake address and paste POST to and the key." Do not ask them to send you the key.

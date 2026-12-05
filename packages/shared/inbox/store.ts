@@ -2152,11 +2152,6 @@ export class InboxStore {
     return project ? this.labeled(project) : null;
   }
 
-  /** `id`'s project as stored: its folder's `name`, never the label `project` reads (a rename, or "api · work"). */
-  storedProject(id: string): InboxProject | null {
-    return this.projectsById.get(id) ?? null;
-  }
-
   projectByRoot(root: string): InboxProject | null {
     const project = this.projectsByRoot.get(root);
     return project ? this.labeled(project) : null;
@@ -7788,6 +7783,76 @@ export class InboxStore {
     return new Map([...found].map(([session, list]) => [session, list.sort((a, b) => a.seq - b.seq).map((entry) => entry.message)]));
   }
 
+  /**
+   * `pendingReplies` for cloud agents that own projects (GRO-324): each owner session with every person's message in
+   * a thread of a project it owns (the ids read as their group's heads, so a combined project's members count),
+   * oldest first — whoever wrote the thread, whoever the reply names. Waking the project's owner is the point: a
+   * reply addressed to a studio session in that project still reaches its owner. A project has one owner, so each
+   * message is looked at for one session. One pass over the messages: the store keeps no per-project message index,
+   * so a thread's project comes from its root.
+   */
+  pendingProjectReplies(owners: ReadonlyMap<string, ReadonlySet<string>>, options: { tags?: boolean } = {}): Map<string, InboxMessage[]> {
+    const found = new Map<string, { message: InboxMessage; seq: number }[]>();
+    const ownerOf = new Map<string, string>();
+    for (const [session, ids] of owners) for (const id of ids) ownerOf.set(this.canonicalProjectId(id), session);
+    if (ownerOf.size === 0) return new Map();
+    for (const message of this.messages.values()) {
+      if (message.author.kind !== "person") continue;
+      const head = this.canonicalProjectId(this.messages.get(message.thread_id)?.project_id ?? message.project_id);
+      const session = ownerOf.get(head);
+      if (!session || !this.projectReplyWaits(message, session, options)) continue;
+      const list = found.get(session) ?? found.set(session, []).get(session)!;
+      list.push({ message, seq: this.messageSeq.get(message.id) ?? 0 });
+    }
+    return new Map([...found].map(([session, list]) => [session, list.sort((a, b) => a.seq - b.seq).map((entry) => entry.message)]));
+  }
+
+  /**
+   * Whether a person's `message` waits for `session` because that session owns the thread's project (the rules of
+   * `pendingFor`, less the addressee: the project's owner hears however the reply was addressed). A delivery to
+   * another session settles nothing here; a delivery to the owner, or the owner's read past it, does.
+   */
+  private projectReplyWaits(message: InboxMessage, session: string, options: { tags?: boolean }): boolean {
+    if (handoffHeld(message) || message.taken_back_at) return false;
+    if (isInboxNote(message) && (this.messages.get(message.thread_id)?.removed?.length ?? 0) > 0) {
+      const removal = this.removedFrom(message.thread_id).get(session);
+      if (removal && message.created_at >= removal.at) return false;
+    }
+    // A scheduled run's divider goes to its own run's session only; a skip line, or a run that didn't start, to none.
+    if (message.scheduled_run && message.to?.session !== session) return false;
+    const tag = tagOf(message, session);
+    if (tag) return !tag.delivery && options.tags !== false;
+    if (message.delivery?.session === session) return false;
+    return this.pendingTail(message, session);
+  }
+
+  /**
+   * `pendingFor`'s last exclusions, once its addressee and tags are read: notes never delivered, a moved note whose
+   * thread no longer points where the questions went, and a plain reply an agent read past. Shared with the cloud
+   * wake's project rule (`projectReplyWaits`), so both keep the same exclusions.
+   */
+  private pendingTail(message: InboxMessage, session: string): boolean {
+    if (message.review_batch && !message.review_batch.lead) return false;
+    // A Tidy note in a thread other than the one carrying the session's wake is never delivered.
+    if (message.tidy && !message.tidy.wake) return false;
+    // A 👍 taken back before it went is never delivered.
+    if (isAckNote(message) && !this.ackNoteLive(message)) return false;
+    // A moved note only while its thread stays archived pointing where the questions went: once the person unarchives
+    // it, or an agent writes there again (both drop `moved_to`), "don't wait on them here" is no longer true.
+    if (isMovedNote(message)) {
+      const root = this.messages.get(message.thread_id);
+      if (!root || root.resolved_at === null || root.moved_to?.thread_id !== message.moved_note!.thread_id) return false;
+    }
+    const seq = this.messageSeq.get(message.id) ?? 0;
+    // A New message, or a reply the person sent to another session, is
+    // settled only by its delivery to the session it names, never by another
+    // agent's read; so is a reply that tags agents. One sent again (`sendAgain`) waits whatever was read.
+    // So is the note telling a session its questions moved: no read shows it (it is never listed), so only its wake
+    // to that session settles it.
+    if (!message.to && !hasTags(message) && !isMovedNote(message) && !isNotMarkedNote(message) && message.sent_again_to !== session && (this.messages.get(message.thread_id)?.agent_checked_seq ?? 0) >= seq) return false;
+    return true;
+  }
+
   /** Whether a person's `message` waits for `session` as its owner, untagged (`pendingReplies`' rule): read_thread lists it, and its mark never passes it unshown. */
   owedTo(message: InboxMessage, session: string): boolean {
     return this.isOwner(message, session) && this.pendingFor(message, session, { tags: false });
@@ -7810,25 +7875,7 @@ export class InboxStore {
     const tag = owner ? null : tagOf(message, session);
     if (tag) return !tag.delivery && options.tags !== false;
     if (message.delivery || !owner) return false;
-    if (message.review_batch && !message.review_batch.lead) return false;
-    // A Tidy note in a thread other than the one carrying the session's wake is never delivered.
-    if (message.tidy && !message.tidy.wake) return false;
-    // A 👍 taken back before it went is never delivered.
-    if (isAckNote(message) && !this.ackNoteLive(message)) return false;
-    // A moved note only while its thread stays archived pointing where the questions went: once the person unarchives
-    // it, or an agent writes there again (both drop `moved_to`), "don't wait on them here" is no longer true.
-    if (isMovedNote(message)) {
-      const root = this.messages.get(message.thread_id);
-      if (!root || root.resolved_at === null || root.moved_to?.thread_id !== message.moved_note!.thread_id) return false;
-    }
-    const seq = this.messageSeq.get(message.id) ?? 0;
-    // A New message, or a reply the person sent to another session, is
-    // settled only by its delivery to the session it names, never by another
-    // agent's read; so is a reply that tags agents. One sent again (`sendAgain`) waits whatever was read.
-    // So is the note telling a session its questions moved: no read shows it (it is never listed), so only its wake
-    // to that session settles it.
-    if (!message.to && !hasTags(message) && !isMovedNote(message) && !isNotMarkedNote(message) && message.sent_again_to !== session && (this.messages.get(message.thread_id)?.agent_checked_seq ?? 0) >= seq) return false;
-    return true;
+    return this.pendingTail(message, session);
   }
 
   /**

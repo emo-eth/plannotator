@@ -1010,6 +1010,8 @@ export interface SearchRequest {
 /** GET /api/inbox/sessions: every live session, grouped by project (compose). */
 export interface CloudAgentsModel {
   agents: InboxCloudAgentView[];
+  /** The projects a cloud agent can be set to (its one owned project), as Settings lists them. */
+  projects?: { id: string; name: string }[];
   available?: boolean;
 }
 
@@ -1950,6 +1952,9 @@ export const inboxApi = {
   newCloudPairing: (session: string) =>
     post<CloudAgentsModel & { agent: InboxCloudAgentView; setup: InboxCloudSetup | null }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/pairing`), {}),
   setCloudWake: (session: string, url: string, key: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/wake`), { url, key }),
+  /** The one project its replies wake it for (GRO-324); null for none. `409 project_owned` when another agent has it. */
+  setCloudProject: (session: string, projectId: string | null) =>
+    post<CloudAgentsModel & { agent: InboxCloudAgentView }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/project`), { project_id: projectId }),
   testCloudAgent: (session: string) => post<CloudAgentsModel & { test: CloudAgentTest }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/test`), {}),
   rekeyCloudAgent: (session: string, key: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/key`), { key }),
   removeCloudAgent: (session: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/remove`), {}),

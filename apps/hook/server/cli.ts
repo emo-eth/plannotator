@@ -721,6 +721,21 @@ export const INBOX_PROJECTS_USAGE = [
   "Run 'plannotator inbox --help' for when to use it.",
 ].join("\n");
 
+/** `plannotator inbox cloud-agents …` (inbox-cloud-agents-command.ts): which project each paired cloud agent owns (GRO-324). */
+export const INBOX_CLOUD_AGENTS_USAGE = [
+  "Usage:",
+  "  plannotator inbox cloud-agents [--json]",
+  "  plannotator inbox cloud-agents set <agent> <project> [--json]",
+  "  plannotator inbox cloud-agents clear <agent> [--json]",
+  "",
+  "Lists the paired cloud agents and the project each one owns, or sets it.",
+  "A person's reply in a thread of a project a cloud agent owns wakes that agent, whoever wrote the thread",
+  "or was addressed; with none set, only its own place project wakes it.",
+  "<agent>: its name or its session (cloud.…). <project>: a project's name or its id (prj_…).",
+  "A name that matches more than one is an error: use the session or the id.",
+  "stdout is the list and a text answer, or one JSON value with --json. Exit 0 ok, 1 refused or no Inbox, 2 bad usage.",
+].join("\n");
+
 /** What `plannotator inbox call` runs: the Inbox tool's actions. */
 export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
 
@@ -808,6 +823,7 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox projects [--json]",
   "  plannotator inbox projects combine <project id> --into <project id> [--json]",
   "  plannotator inbox projects undo <project id> [--json]",
+  "  plannotator inbox cloud-agents [set <agent> <project> | clear <agent>] [--json]",
   INBOX_ROWS_USAGE_LINE,
   "  plannotator inbox icon set <file> --request <id> [--json]",
   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
@@ -858,6 +874,9 @@ export const INBOX_COMMAND_USAGE = [
   "                                  (Codex, Qwen Code, T3 Code).",
   "  plannotator inbox projects      List the projects, combine one into another, undo a",
   "                                  combine: when the person asks to clean them up.",
+  "  plannotator inbox cloud-agents  Which project each paired cloud agent owns: a reply",
+  "                                  in its threads wakes it, whoever wrote the thread.",
+  "                                  set <agent> <project> | clear <agent>; --json.",
   "  plannotator inbox icon set      Hand back an animated agent icon, only when an Inbox",
   "                                  message asked you to (its request id starts ia_).",
   "  plannotator inbox call          Run one Inbox action from a script: JSON in, one JSON",
@@ -1257,8 +1276,8 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
   if (!sub) return null;
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
   if (!(canonical in SUBCOMMAND_HELP)) return null;
-  // `inbox projects --help` (and rows, export, icon) is that command's own usage, not the whole guide.
-  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "rows" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
+  // `inbox projects --help` (and cloud-agents, rows, export, icon) is that command's own usage, not the whole guide.
+  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "cloud-agents" || args[1] === "rows" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
   return hasHelpFlag(args.slice(1)) ? canonical : null;
 }
 

@@ -11,7 +11,7 @@ import {
 } from "@plannotator/core/inbox-cloud";
 import { inboxSentFromLine, type InboxMessage } from "@plannotator/core/inbox-types";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
-import { cloudAgentOwns, cloudProjectOwner, hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
+import { hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
 import { postCloudWebhook } from "./inbox-cloud-post";
 
 const RETRY_FIRST_MS = 30_000;
@@ -75,16 +75,29 @@ export function createInboxCloudWake(options: {
     }
   };
 
-  const lastWakeOf = (threadId: string): number => {
+  const lastWakeOf = (threadId: string, name: string): number => {
     const known = lastWake.get(threadId);
     if (known !== undefined) return known;
     let latest = 0;
     for (const message of store.thread(threadId)?.messages ?? []) {
       const wake = message.cloud_wake;
-      if (wake && POSTED.has(wake.state)) latest = Math.max(latest, Date.parse(wake.at) || 0);
+      if (wake && wake.name === name && POSTED.has(wake.state)) latest = Math.max(latest, Date.parse(wake.at) || 0);
     }
     lastWake.set(threadId, latest);
     return latest;
+  };
+
+  // A reply that waits for a cloud agent and wakes nobody is explained once per thread per process, not every sweep:
+  // its project has no owner, or its owner has no wake address (GRO-324).
+  const explained = new Set<string>();
+  const explain = (threadId: string, line: string) => {
+    if (explained.has(threadId)) return;
+    explained.add(threadId);
+    log(line);
+  };
+  const threadName = (threadId: string): string => {
+    const thread = store.thread(threadId);
+    return thread?.thread_name || thread?.subject || threadId;
   };
 
   const schedule = (due: number) => {
@@ -178,44 +191,87 @@ export function createInboxCloudWake(options: {
     const list = agents.list();
     const sessions = new Set(list.map((agent) => agent.session));
     if (sessions.size === 0) return;
-    const pending = store.pendingRepliesFor(sessions, { tags: true });
     const startPass = first;
     first = false;
-    for (const [session, all] of pending) {
-      const agent = agents.agent(session);
-      if (!agent || !hasCloudWake(agent)) continue;
-      if (startPass) for (const item of all) if (item.cloud_wake?.state === "sending") setWake(item, session, { ...item.cloud_wake, state: "uncertain" });
-      for (const item of all) if (POSTED.has(item.cloud_wake?.state ?? "")) store.handover.hand(item, session, "cloud");
+    // The project each agent owns (GRO-324): one owner per project, and an agent with none set owns its own place.
+    const ownerOf = new Map<string, InboxCloudAgent>();
+    const owners = new Map<string, Set<string>>();
+    for (const agent of list) {
+      const owned = agents.ownedProjectId(agent);
+      if (!owned) continue;
+      ownerOf.set(owned, agent);
+      (owners.get(agent.session) ?? owners.set(agent.session, new Set()).get(agent.session)!).add(owned);
+    }
+    // What the person wrote to a cloud session (addressed or tagged), and every person's message in a project a cloud
+    // agent owns — whoever the thread's author is, whoever the reply names: its owner hears, and nobody else (GRO-324).
+    const addressed = store.pendingRepliesFor(sessions, { tags: true });
+    const inOwned = store.pendingProjectReplies(owners, { tags: true });
+    for (const agent of list) {
+      const items: InboxMessage[] = [];
+      const seen = new Set<string>();
+      for (const item of [...(addressed.get(agent.session) ?? []), ...(inOwned.get(agent.session) ?? [])]) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        items.push(item);
+      }
+      if (items.length === 0) continue;
+      const waker = hasCloudWake(agent) ? agent : null;
       // The note that a session's questions moved never starts a run: it is for a session that comes on its own. Nor do
       // Ship's stop and closed lines (`ship_note` `stop`): a run started only to be told to stop would act on the PR.
-      // Ship's update note (`watch`) wakes a shipping cloud agent as any reply would. Nor does a reply in a project
-      // another cloud agent owns: it waits, untouched, for its owner (GRO-324; saddle's relay wakes that one).
-      const open = all.filter((item) => {
-        if (item.moved_note || item.ship_note?.kind === "stop" || inboxCloudWakeSettled(store.message(item.id)?.cloud_wake)) return false;
-        const projectId = store.message(item.thread_id)?.project_id ?? item.project_id;
-        return cloudAgentOwns(store, agent, projectId) || !cloudProjectOwner(store, list, projectId);
-      });
+      // Ship's update note (`watch`) wakes a shipping cloud agent as any reply would. An owner without a wake address
+      // wakes nobody; nor does a reply in a project nobody owns (each explained once, below).
+      const open: InboxMessage[] = [];
+      for (const item of items) {
+        const root = store.message(item.thread_id);
+        // A reply of another linked computer's thread (the far wake writes no root here): it reached this agent
+        // because that computer handed it to it by name, so it is its addressee's — there is no project here to own.
+        const head = root ? store.canonicalProjectId(root.project_id) : null;
+        const owner = head === null ? agent : (ownerOf.get(head) ?? null);
+        if (!owner) {
+          explain(item.thread_id, `no cloud agent owns project ${store.project(head!)?.name ?? head}; the reply in ${threadName(item.thread_id)} waits`);
+          continue;
+        }
+        if (owner.session !== agent.session) continue;
+        if (!waker) {
+          explain(item.thread_id, `the cloud agent "${agent.name}" has no wake address; the reply in ${threadName(item.thread_id)} waits`);
+          continue;
+        }
+        // A `sending` found at a start: the Inbox stopped before the answer came, and the wake is never sent again.
+        if (startPass && item.cloud_wake?.state === "sending") setWake(item, agent.session, { ...item.cloud_wake, state: "uncertain" });
+        if (POSTED.has(item.cloud_wake?.state ?? "")) store.handover.hand(item, agent.session, "cloud");
+        if (item.moved_note || item.ship_note?.kind === "stop") continue;
+        if (item.cloud_wake?.name === agent.name && inboxCloudWakeSettled(item.cloud_wake)) continue;
+        open.push(item);
+      }
       const byThread = new Map<string, InboxMessage[]>();
+      if (!waker || open.length === 0) continue;
       for (const item of open) (byThread.get(item.thread_id) ?? byThread.set(item.thread_id, []).get(item.thread_id)!).push(item);
-      for (const [threadId, items] of byThread) {
+      for (const [threadId, threadItems] of byThread) {
         if (stopped) return;
         if (agent.key_rejected_at) {
-          for (const item of items) if (item.cloud_wake?.state !== "key_rejected") setWake(item, session, { state: "key_rejected", name: agent.name, preset: agent.preset, at: iso(now()) });
+          for (const item of threadItems) if (item.cloud_wake?.state !== "key_rejected" || item.cloud_wake.name !== agent.name) setWake(item, agent.session, { state: "key_rejected", name: agent.name, preset: agent.preset, at: iso(now()) });
           continue;
         }
         const t = now();
-        const retryAt = Math.max(0, ...items.map((item) => (item.cloud_wake?.state === "retrying" || item.cloud_wake?.state === "rate_limited" ? Date.parse(item.cloud_wake.next_at ?? "") || 0 : 0)));
-        const due = Math.max(lastWakeOf(threadId) + gap, limitedUntil.get(session) ?? 0, retryAt);
+        const retryAt = Math.max(
+          0,
+          ...threadItems.map((item) =>
+            item.cloud_wake?.name === agent.name && (item.cloud_wake.state === "retrying" || item.cloud_wake.state === "rate_limited")
+              ? Date.parse(item.cloud_wake.next_at ?? "") || 0
+              : 0,
+          ),
+        );
+        const due = Math.max(lastWakeOf(threadId, agent.name) + gap, limitedUntil.get(agent.session) ?? 0, retryAt);
         if (t < due) {
-          for (const item of items) {
+          for (const item of threadItems) {
             const state = item.cloud_wake?.state;
             if (state === "retrying" || state === "rate_limited") continue;
-            setWake(item, session, { state: "held", name: agent.name, preset: agent.preset, at: iso(t), next_at: iso(due) });
+            setWake(item, agent.session, { state: "held", name: agent.name, preset: agent.preset, at: iso(t), next_at: iso(due) });
           }
           schedule(due);
           continue;
         }
-        const lookAt = await wakeThread(agent, threadId, items);
+        const lookAt = await wakeThread(waker, threadId, threadItems);
         if (lookAt !== null) schedule(lookAt);
       }
     }

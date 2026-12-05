@@ -17726,6 +17726,7 @@
       "surface": [
         "window:/api/inbox/cloud-agents/:id/key",
         "window:/api/inbox/cloud-agents/:id/pairing",
+        "window:/api/inbox/cloud-agents/:id/project",
         "window:/api/inbox/cloud-agents/:id/remove",
         "window:/api/inbox/cloud-agents/:id/test",
         "window:/api/inbox/cloud-agents/:id/wake"

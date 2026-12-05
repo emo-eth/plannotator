@@ -49,23 +49,6 @@ export function hasCloudWake(agent: InboxCloudAgent): agent is InboxCloudWakeAge
   return typeof agent.url === "string" && agent.url !== "" && typeof agent.key === "string" && agent.key !== "";
 }
 
-/**
- * Whether cloud agent `agent` owns `projectId`'s project (both read as their group's head): the project it was
- * set to, or with none set, the project whose folder has its name ("creatordex" owns creatordex). A person's
- * reply in an owned project wakes only its owner (GRO-324); a project may have no owner.
- */
-export function cloudAgentOwns(store: InboxStore, agent: InboxCloudAgent, projectId: string): boolean {
-  const head = store.canonicalProjectId(projectId);
-  if (agent.project_id) return store.canonicalProjectId(agent.project_id) === head;
-  const name = store.storedProject(head)?.name;
-  return !!name && name.trim().toLowerCase() === agent.name.trim().toLowerCase();
-}
-
-/** The cloud agent that owns `projectId`'s project (`cloudAgentOwns`), or null. */
-export function cloudProjectOwner(store: InboxStore, agents: readonly InboxCloudAgent[], projectId: string): InboxCloudAgent | null {
-  return agents.find((agent) => cloudAgentOwns(store, agent, projectId)) ?? null;
-}
-
 interface CloudAgentsFile {
   v: 1;
   agents: InboxCloudAgent[];
@@ -79,7 +62,13 @@ export function readCloudAgents(dataDir: string): InboxCloudAgent[] {
   try {
     const file = JSON.parse(readFileSync(path, "utf8")) as Partial<CloudAgentsFile>;
     return (Array.isArray(file.agents) ? file.agents : []).filter(
-      (agent): agent is InboxCloudAgent => !!agent && isInboxCloudSession(agent.session) && isInboxCloudPreset(agent.preset) && (agent.url === null || typeof agent.url === "string") && (agent.key === null || typeof agent.key === "string"),
+      (agent): agent is InboxCloudAgent =>
+        !!agent &&
+        isInboxCloudSession(agent.session) &&
+        isInboxCloudPreset(agent.preset) &&
+        (agent.url === null || typeof agent.url === "string") &&
+        (agent.key === null || typeof agent.key === "string") &&
+        (agent.project_id === null || typeof agent.project_id === "string"),
     );
   } catch {
     return [];
@@ -174,11 +163,33 @@ export function createInboxCloudAgents(options: {
 
   const chosen = (agent: InboxCloudAgent): InboxProject | null => (agent.project_id ? store.project(store.canonicalProjectId(agent.project_id)) : null);
 
-  const placeRoot = (agent: InboxCloudAgent): string => {
+  /** Each agent's own place: a folder named after it under `cloud-agents/<session>/`, made once. */
+  const places = new Map<string, string>();
+  const placeDir = (agent: InboxCloudAgent): string => {
     const folder = agent.name.replace(/[\u0000-\u001f/\\:*?"<>|]/g, "-").replace(/^[.\s]+|[.\s]+$/g, "") || agent.session;
-    const dir = join(inboxDir(dataDir), INBOX_CLOUD_PLACES_DIR, agent.session, folder);
+    return join(inboxDir(dataDir), INBOX_CLOUD_PLACES_DIR, agent.session, folder);
+  };
+  const placeRoot = (agent: InboxCloudAgent): string => {
+    const known = places.get(agent.session);
+    if (known) return known;
+    const dir = placeDir(agent);
     mkdirSync(dir, { recursive: true });
-    return realpathSync(dir);
+    const real = realpathSync(dir);
+    places.set(agent.session, real);
+    return real;
+  };
+
+  /**
+   * The project a cloud agent owns, as its group's head (GRO-324): the one it was set to (`project_id`), or with
+   * none set its own place project — the one its `cloud-agents/<session>/<name>` folder makes, once a first thread
+   * has made it. Never a project matched by name: "creatordex" owns the project set on it, not every creatordex
+   * folder. A project has at most one owner (`setProject`); null while its place project does not exist yet.
+   */
+  const ownedProjectId = (agent: InboxCloudAgent): string | null => {
+    if (agent.project_id) return store.canonicalProjectId(agent.project_id);
+    // Its place folder, if a first thread has made it: the directory is not made here (a sweep must not make one).
+    const place = existsSync(placeDir(agent)) ? store.projectByRoot(placeRoot(agent)) : null;
+    return place ? store.canonicalProjectId(place.id) : null;
   };
 
   const homeRoot = (agent: InboxCloudAgent): string => chosen(agent)?.root ?? placeRoot(agent);
@@ -194,6 +205,31 @@ export function createInboxCloudAgents(options: {
     const agent = agents.find((candidate) => candidate.session === session);
     if (!agent) throw new CloudAgentError("cloud_agent_not_found", "That cloud agent is not paired any more.");
     return agent;
+  };
+
+  /**
+   * The project a cloud agent is set to (`project_id`), read as its group's head, or null: it must exist, and a
+   * project has one owner, so one another agent owns is refused naming that agent (`project_owned`, the route's 409).
+   * `session` is the agent being set (null while pairing), so its own project is never a conflict with itself.
+   */
+  const projectChoice = (value: unknown, session: string | null): string | null => {
+    if (value === null) return null;
+    if (typeof value !== "string" || value.trim() === "") throw new CloudAgentError("validation_error", "project_id: a project id, or null for none.", "project_id");
+    const head = store.canonicalProjectId(value.trim());
+    const project = store.project(head);
+    if (!project) throw new CloudAgentError("project_not_found", `No project ${value.trim()}.`, "project_id");
+    const owner = agents.find((candidate) => candidate.session !== session && ownedProjectId(candidate) === head);
+    if (owner) {
+      throw new CloudAgentError("project_owned", `${project.name} is ${owner.name}'s project already: a project has one cloud agent. Give ${owner.name} another project first.`, "project_id");
+    }
+    return head;
+  };
+
+  const setProject = (session: string, projectId: unknown): InboxCloudAgent => {
+    const agent = find(session);
+    const next = { ...agent, project_id: projectChoice(projectId, session) };
+    save(agents.map((candidate) => (candidate.session === session ? next : candidate)));
+    return next;
   };
 
   const refuseWake = (preset: InboxCloudPreset): never => {
@@ -234,7 +270,7 @@ export function createInboxCloudAgents(options: {
       preset,
       url: webhook?.url ?? null,
       key: webhook?.key ?? null,
-      project_id: null,
+      project_id: projectChoice(body.project_id ?? null, null),
       created_at: at,
       key_set_at: webhook ? at : null,
       key_rejected_at: null,
@@ -284,6 +320,7 @@ export function createInboxCloudAgents(options: {
     const agent = agents.find((candidate) => candidate.session === session);
     if (!agent) return false;
     if (agent.device_id) options.devices?.()?.revoke(agent.device_id);
+    places.delete(session);
     save(agents.filter((candidate) => candidate.session !== session));
     return true;
   };
@@ -327,9 +364,11 @@ export function createInboxCloudAgents(options: {
     home,
     homeRoot,
     homeName,
+    ownedProjectId,
     pair,
     repair,
     setWake,
+    setProject,
     seen,
     rekey,
     remove,
