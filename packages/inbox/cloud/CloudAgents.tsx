@@ -51,6 +51,7 @@ export function CloudAgentsSection() {
           <CloudAgentCard
             key={agent.session}
             agent={agent}
+            projects={model.projects ?? []}
             fresh={fresh[agent.session] ?? null}
             onModel={setModel}
             onSetup={(setup) => opened(agent.session, setup)}

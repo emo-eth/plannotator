@@ -8058,7 +8058,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
       }
       if (path === "/api/inbox/cloud-agents" || path.startsWith("/api/inbox/cloud-agents/")) {
         if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
-        const cloudView = () => ({ agents: cloudAgents.list().map(cloudAgents.view) });
+        // The projects a cloud agent can be set to (its `project_id`: the one project its replies wake it for), as
+        // Settings lists them: a combined project once, by its own name.
+        const cloudView = () => ({
+          agents: cloudAgents.list().map(cloudAgents.view),
+          projects: store.listProjects().map((project) => ({ id: project.id, name: project.display_name ?? project.name })),
+        });
         if (path === "/api/inbox/cloud-agents" && req.method === "GET") return json({ ...cloudView(), available: await cloudGate.available(cloudAgents.list().length) });
         if (req.method !== "POST") return json({ error: "Use POST." }, 405);
         const body = await readBody(req);
@@ -8068,19 +8073,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
             const paired = await cloudAgents.pair(body);
             return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
           }
-          const match = /^\/api\/inbox\/cloud-agents\/(cloud\.[0-9a-f]{12})\/(test|key|wake|pairing|remove)$/.exec(path);
+          const match = /^\/api\/inbox\/cloud-agents\/(cloud\.[0-9a-f]{12})\/(test|key|wake|pairing|remove|project)$/.exec(path);
           if (!match) return json({ error: "Not found", code: "not_found" }, 404);
-          const [, session, action] = match as unknown as [string, string, "test" | "key" | "wake" | "pairing" | "remove"];
+          const [, session, action] = match as unknown as [string, string, "test" | "key" | "wake" | "pairing" | "remove" | "project"];
           if (action === "test") return json({ test: await cloudAgents.test(session), ...cloudView() });
           if (action === "key") return json({ agent: cloudAgents.view(cloudAgents.rekey(session, body)), ...cloudView() });
           if (action === "wake") return json({ agent: cloudAgents.view(cloudAgents.setWake(session, body)), ...cloudView() });
+          // The one project its replies wake it for (GRO-324): `{ project_id }`, or null for none.
+          if (action === "project") return json({ agent: cloudAgents.view(cloudAgents.setProject(session, body.project_id)), ...cloudView() });
           if (action === "pairing") {
             const paired = await cloudAgents.repair(session);
             return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
           }
           return json({ removed: cloudAgents.remove(session), ...cloudView() });
         } catch (error) {
-          if (error instanceof CloudAgentError) return json({ error: error.message, code: error.code, ...(error.field ? { field: error.field } : {}) }, error.code === "cloud_agent_not_found" ? 404 : 422);
+          if (error instanceof CloudAgentError) {
+            const status = error.code === "cloud_agent_not_found" || error.code === "project_not_found" ? 404 : error.code === "project_owned" ? 409 : 422;
+            return json({ error: error.message, code: error.code, ...(error.field ? { field: error.field } : {}) }, status);
+          }
           throw error;
         }
       }
