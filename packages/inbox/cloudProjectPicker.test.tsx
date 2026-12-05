@@ -11,20 +11,21 @@ import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { InboxCloudAgentView } from '@plannotator/core/inbox-cloud';
-import { inboxApi, InboxApiError, type CloudAgentsModel } from './api';
+import { InboxApiError } from './api';
+import { cloudProjectApi, type CloudAgentsWithProjects as CloudAgentsModel } from './data/cloudProject';
 
 const hasDom = typeof document !== 'undefined';
 const { CloudAgentCard } = (hasDom ? await import('./cloud/CloudAgentCard') : {}) as typeof import('./cloud/CloudAgentCard');
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
-const original = inboxApi.setCloudProject;
+const original = cloudProjectApi.set;
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
   root = null;
   host = null;
-  inboxApi.setCloudProject = original;
+  cloudProjectApi.set = original;
 });
 
 const PROJECTS = [
@@ -60,7 +61,7 @@ async function mount(view: InboxCloudAgentView, onModel: (model: CloudAgentsMode
 test.skipIf(!hasDom)('the picker lists the Inbox projects and None, and a pick reaches the route', async () => {
   const calls: { session: string; projectId: string | null }[] = [];
   const models: CloudAgentsModel[] = [];
-  inboxApi.setCloudProject = async (session, projectId) => {
+  cloudProjectApi.set = async (session, projectId) => {
     calls.push({ session, projectId });
     const model = { agents: [agent(projectId ? { id: projectId, name: 'saddle' } : null)], projects: PROJECTS };
     models.push(model);
@@ -90,7 +91,7 @@ test.skipIf(!hasDom)('the picker lists the Inbox projects and None, and a pick r
 });
 
 test.skipIf(!hasDom)("another agent's project is refused, and the card says so", async () => {
-  inboxApi.setCloudProject = async () => {
+  cloudProjectApi.set = async () => {
     throw new InboxApiError(409, 'project_owned', "creatordex is creatordex's project already: a project has one cloud agent.");
   };
   const { el } = await mount(agent({ id: 'prj_saddle', name: 'saddle' }), () => {});
