@@ -1,8 +1,8 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 804834a3b0..3ca86fc3df 100644
+index 06029ca1ef..97fb350d5d 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
-@@ -721,6 +721,21 @@ export const INBOX_PROJECTS_USAGE = [
+@@ -722,6 +722,21 @@ export const INBOX_PROJECTS_USAGE = [
    "Run 'plannotator inbox --help' for when to use it.",
  ].join("\n");
  
@@ -24,7 +24,7 @@ index 804834a3b0..3ca86fc3df 100644
  /** What `plannotator inbox call` runs: the Inbox tool's actions. */
  export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
  
-@@ -815,6 +830,7 @@ export const INBOX_COMMAND_USAGE = [
+@@ -816,6 +831,7 @@ export const INBOX_COMMAND_USAGE = [
    "  plannotator inbox projects [--json]",
    "  plannotator inbox projects combine <project id> --into <project id> [--json]",
    "  plannotator inbox projects undo <project id> [--json]",
@@ -32,7 +32,7 @@ index 804834a3b0..3ca86fc3df 100644
    INBOX_ROWS_USAGE_LINE,
    "  plannotator inbox icon set <file> --request <id> [--json]",
    "  plannotator inbox call [--session <id>] <action> [<json> | -]",
-@@ -866,6 +882,9 @@ export const INBOX_COMMAND_USAGE = [
+@@ -867,6 +883,9 @@ export const INBOX_COMMAND_USAGE = [
    "                                  (Codex, Qwen Code, T3 Code).",
    "  plannotator inbox projects      List the projects, combine one into another, undo a",
    "                                  combine: when the person asks to clean them up.",
@@ -42,7 +42,7 @@ index 804834a3b0..3ca86fc3df 100644
    "  plannotator inbox icon set      Hand back an animated agent icon, only when an Inbox",
    "                                  message asked you to (its request id starts ia_).",
    "  plannotator inbox call          Run one Inbox action from a script: JSON in, one JSON",
-@@ -1274,8 +1293,8 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
+@@ -1275,8 +1294,8 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
    if (!sub) return null;
    const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
    if (!(canonical in SUBCOMMAND_HELP)) return null;
@@ -389,7 +389,7 @@ index 2ed146cfb9..20f58ff2cb 100644
  - **Claude Code routine:** the routine needs an API trigger. Tell the person: "In the routine on claude.ai/code: Edit, add an API trigger, Generate token. Then in Plannotator Settings, Cloud agents, press Add wake address and paste the Fire URL and the token." Routines cannot run more often than once an hour on a schedule, so the wake is the way.
  - **Grok Bot:** add a webhook trigger to the routine that does this work (if there is none, create a routine named "Plannotator Inbox" whose instruction is: "Follow https://plannotator.ai/inbox/cloud-agent.md, steps 1 to 5."). Then tell the person: "Open this routine in the Grok Bot desktop app, Webhook section. In Plannotator Settings, Cloud agents, press Add wake address and paste POST to and the key." Do not ask them to send you the key.
 diff --git a/apps/mobile/contract/parity/ledger.json b/apps/mobile/contract/parity/ledger.json
-index 00339f57e8..979d3e594a 100644
+index e34777f60b..097c71bedb 100644
 --- a/apps/mobile/contract/parity/ledger.json
 +++ b/apps/mobile/contract/parity/ledger.json
 @@ -17726,6 +17726,7 @@
@@ -436,7 +436,7 @@ index 00339f57e8..979d3e594a 100644
        "id": "undecided-window-api-inbox-coordinators",
        "title": "window:/api/inbox/coordinators",
 diff --git a/apps/mobile/contract/parity/surface.json b/apps/mobile/contract/parity/surface.json
-index 0a8ec759c5..0b47f8f86d 100644
+index 97ace63be8..c59388993d 100644
 --- a/apps/mobile/contract/parity/surface.json
 +++ b/apps/mobile/contract/parity/surface.json
 @@ -241,6 +241,7 @@
@@ -447,7 +447,7 @@ index 0a8ec759c5..0b47f8f86d 100644
        "/api/inbox/cloud-agents/:id/remove",
        "/api/inbox/cloud-agents/:id/test",
        "/api/inbox/cloud-agents/:id/wake",
-@@ -1679,7 +1680,9 @@
+@@ -1681,7 +1682,9 @@
        "InboxRowLastSent.text",
        "InboxRowPriority.ask",
        "InboxRowPriority.at",
@@ -458,7 +458,7 @@ index 0a8ec759c5..0b47f8f86d 100644
        "InboxRowSnooze.until",
        "InboxRowUnsent.cant",
 diff --git a/docs/agent-guides/inbox-notifications-and-agents.md b/docs/agent-guides/inbox-notifications-and-agents.md
-index cb4b4de834..18fa10646e 100644
+index 237345f1d4..ee4290258f 100644
 --- a/docs/agent-guides/inbox-notifications-and-agents.md
 +++ b/docs/agent-guides/inbox-notifications-and-agents.md
 @@ -368,20 +368,20 @@
@@ -487,10 +487,10 @@ index cb4b4de834..18fa10646e 100644
  - **Muse Code** (Meta's terminal coding agent; MCP only, no wake; every Muse fact in `packages/core/inbox-muse.ts`, from Meta's docs at dev.meta.ai/docs/muse-code read 2026-11-11, then checked against Muse Code 1.4.15 signed out on 2026-11-12).
    - Connection: the connect step writes the stdio entry into `$XDG_CONFIG_HOME/muse/settings.json` (`mcpServers`, as `muse mcp add` writes it, `type: "stdio"`, `mode: "optional"`; a file that still uses the older `mcp_servers` key gets the entry there, because Muse refuses a file with both (`ambiguous_user_key`); see "Connecting the agents on this computer" in `inbox-foundation.md`). Settings → Agents shows its row ("seen when it checks the Inbox; it can't be woken"), with no note: Muse's user rules file has no documented path. The harness picker's Muse Code tab shows `muse mcp add`. Muse starts user MCP servers only in a workspace it trusts, so an untrusted folder has no Inbox tools. It starts them with a cleared env (HOME, PATH, LANG, LOGNAME, SHELL, TERM, TMPDIR, USER and `MUSE_SESSION_ID`), so a `PLANNOTATOR_DATA_DIR` set in the person's shell does not reach the shim; an entry's own `env` does. Muse rewrites settings.json itself when a session starts (drops the default `type`, adds its own keys, no final newline), so uninstall cuts the entry alone instead of giving the bytes back.
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 98b38833a5..d8257851ac 100644
+index 02fe194485..04140cda1c 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
-@@ -586,6 +586,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+@@ -588,6 +588,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
  | `/api/inbox/cloud-agents/:session/wake` | POST | `{ serverSession?, url, key }`: add or replace its webhook (Add its wake address); `422` as for pairing |
  | `/api/inbox/cloud-agents/:session/pairing` | POST | `{ serverSession? }`: New pairing: revokes its device (the old string answers `device_revoked` at once) and mints a new one for the same session; `{ agent, pairing, setup, agents, projects }` |
  | `/api/inbox/cloud-agents/:session/remove` | POST | `{ serverSession? }`: unpair; the address and key leave `inbox/cloud-agents.json` and its agent device is revoked (its secret deleted) at once; its waiting items read "Not sent" |
@@ -1345,10 +1345,10 @@ index df27a6811a..b844d09068 100644
    const fetch = (async (url: string) => {
      posts.push(url);
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 111c929074..c6b48b97aa 100644
+index cb431c8568..905b6347c5 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -8157,7 +8157,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8256,7 +8256,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        }
        if (path === "/api/inbox/cloud-agents" || path.startsWith("/api/inbox/cloud-agents/")) {
          if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
@@ -1362,7 +1362,7 @@ index 111c929074..c6b48b97aa 100644
          if (path === "/api/inbox/cloud-agents" && req.method === "GET") return json({ ...cloudView(), available: await cloudGate.available(cloudAgents.list().length) });
          if (req.method !== "POST") return json({ error: "Use POST." }, 405);
          const body = await readBody(req);
-@@ -8167,19 +8172,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8266,19 +8271,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              const paired = await cloudAgents.pair(body);
              return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
            }
@@ -1499,10 +1499,10 @@ index 0f96c75bb1..5f9c6fa743 100644
  
    /**
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 989ddca7c1..868a4437c3 100644
+index 18171589a2..4af3f5fc60 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -100,6 +100,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx
+@@ -101,6 +101,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx
  packages/inbox/images.test.tsx
  packages/inbox/parts/MessageBody/cloudPictures.test.tsx
  packages/inbox/cloudContextMedia.test.tsx
