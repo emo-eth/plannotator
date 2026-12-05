@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { InboxCloudSetup } from '@plannotator/core/inbox-cloud';
-import { inboxApi, type CloudAgentsModel } from '../api';
+import { inboxApi } from '../api';
+import type { CloudAgentsWithProjects } from '../data/cloudProject';
 import { HostMark, Icon } from '../icons';
 import { CloudAgentCard } from './CloudAgentCard';
 import { CloudPairForm } from './CloudPairForm';
@@ -10,7 +11,7 @@ const LIVE_POLL_MS = 3_000;
 const IDLE_POLL_MS = 30_000;
 
 export function CloudAgentsSection() {
-  const [model, setModel] = useState<CloudAgentsModel | null>(null);
+  const [model, setModel] = useState<CloudAgentsWithProjects | null>(null);
   const [hidden, setHidden] = useState(false);
   const [adding, setAdding] = useState(false);
   const [fresh, setFresh] = useState<Record<string, Fresh>>({});
@@ -51,6 +52,7 @@ export function CloudAgentsSection() {
           <CloudAgentCard
             key={agent.session}
             agent={agent}
+            projects={model.projects ?? []}
             fresh={fresh[agent.session] ?? null}
             onModel={setModel}
             onSetup={(setup) => opened(agent.session, setup)}

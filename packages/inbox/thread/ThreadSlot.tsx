@@ -27,6 +27,7 @@ import { openTakenBack } from '../takenBackCompose';
 import { pageOffersUpdates } from '../updateNotice';
 import { fileOpener } from './openFile';
 import { useFocusSubject } from './focusSubject';
+import { withCoordinator } from '../coordinator/CoordinatorScreen';
 import type { ThreadSlotHost } from './slotHost';
 
 export interface ThreadSlotProps {
@@ -112,7 +113,7 @@ export function ThreadSlot({ paneId, threadId, active, shown: onPage = true, hel
           onClose={onClose}
         />
       )}
-      {threadId && thread && ready && (
+      {threadId && thread && ready && withCoordinator({ thread, phone, open: (id) => go({ page: 'inbox', project: null, thread: id }) }, (
         <ThreadPane
           notice={
             <>
@@ -190,8 +191,7 @@ export function ThreadSlot({ paneId, threadId, active, shown: onPage = true, hel
           pinned={host.pinnedIds.has(thread.thread_id)}
           onPin={host.pinsOn && machineTakes({ machine: machineOf(thread.thread_id) ?? undefined }, machines, 'star') ? (next) => host.setPin(thread, next) : undefined}
           priority={threadPriorityItems(host.openThreadRow, host.shown, (mark) => !!host.openThreadRow && machineTakes(host.openThreadRow, machines, mark), {
-            set: (on) => void host.setPriority(thread, on),
-            level: (level) => void host.setPriorityLevel(thread, level),
+            set: (on) => void host.setPriority(thread, on), level: (level) => void host.setPriorityLevel(thread, level),
             move: (place) => void host.movePriority(thread, place),
           })}
           onSnooze={host.snoozeOn && rowSnoozes({ machine: machineOf(thread.thread_id) ?? undefined }, machines) ? (until) => void host.snooze(thread, until) : undefined}
@@ -293,7 +293,7 @@ export function ThreadSlot({ paneId, threadId, active, shown: onPage = true, hel
             closeByPerson({ ...routeRef.current, file: null });
           }}
         />
-      )}
+      ))}
       </RegionBoundary>
     </DiagramThreadScope>
   );

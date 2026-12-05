@@ -380,9 +380,10 @@ jobs:
       - name: Generate Pi extension shared copies
         run: bash apps/pi-extension/vendor.sh
 
+      # Fork (PATCH.md ci-released-tags-from-upstream): the fork keeps no tags, so read these two from upstream.
       - name: Fetch the released plugins' tags
         if: matrix.lane == 'heavy-mod'
-        run: git fetch --no-tags --depth 1 origin tag v0.28.8 tag v0.28.30
+        run: git fetch --no-tags --depth 1 https://github.com/backnotprop/plannotator.git tag v0.28.8 tag v0.28.30
 
       - name: Run tests
         env:
@@ -564,7 +565,7 @@ jobs:
       # release flags (apps/opencode-plugin/inbox-v2.test.ts).
       - name: Compile the binary for the Inbox proofs
         run: >-
-          bun build apps/hook/server/index.ts --compile --no-compile-autoload-bunfig
+          bun build apps/hook/server/index.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --no-compile-autoload-tsconfig --no-compile-autoload-package-json
           --define '__CLI_VERSION__="0.0.0-dev"' --outfile .local/plannotator
 
       - name: Run the T3 connected-session proofs on the compiled binary
