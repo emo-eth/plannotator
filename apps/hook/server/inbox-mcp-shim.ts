@@ -161,8 +161,11 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
   }
   const t3 = env[INBOX_T3_THREAD_ENV];
   if (isT3ThreadId(t3)) return { host: INBOX_T3_HOST, session: t3, name: INBOX_T3_NAME };
+  // PI_SESSION_ID alone is not enough (GRO-344, fork): Oh My Pi sets it in every bash call, with or without
+  // Plannotator. It counts only beside the Pi extension's own PLANNOTATOR_SESSION_PROJECT for that same session
+  // (`piInboxOptedIn`).
   const pi = env.PI_SESSION_ID;
-  if (isInboxSessionId(pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
+  if (isInboxSessionId(pi) && piInboxOptedIn(env, pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
   const codex = env.CODEX_THREAD_ID;
   if (isCodexThreadId(codex)) return { host: INBOX_CODEX_HOST, session: codex, name: INBOX_CODEX_NAME };
   const qwen = env[INBOX_QWEN_SESSION_ENV];
@@ -184,6 +187,17 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
     if (isInboxSessionId(dsh)) return { host: INBOX_DSH_HOST, session: dsh, name: INBOX_SESSION_HOST_NAMES[INBOX_DSH_HOST]! };
   }
   return null;
+}
+
+/**
+ * Whether Pi session `session` opted in to the Inbox (GRO-344, fork): Plannotator's Pi extension registered its
+ * Inbox tool in it (`inboxTool.pi` or PLANNOTATOR_INBOX_TOOL on, the Inbox turned on), and so exports
+ * `PLANNOTATOR_SESSION_PROJECT` as `pi:<session>:<folder>` before each bash call. A bare PI_SESSION_ID, which
+ * Oh My Pi sets for every session, is not opt-in.
+ */
+export function piInboxOptedIn(env: Record<string, string | undefined>, session: string): boolean {
+  const project = inboxSessionProjectFromEnv(env);
+  return project !== null && project.host === "pi" && project.session === session;
 }
 
 export const INBOX_DSH_HOST = "dsh";

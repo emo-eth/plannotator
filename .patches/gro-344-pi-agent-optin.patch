@@ -1,0 +1,275 @@
+diff --git a/apps/hook/server/inbox-call-caller.test.ts b/apps/hook/server/inbox-call-caller.test.ts
+index 5c487a2920..568a5b9e74 100644
+--- a/apps/hook/server/inbox-call-caller.test.ts
++++ b/apps/hook/server/inbox-call-caller.test.ts
+@@ -16,7 +16,7 @@ const caller = (flag: string | null, env: Record<string, string>) => {
+ 
+ test("a bare --session id this shell names is that session, with its host and name", () => {
+   expect(caller("ses-ops", { PLANNOTATOR_SESSION_TAG: "claude-code:ses-ops" })).toEqual({ host: "claude-code", session: "ses-ops", name: "Claude Code" });
+-  expect(caller("ses-pi", { PI_SESSION_ID: "ses-pi" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
++  expect(caller("ses-pi", { PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
+   // Beside another agent's marker the shell's own session still names it.
+   expect(caller("ses-ops", { PLANNOTATOR_SESSION_TAG: "claude-code:ses-ops", OPENCODE: "1" })).toEqual({ host: "claude-code", session: "ses-ops", name: "Claude Code" });
+ });
+diff --git a/apps/hook/server/inbox-call-command.test.ts b/apps/hook/server/inbox-call-command.test.ts
+index c7f31c91f0..c7f15985e6 100644
+--- a/apps/hook/server/inbox-call-command.test.ts
++++ b/apps/hook/server/inbox-call-command.test.ts
+@@ -347,7 +347,7 @@ describe("what a script gets", () => {
+ describe("who is calling", () => {
+   const HOSTS: { name: string; host: string; session: string; agentName: string; env: Record<string, string>; flag?: string }[] = [
+     { name: "Claude Code", host: "claude-code", session: "ses-claude", agentName: "Claude Code", env: { PLANNOTATOR_SESSION_TAG: "claude-code:ses-claude", CLAUDECODE: "1" } },
+-    { name: "Pi", host: "pi", session: "ses-pi", agentName: "Pi", env: { PI_SESSION_ID: "ses-pi" } },
++    { name: "Pi", host: "pi", session: "ses-pi", agentName: "Pi", env: { PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder" } },
+     { name: "Codex", host: "codex", session: CODEX_THREAD, agentName: "Codex", env: { CODEX_THREAD_ID: CODEX_THREAD } },
+     { name: "Qwen Code", host: "qwen", session: QWEN_SESSION, agentName: "Qwen Code", env: { QWEN_CODE_SESSION_ID: QWEN_SESSION, QWEN_CODE: "1" } },
+     // DeepSeek Harness sets DSH_SESSION_ID (and DSH_SHELL) in every model shell.
+@@ -411,14 +411,14 @@ describe("who is calling", () => {
+     for (const env of [
+       { PLANNOTATOR_SESSION_TAG: "claude-code:ses-outer", CODEX_THREAD_ID: CODEX_THREAD },
+       { PLANNOTATOR_SESSION_TAG: "claude-code:ses-outer", OPENCODE: "1" },
+-      { PI_SESSION_ID: "ses-pi", QWEN_CODE_SESSION_ID: QWEN_SESSION },
++      { PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder", QWEN_CODE_SESSION_ID: QWEN_SESSION },
+       { CODEX_THREAD_ID: CODEX_THREAD, CLAUDECODE: "1" },
+       { CODEX_THREAD_ID: CODEX_THREAD, OMPCODE: "1" },
+-      { PI_SESSION_ID: "ses-pi", CLAUDECODE: "1" },
++      { PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder", CLAUDECODE: "1" },
+       { PLANNOTATOR_SESSION_TAG: "claude-code:ses-outer", QWEN_CODE: "1" },
+       // Claude Code or Pi started from a DeepSeek Harness shell: DSH_* is inherited.
+       { DSH_SHELL: "1", DSH_SESSION_ID: "session-outer", CLAUDECODE: "1" },
+-      { DSH_SHELL: "1", DSH_SESSION_ID: "session-outer", PI_SESSION_ID: "ses-pi" },
++      { DSH_SHELL: "1", DSH_SESSION_ID: "session-outer", PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder" },
+     ]) {
+       const refused = await cli(box, ["send_message", send], { env });
+       expect(refused).toMatchObject({ code: 1, stdout: "" });
+@@ -448,7 +448,7 @@ describe("who is calling", () => {
+     // A host's marker beside its own session is its own shell, not a nested agent.
+     expect(caller(null, { PLANNOTATOR_SESSION_TAG: "claude-code:s", CLAUDECODE: "1" })).toEqual({ host: "claude-code", session: "s", name: "Claude Code" });
+     expect(caller(null, { QWEN_CODE_SESSION_ID: QWEN_SESSION, QWEN_CODE: "1" })).toEqual({ host: "qwen", session: QWEN_SESSION, name: "Qwen Code" });
+-    expect(caller(null, { PI_SESSION_ID: "s", OMPCODE: "1" })).toEqual({ host: "pi", session: "s", name: "Pi" });
++    expect(caller(null, { PI_SESSION_ID: "s", PLANNOTATOR_SESSION_PROJECT: "pi:s:/gro-344-no-such-folder", OMPCODE: "1" })).toEqual({ host: "pi", session: "s", name: "Pi" });
+     expect(caller(null, { CLAUDECODE: "1" })).toBeNull();
+     // DeepSeek Harness: its marker beside its own session is its own shell; DSH_SHELL alone names no session.
+     expect(caller(null, { DSH_SHELL: "1", DSH_SESSION_ID: "session-s" })).toEqual({ host: "dsh", session: "session-s", name: "DeepSeek Harness" });
+@@ -456,7 +456,7 @@ describe("who is calling", () => {
+     expect(caller(null, { DSH_SHELL: "1", DSH_SESSION_ID: "session-s", GEMINI_CLI: "1" })).toBe("session_ambiguous");
+     // The person's own terminal in DSH Web (DSH_SESSION_ID, no DSH_SHELL): no DSH session, so whoever runs there is themselves.
+     expect(caller(null, { DSH_SESSION_ID: "session-s" })).toBeNull();
+-    expect(caller(null, { DSH_SESSION_ID: "session-s", PI_SESSION_ID: "ses-pi" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
++    expect(caller(null, { DSH_SESSION_ID: "session-s", PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
+     expect(caller(null, { DSH_SESSION_ID: "session-s", PLANNOTATOR_SESSION_TAG: "claude-code:s", CLAUDECODE: "1" })).toEqual({ host: "claude-code", session: "s", name: "Claude Code" });
+     expect(caller(null, { DSH_SESSION_ID: "session-s", CODEX_THREAD_ID: CODEX_THREAD })).toEqual({ host: "codex", session: CODEX_THREAD, name: "Codex" });
+     // A subagent's model shell: the session Plannotator's plugin names (its parent).
+diff --git a/apps/hook/server/inbox-call-command.ts b/apps/hook/server/inbox-call-command.ts
+index be0dab6abf..aedcdb3f08 100644
+--- a/apps/hook/server/inbox-call-command.ts
++++ b/apps/hook/server/inbox-call-command.ts
+@@ -59,7 +59,7 @@ import { fetchPairedFile, type PairedCall } from "./inbox-call-fetch";
+ import { fetchFarFile } from "./inbox-call-far-fetch";
+ import { pairedAttachments } from "./inbox-call-pieces";
+ import { writeWholeToStdout } from "./write-whole-stdout";
+-import { AUTHOR_TOOLS, fillInboxToolArguments, type InboxHostSession, INBOX_DSH_ROOT_FOR_ENV, INBOX_DSH_ROOT_SESSION_ENV, INBOX_SESSION_HOST_NAMES, inboxHostSessionFromEnv, inboxSessionProjectFromEnv } from "./inbox-mcp-shim";
++import { AUTHOR_TOOLS, fillInboxToolArguments, type InboxHostSession, INBOX_DSH_ROOT_FOR_ENV, INBOX_DSH_ROOT_SESSION_ENV, INBOX_SESSION_HOST_NAMES, INBOX_SESSION_PROJECT_ENV, inboxHostSessionFromEnv, inboxSessionProjectFromEnv } from "./inbox-mcp-shim";
+ 
+ /** One request never waits longer: a wedged Inbox must not hang a script. */
+ const REQUEST_TIMEOUT_MS = 90_000;
+@@ -126,7 +126,13 @@ export function inboxCallerOf(flag: string | null, env: Record<string, string |
+   const variables: string[] = [];
+   for (const variable of SESSION_VARIABLES) {
+     // DSH_SESSION_ID names a session only in a DSH model shell (DSH_SHELL=1), where the plugin may name its parent.
+-    const slice = variable === "DSH_SESSION_ID" ? { DSH_SESSION_ID: env.DSH_SESSION_ID, DSH_SHELL: env.DSH_SHELL, [INBOX_DSH_ROOT_SESSION_ENV]: env[INBOX_DSH_ROOT_SESSION_ENV], [INBOX_DSH_ROOT_FOR_ENV]: env[INBOX_DSH_ROOT_FOR_ENV] } : { [variable]: env[variable] };
++    // PI_SESSION_ID only beside the Pi extension's PLANNOTATOR_SESSION_PROJECT (`piInboxOptedIn`, GRO-344, fork).
++    const slice =
++      variable === "DSH_SESSION_ID"
++        ? { DSH_SESSION_ID: env.DSH_SESSION_ID, DSH_SHELL: env.DSH_SHELL, [INBOX_DSH_ROOT_SESSION_ENV]: env[INBOX_DSH_ROOT_SESSION_ENV], [INBOX_DSH_ROOT_FOR_ENV]: env[INBOX_DSH_ROOT_FOR_ENV] }
++        : variable === "PI_SESSION_ID"
++          ? { PI_SESSION_ID: env.PI_SESSION_ID, [INBOX_SESSION_PROJECT_ENV]: env[INBOX_SESSION_PROJECT_ENV] }
++          : { [variable]: env[variable] };
+     const found = inboxHostSessionFromEnv(slice);
+     if (!found) continue;
+     // The variable the session came from: the plugin's root when it named it, so the advice to unset it is right.
+diff --git a/apps/hook/server/inbox-cli.test.ts b/apps/hook/server/inbox-cli.test.ts
+index a4a28f89b5..838fc102fb 100644
+--- a/apps/hook/server/inbox-cli.test.ts
++++ b/apps/hook/server/inbox-cli.test.ts
+@@ -478,13 +478,13 @@ describe("plannotator inbox mcp inside an agent session", () => {
+   test("the session tag is read strictly; anything malformed is ignored", () => {
+     expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}` })).toEqual({ host: "claude-code", session: CLAUDE_SESSION, name: "Claude Code" });
+     expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: "opencode:ses_01ABC" })).toEqual({ host: "opencode", session: "ses_01ABC", name: "OpenCode" });
+-    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b" })).toEqual({
++    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b", PLANNOTATOR_SESSION_PROJECT: "pi:019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b:/gro-344-no-such-folder" })).toEqual({
+       host: "pi",
+       session: "019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b",
+       name: "Pi",
+     });
+     // The Plannotator tag wins over Pi's own variable.
+-    expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}`, PI_SESSION_ID: "abc" })?.host).toBe("claude-code");
++    expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}`, PI_SESSION_ID: "abc", PLANNOTATOR_SESSION_PROJECT: "pi:abc:/gro-344-no-such-folder" })?.host).toBe("claude-code");
+     for (const tag of [
+       "",
+       "claude-code",
+@@ -509,9 +509,9 @@ describe("plannotator inbox mcp inside an agent session", () => {
+     expect(inboxHostSessionFromEnv({ CODEX_THREAD_ID: CODEX_THREAD })).toEqual({ host: "codex", session: CODEX_THREAD, name: "Codex" });
+     expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `codex:${CODEX_THREAD}` })).toEqual({ host: "codex", session: CODEX_THREAD, name: "Codex" });
+     for (const bad of ["", "abc", `${CODEX_THREAD} `, "--yolo", "ses_01ABC"]) expect(inboxHostSessionFromEnv({ CODEX_THREAD_ID: bad })).toBeNull();
+-    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "pi-1", CODEX_THREAD_ID: CODEX_THREAD })?.host).toBe("pi");
++    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "pi-1", PLANNOTATOR_SESSION_PROJECT: "pi:pi-1:/gro-344-no-such-folder", CODEX_THREAD_ID: CODEX_THREAD })?.host).toBe("pi");
+     expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "" })).toBeNull();
+-    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "a;b" })).toBeNull();
++    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "a;b", PLANNOTATOR_SESSION_PROJECT: "pi:a;b:/gro-344-no-such-folder" })).toBeNull();
+     expect(inboxHostSessionFromEnv({})).toBeNull();
+   });
+ 
+@@ -521,7 +521,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
+     expect(inboxHostSessionFromEnv({ DSH_SHELL: "1", DSH_SESSION_ID: dsh })).toEqual({ host: "dsh", session: dsh, name: "DeepSeek Harness" });
+     expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `dsh:${dsh}` })).toEqual({ host: "dsh", session: dsh, name: "DeepSeek Harness" });
+     // Every other host's own variable wins: it was started from the DSH shell, and it is the caller.
+-    expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, PI_SESSION_ID: "pi-1" })?.host).toBe("pi");
++    expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, PI_SESSION_ID: "pi-1", PLANNOTATOR_SESSION_PROJECT: "pi:pi-1:/gro-344-no-such-folder" })?.host).toBe("pi");
+     expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}` })?.host).toBe("claude-code");
+     expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, CODEX_THREAD_ID: CODEX_THREAD })?.host).toBe("codex");
+     // An agent that names no session of its own, started from a DSH shell, is never the DSH session.
+@@ -538,7 +538,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
+     expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh })).toBeNull();
+     expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, AMP_HOME: "/x" })).toBeNull();
+     expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, DSH_SHELL: "true" })).toBeNull();
+-    expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, PI_SESSION_ID: "pi-1" })?.host).toBe("pi");
++    expect(inboxHostSessionFromEnv({ DSH_SESSION_ID: dsh, PI_SESSION_ID: "pi-1", PLANNOTATOR_SESSION_PROJECT: "pi:pi-1:/gro-344-no-such-folder" })?.host).toBe("pi");
+   });
+ 
+   test("in a DSH subagent's shell, the session Plannotator's plugin names (the parent) is the caller", () => {
+@@ -728,7 +728,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
+     expect(fresh.thread_id).not.toBe(explicit.thread_id);
+ 
+     const piSession = "019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b";
+-    const pi = await shim(box, project, { PI_SESSION_ID: piSession });
++    const pi = await shim(box, project, { PI_SESSION_ID: piSession, PLANNOTATOR_SESSION_PROJECT: `pi:${piSession}:/gro-344-no-such-folder` });
+     const fromPi = (await pi.callTool({ name: "send_message", arguments: { body: "From Pi's bash.", idempotency_key: "pi-1" } })).structuredContent as { thread_id: string };
+     expect(await author(registry.port, fromPi.thread_id, 0)).toEqual({ kind: "agent", host: "pi", session: piSession, name: "Pi" });
+ 
+diff --git a/apps/hook/server/inbox-mcp-shim.ts b/apps/hook/server/inbox-mcp-shim.ts
+index 5c068c58c1..42dc006a9c 100644
+--- a/apps/hook/server/inbox-mcp-shim.ts
++++ b/apps/hook/server/inbox-mcp-shim.ts
+@@ -161,8 +161,11 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
+   }
+   const t3 = env[INBOX_T3_THREAD_ENV];
+   if (isT3ThreadId(t3)) return { host: INBOX_T3_HOST, session: t3, name: INBOX_T3_NAME };
++  // PI_SESSION_ID alone is not enough (GRO-344, fork): Oh My Pi sets it in every bash call, with or without
++  // Plannotator. It counts only beside the Pi extension's own PLANNOTATOR_SESSION_PROJECT for that same session
++  // (`piInboxOptedIn`).
+   const pi = env.PI_SESSION_ID;
+-  if (isInboxSessionId(pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
++  if (isInboxSessionId(pi) && piInboxOptedIn(env, pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
+   const codex = env.CODEX_THREAD_ID;
+   if (isCodexThreadId(codex)) return { host: INBOX_CODEX_HOST, session: codex, name: INBOX_CODEX_NAME };
+   const qwen = env[INBOX_QWEN_SESSION_ENV];
+@@ -186,6 +189,17 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
+   return null;
+ }
+ 
++/**
++ * Whether Pi session `session` opted in to the Inbox (GRO-344, fork): Plannotator's Pi extension registered its
++ * Inbox tool in it (`inboxTool.pi` or PLANNOTATOR_INBOX_TOOL on, the Inbox turned on), and so exports
++ * `PLANNOTATOR_SESSION_PROJECT` as `pi:<session>:<folder>` before each bash call. A bare PI_SESSION_ID, which
++ * Oh My Pi sets for every session, is not opt-in.
++ */
++export function piInboxOptedIn(env: Record<string, string | undefined>, session: string): boolean {
++  const project = inboxSessionProjectFromEnv(env);
++  return project !== null && project.host === "pi" && project.session === session;
++}
++
+ export const INBOX_DSH_HOST = "dsh";
+ 
+ /** Set by Plannotator's DSH plugin in each model shell (DSH's `shellEnv`): the top-level session the shell works for. */
+diff --git a/apps/hook/server/inbox-muse-shim.test.ts b/apps/hook/server/inbox-muse-shim.test.ts
+index bedcc10d9d..61b168ce4d 100644
+--- a/apps/hook/server/inbox-muse-shim.test.ts
++++ b/apps/hook/server/inbox-muse-shim.test.ts
+@@ -57,7 +57,7 @@ describe("a Muse Code session over plannotator inbox mcp", () => {
+   test("MUSE_SESSION_ID names the session; a Plannotator tag or another host's own variable still wins", () => {
+     expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION })).toEqual(MUSE);
+     expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}` })?.host).toBe("claude-code");
+-    expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PI_SESSION_ID: "pi-1" })?.host).toBe("pi");
++    expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PI_SESSION_ID: "pi-1", PLANNOTATOR_SESSION_PROJECT: "pi:pi-1:/gro-344-no-such-folder" })?.host).toBe("pi");
+     for (const bad of ["", "--yolo", "a b"]) expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: bad })).toBeNull();
+   });
+ 
+diff --git a/apps/hook/server/inbox-pi-optin.test.ts b/apps/hook/server/inbox-pi-optin.test.ts
+new file mode 100644
+index 0000000000..d08d0e2cb0
+--- /dev/null
++++ b/apps/hook/server/inbox-pi-optin.test.ts
+@@ -0,0 +1,41 @@
++/**
++ * GRO-344 (fork): a Pi or Oh My Pi shell becomes an Inbox agent only when the person opted in. Oh My Pi sets
++ * PI_SESSION_ID in every bash call whether or not Plannotator's Pi extension is loaded, so that variable alone
++ * must never file a `plannotator inbox call` or `plannotator card` as a Pi session. The extension exports
++ * PLANNOTATOR_SESSION_PROJECT (`pi:<session>:<folder>`) only where its Inbox tool is on; that is the opt-in.
++ */
++import { expect, test } from "bun:test";
++import { inboxCallerOf } from "./inbox-call-command";
++import { inboxHostSessionFromEnv, piInboxOptedIn } from "./inbox-mcp-shim";
++
++const SESSION = "01a24811-aef1-7673-8086-d6d5736e0661";
++const PI = { host: "pi", session: SESSION, name: "Pi" };
++const caller = (flag: string | null, env: Record<string, string>) => {
++  const answer = inboxCallerOf(flag, env);
++  return answer.ok === true ? answer.caller : answer.code;
++};
++
++test("a bare PI_SESSION_ID (Oh My Pi without the Inbox tool) names no session", () => {
++  expect(inboxHostSessionFromEnv({ PI_SESSION_ID: SESSION })).toBeNull();
++  expect(inboxHostSessionFromEnv({ PI_SESSION_ID: SESSION, OMPCODE: "1" })).toBeNull();
++  expect(piInboxOptedIn({ PI_SESSION_ID: SESSION }, SESSION)).toBe(false);
++});
++
++test("the extension's project variable for the same session is the opt-in", () => {
++  const env = { PI_SESSION_ID: SESSION, PLANNOTATOR_SESSION_PROJECT: `pi:${SESSION}:/work/repo` };
++  expect(inboxHostSessionFromEnv(env)).toEqual(PI);
++  expect(caller(null, { ...env, OMPCODE: "1" })).toEqual(PI);
++});
++
++test("a project variable for another session, another host or malformed is no opt-in", () => {
++  for (const value of [`pi:01a1c38f-ec78-727f-beea-3247a55405e0:/work`, `claude-code:${SESSION}:/work`, `pi:${SESSION}:relative`, "garbage"]) {
++    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: SESSION, PLANNOTATOR_SESSION_PROJECT: value })).toBeNull();
++  }
++});
++
++test("an Oh My Pi shell without opt-in posts as a sessionless Oh My Pi script, never as a Pi agent", () => {
++  // No session: the Inbox lists no agent for it; the message still says who wrote it.
++  expect(caller(null, { PI_SESSION_ID: SESSION, OMPCODE: "1" })).toBeNull();
++  // --session pi:<id> stays an explicit, deliberate choice.
++  expect(caller(`pi:${SESSION}`, { PI_SESSION_ID: SESSION, OMPCODE: "1" })).toEqual(PI);
++});
+diff --git a/apps/hook/server/inbox-pulls-command.test.ts b/apps/hook/server/inbox-pulls-command.test.ts
+index 69d2ce0737..5cad4a6eea 100644
+--- a/apps/hook/server/inbox-pulls-command.test.ts
++++ b/apps/hook/server/inbox-pulls-command.test.ts
+@@ -32,7 +32,7 @@ function standIn() {
+   return { calls, entry: { port: server.port } as unknown as InboxRegistryEntry };
+ }
+ 
+-async function run(argv: string[], env: Record<string, string> = { PI_SESSION_ID: "pi-session-a" }) {
++async function run(argv: string[], env: Record<string, string> = { PI_SESSION_ID: "pi-session-a", PLANNOTATOR_SESSION_PROJECT: "pi:pi-session-a:/gro-344-no-such-folder" }) {
+   const inbox = standIn();
+   const out: string[] = [];
+   const err: string[] = [];
+diff --git a/packages/server/inbox-launch-t3-agents.test.ts b/packages/server/inbox-launch-t3-agents.test.ts
+index 342be9052b..e6054c3072 100644
+--- a/packages/server/inbox-launch-t3-agents.test.ts
++++ b/packages/server/inbox-launch-t3-agents.test.ts
+@@ -41,9 +41,12 @@ type Who = { host: string; session: string; name: string };
+  * (T3's `T3CODE_THREAD_ID`); Codex by `CODEX_THREAD_ID`, Pi by `PI_SESSION_ID` (the shim's own read); OpenCode's
+  * plugin under its own session id. A new session each time, as a new T3 thread's agent is.
+  */
++/** Pi with the Inbox tool on: the extension exports PLANNOTATOR_SESSION_PROJECT beside PI_SESSION_ID (GRO-344). */
++const piOptedIn = (session: string): Record<string, string> => ({ PI_SESSION_ID: session, PLANNOTATOR_SESSION_PROJECT: `pi:${session}:/gro-344-no-such-folder` });
++
+ function agentIn(agent: InboxLaunchAgent, t3Thread?: string): Who {
+   const env: Record<string, string> =
+-    agent === "claude-code" ? { T3CODE_THREAD_ID: t3Thread!, CLAUDE_CODE_ENTRYPOINT: "t3-code" } : agent === "codex" ? { CODEX_THREAD_ID: randomUUID() } : agent === "pi" ? { PI_SESSION_ID: randomUUID() } : {};
++    agent === "claude-code" ? { T3CODE_THREAD_ID: t3Thread!, CLAUDE_CODE_ENTRYPOINT: "t3-code" } : agent === "codex" ? { CODEX_THREAD_ID: randomUUID() } : agent === "pi" ? piOptedIn(randomUUID()) : {};
+   const filed = agent === "opencode" ? { host: "opencode", session: `ses_${randomUUID().replace(/-/g, "").slice(0, 26)}`, name: "OpenCode" } : inboxHostSessionFromEnv(env);
+   if (!filed) throw new Error(`no identity for ${agent}`);
+   return filed;

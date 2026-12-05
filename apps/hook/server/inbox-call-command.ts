@@ -59,7 +59,7 @@ import { fetchPairedFile, type PairedCall } from "./inbox-call-fetch";
 import { fetchFarFile } from "./inbox-call-far-fetch";
 import { pairedAttachments } from "./inbox-call-pieces";
 import { writeWholeToStdout } from "./write-whole-stdout";
-import { AUTHOR_TOOLS, fillInboxToolArguments, type InboxHostSession, INBOX_DSH_ROOT_FOR_ENV, INBOX_DSH_ROOT_SESSION_ENV, INBOX_SESSION_HOST_NAMES, inboxHostSessionFromEnv, inboxSessionProjectFromEnv } from "./inbox-mcp-shim";
+import { AUTHOR_TOOLS, fillInboxToolArguments, type InboxHostSession, INBOX_DSH_ROOT_FOR_ENV, INBOX_DSH_ROOT_SESSION_ENV, INBOX_SESSION_HOST_NAMES, INBOX_SESSION_PROJECT_ENV, inboxHostSessionFromEnv, inboxSessionProjectFromEnv } from "./inbox-mcp-shim";
 
 /** One request never waits longer: a wedged Inbox must not hang a script. */
 const REQUEST_TIMEOUT_MS = 90_000;
@@ -126,7 +126,13 @@ export function inboxCallerOf(flag: string | null, env: Record<string, string | 
   const variables: string[] = [];
   for (const variable of SESSION_VARIABLES) {
     // DSH_SESSION_ID names a session only in a DSH model shell (DSH_SHELL=1), where the plugin may name its parent.
-    const slice = variable === "DSH_SESSION_ID" ? { DSH_SESSION_ID: env.DSH_SESSION_ID, DSH_SHELL: env.DSH_SHELL, [INBOX_DSH_ROOT_SESSION_ENV]: env[INBOX_DSH_ROOT_SESSION_ENV], [INBOX_DSH_ROOT_FOR_ENV]: env[INBOX_DSH_ROOT_FOR_ENV] } : { [variable]: env[variable] };
+    // PI_SESSION_ID only beside the Pi extension's PLANNOTATOR_SESSION_PROJECT (`piInboxOptedIn`, GRO-344, fork).
+    const slice =
+      variable === "DSH_SESSION_ID"
+        ? { DSH_SESSION_ID: env.DSH_SESSION_ID, DSH_SHELL: env.DSH_SHELL, [INBOX_DSH_ROOT_SESSION_ENV]: env[INBOX_DSH_ROOT_SESSION_ENV], [INBOX_DSH_ROOT_FOR_ENV]: env[INBOX_DSH_ROOT_FOR_ENV] }
+        : variable === "PI_SESSION_ID"
+          ? { PI_SESSION_ID: env.PI_SESSION_ID, [INBOX_SESSION_PROJECT_ENV]: env[INBOX_SESSION_PROJECT_ENV] }
+          : { [variable]: env[variable] };
     const found = inboxHostSessionFromEnv(slice);
     if (!found) continue;
     // The variable the session came from: the plugin's root when it named it, so the advice to unset it is right.

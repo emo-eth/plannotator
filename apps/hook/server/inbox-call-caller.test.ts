@@ -16,7 +16,7 @@ const caller = (flag: string | null, env: Record<string, string>) => {
 
 test("a bare --session id this shell names is that session, with its host and name", () => {
   expect(caller("ses-ops", { PLANNOTATOR_SESSION_TAG: "claude-code:ses-ops" })).toEqual({ host: "claude-code", session: "ses-ops", name: "Claude Code" });
-  expect(caller("ses-pi", { PI_SESSION_ID: "ses-pi" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
+  expect(caller("ses-pi", { PI_SESSION_ID: "ses-pi", PLANNOTATOR_SESSION_PROJECT: "pi:ses-pi:/gro-344-no-such-folder" })).toEqual({ host: "pi", session: "ses-pi", name: "Pi" });
   // Beside another agent's marker the shell's own session still names it.
   expect(caller("ses-ops", { PLANNOTATOR_SESSION_TAG: "claude-code:ses-ops", OPENCODE: "1" })).toEqual({ host: "claude-code", session: "ses-ops", name: "Claude Code" });
 });

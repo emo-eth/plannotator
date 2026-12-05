@@ -57,7 +57,7 @@ describe("a Muse Code session over plannotator inbox mcp", () => {
   test("MUSE_SESSION_ID names the session; a Plannotator tag or another host's own variable still wins", () => {
     expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION })).toEqual(MUSE);
     expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}` })?.host).toBe("claude-code");
-    expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PI_SESSION_ID: "pi-1" })?.host).toBe("pi");
+    expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: MUSE_SESSION, PI_SESSION_ID: "pi-1", PLANNOTATOR_SESSION_PROJECT: "pi:pi-1:/gro-344-no-such-folder" })?.host).toBe("pi");
     for (const bad of ["", "--yolo", "a b"]) expect(inboxHostSessionFromEnv({ MUSE_SESSION_ID: bad })).toBeNull();
   });
 

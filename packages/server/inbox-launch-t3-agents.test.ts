@@ -41,9 +41,12 @@ type Who = { host: string; session: string; name: string };
  * (T3's `T3CODE_THREAD_ID`); Codex by `CODEX_THREAD_ID`, Pi by `PI_SESSION_ID` (the shim's own read); OpenCode's
  * plugin under its own session id. A new session each time, as a new T3 thread's agent is.
  */
+/** Pi with the Inbox tool on: the extension exports PLANNOTATOR_SESSION_PROJECT beside PI_SESSION_ID (GRO-344). */
+const piOptedIn = (session: string): Record<string, string> => ({ PI_SESSION_ID: session, PLANNOTATOR_SESSION_PROJECT: `pi:${session}:/gro-344-no-such-folder` });
+
 function agentIn(agent: InboxLaunchAgent, t3Thread?: string): Who {
   const env: Record<string, string> =
-    agent === "claude-code" ? { T3CODE_THREAD_ID: t3Thread!, CLAUDE_CODE_ENTRYPOINT: "t3-code" } : agent === "codex" ? { CODEX_THREAD_ID: randomUUID() } : agent === "pi" ? { PI_SESSION_ID: randomUUID() } : {};
+    agent === "claude-code" ? { T3CODE_THREAD_ID: t3Thread!, CLAUDE_CODE_ENTRYPOINT: "t3-code" } : agent === "codex" ? { CODEX_THREAD_ID: randomUUID() } : agent === "pi" ? piOptedIn(randomUUID()) : {};
   const filed = agent === "opencode" ? { host: "opencode", session: `ses_${randomUUID().replace(/-/g, "").slice(0, 26)}`, name: "OpenCode" } : inboxHostSessionFromEnv(env);
   if (!filed) throw new Error(`no identity for ${agent}`);
   return filed;
