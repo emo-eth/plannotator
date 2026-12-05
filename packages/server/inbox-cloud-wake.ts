@@ -193,23 +193,26 @@ export function createInboxCloudWake(options: {
     if (sessions.size === 0) return;
     const startPass = first;
     first = false;
-    // The project each agent owns (GRO-324): one owner per project, and an agent with none set owns its own place.
+    // The project each agent owns (GRO-324): its `project_id`, one owner per project; an agent with none owns nothing.
     const ownerOf = new Map<string, InboxCloudAgent>();
     const owners = new Map<string, Set<string>>();
     for (const agent of list) {
       const owned = agents.ownedProjectId(agent);
       if (!owned) continue;
       ownerOf.set(owned, agent);
-      (owners.get(agent.session) ?? owners.set(agent.session, new Set()).get(agent.session)!).add(owned);
+      owners.set(agent.session, new Set([owned]));
     }
     // What the person wrote to a cloud session (addressed or tagged), and every person's message in a project a cloud
     // agent owns — whoever the thread's author is, whoever the reply names: its owner hears, and nobody else (GRO-324).
+    // Only what was written since the project was set: setting an owner must not wake it for the project's backlog.
     const addressed = store.pendingRepliesFor(sessions, { tags: true });
     const inOwned = store.pendingProjectReplies(owners, { tags: true });
     for (const agent of list) {
       const items: InboxMessage[] = [];
       const seen = new Set<string>();
-      for (const item of [...(addressed.get(agent.session) ?? []), ...(inOwned.get(agent.session) ?? [])]) {
+      const since = agent.project_set_at ?? "";
+      const owned = (inOwned.get(agent.session) ?? []).filter((item) => item.created_at >= since);
+      for (const item of [...(addressed.get(agent.session) ?? []), ...owned]) {
         if (seen.has(item.id)) continue;
         seen.add(item.id);
         items.push(item);

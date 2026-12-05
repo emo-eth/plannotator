@@ -1,6 +1,6 @@
 /**
  * Settings → Cloud agents: the project picker on a paired agent's card (GRO-324). The agent owns the project picked
- * there and its replies in that project's threads wake it; None means only its own place project does. What
+ * there and its replies in that project's threads wake it; None means no project's replies do. What
  * regresses: a picker that lists no projects or cannot clear, a choice that never reaches
  * `POST /api/inbox/cloud-agents/:session/project`, a refusal that reads as saved, or a card that shows the old
  * project after a refused change.
@@ -70,7 +70,7 @@ test.skipIf(!hasDom)('the picker lists the Inbox projects and None, and a pick r
   const select = el.querySelector<HTMLSelectElement>('[data-cloud-project]')!;
   expect([...select.options].map((option) => option.textContent)).toEqual(['None', 'creatordex', 'saddle']);
   expect(select.value).toBe('');
-  expect(el.querySelector('[data-cloud-project-row]')!.textContent).toContain('None: only its own project wakes it.');
+  expect(el.querySelector('[data-cloud-project-row]')!.textContent).toContain("None: no project's replies wake it.");
 
   await act(async () => {
     select.value = 'prj_saddle';

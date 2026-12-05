@@ -730,7 +730,7 @@ export const INBOX_CLOUD_AGENTS_USAGE = [
   "",
   "Lists the paired cloud agents and the project each one owns, or sets it.",
   "A person's reply in a thread of a project a cloud agent owns wakes that agent, whoever wrote the thread",
-  "or was addressed; with none set, only its own place project wakes it.",
+  "or was addressed. Pairing sets its own place project; with none set, no project's replies wake it.",
   "<agent>: its name or its session (cloud.…). <project>: a project's name or its id (prj_…).",
   "A name that matches more than one is an error: use the session or the id.",
   "stdout is the list and a text answer, or one JSON value with --json. Exit 0 ok, 1 refused or no Inbox, 2 bad usage.",

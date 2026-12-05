@@ -1,9 +1,12 @@
 /**
  * A person's reply wakes the cloud agent that owns the thread's project, whoever wrote the thread and whoever the
  * reply names (GRO-324): a studio agent's thread, the owner's own, another cloud bot's — the project's owner is the
- * one woken, once. An agent with no project set owns only its own place project; a project has one owner, refused
- * with `project_owned` (409) for another. A reply in a project nobody owns wakes nobody, explained once. The cloud
- * wake over a real store in a temp data dir, with a fake webhook (no network), and the routes on a real listener.
+ * one woken, once. Ownership is only the agent's `project_id`: pairing sets it to the agent's own place project, and
+ * once cleared the agent owns nothing, not even that place; a project has one owner, refused with `project_owned`
+ * (409) for another.
+ * Setting an owner wakes it for what the person writes from then on, never for the project's older replies. A reply
+ * in a project nobody owns wakes nobody, explained once. The cloud wake over a real store in a temp data dir, with a
+ * fake webhook (no network), and the routes on a real listener.
  */
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -22,14 +25,14 @@ afterEach(async () => {
 
 const STUDIO: InboxAuthor = { kind: "agent", host: "omp", session: "ses_studio", name: "studio" };
 
-/** A store with creatordex, saddle and chezmoi projects, two paired cloud agents, and (on `start`) the wake. */
-function world() {
+/** A store in a temp data dir, cloud agents paired on it, and (on `start`) the wake. `now`: the clock all three read. */
+function world(now: () => Date = () => new Date()) {
   const root = mkdtempSync(join(tmpdir(), "plannotator-cloud-wake-owner-"));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, "data");
-  const store = InboxStore.open(dataDir);
+  const store = InboxStore.open(dataDir, { now });
   const logs: string[] = [];
-  const agents = createInboxCloudAgents({ store, dataDir });
+  const agents = createInboxCloudAgents({ store, dataDir, now });
   const project = (name: string): InboxProject => store.ensureProject({ name, root: join(root, name) });
   const pair = async (name: string): Promise<InboxCloudAgent> => {
     const paired = await agents.pair({ name, preset: "other", url: `https://hooks.example.invalid/${name}`, key: "test-key" });
@@ -48,7 +51,7 @@ function world() {
       woken.push(new URL(url).pathname.slice(1));
       return new Response("{}", { status: 200 });
     }) as unknown as typeof fetch;
-    const wake = createInboxCloudWake({ store, agents, pin: () => {}, threadUrl: (id) => `http://127.0.0.1:1/#thread=${id}`, fetch: fakeFetch, gapMs: 0, log: (line) => logs.push(line) });
+    const wake = createInboxCloudWake({ store, agents, pin: () => {}, threadUrl: (id) => `http://127.0.0.1:1/#thread=${id}`, fetch: fakeFetch, gapMs: 0, now: () => now().getTime(), log: (line) => logs.push(line) });
     cleanup.push(() => wake.stop());
     return wake;
   };
@@ -110,16 +113,47 @@ test("a reply in a project nobody owns wakes nobody, and says so once across swe
   expect(said[0]).toContain("Status");
 });
 
-test("an agent with no project set still wakes for its own place project", async () => {
+test("pairing sets the agent's own place as its project; cleared, a reply there wakes nobody", async () => {
   const w = world();
   const nightwatch = await w.pair("nightwatch");
   const place = w.agents.home(nightwatch);
-  const { reply } = w.thread(STUDIO, place.id);
+  expect(nightwatch.project_id).toBe(place.id);
+  const first = w.thread(w.authored(nightwatch), place.id).reply;
   const wake = w.start();
+  await wake.sweep();
+  expect(w.woken).toEqual(["nightwatch"]);
+  expect(w.store.message(first.id)!.cloud_wake).toMatchObject({ state: "started", name: "nightwatch" });
+
+  w.agents.setProject(nightwatch.session, null);
+  const second = w.thread(w.authored(w.agents.agent(nightwatch.session)!), place.id).reply;
   await wake.sweep();
   await wake.sweep();
   expect(w.woken).toEqual(["nightwatch"]);
-  expect(w.store.message(reply.id)!.cloud_wake).toMatchObject({ state: "started", name: "nightwatch" });
+  expect(w.store.message(second.id)!.cloud_wake ?? null).toBeNull();
+  expect(w.logs.filter((line) => line.includes(`no cloud agent owns project ${place.name}`))).toHaveLength(1);
+});
+
+test("setting an owner wakes it for replies from then on, never for the project's older ones", async () => {
+  let clock = Date.parse("2026-12-04T10:00:00.000Z");
+  const w = world(() => new Date(clock));
+  const creatordex = await w.pair("creatordex");
+  const project = w.project("creatordex");
+  const before = w.thread(STUDIO, project.id).reply;
+  clock += 60_000;
+  w.agents.setProject(creatordex.session, project.id);
+  clock += 60_000;
+  const after = w.thread(STUDIO, project.id).reply;
+  const wake = w.start();
+  await wake.sweep();
+  await wake.sweep();
+  expect(w.woken).toEqual(["creatordex"]);
+  expect(w.store.message(after.id)!.cloud_wake).toMatchObject({ state: "started", name: "creatordex" });
+  expect(w.store.message(before.id)!.cloud_wake ?? null).toBeNull();
+  // Setting the same project again keeps the time it was first set: the older reply stays unwoken.
+  clock += 60_000;
+  w.agents.setProject(creatordex.session, project.id);
+  await wake.sweep();
+  expect(w.woken).toEqual(["creatordex"]);
 });
 
 test("a project has one owner: another agent's set is refused with project_owned, null clears it, and the file keeps it", async () => {
@@ -138,7 +172,7 @@ test("a project has one owner: another agent's set is refused with project_owned
   expect(refused).toBeInstanceOf(CloudAgentError);
   expect((refused as CloudAgentError).code).toBe("project_owned");
   expect((refused as CloudAgentError).message).toContain("creatordex");
-  expect(readCloudAgents(w.dataDir).find((agent) => agent.session === saddler.session)!.project_id).toBeNull();
+  expect(readCloudAgents(w.dataDir).find((agent) => agent.session === saddler.session)!.project_id).toBe(saddler.project_id);
 
   const saddle = w.project("saddle");
   w.agents.setProject(saddler.session, saddle.id);
@@ -168,13 +202,13 @@ test("the route answers 409 project_owned for a project another cloud agent owns
 
   const set = await call(`/api/inbox/cloud-agents/${creatordex.session}/project`, { project_id: project.id });
   expect(set.status).toBe(200);
-  expect(set.json.agent).toMatchObject({ project: { id: project.id, name: "creatordex" } });
+  expect(set.json.agent).toMatchObject({ project: { id: project.id } });
 
   const clash = await call(`/api/inbox/cloud-agents/${saddler.session}/project`, { project_id: project.id });
   expect(clash.status).toBe(409);
   expect(clash.json.code).toBe("project_owned");
   expect(String(clash.json.error)).toContain("creatordex");
-  expect(readCloudAgents(dataDir).find((agent) => agent.session === saddler.session)!.project_id).toBeNull();
+  expect(readCloudAgents(dataDir).find((agent) => agent.session === saddler.session)!.project_id).not.toBe(project.id);
 
   const cleared = await call(`/api/inbox/cloud-agents/${creatordex.session}/project`, { project_id: null });
   expect(cleared.status).toBe(200);

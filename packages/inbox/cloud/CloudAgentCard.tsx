@@ -91,8 +91,8 @@ export function CloudAgentCard({
 
 /**
  * The one project this cloud agent owns (GRO-324): a person's reply in one of its threads wakes it, whoever wrote
- * the thread or was addressed. None means only its own place project wakes it. The Inbox refuses a project another
- * agent owns (`409 project_owned`), said in the card's error.
+ * the thread or was addressed. Pairing sets its own place; None means no project's replies wake it. The Inbox
+ * refuses a project another agent owns (`409 project_owned`), said in the card's error.
  */
 function CloudProjectRow({
   agent,
@@ -120,7 +120,7 @@ function CloudProjectRow({
   return (
     <CloudLine
       k="Project"
-      v={agent.project ? <>Replies in {agent.project.name} wake it.</> : 'None: only its own project wakes it.'}
+      v={agent.project ? <>Replies in {agent.project.name} wake it.</> : "None: no project's replies wake it."}
       data={{ 'data-cloud-project-row': '' }}
     >
       <select

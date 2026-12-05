@@ -1,7 +1,7 @@
 /**
  * `plannotator inbox cloud-agents [set <agent> <project> | clear <agent>]`: which project each paired cloud agent owns
  * (GRO-324), from a script. A person's reply in a thread of a project a cloud agent owns wakes that agent, whoever
- * wrote the thread or was addressed; an agent with none owns only its own place project. So a deploy step maps a
+ * wrote the thread or was addressed. Pairing sets its own place project; cleared, it owns none. So a deploy step maps a
  * project to the bot that answers in it by name: `plannotator inbox cloud-agents set saddler saddle`.
  *
  * A thin client over the routes the window uses on this computer's listener (`GET /api/inbox/cloud-agents`,
@@ -65,7 +65,7 @@ export interface CloudAgentsCommandDeps {
 }
 
 const agentLine = (agent: InboxCloudAgentView): string =>
-  `${agent.name}  ${agent.session}  ${agent.project ? `owns ${agent.project.name}  ${agent.project.id}` : "owns no project: only its own place project wakes it"}`;
+  `${agent.name}  ${agent.session}  ${agent.project ? `owns ${agent.project.name}  ${agent.project.id}` : "owns no project: no project's replies wake it"}`;
 
 function listText(agents: readonly InboxCloudAgentView[], self: string): string {
   if (agents.length === 0) return "No cloud agent is paired yet.\n";
@@ -152,7 +152,7 @@ export async function runInboxCloudAgentsCommand(argv: readonly string[], deps: 
         ? `${JSON.stringify(answer.body, null, 2)}\n`
         : shown.project
           ? `${shown.name} owns ${shown.project.name} (${shown.project.id}). A reply in its threads wakes it, whoever wrote the thread.\n`
-          : `${shown.name} owns no project now: only its own place project wakes it.\n`,
+          : `${shown.name} owns no project now: no project's replies wake it.\n`,
     );
     return 0;
   } catch (error) {
