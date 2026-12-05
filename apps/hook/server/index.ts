@@ -267,6 +267,8 @@ import { runPlansCommand } from "./plans-command";
 import { runCardCommand } from "./card-command";
 import { inboxHelpTopic } from "./inbox-help-before-after";
 import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
+import { resolveInboxAgentSelection } from "./inbox-agent-profile";
+import { runInboxPairCommand } from "./inbox-pair-command";
 import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
 import { runRoutineCommand } from "./routine-command";
 import { runInboxStepsCommand } from "./inbox-steps-command";
@@ -354,7 +356,31 @@ const hostReviewId = takeHostReviewId();
 // jobs included, may inherit it. The switch is kept for this process's own plan hook.
 const modPlanReviewSwitch = scrubModSessionEnv();
 
-const rawArgs = process.argv.slice(2);
+let rawArgs = process.argv.slice(2);
+// A paired cloud agent's named pairing profile (GRO-322): `--agent <name>` on a
+// command with a paired path, or PLANNOTATOR_AGENT. Resolved here, once, into
+// PLANNOTATOR_PAIRING for the paired code below, which stays unchanged. A
+// command whose own --agent means another thing (`plannotator routine --agent
+// <harness>`) keeps it. A selected agent with no profile, or with
+// PLANNOTATOR_PAIRING set too, is refused: there is no fallback.
+{
+  const selection = resolveInboxAgentSelection(rawArgs, process.env, getPlannotatorDataDir());
+  if (!selection.ok) {
+    process.stderr.write(`${selection.code}: ${selection.message}\n`);
+    process.exit(selection.exit);
+  }
+  rawArgs = selection.argv;
+  if (selection.pairing !== undefined) process.env.PLANNOTATOR_PAIRING = selection.pairing;
+}
+// `plannotator inbox pair --agent <name>`: save a pairing string from stdin as
+// that agent's profile (inbox-pair-command.ts). Its --agent names the profile it
+// writes, so it is not in the paired set above and is never taken for selection.
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "pair") {
+    process.exit(await runInboxPairCommand(args.slice(2), { dataDir: getPlannotatorDataDir() }));
+  }
+}
 // The Board's cards from a shell (unreleased, HIDDEN_SUBCOMMANDS): a thin
 // client over the Inbox's `card` tool, starting a stopped Inbox like the shim.
 // Before the strict-annotate parse, which takes `--json` and other flags for itself.
