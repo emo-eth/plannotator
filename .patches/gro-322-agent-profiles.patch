@@ -1,0 +1,870 @@
+diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
+index 8d1d944245..5039a536cc 100644
+--- a/apps/hook/server/cli.ts
++++ b/apps/hook/server/cli.ts
+@@ -729,8 +729,14 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
+ const INBOX_PAIRED_CALL_ACTIONS = INBOX_AGENT_CALL_ACTIONS;
+ 
+ export const INBOX_PAIRED_CALL_USAGE = [
+-  "Usage, as a paired cloud agent (PLANNOTATOR_PAIRING is set):",
+-  "  plannotator inbox call <action> [<json> | -]",
++  "Usage, as a paired cloud agent (PLANNOTATOR_PAIRING is set, or --agent <name> /",
++  "PLANNOTATOR_AGENT names one of your pairing profiles):",
++  "  plannotator inbox call <action> [--agent <name>] [<json> | -]",
++  "",
++  "Many agents on one computer each keep their own pairing: run",
++  "plannotator inbox pair --agent <name> once, with the pairing string on stdin, then run",
++  "every command with --agent <name>, or export PLANNOTATOR_AGENT=<name>. The flag wins over",
++  "the variable. A selected agent with no profile is refused; nothing falls back.",
+   "",
+   "Talks to the person's Plannotator Inbox as the cloud agent the pairing string names, through",
+   "the Inbox's relay, sealed end to end. You can read, search and write in every thread of every",
+@@ -814,6 +820,7 @@ export const INBOX_COMMAND_USAGE = [
+   "  plannotator inbox capability [<capability> on|off] [--thread <id>]",
+   "  plannotator inbox pulls ls|add|rm [--session <id>] <thread> [<ref>... | --all]",
+   "  plannotator inbox export-decisions --thread <id> [--format md|html] [--out <file>] [--pr <ref>]",
++  "  plannotator inbox pair --agent <name> [< <file with the pairing string>]",
+   "  plannotator inbox link --offer [--tailscale] | link <code> | link --list",
+   "  plannotator inbox unlink <machine>",
+   "  plannotator inbox --notes <ids>",
+@@ -867,6 +874,13 @@ export const INBOX_COMMAND_USAGE = [
+   "  plannotator inbox export-decisions",
+   "                                  A thread's decisions as a file; --pr puts them on",
+   "                                  one of its PRs, updated in place when run again.",
++  "  plannotator inbox pair          Save a pairing string as one cloud agent's named",
++  "                                  profile, read from stdin only (--agent <name>).",
++  "                                  Many agents on one computer each keep their own;",
++  "                                  then run every command with --agent <name>, or",
++  "                                  export PLANNOTATOR_AGENT=<name>. The flag wins; a",
++  "                                  missing profile is refused, never another. It never",
++  "                                  prints the string.",
+   "  plannotator inbox connection    The Inbox connection for an agent plugin written in",
+   "                                  another language (Hermes Agent's): JSON lines on",
+   "                                  stdin and stdout. Started by that plugin, never by you.",
+diff --git a/apps/hook/server/inbox-agent-profile.test.ts b/apps/hook/server/inbox-agent-profile.test.ts
+new file mode 100644
+index 0000000000..1fc22b72a5
+--- /dev/null
++++ b/apps/hook/server/inbox-agent-profile.test.ts
+@@ -0,0 +1,354 @@
++/**
++ * Named per-agent pairing profiles (GRO-322): many cloud agents on one
++ * computer each keep their own pairing in `<data dir>/agents/<name>.pairing`
++ * instead of `PLANNOTATOR_PAIRING` in every command.
++ *
++ * What can regress: a profile another user can read, a name that leaves
++ * `agents/`, a pairing string echoed into the shell's history or stdout, a
++ * selected agent silently falling back to `PLANNOTATOR_PAIRING` or to another
++ * profile, two sources picked between instead of refused, and `routine
++ * --agent <harness>` taken for a profile name.
++ *
++ * The selection tests run the real CLI against a local door
++ * (`PLANNOTATOR_PAIRING_DOOR`): the door records each call's bearer token, so
++ * the test sees exactly which agent's profile reached it, with no relay.
++ */
++import { afterAll, afterEach, describe, expect, test } from "bun:test";
++import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join, resolve } from "node:path";
++import { encodeInboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
++import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
++import { NO_BROWSER } from "../../../tests/helpers/no-browser";
++import { inboxAgentProfilePath, isInboxAgentName, resolveInboxAgentSelection, saveInboxAgentPairing, takeInboxAgentFlag } from "./inbox-agent-profile";
++import { runInboxPairCommand } from "./inbox-pair-command";
++
++const entry = resolve(import.meta.dir, "index.ts");
++
++/** Fake pairing strings, one per agent, so the door's bearer token names which profile was read. */
++const pairingOf = (c: string) => encodeInboxAgentPairing({ device_id: "dev_01K7PAIRINGTEST00000000000", token: `tok_${c.repeat(43)}`, secret: `${c === "A" ? "B" : "C"}`.repeat(43) });
++const ALPHA = pairingOf("A");
++const BETA = pairingOf("Z");
++const OTHER = pairingOf("Q");
++
++const roots: string[] = [];
++const stubs: string[] = stubHookDistHtml();
++afterEach(() => {
++  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
++});
++
++/** A sandbox of its own: home, data dir, and the CLI's env with no pairing inherited. */
++function world() {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-agent-profile-")));
++  roots.push(root);
++  const home = join(root, "home");
++  const dataDir = join(root, "data");
++  mkdirSync(home);
++  mkdirSync(dataDir);
++  const env = (extra: Record<string, string> = {}) => ({
++    PATH: process.env.PATH ?? "/usr/bin:/bin",
++    TMPDIR: process.env.TMPDIR ?? tmpdir(),
++    HOME: home,
++    USERPROFILE: home,
++    PLANNOTATOR_DATA_DIR: dataDir,
++    PLANNOTATOR_BROWSER: NO_BROWSER,
++    PLANNOTATOR_INBOX_CONNECT: "0",
++    PLANNOTATOR_UPDATE_CHECK: "0",
++    ...extra,
++  });
++  const cli = (args: string[], options: { env?: Record<string, string>; stdin?: string } = {}) => {
++    const [cmd, spawnOptions] = spawnArgs(args, options);
++    const run = Bun.spawnSync(cmd as string[], spawnOptions as Parameters<typeof Bun.spawnSync>[1]);
++    return { code: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
++  };
++  const spawnArgs = (args: string[], options: { env?: Record<string, string>; stdin?: string } = {}) => [[process.execPath, "run", entry, ...args], {
++    cwd: root,
++    stdin: options.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
++    env: env(options.env),
++  }] as const;
++  /** Await it, so a door served by this test's process can answer (Bun.spawnSync would block that event loop). */
++  const cliAsync = async (args: string[], options: { env?: Record<string, string>; stdin?: string } = {}) => {
++    const [cmd, spawnOptions] = spawnArgs(args, options);
++    const child = Bun.spawn(cmd as string[], spawnOptions as Parameters<typeof Bun.spawn>[1]);
++    const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
++    return { code, stdout, stderr };
++  };
++  const profile = (name: string) => inboxAgentProfilePath(dataDir, name);
++  const write = (name: string, pairing: string, mode = 0o600) => {
++    mkdirSync(join(dataDir, "agents"), { recursive: true, mode: 0o700 });
++    writeFileSync(profile(name), pairing, { mode });
++    chmodSync(profile(name), mode);
++  };
++  return { root, home, dataDir, env, cli, cliAsync, profile, write };
++}
++
++/** A door that records each bearer token it was called with, and answers a whoami-shaped result. */
++function door() {
++  const tokens: string[] = [];
++  const server = Bun.serve({
++    port: 0,
++    async fetch(request) {
++      tokens.push(request.headers.get("authorization") ?? "");
++      await request.text();
++      return Response.json({ result: { content: [{ type: "text", text: "ok" }], structuredContent: { name: "test" } } });
++    },
++  });
++  return { url: `http://127.0.0.1:${server.port}`, tokens, stop: () => server.stop(true) };
++}
++
++describe("plannotator inbox pair", () => {
++  test("saves the string to agents/<name>.pairing, mode 0600, and never prints it", async () => {
++    const w = world();
++    const out: string[] = [];
++    const err: string[] = [];
++    const code = await runInboxPairCommand(["--agent", "alpha-bot"], {
++      dataDir: w.dataDir,
++      stdin: async () => `${ALPHA}\n`,
++      out: (text) => void out.push(text),
++      err: (text) => void err.push(text),
++    });
++    expect([code, err]).toEqual([0, []]);
++    const path = w.profile("alpha-bot");
++    expect(out).toHaveLength(1);
++    expect(out[0]!.endsWith("\n")).toBe(true);
++    expect(out[0]!.split("\n").filter(Boolean)).toHaveLength(1);
++    expect(JSON.parse(out[0]!)).toEqual({ agent: "alpha-bot", saved: path });
++    expect(out[0]!.includes(ALPHA)).toBe(false);
++    expect(statSync(path).mode & 0o777).toBe(0o600);
++    expect(statSync(join(w.dataDir, "agents")).mode & 0o777).toBe(0o700);
++    expect(readFileSync(path, "utf8") === ALPHA).toBe(true);
++    expect(readdirSync(join(w.dataDir, "agents")).filter((file) => file.endsWith(".tmp"))).toEqual([]);
++  }, 30_000);
++
++  test("pairs the same name again, replacing the profile", async () => {
++    const w = world();
++    expect((await runInboxPairCommand(["--agent", "bot"], { dataDir: w.dataDir, stdin: async () => ALPHA, out: () => {}, err: () => {} }))).toBe(0);
++    expect((await runInboxPairCommand(["--agent=bot"], { dataDir: w.dataDir, stdin: async () => BETA, out: () => {}, err: () => {} }))).toBe(0);
++    expect(readFileSync(w.profile("bot"), "utf8") === BETA).toBe(true);
++  });
++
++  test("a cut-off string is refused with invalid_pairing and writes nothing", async () => {
++    const w = world();
++    for (const text of ["", "\n", "plannotator-pairing-1.not-base64", "plannotator-pairing-2.abc"]) {
++      const err: string[] = [];
++      const out: string[] = [];
++      const code = await runInboxPairCommand(["--agent", "bot"], { dataDir: w.dataDir, stdin: async () => text, out: (t) => void out.push(t), err: (t) => void err.push(t) });
++      expect(code).toBe(2);
++      expect(err.join("")).toStartWith("invalid_pairing: ");
++      expect(out).toEqual([]);
++      expect(existsSync(w.profile("bot"))).toBe(false);
++    }
++    expect(existsSync(join(w.dataDir, "agents"))).toBe(false);
++  });
++
++  test("bad names are refused: no traversal, no spaces, no leading dash, nothing over 64", () => {
++    for (const name of ["", "../evil", "a/b", "a b", "-lead", ".dot", "x".repeat(65)]) expect(isInboxAgentName(name)).toBe(false);
++    for (const name of ["a", "A1", "bot-1", "bot_1", "x".repeat(64)]) expect(isInboxAgentName(name)).toBe(true);
++  });
++
++  test("the CLI refuses a bad name with exit 2 and creates no profile outside agents/", () => {
++    const w = world();
++    for (const name of ["../evil", "a b", "-lead", "x".repeat(65)]) {
++      const run = w.cli(["inbox", "pair", "--agent", name], { stdin: ALPHA });
++      expect(run.code).toBe(2);
++      expect(run.stderr).toStartWith("invalid_agent_name: ");
++      expect(existsSync(join(w.root, "evil.pairing"))).toBe(false);
++    }
++    expect(existsSync(join(w.dataDir, "agents"))).toBe(false);
++  }, 30_000);
++
++  test("the CLI reads the string from stdin, not from argv", () => {
++    const w = world();
++    const run = w.cli(["inbox", "pair", "--agent", "bot"], { stdin: `${ALPHA}\n` });
++    expect(run.code).toBe(0);
++    expect(run.stdout.trim().split("\n")).toHaveLength(1);
++    expect(run.stdout.includes(ALPHA)).toBe(false);
++    expect(readFileSync(w.profile("bot"), "utf8") === ALPHA).toBe(true);
++  }, 30_000);
++
++  test("it needs --agent", async () => {
++    const w = world();
++    const err: string[] = [];
++    expect(await runInboxPairCommand([], { dataDir: w.dataDir, stdin: async () => ALPHA, err: (t) => void err.push(t) })).toBe(2);
++    expect(err.join("")).toStartWith("invalid_agent_name: ");
++  });
++});
++
++describe("selecting a profile", () => {
++  test("--agent takes the flag out where it means a profile, and leaves routine's --agent alone", () => {
++    expect(takeInboxAgentFlag(["inbox", "call", "send_message", "--agent", "bot", "{}"], 2)).toEqual({ ok: true, argv: ["inbox", "call", "send_message", "{}"], agent: "bot" });
++    expect(takeInboxAgentFlag(["card", "--agent=bot", "list"], 1)).toEqual({ ok: true, argv: ["card", "list"], agent: "bot" });
++    expect(takeInboxAgentFlag(["inbox", "call", "--agent"], 2)).toMatchObject({ ok: false, code: "invalid_agent_name" });
++    expect(takeInboxAgentFlag(["inbox", "call", "--agent", "a", "--agent", "b"], 2)).toMatchObject({ ok: false, code: "invalid_agent_name" });
++  });
++
++  test("no agent selected: today's behavior, no profile read even beside PLANNOTATOR_PAIRING", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    const selection = resolveInboxAgentSelection(["inbox", "call", "whoami"], { PLANNOTATOR_PAIRING: OTHER }, w.dataDir);
++    expect(selection).toEqual({ ok: true, argv: ["inbox", "call", "whoami"] });
++  });
++
++  test("the flag selects one of two profiles, and the variable selects the same one", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    w.write("beta", BETA);
++    expect(resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "beta"], {}, w.dataDir)).toMatchObject({ ok: true, argv: ["inbox", "call", "whoami"], pairing: BETA });
++    expect(resolveInboxAgentSelection(["card", "list"], { PLANNOTATOR_AGENT: "alpha" }, w.dataDir)).toMatchObject({ ok: true, pairing: ALPHA });
++    expect(resolveInboxAgentSelection(["routine", "list", "--agent", "codex"], { PLANNOTATOR_AGENT: "alpha" }, w.dataDir)).toMatchObject({ ok: true, argv: ["routine", "list", "--agent", "codex"], pairing: ALPHA });
++  });
++
++  test("the flag wins over PLANNOTATOR_AGENT", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    w.write("beta", BETA);
++    expect(resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "beta"], { PLANNOTATOR_AGENT: "alpha" }, w.dataDir)).toMatchObject({ ok: true, pairing: BETA });
++  });
++
++  test("a missing profile is agent_not_paired, even with another profile and PLANNOTATOR_PAIRING present", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    const missing = resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "gamma"], {}, w.dataDir);
++    expect(missing).toMatchObject({ ok: false, code: "agent_not_paired", exit: 1 });
++    expect(!missing.ok && missing.message).toContain(`No pairing for agent "gamma" at ${w.profile("gamma")}`);
++    expect(resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "gamma"], { PLANNOTATOR_PAIRING: OTHER }, w.dataDir)).toMatchObject({ ok: false, code: "agent_conflict", exit: 2 });
++  });
++
++  test("a profile other users can read is refused unread (agent_profile_unsafe)", () => {
++    const w = world();
++    w.write("wide", BETA, 0o644);
++    const refused = resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "wide"], {}, w.dataDir);
++    expect(refused).toMatchObject({ ok: false, code: "agent_profile_unsafe", exit: 1 });
++    expect(!refused.ok && refused.message).toContain("has mode 644");
++  });
++
++  test("a profile with a cut-off string is agent_profile_invalid", () => {
++    const w = world();
++    w.write("cut", "plannotator-pairing-1.nope");
++    expect(resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "cut"], {}, w.dataDir)).toMatchObject({ ok: false, code: "agent_profile_invalid", exit: 1 });
++  });
++
++  test("a symlink is not a profile", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    mkdirSync(join(w.dataDir, "agents"), { recursive: true });
++    // A symlink to the real profile: lstat sees the link, never the file behind it.
++    const linked = w.profile("linked");
++    Bun.spawnSync(["ln", "-s", w.profile("alpha"), linked]);
++    expect(resolveInboxAgentSelection(["inbox", "call", "whoami", "--agent", "linked"], {}, w.dataDir)).toMatchObject({ ok: false, code: "agent_profile_unsafe", exit: 1 });
++  });
++
++  test("--help answers without needing the profile", () => {
++    const w = world();
++    expect(resolveInboxAgentSelection(["inbox", "call", "--help", "--agent", "missing"], {}, w.dataDir)).toEqual({ ok: true, argv: ["inbox", "call", "--help"] });
++  });
++
++  test("saveInboxAgentPairing keeps the folder 0700 even when it existed wider", () => {
++    const w = world();
++    const dir = join(w.dataDir, "agents");
++    mkdirSync(dir, { recursive: true, mode: 0o755 });
++    chmodSync(dir, 0o755);
++    expect(saveInboxAgentPairing({ name: "alpha", pairing: ALPHA, dataDir: w.dataDir })).toMatchObject({ ok: true });
++    expect(statSync(dir).mode & 0o777).toBe(0o700);
++    expect(statSync(w.profile("alpha")).mode & 0o777).toBe(0o600);
++  });
++});
++
++describe("the CLI hands the selected profile to the paired call", () => {
++  test("--agent alpha and --agent beta reach the door as their own pairing's token", async () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    w.write("beta", BETA);
++    const d = door();
++    try {
++      const alpha = await w.cliAsync(["inbox", "call", "whoami", "--agent", "alpha"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url } });
++      expect([alpha.code, alpha.stderr]).toEqual([0, ""]);
++      expect(JSON.parse(alpha.stdout)).toEqual({ name: "test" });
++      const beta = await w.cliAsync(["inbox", "call", "whoami", "--agent", "beta"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url } });
++      expect(beta.code).toBe(0);
++      expect(d.tokens).toEqual([`Bearer tok_${"A".repeat(43)}`, `Bearer tok_${"Z".repeat(43)}`]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("PLANNOTATOR_AGENT selects the profile, and the flag beats it", async () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    w.write("beta", BETA);
++    const d = door();
++    try {
++      expect((await w.cliAsync(["inbox", "call", "whoami"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url, PLANNOTATOR_AGENT: "alpha" } })).code).toBe(0);
++      expect((await w.cliAsync(["inbox", "call", "whoami", "--agent", "beta"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url, PLANNOTATOR_AGENT: "alpha" } })).code).toBe(0);
++      expect(d.tokens).toEqual([`Bearer tok_${"A".repeat(43)}`, `Bearer tok_${"Z".repeat(43)}`]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("a missing profile makes no call, even with another profile present", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    const d = door();
++    try {
++      const run = w.cli(["inbox", "call", "whoami", "--agent", "gamma"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url } });
++      expect(run.code).toBe(1);
++      expect(run.stderr).toStartWith("agent_not_paired: ");
++      expect(run.stderr).toContain(`No pairing for agent "gamma" at ${w.profile("gamma")}`);
++      expect(d.tokens).toEqual([]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("a selected agent beside PLANNOTATOR_PAIRING is agent_conflict and makes no call", () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    const d = door();
++    try {
++      const run = w.cli(["inbox", "call", "whoami", "--agent", "alpha"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url, PLANNOTATOR_PAIRING: OTHER } });
++      expect(run.code).toBe(2);
++      expect(run.stderr).toStartWith("agent_conflict: ");
++      expect(d.tokens).toEqual([]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("a profile other users can read is refused, and makes no call", () => {
++    const w = world();
++    w.write("alpha", ALPHA, 0o644);
++    const d = door();
++    try {
++      const run = w.cli(["inbox", "call", "whoami", "--agent", "alpha"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url } });
++      expect(run.code).toBe(1);
++      expect(run.stderr).toStartWith("agent_profile_unsafe: ");
++      expect(d.tokens).toEqual([]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("with no agent selected, PLANNOTATOR_PAIRING works exactly as before", async () => {
++    const w = world();
++    w.write("alpha", ALPHA);
++    const d = door();
++    try {
++      const run = await w.cliAsync(["inbox", "call", "whoami"], { env: { PLANNOTATOR_PAIRING_DOOR: d.url, PLANNOTATOR_PAIRING: OTHER } });
++      expect(run.code).toBe(0);
++      expect(d.tokens).toEqual([`Bearer tok_${"Q".repeat(43)}`]);
++    } finally {
++      d.stop();
++    }
++  }, 30_000);
++
++  test("routine keeps --agent <harness>: with no PLANNOTATOR_AGENT it is not a profile, and --help needs none", () => {
++    const w = world();
++    expect(resolveInboxAgentSelection(["routine", "create", "--agent", "codex"], {}, w.dataDir)).toEqual({ ok: true, argv: ["routine", "create", "--agent", "codex"] });
++    const help = w.cli(["routine", "--help"], { env: { PLANNOTATOR_AGENT: "missing" } });
++    expect(help.code).toBe(0);
++    expect(help.stderr).toBe("");
++  }, 30_000);
++});
++
++afterAll(() => removeStubbedHtml(stubs));
+diff --git a/apps/hook/server/inbox-agent-profile.ts b/apps/hook/server/inbox-agent-profile.ts
+new file mode 100644
+index 0000000000..ad630d87d7
+--- /dev/null
++++ b/apps/hook/server/inbox-agent-profile.ts
+@@ -0,0 +1,263 @@
++/**
++ * A named pairing profile for a paired cloud agent (GRO-322): many agents can
++ * share one computer, so each keeps its pairing string in
++ * `<data dir>/agents/<name>.pairing` instead of a `PLANNOTATOR_PAIRING` line in
++ * every command, and runs its commands with `--agent <name>` or
++ * `PLANNOTATOR_AGENT=<name>`.
++ *
++ * Resolution happens once, at the CLI entry (`index.ts`), and is handed to the
++ * paired code as `PLANNOTATOR_PAIRING` (or the env object those commands get),
++ * so no paired code path changes. The rules:
++ *
++ *  - The flag wins over the variable; a name is
++ *    `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`, so it can never leave `agents/`.
++ *  - A selected agent with no profile is refused (`agent_not_paired`): there is
++ *    no fallback, never `PLANNOTATOR_PAIRING`, the default, or another profile.
++ *  - A selected agent beside `PLANNOTATOR_PAIRING` is refused (`agent_conflict`):
++ *    two sources would make the call silently the wrong agent's.
++ *  - A profile that another user can read, that is not a regular file, or that
++ *    cannot be read is refused unread (`agent_profile_unsafe`).
++ *
++ * `plannotator inbox pair --agent <name>` writes one; see inbox-pair-command.ts.
++ */
++
++import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
++import { randomUUID } from "node:crypto";
++import { join } from "node:path";
++import { decodeInboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
++
++/** The variable that selects an agent's profile, as `--agent <name>` does. The flag wins. */
++export const PLANNOTATOR_AGENT_ENV = "PLANNOTATOR_AGENT";
++/** The folder of profiles, under the data dir. */
++export const INBOX_AGENTS_DIR = "agents";
++/** A name that stays inside `agents/`: no slash, dot or space, so no traversal. */
++export const INBOX_AGENT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
++
++/**
++ * The `inbox` subcommands with a paired path today (they read `PLANNOTATOR_PAIRING`):
++ * `call`, its sugar (`pulls`, `steps`), and the window routes (`projects`, `rows`,
++ * `icon`, `export-decisions`, `canvas`, `capability`).
++ */
++export const INBOX_PAIRED_SUBCOMMANDS: Readonly<Record<string, true>> = {
++  call: true,
++  projects: true,
++  rows: true,
++  icon: true,
++  "export-decisions": true,
++  canvas: true,
++  capability: true,
++  pulls: true,
++  steps: true,
++};
++
++/** A refusal prints as `<code>: <message>` on stderr, and exits with `exit`. */
++export interface InboxAgentRefusal {
++  ok: false;
++  code: string;
++  message: string;
++  exit: number;
++}
++
++export type InboxAgentAnswer<T> = ({ ok: true } & T) | InboxAgentRefusal;
++
++/** Reading a profile, injected by tests; the real ones are the file's own. */
++export interface InboxAgentReadDeps {
++  lstat?: (path: string) => Stats;
++  stat?: (path: string) => Stats;
++  readFile?: (path: string) => string;
++}
++
++/** Writing a profile, injected by tests. */
++export interface InboxAgentWriteDeps {
++  mkdir?: (path: string, options: { recursive: true; mode: number }) => unknown;
++  chmod?: (path: string, mode: number) => void;
++  stat?: (path: string) => Stats;
++  writeFile?: (path: string, data: string, options: { mode: number; encoding: "utf8" }) => void;
++  rename?: (from: string, to: string) => void;
++  rm?: (path: string, options: { force: true }) => void;
++}
++
++export function isInboxAgentName(name: string): boolean {
++  return INBOX_AGENT_NAME.test(name);
++}
++
++/** `<data dir>/agents/<name>.pairing`; `name` must have passed `isInboxAgentName`. */
++export function inboxAgentProfilePath(dataDir: string, name: string): string {
++  return join(dataDir, INBOX_AGENTS_DIR, `${name}.pairing`);
++}
++
++/** The pairing profile a command's `--agent <name>` or `PLANNOTATOR_AGENT` selects. */
++export type InboxAgentCommand = {
++  /** Where `--agent` may start in argv, or null where the command's `--agent` means another thing. */
++  scanFrom: number | null;
++};
++
++/**
++ * The commands that today read `PLANNOTATOR_PAIRING`, and so may select a
++ * profile. `plannotator routine --agent <harness>` is in: the variable selects
++ * its profile, but its own `--agent` names the harness and is left alone.
++ */
++export function inboxAgentCommandOf(argv: readonly string[]): InboxAgentCommand | null {
++  if (argv[0] === "card") return { scanFrom: 1 };
++  if (argv[0] === "routine") return { scanFrom: null };
++  if (argv[0] === "inbox" && argv[1] !== undefined && Object.hasOwn(INBOX_PAIRED_SUBCOMMANDS, argv[1])) return { scanFrom: 2 };
++  return null;
++}
++
++/**
++ * Take `--agent <name>` (or `--agent=<name>`) out of argv at or after `from`.
++ * A flag given twice is a usage error, never a guess. Without the flag,
++ * `agent` is null and argv is unchanged.
++ */
++export function takeInboxAgentFlag(argv: readonly string[], from: number): InboxAgentAnswer<{ argv: string[]; agent: string | null }> {
++  const kept: string[] = [];
++  let agent: string | null = null;
++  const set = (value: string): InboxAgentRefusal | null => {
++    if (agent !== null) return { ok: false, exit: 2, code: "invalid_agent_name", message: "--agent is given twice: name one agent." };
++    agent = value;
++    return null;
++  };
++  for (let i = 0; i < argv.length; i++) {
++    const arg = argv[i]!;
++    if (i < from || !(arg === "--agent" || arg.startsWith("--agent="))) {
++      kept.push(arg);
++      continue;
++    }
++    const value = arg === "--agent" ? argv[i + 1] : arg.slice("--agent=".length);
++    if (value === undefined || value.startsWith("--")) return { ok: false, exit: 2, code: "invalid_agent_name", message: "--agent takes a name, as in --agent my-bot." };
++    const refused = set(value);
++    if (refused) return refused;
++    if (arg === "--agent") i++;
++  }
++  return { ok: true, argv: kept, agent };
++}
++
++/**
++ * The pairing string of the profile `agent` names, or the refusal. It never
++ * reads a profile that another user could read, and never falls back to
++ * `PLANNOTATOR_PAIRING`.
++ */
++export function readInboxAgentPairing(options: {
++  agent: string;
++  dataDir: string;
++  env: Record<string, string | undefined>;
++  deps?: InboxAgentReadDeps;
++}): InboxAgentAnswer<{ pairing: string; path: string }> {
++  const { agent, dataDir, env } = options;
++  if (!isInboxAgentName(agent)) {
++    return { ok: false, exit: 2, code: "invalid_agent_name", message: `Agent names are 1 to 64 letters, digits, "_" and "-", starting with a letter or digit, not ${JSON.stringify(agent)}.` };
++  }
++  if (env.PLANNOTATOR_PAIRING) {
++    return {
++      ok: false,
++      exit: 2,
++      code: "agent_conflict",
++      message: `Agent "${agent}" is selected, and PLANNOTATOR_PAIRING is set too. Use one: unset PLANNOTATOR_PAIRING to use the agent's profile.`,
++    };
++  }
++  const path = inboxAgentProfilePath(dataDir, agent);
++  const lstat = options.deps?.lstat ?? lstatSync;
++  let stats: Stats;
++  try {
++    stats = lstat(path);
++  } catch (error) {
++    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
++      return { ok: false, exit: 1, code: "agent_not_paired", message: `No pairing for agent "${agent}" at ${path}. Run: plannotator inbox pair --agent ${agent} < <file with the pairing string>` };
++    }
++    return { ok: false, exit: 1, code: "agent_profile_unsafe", message: `The pairing profile for agent "${agent}" at ${path} cannot be read: ${error instanceof Error ? error.message : String(error)}.` };
++  }
++  if (!stats.isFile()) {
++    return { ok: false, exit: 1, code: "agent_profile_unsafe", message: `${path} is not a regular file. A pairing profile is a plain file, mode 0600: plannotator inbox pair --agent ${agent} < <file with the pairing string>` };
++  }
++  if ((stats.mode & 0o077) !== 0) {
++    return { ok: false, exit: 1, code: "agent_profile_unsafe", message: `${path} has mode ${(stats.mode & 0o777).toString(8).padStart(3, "0")}, and other users can read it. Refused unread: run chmod 600 ${path}, or pair the agent again.` };
++  }
++  let text: string;
++  try {
++    text = (options.deps?.readFile ?? ((file: string) => readFileSync(file, "utf8")))(path);
++  } catch (error) {
++    return { ok: false, exit: 1, code: "agent_profile_unsafe", message: `The pairing profile for agent "${agent}" at ${path} cannot be read: ${error instanceof Error ? error.message : String(error)}.` };
++  }
++  const pairing = text.trim();
++  if (!decodeInboxAgentPairing(pairing)) {
++    return { ok: false, exit: 1, code: "agent_profile_invalid", message: `${path} does not hold a whole pairing string from the Inbox. Run: plannotator inbox pair --agent ${agent} < <file with the pairing string>` };
++  }
++  return { ok: true, pairing, path };
++}
++
++/**
++ * What the CLI entry does with argv and the environment, without side effects:
++ * the argv it should carry on with, and the pairing string to put in
++ * `PLANNOTATOR_PAIRING` (`undefined`: leave today's behavior alone). A refusal
++ * is printed as `<code>: <message>` and exits with `exit`.
++ *
++ * `--help` never needs a profile: an agent can read what the command takes
++ * before it pairs.
++ */
++export function resolveInboxAgentSelection(
++  argv: readonly string[],
++  env: Record<string, string | undefined>,
++  dataDir: string,
++  deps?: InboxAgentReadDeps,
++): InboxAgentAnswer<{ argv: string[]; pairing?: string }> {
++  const command = inboxAgentCommandOf(argv);
++  if (!command) return { ok: true, argv: [...argv] };
++  let rest = [...argv];
++  let agent: string | null = null;
++  if (command.scanFrom !== null) {
++    const taken = takeInboxAgentFlag(argv, command.scanFrom);
++    if (!taken.ok) return taken;
++    rest = taken.argv;
++    agent = taken.agent;
++  }
++  if (agent === null) {
++    const named = env[PLANNOTATOR_AGENT_ENV]?.trim();
++    agent = named ? named : null;
++  }
++  if (agent === null) return { ok: true, argv: rest };
++  if (rest.includes("--help") || rest.includes("-h")) return { ok: true, argv: rest };
++  const read = readInboxAgentPairing({ agent, dataDir, env, ...(deps ? { deps } : {}) });
++  if (!read.ok) return read;
++  return { ok: true, argv: rest, pairing: read.pairing };
++}
++
++/**
++ * Save `pairing` as agent `name`'s profile: the folder 0700, the file 0600, and
++ * an atomic write (a temp file in the same folder, then a rename), so a reader
++ * never sees half a string. Pairing the same name again replaces it.
++ */
++export function saveInboxAgentPairing(options: {
++  name: string;
++  pairing: string;
++  dataDir: string;
++  deps?: InboxAgentWriteDeps;
++}): InboxAgentAnswer<{ path: string }> {
++  const { name, dataDir } = options;
++  if (!isInboxAgentName(name)) {
++    return { ok: false, exit: 2, code: "invalid_agent_name", message: `Agent names are 1 to 64 letters, digits, "_" and "-", starting with a letter or digit, not ${JSON.stringify(name)}.` };
++  }
++  const pairing = options.pairing.trim();
++  if (!decodeInboxAgentPairing(pairing)) {
++    return { ok: false, exit: 2, code: "invalid_pairing", message: "The text on stdin is not a whole pairing string from the Inbox: it is cut off or changed, or has spaces or line breaks in it. Copy it again, whole (it starts with plannotator-pairing-), and give it on stdin." };
++  }
++  const deps = options.deps ?? {};
++  const dir = join(dataDir, INBOX_AGENTS_DIR);
++  const path = inboxAgentProfilePath(dataDir, name);
++  const temp = join(dir, `.${name}.${randomUUID()}.tmp`);
++  try {
++    (deps.mkdir ?? ((folder, folderOptions) => mkdirSync(folder, folderOptions)))(dir, { recursive: true, mode: 0o700 });
++    const stats = (deps.stat ?? statSync)(dir);
++    if ((stats.mode & 0o077) !== 0) (deps.chmod ?? chmodSync)(dir, 0o700);
++    (deps.writeFile ?? ((file, data, fileOptions) => writeFileSync(file, data, fileOptions)))(temp, pairing, { mode: 0o600, encoding: "utf8" });
++    (deps.chmod ?? chmodSync)(temp, 0o600);
++    (deps.rename ?? renameSync)(temp, path);
++  } catch (error) {
++    try {
++      (deps.rm ?? ((file) => rmSync(file, { force: true })))(temp, { force: true });
++    } catch {
++      // The temp file may never have been made: only the original error matters.
++    }
++    return { ok: false, exit: 1, code: "agent_profile_write_failed", message: `The pairing for agent "${name}" could not be saved at ${path}: ${error instanceof Error ? error.message : String(error)}` };
++  }
++  return { ok: true, path };
++}
+diff --git a/apps/hook/server/inbox-pair-command.ts b/apps/hook/server/inbox-pair-command.ts
+new file mode 100644
+index 0000000000..1f3f76cac0
+--- /dev/null
++++ b/apps/hook/server/inbox-pair-command.ts
+@@ -0,0 +1,99 @@
++/**
++ * `plannotator inbox pair --agent <name>`: save a pairing string as one
++ * agent's named profile (GRO-322), so many cloud agents on one computer can
++ * each keep their own pairing without a `PLANNOTATOR_PAIRING` line in every
++ * command.
++ *
++ * The string is read from stdin only, never from the arguments: an argument
++ * would show in the shell's history and in `ps`. It is checked with
++ * `decodeInboxAgentPairing` before anything is written, so a cut-off or
++ * changed string leaves no profile behind. Pairing the same name again
++ * replaces it (a new pairing string for the same agent).
++ *
++ * stdout: one line, `{"agent":"<name>","saved":"<path>"}`, and never the
++ * string. Exit 0 saved, 2 a bad name or no whole pairing string on stdin.
++ */
++
++import { hasHelpFlag } from "./cli";
++import { isInboxAgentName, saveInboxAgentPairing } from "./inbox-agent-profile";
++import { writeWholeToStdout } from "./write-whole-stdout";
++
++export const INBOX_PAIR_USAGE = [
++  "Usage:",
++  "  plannotator inbox pair --agent <name> < <file with the pairing string>",
++  "",
++  "Save a pairing string as one cloud agent's named profile on this computer. Reads the",
++  "string from stdin only, never from the arguments, so it never shows in the shell's",
++  "history or in the process list, and never prints it.",
++  "Writes <data dir>/agents/<name>.pairing (folder 0700, file 0600); pairing the same name",
++  "again replaces the profile.",
++  "",
++  "Then run every command with --agent <name>, or export PLANNOTATOR_AGENT=<name>. The flag",
++  "wins over the variable. A selected agent with no profile is refused, and so is an agent",
++  "selected while PLANNOTATOR_PAIRING is set: no fallback, ever.",
++  "",
++  'Prints {"agent":"<name>","saved":"<path>"}. Exit 0 saved, 2 bad usage or a bad string.',
++].join("\n");
++
++export interface InboxPairCommandDeps {
++  dataDir: string;
++  /** Default: this process's stdin, waited for whole. */
++  stdin?: () => Promise<string>;
++  /** Default: stdout, waited for, so the line reaches a pipe whole before the process exits. */
++  out?: (text: string) => void | Promise<void>;
++  err?: (text: string) => void;
++}
++
++/** Run `plannotator inbox pair …`; resolves to the exit code. */
++export async function runInboxPairCommand(argv: readonly string[], deps: InboxPairCommandDeps): Promise<number> {
++  const out = deps.out ?? writeWholeToStdout;
++  const err = deps.err ?? ((text: string) => void process.stderr.write(text));
++  if (hasHelpFlag([...argv])) {
++    await out(`${INBOX_PAIR_USAGE}\n`);
++    return 0;
++  }
++  let name: string | null = null;
++  for (let i = 0; i < argv.length; i++) {
++    const arg = argv[i]!;
++    if (arg !== "--agent" && !arg.startsWith("--agent=")) {
++      err(`invalid_agent_name: pair takes only --agent <name>, not ${JSON.stringify(arg)}.\n`);
++      return 2;
++    }
++    const value = arg === "--agent" ? argv[++i] : arg.slice("--agent=".length);
++    if (value === undefined) {
++      err("invalid_agent_name: --agent takes a name, as in --agent my-bot.\n");
++      return 2;
++    }
++    if (name !== null) {
++      err("invalid_agent_name: --agent is given twice: name one agent.\n");
++      return 2;
++    }
++    name = value;
++  }
++  if (name === null) {
++    err("invalid_agent_name: pair needs --agent <name>, as in --agent my-bot.\n");
++    return 2;
++  }
++  if (!isInboxAgentName(name)) {
++    err(`invalid_agent_name: Agent names are 1 to 64 letters, digits, "_" and "-", starting with a letter or digit, not ${JSON.stringify(name)}.\n`);
++    return 2;
++  }
++  let text: string;
++  try {
++    text = await (deps.stdin ?? (() => Bun.stdin.text()))();
++  } catch (error) {
++    err(`invalid_pairing: stdin could not be read: ${error instanceof Error ? error.message : String(error)}\n`);
++    return 2;
++  }
++  if (!text.trim()) {
++    err("invalid_pairing: stdin had no pairing string. Pass it on stdin: plannotator inbox pair --agent <name> < <file with the pairing string>\n");
++    return 2;
++  }
++  const saved = saveInboxAgentPairing({ name, pairing: text, dataDir: deps.dataDir });
++  if (!saved.ok) {
++    err(`${saved.code}: ${saved.message}\n`);
++    return saved.exit;
++  }
++  await out(`${JSON.stringify({ agent: name, saved: saved.path })}\n`);
++  return 0;
++}
+diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
+index 24c5f8a9dc..7d2e215217 100644
+--- a/apps/hook/server/index.ts
++++ b/apps/hook/server/index.ts
+@@ -267,6 +267,8 @@ import { runPlansCommand } from "./plans-command";
+ import { runCardCommand } from "./card-command";
+ import { inboxHelpTopic } from "./inbox-help-before-after";
+ import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
++import { resolveInboxAgentSelection } from "./inbox-agent-profile";
++import { runInboxPairCommand } from "./inbox-pair-command";
+ import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
+ import { runRoutineCommand } from "./routine-command";
+ import { runInboxStepsCommand } from "./inbox-steps-command";
+@@ -354,7 +356,31 @@ const hostReviewId = takeHostReviewId();
+ // jobs included, may inherit it. The switch is kept for this process's own plan hook.
+ const modPlanReviewSwitch = scrubModSessionEnv();
+ 
+-const rawArgs = process.argv.slice(2);
++let rawArgs = process.argv.slice(2);
++// A paired cloud agent's named pairing profile (GRO-322): `--agent <name>` on a
++// command with a paired path, or PLANNOTATOR_AGENT. Resolved here, once, into
++// PLANNOTATOR_PAIRING for the paired code below, which stays unchanged. A
++// command whose own --agent means another thing (`plannotator routine --agent
++// <harness>`) keeps it. A selected agent with no profile, or with
++// PLANNOTATOR_PAIRING set too, is refused: there is no fallback.
++{
++  const selection = resolveInboxAgentSelection(rawArgs, process.env, getPlannotatorDataDir());
++  if (!selection.ok) {
++    process.stderr.write(`${selection.code}: ${selection.message}\n`);
++    process.exit(selection.exit);
++  }
++  rawArgs = selection.argv;
++  if (selection.pairing !== undefined) process.env.PLANNOTATOR_PAIRING = selection.pairing;
++}
++// `plannotator inbox pair --agent <name>`: save a pairing string from stdin as
++// that agent's profile (inbox-pair-command.ts). Its --agent names the profile it
++// writes, so it is not in the paired set above and is never taken for selection.
++{
++  const args = rawArgs;
++  if (args[0] === "inbox" && args[1] === "pair") {
++    process.exit(await runInboxPairCommand(args.slice(2), { dataDir: getPlannotatorDataDir() }));
++  }
++}
+ // The Board's cards from a shell (unreleased, HIDDEN_SUBCOMMANDS): a thin
+ // client over the Inbox's `card` tool, starting a stopped Inbox like the shim.
+ // Before the strict-annotate parse, which takes `--json` and other flags for itself.
+diff --git a/apps/marketing/src/lib/inbox-cloud-agent.md b/apps/marketing/src/lib/inbox-cloud-agent.md
+index a2e6d2a273..2ed146cfb9 100644
+--- a/apps/marketing/src/lib/inbox-cloud-agent.md
++++ b/apps/marketing/src/lib/inbox-cloud-agent.md
+@@ -16,19 +16,22 @@ In every run where `plannotator --version` fails, run:
+ 
+ Check: `plannotator --version` prints a version.
+ 
+-## 2. Keep the pairing string as `PLANNOTATOR_PAIRING`
++## 2. Keep the pairing string
+ 
+-Every `plannotator inbox call` reads the pairing string from the environment variable `PLANNOTATOR_PAIRING`.
++Every `plannotator inbox call` reads the pairing string from `PLANNOTATOR_PAIRING` or from a named profile of yours on this computer.
+ 
+-- **Claude Code routine:** the person put it in the routine's cloud environment already. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
+-- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once in a file only you can read, outside any repository, without printing it:
++- **Claude Code routine:** the person put it in the routine's cloud environment already as `PLANNOTATOR_PAIRING`. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
++- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once as your own named profile, without printing it: give the string on stdin with a heredoc, never as an argument (an argument shows in the shell's history and in `ps`). Replace `<your name>` with your own short name (letters, digits, `-` and `_`):
+ 
+-      umask 077; mkdir -p ~/.config/plannotator
+-      printf '%s' 'plannotator-pairing-2.(the whole string)' > ~/.config/plannotator/pairing
++      plannotator inbox pair --agent <your name> <<'PAIRING'
++      plannotator-pairing-2.(the whole string)
++      PAIRING
+ 
+-  and start every run with:
++  It writes `<data dir>/agents/<your name>.pairing`, mode 0600, and prints only the name and path. Then run every command with `--agent <your name>`, or once per run:
+ 
+-      export PLANNOTATOR_PAIRING="$(cat ~/.config/plannotator/pairing)"
++      export PLANNOTATOR_AGENT=<your name>
++
++  The flag wins over the variable. Do not also set `PLANNOTATOR_PAIRING` while a named profile is selected: the command refuses two sources.
+ 
+ ## 3. Check the setup
+ 
+diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
+index 3fecd22e9f..78c1d0a5db 100644
+--- a/docs/agent-guides/environment.md
++++ b/docs/agent-guides/environment.md
+@@ -8,6 +8,7 @@
+ | `PLANNOTATOR_EXPERIMENTAL` | Experimental features, each **off by default** (owner, approval "inbox-decision-mode"). A comma list of feature names: a name listed turns that feature on, the name with a leading `-` turns it off (`-grid`); names are trimmed and compared case-insensitively, unknown names are ignored, and a feature the variable does not name follows config.json `experimental` (`{ "experimental": { "grid": true } }`), which the Inbox's Settings → Capabilities → Experimental writes (`POST /api/inbox/settings` `{ experimental: { grid } }`; the switch is locked while the variable decides, and a save then answers `409 experimental_env_decides` and writes nothing, like Over your tailnet's lock). Resolved by `resolveExperimental(config, name, env)` in `packages/shared/config.ts`, whose small `EXPERIMENTAL_FEATURES` table maps each name to its config key (a fuller flag registry is a separate piece of work that wraps these); `saveConfig` merges `experimental` key by key (only when it is a plain object; a hand-edited non-object is replaced), so switching one feature keeps the others. One feature: `grid` (see `inbox-grid.md`). Decision mode left Experimental (the owner, 2026-11-24; on by default, config.json `inboxDecisionMode` below), but the minus form `-decision-mode` (any case, anywhere in the list) still turns it off: its Settings switch is then locked ("PLANNOTATOR_EXPERIMENTAL turns it off."), and a save that turns it on answers `409 experimental_env_decides` and writes nothing (`inboxDecisionModeEnvOff` in `packages/shared/config.ts`). The plain name `decision-mode` is ignored. Read on every request, so a change applies at once. A feature the variable decides on a computer (Grid, or Decision mode turned off by `-decision-mode`) is not shared with its linked computers and takes no flip from them ("One set of capabilities" in `inbox-machines.md`). |
+ | `PLANNOTATOR_RELAY_URL` | The Inbox relay a new mailbox is made at (`packages/server/inbox-relay.ts`). Default `https://relay.plannotator.ai`. Proofs point it at a `wrangler dev` relay; tests at a closed loopback port. A mailbox, once made, stays at the URL `inbox/relay.json` names. |
+ | `PLANNOTATOR_PAIRING` | A paired cloud agent's pairing string (contract section 13 in `adr/implementation/inbox-mobile.md`), set in its routine. With it, `plannotator inbox call` goes through the agent door as that agent, never `/mcp` (`runPairedCall` in `apps/hook/server/inbox-call-command.ts`); `--session` is refused. A version 2 string (made while the relay answered) names the relay, and the call goes through it sealed (`packages/shared/inbox/agent-relay-client.ts`); a version 1 string works only with `PLANNOTATOR_PAIRING_DOOR`. Nothing else to set: the relay's address comes from the string. |
++| `PLANNOTATOR_AGENT` | The name of a paired cloud agent's pairing profile, on a command with a paired path (`plannotator inbox call`, `projects`, `rows`, `icon`, `export-decisions`, `canvas`, `capability`, `pulls`, `steps`, `plannotator card`, and `plannotator routine`). It reads `<data dir>/agents/<name>.pairing` (default `~/.plannotator/agents/<name>.pairing`; name `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`) and hands its string to the paired code as if `PLANNOTATOR_PAIRING` were set, so many agents can share one computer. `plannotator inbox pair --agent <name>` saves one, from stdin only; the file is mode 0600 and is replaced by pairing the same name again. `--agent <name>` on those commands selects the same profile and wins over this variable. **No fallback:** a selected agent with no profile exits 1 (`agent_not_paired`); a selected agent beside `PLANNOTATOR_PAIRING` exits 2 (`agent_conflict`); a profile another user can read, or one that is not a regular file, is refused unread (`agent_profile_unsafe`). Unset, nothing changes. `plannotator routine --agent <harness>` keeps its own meaning: only this variable selects a profile there. |
+ | `PLANNOTATOR_PAIRING_DOOR` | With `PLANNOTATOR_PAIRING`: the Inbox's address on this computer, `http://127.0.0.1:<port>` (localhost and `[::1]` too, nothing after the port). Anything else is refused (`pairing_door_needed`). Set, it wins over the relay. For tests and a local stand-in routine. |
+ | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. The Plannotator Inbox ignores it (and `PLANNOTATOR_REMOTE`): it always binds `127.0.0.1` on its last port or a random one; to reach it from your other devices use `plannotator inbox --tailscale` / `PLANNOTATOR_INBOX_TAILSCALE`; see "Plannotator Inbox". |
+ | `PLANNOTATOR_LIVE_PORT` | Live app proxy port or inclusive range, such as `19440-19447` (live app annotation, see "Live app annotation" under the Annotate Flow). Uses the first available port and always binds to `127.0.0.1`. For SSH forwarding, set `PLANNOTATOR_REMOTE=0`, fix the editor's port with `PLANNOTATOR_PORT` (it is random in local mode), and forward both the editor and proxy ports, keeping the same port numbers on each side. A range moves past ports that are in use or that this user may not bind (`EACCES`, a port below 1024 when not root); when none can be used the session fails to start with one line (`LiveProxyPortError` / `LiveProxyPortInUseError` in `packages/shared/live-proxy-port.ts`, vendored to Pi: the CLI exits 1, or 2 under a strict annotate gate, and the annotate server closes its editor listener first). An invalid value warns on stderr and uses a random port. Read by both transports (`packages/server/live-proxy.ts`, `packages/shared/live-proxy-node.ts`); never follows `PLANNOTATOR_PORT` or `PLANNOTATOR_REMOTE`. Default: random. |
