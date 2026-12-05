@@ -237,6 +237,7 @@
       "/api/inbox/cloud-agents",
       "/api/inbox/cloud-agents/:id/key",
       "/api/inbox/cloud-agents/:id/pairing",
+      "/api/inbox/cloud-agents/:id/project",
       "/api/inbox/cloud-agents/:id/remove",
       "/api/inbox/cloud-agents/:id/test",
       "/api/inbox/cloud-agents/:id/wake",

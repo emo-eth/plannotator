@@ -145,7 +145,7 @@ describe("a far tag for a cloud agent paired here", () => {
     const told: string[] = [];
     const far = farWakeStore(store, farWakes, (wake, session) => told.push(`${wake.reply_id} ${session}`));
     const agent = { session: CLOUD, name: "Nightly fixer", preset: "other", url: "https://hooks.example.test/wake", key: "k", project_id: null, created_at: "2026-11-24T09:00:00.000Z", key_set_at: null, key_rejected_at: null, device_id: null } as InboxCloudAgent;
-    const agents = { list: () => [agent], agent: (s: string) => (s === CLOUD ? agent : null), homeRoot: () => null, markKeyRejected: () => {} } as unknown as InboxCloudAgents;
+    const agents = { list: () => [agent], agent: (s: string) => (s === CLOUD ? agent : null), homeRoot: () => null, ownedProjectId: () => null, markKeyRejected: () => {} } as unknown as InboxCloudAgents;
     const posts: Record<string, unknown>[] = [];
     const cloud = createInboxCloudWake({
       store: far.store,
