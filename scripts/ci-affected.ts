@@ -98,6 +98,8 @@ export const KNOWN_TOP = [
   '.claude-plugin', '.factory-plugin', '.product', '.adr-dir', '.gitignore', '.gitattributes', '.gitleaks.toml', '.semgrep.yml', '.semgrepignore',
   'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md', 'SECURITY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'bun.lock', 'bunfig.toml',
   'openpackage.yml', 'package.json',
+  // Fork only (emo-eth/plannotator, PATCH.md ci-picker-knows-patch-records): its patch record, read by no code or test.
+  'PATCH.md', '.patches',
 ];
 
 /** File kinds the graph handles: code, or data a test reaches by an import, a path string or its name. Any other kind runs everything. */

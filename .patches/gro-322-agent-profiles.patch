@@ -43,10 +43,10 @@ index 83703192e1..0bbef850e3 100644
    "                                  stdin and stdout. Started by that plugin, never by you.",
 diff --git a/apps/hook/server/inbox-agent-profile.test.ts b/apps/hook/server/inbox-agent-profile.test.ts
 new file mode 100644
-index 0000000000..1fc22b72a5
+index 0000000000..4feea4511b
 --- /dev/null
 +++ b/apps/hook/server/inbox-agent-profile.test.ts
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,356 @@
 +/**
 + * Named per-agent pairing profiles (GRO-322): many cloud agents on one
 + * computer each keep their own pairing in `<data dir>/agents/<name>.pairing`
@@ -67,6 +67,7 @@ index 0000000000..1fc22b72a5
 +import { tmpdir } from "node:os";
 +import { join, resolve } from "node:path";
 +import { encodeInboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
++import { stubbedAgentClis } from "../../../tests/helpers/agent-cli-guard";
 +import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
 +import { NO_BROWSER } from "../../../tests/helpers/no-browser";
 +import { inboxAgentProfilePath, isInboxAgentName, resolveInboxAgentSelection, saveInboxAgentPairing, takeInboxAgentFlag } from "./inbox-agent-profile";
@@ -85,6 +86,7 @@ index 0000000000..1fc22b72a5
 +afterEach(() => {
 +  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 +});
++const agents = stubbedAgentClis();
 +
 +/** A sandbox of its own: home, data dir, and the CLI's env with no pairing inherited. */
 +function world() {
@@ -95,7 +97,7 @@ index 0000000000..1fc22b72a5
 +  mkdirSync(home);
 +  mkdirSync(dataDir);
 +  const env = (extra: Record<string, string> = {}) => ({
-+    PATH: process.env.PATH ?? "/usr/bin:/bin",
++    ...agents.env,
 +    TMPDIR: process.env.TMPDIR ?? tmpdir(),
 +    HOME: home,
 +    USERPROFILE: home,
