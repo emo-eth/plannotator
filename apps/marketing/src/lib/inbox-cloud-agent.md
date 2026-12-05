@@ -16,19 +16,22 @@ In every run where `plannotator --version` fails, run:
 
 Check: `plannotator --version` prints a version.
 
-## 2. Keep the pairing string as `PLANNOTATOR_PAIRING`
+## 2. Keep the pairing string
 
-Every `plannotator inbox call` reads the pairing string from the environment variable `PLANNOTATOR_PAIRING`.
+Every `plannotator inbox call` reads the pairing string from `PLANNOTATOR_PAIRING` or from a named profile of yours on this computer.
 
-- **Claude Code routine:** the person put it in the routine's cloud environment already. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
-- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once in a file only you can read, outside any repository, without printing it:
+- **Claude Code routine:** the person put it in the routine's cloud environment already as `PLANNOTATOR_PAIRING`. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
+- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once as your own named profile, without printing it: give the string on stdin with a heredoc, never as an argument (an argument shows in the shell's history and in `ps`). Replace `<your name>` with your own short name (letters, digits, `-` and `_`):
 
-      umask 077; mkdir -p ~/.config/plannotator
-      printf '%s' 'plannotator-pairing-2.(the whole string)' > ~/.config/plannotator/pairing
+      plannotator inbox pair --agent <your name> <<'PAIRING'
+      plannotator-pairing-2.(the whole string)
+      PAIRING
 
-  and start every run with:
+  It writes `<data dir>/agents/<your name>.pairing`, mode 0600, and prints only the name and path. Then run every command with `--agent <your name>`, or once per run:
 
-      export PLANNOTATOR_PAIRING="$(cat ~/.config/plannotator/pairing)"
+      export PLANNOTATOR_AGENT=<your name>
+
+  The flag wins over the variable. Do not also set `PLANNOTATOR_PAIRING` while a named profile is selected: the command refuses two sources.
 
 ## 3. Check the setup
 
