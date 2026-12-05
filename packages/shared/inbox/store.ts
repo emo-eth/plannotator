@@ -2152,6 +2152,11 @@ export class InboxStore {
     return project ? this.labeled(project) : null;
   }
 
+  /** `id`'s project as stored: its folder's `name`, never the label `project` reads (a rename, or "api · work"). */
+  storedProject(id: string): InboxProject | null {
+    return this.projectsById.get(id) ?? null;
+  }
+
   projectByRoot(root: string): InboxProject | null {
     const project = this.projectsByRoot.get(root);
     return project ? this.labeled(project) : null;

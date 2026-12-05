@@ -49,6 +49,23 @@ export function hasCloudWake(agent: InboxCloudAgent): agent is InboxCloudWakeAge
   return typeof agent.url === "string" && agent.url !== "" && typeof agent.key === "string" && agent.key !== "";
 }
 
+/**
+ * Whether cloud agent `agent` owns `projectId`'s project (both read as their group's head): the project it was
+ * set to, or with none set, the project whose folder has its name ("creatordex" owns creatordex). A person's
+ * reply in an owned project wakes only its owner (GRO-324); a project may have no owner.
+ */
+export function cloudAgentOwns(store: InboxStore, agent: InboxCloudAgent, projectId: string): boolean {
+  const head = store.canonicalProjectId(projectId);
+  if (agent.project_id) return store.canonicalProjectId(agent.project_id) === head;
+  const name = store.storedProject(head)?.name;
+  return !!name && name.trim().toLowerCase() === agent.name.trim().toLowerCase();
+}
+
+/** The cloud agent that owns `projectId`'s project (`cloudAgentOwns`), or null. */
+export function cloudProjectOwner(store: InboxStore, agents: readonly InboxCloudAgent[], projectId: string): InboxCloudAgent | null {
+  return agents.find((agent) => cloudAgentOwns(store, agent, projectId)) ?? null;
+}
+
 interface CloudAgentsFile {
   v: 1;
   agents: InboxCloudAgent[];

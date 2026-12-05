@@ -11,7 +11,7 @@ import {
 } from "@plannotator/core/inbox-cloud";
 import { inboxSentFromLine, type InboxMessage } from "@plannotator/core/inbox-types";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
-import { hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
+import { cloudAgentOwns, cloudProjectOwner, hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
 import { postCloudWebhook } from "./inbox-cloud-post";
 
 const RETRY_FIRST_MS = 30_000;
@@ -188,8 +188,13 @@ export function createInboxCloudWake(options: {
       for (const item of all) if (POSTED.has(item.cloud_wake?.state ?? "")) store.handover.hand(item, session, "cloud");
       // The note that a session's questions moved never starts a run: it is for a session that comes on its own. Nor do
       // Ship's stop and closed lines (`ship_note` `stop`): a run started only to be told to stop would act on the PR.
-      // Ship's update note (`watch`) wakes a shipping cloud agent as any reply would.
-      const open = all.filter((item) => !item.moved_note && item.ship_note?.kind !== "stop" && !inboxCloudWakeSettled(store.message(item.id)?.cloud_wake));
+      // Ship's update note (`watch`) wakes a shipping cloud agent as any reply would. Nor does a reply in a project
+      // another cloud agent owns: it waits, untouched, for its owner (GRO-324; saddle's relay wakes that one).
+      const open = all.filter((item) => {
+        if (item.moved_note || item.ship_note?.kind === "stop" || inboxCloudWakeSettled(store.message(item.id)?.cloud_wake)) return false;
+        const projectId = store.message(item.thread_id)?.project_id ?? item.project_id;
+        return cloudAgentOwns(store, agent, projectId) || !cloudProjectOwner(store, list, projectId);
+      });
       const byThread = new Map<string, InboxMessage[]>();
       for (const item of open) (byThread.get(item.thread_id) ?? byThread.set(item.thread_id, []).get(item.thread_id)!).push(item);
       for (const [threadId, items] of byThread) {
