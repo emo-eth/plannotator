@@ -1262,7 +1262,8 @@ export interface InboxParticipant {
 /**
  * Who named a thread the person started (`InboxMessage.named_by`): the person
  * in compose (`thread_name` on the Send), compose's own suggestion the person
- * left as it was (`thread_name_auto: true`), or the agent whose reply named it.
+ * left as it was (`thread_name_auto: true`), or the agent whose reply named it,
+ * or that renamed the thread with `rename_thread`.
  */
 export type InboxThreadNamedBy =
   | { kind: "person"; at: string }
@@ -1277,7 +1278,10 @@ export type InboxThreadNamedBy =
       kind: "agent";
       host: string | null;
       session: string;
-      /** The reply that carried the name. */
+      /**
+       * The reply that carried the name; for a `rename_thread` rename, the root's own id (never a reply's), which is
+       * how a replay tells the two apart (`agentToolNamed`).
+       */
       message_id: string;
       at: string;
     };
@@ -1411,14 +1415,16 @@ export interface InboxAddressee {
 
 /**
  * Launch (start an agent from compose): the agents the Inbox can start a
- * session of, one per line: Claude Code (`claude --bg`), Pi (`pi --mode rpc`, owned by the Inbox), Codex
- * (`codex app-server`, owned by the Inbox), OpenCode 2 (`opencode2 serve`, owned by the Inbox), Mistral Vibe
- * (`vibe-acp`, owned by the Inbox). Each but Mistral Vibe can also start in Rex or in T3 Code instead of in the
- * background (Settings → Agents' "Start new agents in": `rex`, `t3`).
+ * session of, one per line: Claude Code (`claude --bg`), Pi (`pi --mode rpc`, owned by the Inbox), Oh My Pi
+ * (`omp --mode rpc`, owned by the Inbox; its sessions poll as host `pi`), Codex (`codex app-server`, owned by the
+ * Inbox), OpenCode 2 (`opencode2 serve`, owned by the Inbox), Mistral Vibe (`vibe-acp`, owned by the Inbox). Each but
+ * Oh My Pi and Mistral Vibe can also start in Rex or in T3 Code instead of in the background (Settings → Agents'
+ * "Start new agents in": `rex`, `t3`).
  */
 export type InboxLaunchAgent =
   | "claude-code"
   | "pi"
+  | "oh-my-pi"
   | "codex"
   | "opencode"
   | "mistral-vibe";
@@ -4257,8 +4263,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `priority-levels`: its `threads/:id/priority` takes `level` and `place` (P0 to P3 and the person's order, shared
  * inbox/priority.ts), and its rows carry `priority.level` and `priority.rank`. A window offers Priority level and Move
  * up/down on its threads only with it; a machine without it keeps one level.
+ * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
+ * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
@@ -4313,6 +4321,11 @@ export interface InboxDraft {
   pulls?: { keys: string[]; projects: string[]; ask_line: string };
   /** Compose's Board chip was on (approval "inbox-compose-board-chip"): the Send asks the agent to track the work on the Board. */
   board_request?: true;
+  /**
+   * New coordinator's Coordinator chip was pressed (experimental switch `coordinator`): reopened while the switch is on,
+   * it is New coordinator again; off, a plain draft that keeps the field. A reader that does not know it passes it by.
+   */
+  coordinator?: true;
   /**
    * Where a new session would start, when the person picked a folder that is no project yet (approval
    * "launch-create-clone", D8/D9): the agent, the machine (null: this computer), the folder as `~/…`, its name, and

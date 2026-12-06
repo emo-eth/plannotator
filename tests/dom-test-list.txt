@@ -10,6 +10,7 @@ packages/ui/markdownEditorFidelity.test.tsx
 packages/ui/annotationDraftPersistence.test.tsx
 packages/ui/codeAnnotationDraftPersistence.test.tsx
 packages/ui/utils/richClipboard.test.ts
+packages/ui/utils/fontDetect.dom.test.ts
 packages/ui/utils/usageCount.test.ts
 packages/ui/components/Viewer.richCopy.test.tsx
 packages/ui/components/Viewer.questionTextComments.test.tsx
@@ -109,6 +110,7 @@ packages/inbox/codeAttachment.test.tsx
 packages/inbox/copyFile.test.tsx
 packages/inbox/attachmentRefCards.test.tsx
 packages/inbox/coordinator/coordinatorNavCurrent.test.tsx
+packages/inbox/coordinator/coordinatorNewEntry.test.tsx
 packages/inbox/coordinator/coordinatorNotRunning.test.tsx
 packages/inbox/coordinator/coordinatorOff.test.tsx
 packages/inbox/coordinator/coordinatorPeek.test.tsx
@@ -351,6 +353,7 @@ packages/inbox/guideRequest.test.tsx
 packages/inbox/pinnedThreads.test.tsx
 packages/inbox/priority.test.tsx
 packages/inbox/rowStar.test.tsx
+packages/inbox/starPopWaits.test.tsx
 packages/inbox/artifactPins.test.tsx
 packages/inbox/htmlArtifactOpen.test.tsx
 packages/inbox/filePinsReadFails.test.tsx
@@ -884,6 +887,8 @@ packages/inbox/pulls/hidePulls.test.tsx
 packages/inbox/pulls/reviewedMark.test.tsx
 packages/inbox/pulls/docketMark.test.tsx
 packages/inbox/pulls/reviewPicks.test.tsx
+packages/inbox/pulls/mergedHere.test.tsx
+packages/inbox/pulls/mergedHold.test.tsx
 packages/inbox/pulls/onThisComputer.test.tsx
 packages/inbox/pulls/openLocalPicker.test.tsx
 packages/inbox/compose/reviewBoxAsksFirst.test.tsx
@@ -914,6 +919,9 @@ packages/inbox/attachmentDrawReady.test.tsx
 packages/inbox/lazyRecovery.test.tsx
 packages/review-editor/components/guide/GuideGlobalCommentPopover.test.tsx
 packages/review-editor/utils/scrollWithPage.test.ts
+packages/review-editor/utils/wholeFileKeepsPlace.test.ts
+packages/review-editor/components/AllFilesCodeView.wholeFilePlace.test.tsx
+packages/review-editor/components/AllFilesCodeView.searchRevealOnce.test.tsx
 packages/ui/components/AnnotationToolstrip.hideActionModes.test.tsx
 packages/ui/components/CommentPopover.extraAction.test.tsx
 packages/inbox/reviewPaneAt.test.tsx
