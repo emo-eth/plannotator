@@ -9,7 +9,7 @@
  * - `CoordinatorSide`: beside the chat, its list; or, while open, its page in the chat's place.
  * - `CoordinatorNavEntries`: the sidebar's entries, one per coordinator chat (a group of them for two or more).
  */
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { InboxThread } from '@plannotator/core/inbox-types';
 import type { InboxCoordinator } from '../../shared/inbox/coordinator-types';
@@ -23,6 +23,10 @@ import { CoordinatorList } from './CoordinatorList';
 import { CoordinatorUnder } from './CoordinatorChat';
 import { CoordinatorFace, CoordinatorHead, CoordinatorPresence, coordinatorName, useChatAgent } from './CoordinatorPresence';
 import { CoordinatorPage } from './CoordinatorPage';
+import { CoordinatorNotRunning } from './CoordinatorNotRunning';
+import { COORDINATOR_NOT_RUNNING_NAV } from './notRunningWords';
+import { Tip } from '../components/Tip';
+import { NEW_COORDINATOR, openNewCoordinator } from './coordinatorCompose';
 import { coordinatorFaceOf } from './CoordinatorPeek';
 import type { CoordinatorToast } from './PresenceLines';
 import { closeCoordinatorPage, useCoordinatorPageOpen } from './coordinatorPageOpen';
@@ -82,6 +86,7 @@ export function CoordinatorNotice({ coordinator, thread, phone, open, onSpeakers
   const messageIds = useMemo(() => new Set(thread.messages.map((m) => m.id)), [thread.messages]);
   return (
     <>
+      <CoordinatorNotRunning coordinator={coordinator} />
       <CoordinatorPresence coordinator={coordinator} thread={thread} lines={lines} onOpen={open} phone={phone} onToast={onToast} />
       {phone && lines.lines.length > 0 && (
         <div className="ib-co-phone">
@@ -116,7 +121,8 @@ export function CoordinatorSide({ coordinator, thread, phone, open }: Coordinato
   return phone ? null : <CoordinatorList coordinator={coordinator} lines={lines} onOpen={open} face={coordinatorFaceOf(thread)} />;
 }
 
-function NavEntry({ coordinator, current, wrap }: { coordinator: InboxCoordinator; current: string | null; wrap: (fn: () => void) => () => void }) {
+/** `plus`: the one coordinator there is, its entry carrying New coordinator's "+" (NewCoordinatorPlus). */
+function NavEntry({ coordinator, current, wrap, plus = false }: { coordinator: InboxCoordinator; current: string | null; wrap: (fn: () => void) => () => void; plus?: boolean }) {
   const lines = useCoordinatorLines(coordinator);
   const list = useListModel(useQueryClient());
   const sections = list?.sections ?? null;
@@ -127,32 +133,70 @@ function NavEntry({ coordinator, current, wrap }: { coordinator: InboxCoordinato
   const waiting = lines.lines.filter((l) => l.place.group === 'needs_you').length;
   const on = current === coordinator.thread_id;
   const go = () => writeRoute({ page: 'inbox', project: null, thread: coordinator.thread_id });
-  return (
+  const entry = (
     <button type="button" className={`ib-nav ib-co-nav${on ? ' ib-on' : ''}`} aria-current={on ? 'page' : undefined} onClick={wrap(go)} data-coordinator-nav={coordinator.id}>
       <CoordinatorFace chat={coordinator.thread_id} host={null} name={label} size={20} />
       <span className="ib-co-navname" dir="auto">
         {label}
       </span>
+      {/* Its own session not running while something needs it (coordinator-wake.ts): the warning icon before its count,
+          its words the Tip (above it, as the sidebar's other Tips, so it covers neither the name nor the count) and the
+          accessible name, so the name is not cut further and the count stays. */}
+      {coordinator.not_running && (
+        <Tip content={COORDINATOR_NOT_RUNNING_NAV}>
+          <span className="ib-co-navdown" role="img" aria-label={COORDINATOR_NOT_RUNNING_NAV} data-co-nav-not-running={coordinator.not_running.why}>
+            <Icon name="warn" size={13} />
+          </span>
+        </Tip>
+      )}
       {waiting > 0 && <span className="ib-n ib-co-navn">{formatCount(waiting)}</span>}
     </button>
+  );
+  return plus ? (
+    <NewCoordinatorPlus wrap={wrap} place="entry">
+      {entry}
+    </NewCoordinatorPlus>
+  ) : (
+    entry
   );
 }
 
 /**
  * One coordinator: its entry under Inbox, as a destination of its own. Two or more (`group`): the "Coordinators" group
- * above Agents, a quiet heading and an entry each. No "New coordinator": a coordinator is made from a thread's "…".
+ * above Agents, a quiet heading and an entry each; the heading's "+" is New coordinator (coordinatorCompose.tsx). One:
+ * the same "+" on its entry. None yet: New coordinator under Inbox (CoordinatorNav.tsx).
  */
 export function CoordinatorNavEntries({ live, current, wrap, group = false }: { live: readonly InboxCoordinator[]; current: string | null; wrap: (fn: () => void) => () => void; group?: boolean }) {
   const headingId = useId();
   const entries = live.map((c) => <NavEntry key={c.id} coordinator={c} current={current} wrap={wrap} />);
-  if (!group) return <>{entries}</>;
+  if (!group) return live.length === 1 ? <NavEntry coordinator={live[0]!} current={current} wrap={wrap} plus /> : <>{entries}</>;
   return (
     <section className="ib-co-group" aria-labelledby={headingId} data-coordinator-group="">
-      <h3 className="ib-side-sec ib-co-sec" id={headingId}>
-        <Icon name="layers" />
-        <span className="ib-side-sec-l">Coordinators</span>
-      </h3>
+      <NewCoordinatorPlus wrap={wrap} place="group">
+        <h3 className="ib-side-sec ib-co-sec" id={headingId}>
+          <Icon name="layers" />
+          <span className="ib-side-sec-l">Coordinators</span>
+        </h3>
+      </NewCoordinatorPlus>
       {entries}
     </section>
+  );
+}
+
+/**
+ * New coordinator's "+" at the end of the row it wraps (the "Coordinators" heading, or the one coordinator's entry), as
+ * a project row's "+": shown while the row is pointed at or focused, always on a screen that cannot hover. The row
+ * itself is drawn as it is without it.
+ */
+function NewCoordinatorPlus({ wrap, place, children }: { wrap: (fn: () => void) => () => void; place: 'group' | 'entry'; children: ReactNode }) {
+  return (
+    <div className="ib-co-plusrow">
+      {children}
+      <Tip content={NEW_COORDINATOR}>
+        <button type="button" className="ib-pplus ib-co-plus" aria-label={NEW_COORDINATOR} aria-haspopup="dialog" data-coordinator-new={place} onClick={wrap(openNewCoordinator)}>
+          <Icon name="plus" size={16} />
+        </button>
+      </Tip>
+    </div>
   );
 }

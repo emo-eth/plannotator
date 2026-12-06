@@ -7,7 +7,7 @@
 
 import type { InboxCloudAgentView, InboxCloudPreset, InboxCloudSetup } from '@plannotator/core/inbox-cloud';
 import type { InboxSidebarLayout } from '@plannotator/core/inbox-sidebar';
-import { inboxCommentPicture, type DecisionDataSummary, type InboxActionOutcome, type InboxAgentFaceChange, type InboxPriorityBefore, type InboxPriorityLevel, type InboxPriorityPlace, type InboxPullAsk, type InboxPullRiskAuto, type InboxFileContents, type InboxPullDetailsAnswer, type InboxPullDiffAnswer, type InboxPullDiffScope, type InboxPullRiskAnswer, type InboxPullRiskModels, type InboxPullsAnswer, type InboxReviewChanges, type InboxReviewChangesAnswer, type InboxReviewLinkAnswer, type InboxReviewsAnswer, type InboxTidyPlan, type InboxTidyRun, type InboxActivityModel } from '@plannotator/core/inbox-types';
+import { inboxCommentPicture, type DecisionDataSummary, type InboxActionOutcome, type InboxAgentFaceChange, type InboxComposeSession, type InboxPriorityBefore, type InboxPriorityLevel, type InboxPriorityPlace, type InboxPullAsk, type InboxPullRiskAuto, type InboxFileContents, type InboxPullDetailsAnswer, type InboxPullDiffAnswer, type InboxPullDiffScope, type InboxPullRiskAnswer, type InboxPullRiskModels, type InboxPullsAnswer, type InboxReviewChanges, type InboxReviewChangesAnswer, type InboxReviewLinkAnswer, type InboxReviewsAnswer, type InboxTidyPlan, type InboxTidyRun, type InboxActivityModel } from '@plannotator/core/inbox-types';
 import type { FaviconStyle } from '@plannotator/core/favicon';
 import type { InboxShowMeTarget } from '@plannotator/core/inbox-review';
 import type { SystemSetup, SystemSetupAnswer, SystemSetupInput } from '@plannotator/core/inbox-system-setup';
@@ -468,12 +468,12 @@ export function inboxAskOn(settings: Pick<SettingsModel, 'via'> | null | undefin
 export interface InboxExperimentalSettings {
   /** Decision mode's old place, kept for an older window; read `SettingsModel.decision_mode`. */
   decision_mode?: { on: boolean; env: boolean | null };
-  /** Grid (approval "inbox-agent-grid"), Swarm (swarm/swarmOn.ts) and Work and decisions (threadPane/threadPaneOn.ts); each absent from an older Inbox. */
+  /** Grid (approval "inbox-agent-grid"), Swarm (swarm/swarmOn.ts), Work and decisions (threadPane/threadPaneOn.ts) and Coordinator (coordinator/coordinatorStore.ts; an older Inbox sent it only while on); each absent from an older Inbox. */
   grid?: { on: boolean; env: boolean | null }; swarm?: { on: boolean; env: boolean | null }; thread_pane?: { on: boolean; env: boolean | null }; coordinator?: { on: boolean; env: boolean | null };
 }
 
 /** One live agent session of a thread's project (New message, record 5.x). */
-export interface LiveSession {
+export interface LiveSession extends Pick<InboxComposeSession, 'runtime'> {
   session: string;
   host: string;
   started_at: string;
@@ -1170,9 +1170,9 @@ export function saveRecentSearch(input: { q: string } | { clear: true }): Promis
   return post<{ recent_searches: string[] }>(inboxUrl('/search/recent'), input);
 }
 
-/** The window's list reads (listRead.ts): `since` names the list it holds; empty asks for the whole list; a held one fails after LIST_READ_MS. */
+/** The window's list reads (listRead.ts): `since` names the list it holds; empty asks for the whole list; `same=1` lets a delta leave out fields unchanged since that list; a held one fails after LIST_READ_MS. */
 const listReader = createListReader<ListModel>((since) =>
-  getWithin<ListReadAnswer<ListModel>>(inboxUrl(`/threads?archived=exclude&snoozed=exclude&machines=1${listGridAsked() ? '&grid=1' : ''}&since=${encodeURIComponent(since)}`), LIST_READ_MS),
+  getWithin<ListReadAnswer<ListModel>>(inboxUrl(`/threads?archived=exclude&snoozed=exclude&machines=1${listGridAsked() ? '&grid=1' : ''}&same=1&since=${encodeURIComponent(since)}`), LIST_READ_MS),
 );
 
 /** Tests only: the next list read is a whole one. */
@@ -1253,7 +1253,7 @@ export const inboxApi = {
   startTidy: (input: { sessions: readonly string[]; idempotency_key: string; project: string | null; surface: 'list' | 'board'; thread_ids?: readonly string[]; words?: string }, machine?: string | null) =>
     post<{ run: InboxTidyRun | null; asked: string[] }>(inboxUrl('/tidy', undefined, machine), { ...input, sessions: [...input.sessions], ...(input.thread_ids ? { thread_ids: [...input.thread_ids] } : {}) }),
   saveCookieHost: (on: boolean) => post<{ cookie_host: InboxCookieHost }>(inboxUrl('/settings'), { cookie_host: on }),
-  saveExperimental: (change: { grid?: boolean; swarm?: boolean; thread_pane?: boolean }) =>
+  saveExperimental: (change: { grid?: boolean; swarm?: boolean; thread_pane?: boolean; coordinator?: boolean }) =>
     post<{ experimental: InboxExperimentalSettings }>(inboxUrl('/settings'), { experimental: change }),
   /** The Board on or off (Settings → Capabilities): agents get the card action from their next session. */
   saveBoard: (on: boolean) => post<{ board: { on: boolean } }>(inboxUrl('/settings'), { board: { on } }),
@@ -1892,7 +1892,7 @@ export const inboxApi = {
   snooze: (threadId: string, until: string | null, at?: string) =>
     post<{ snoozed: { until: string; at: string } | null }>(threadUrl(threadId, '/snooze'), { until, ...(at ? { at } : {}) }),
   discardReplyDraft: (threadId: string, body: { base?: string | null; base_body?: string; not_landed?: string } = {}) => post<{ ok: true; deleted: boolean }>(threadUrl(threadId, '/draft/delete'), body, WITHIN),
-  saveDraft: (id: string, input: { body: string; to: InboxDraft['to']; project: InboxDraft['project']; files: DraftFileInput[]; base: string | null; thread_name?: string; card?: InboxDraft['card']; pulls?: InboxDraft['pulls']; board_request?: true; start?: InboxDraft['start']; start_in?: InboxStartIn; start_place?: InboxDraft['start_place'] }) =>
+  saveDraft: (id: string, input: { body: string; to: InboxDraft['to']; project: InboxDraft['project']; files: DraftFileInput[]; base: string | null; thread_name?: string; card?: InboxDraft['card']; pulls?: InboxDraft['pulls']; board_request?: true; coordinator?: true; start?: InboxDraft['start']; start_in?: InboxStartIn; start_place?: InboxDraft['start_place'] }) =>
     post<{ draft: DraftView }>(inboxUrl(`/drafts/${encodeURIComponent(id)}`), { ...input }),
   deleteDraft: (id: string) => post<{ ok: true; deleted: boolean }>(inboxUrl(`/drafts/${encodeURIComponent(id)}/delete`), {}),
   /** `timeoutMs`: given up after it (InboxReadTimeout), for a read a Send waits on. */

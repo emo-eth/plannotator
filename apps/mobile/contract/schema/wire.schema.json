@@ -3068,6 +3068,10 @@
           "type": "boolean",
           "const": true
         },
+        "coordinator": {
+          "type": "boolean",
+          "const": true
+        },
         "start": {
           "$ref": "#/$defs/InboxDraftStart"
         },
@@ -3749,6 +3753,7 @@
         "claude-code",
         "codex",
         "mistral-vibe",
+        "oh-my-pi",
         "opencode",
         "pi"
       ],
@@ -4871,7 +4876,8 @@
               "type": "string",
               "enum": [
                 "start",
-                "tell"
+                "tell",
+                "watch"
               ],
               "x-open": true
             }

@@ -32,7 +32,7 @@ import { isAnnotateAgentTerminalSide, type AnnotateAgentTerminalSide } from './a
 import { parseAgentSwitchConfig, agentSwitchConfigValue, type AgentSwitchConfigValue } from './agent-switch';
 import { isLocalhostSubdomain } from './loopback-host';
 import { INBOX_TOOL_NAME, inboxAgentWords, inboxNoteHoldsRules, inboxReminderCustomText, inboxReminderFor, inboxReminderRulesText } from './inbox/connection';
-import { parseAnnotateView, type AnnotateView } from '@plannotator/core/config-types';
+import { mergeFirstRunSeen, parseAnnotateView, parseFirstRunSeen, parsePermissionMode, type AnnotateView, type FirstRunSeen, type PermissionMode } from '@plannotator/core/config-types';
 export type { DefaultDiffType, DiffLineBgIntensity, DiffOptions, DisplayOptions, JjDefaultDiffType, ReviewDefaults, ThemeConfig, FaviconStyle };
 
 /** Single conventional comment label entry stored in config.json */
@@ -66,7 +66,8 @@ export type PromptRuntime =
   | "oh-my-pi"
   | "mistral-vibe"
   | "qwen-code"
-  | "dsh";
+  | "dsh"
+  | "zcode";
 
 interface PromptSectionConfig {
   [key: string]: string | Partial<Record<PromptRuntime, PromptSectionOverrides>> | undefined;
@@ -203,6 +204,14 @@ export interface PlannotatorConfig {
   conventionalLabels?: CCLabelConfig[] | null;
   /** null = explicitly cleared (use defaults), undefined = not set */
   quickLabels?: QuickLabelConfig[] | null;
+  /** The one-time dialogs seen (#1052; machine state, in state.json): saveFirstRunSeen, packages/ui/utils/firstRunSeen.ts. */
+  firstRunSeen?: FirstRunSeen;
+  /**
+   * The permission mode last chosen on this computer for after a plan is approved (#1052; Settings → Permission Mode
+   * or its first-run setup, through the plan server's POST /api/config). A browser that never chose one uses it; a
+   * browser's own choice (its cookie) still wins there. packages/ui/utils/permissionMode.ts.
+   */
+  permissionMode?: PermissionMode;
   /**
    * Where the annotate-mode Agent TUI docks: "left" (the historic default),
    * "right", or "hidden" to keep it out of the layout until the user opens it
@@ -1249,7 +1258,7 @@ function getStatePath(): string {
 const MACHINE_STATE_KEYS = [
   "inboxAgentNotes", "inboxTour", "inboxBoardIntro", "inboxListIntro", "inboxVoiceIntro", "inboxSnoozeIntro",
   "inboxReveals", "starAsk", "inboxThemeChooser", "inboxPriorityIntro", "launch", "inboxReviewWelcome", "inboxReviewOnlyNotes",
-  "inboxNoteSectionsKept", "inboxSidebarConnectOff", "inboxCloudflareAccess",
+  "inboxNoteSectionsKept", "inboxSidebarConnectOff", "inboxCloudflareAccess", "firstRunSeen",
 ] as const;
 type MachineStateKey = (typeof MACHINE_STATE_KEYS)[number];
 /** Machine-state fields inside a key whose other fields are settings (`inboxSound.enabled` / `volume`, `inboxNotifications.enabled` / `dismissed`). */
@@ -1374,6 +1383,7 @@ const starAskTime = (record: Record<string, unknown>) => String(record.answeredA
  * | inboxSound dialog fields                | newer `dialogShownFor` and `dialogDueFor`; due only while the due       |
  * |                                         | version is newer than the shown one (soundDialog)                       |
  * | inboxCloudflareAccess                   | state.json wins (one machine's tunnel/app/zone)                         |
+ * | firstRunSeen                            | per dialog: the higher counted version, else state.json's               |
  */
 function mergeMachineRecord(key: MachineStateKey, fromConfig: unknown, fromState: unknown): unknown {
   const a = plainRecord(fromConfig);
@@ -1392,6 +1402,7 @@ function mergeMachineRecord(key: MachineStateKey, fromConfig: unknown, fromState
   if (key === "inboxCloudflareAccess") {
     return Object.keys(b).length > 0 ? b : a;
   }
+  if (key === "firstRunSeen") return mergeFirstRunSeen(parseFirstRunSeen(a) ?? {}, parseFirstRunSeen(b) ?? {});
   const merged = mergeStamps(a, b) as Record<string, unknown>;
   if (key === "inboxTour") merged.notify_again = b.notify_again;
   if (key === "inboxAgentNotes") merged.auto = b.auto;
@@ -1889,6 +1900,36 @@ export function saveConfigIf(decide: (current: PlannotatorConfig) => Partial<Pla
   return saveConfigLocked(decide);
 }
 
+/**
+ * `POST /api/config`'s `permissionMode` on the plan servers (#1052): a known mode, saved to config.json with the other
+ * settings; anything else is left out and never fails the request (the store batches settings into one write).
+ */
+export function permissionModeToSave(body: unknown): PermissionMode | undefined {
+  return body && typeof body === "object" ? parsePermissionMode((body as { permissionMode?: unknown }).permissionMode) : undefined;
+}
+
+/**
+ * `POST /api/config`'s `firstRunSeen` (#1052): the one-time dialogs a browser saw, added to the ones kept (never
+ * replacing them: another browser's stay). Nothing well-formed, or nothing new: nothing is written. False only when a
+ * write did not land.
+ */
+export function saveFirstRunSeen(value: unknown): boolean {
+  const incoming = parseFirstRunSeen(value);
+  if (!incoming) return true;
+  try {
+    return saveConfigIf((current) => {
+      const kept = parseFirstRunSeen(current.firstRunSeen) ?? {};
+      // Per dialog the higher version seen stays (mergeFirstRunSeen): an older install never undoes a newer one's.
+      const next = mergeFirstRunSeen(kept, incoming);
+      if (Object.entries(next).every(([key, seen]) => kept[key] === seen)) return null;
+      return { firstRunSeen: next };
+    }) !== "failed";
+  } catch (e) {
+    process.stderr.write(`[plannotator] Warning: could not save the dialogs seen: ${e}\n`);
+    return false;
+  }
+}
+
 function saveConfigLocked(input: Partial<PlannotatorConfig> | ((current: PlannotatorConfig) => Partial<PlannotatorConfig> | null)): "saved" | "declined" | "failed" {
   let lockPath: string | null = null;
   let locked = false;
@@ -2021,6 +2062,8 @@ export function getServerConfig(
   conventionalComments?: boolean;
   conventionalLabels?: CCLabelConfig[] | null;
   quickLabels?: QuickLabelConfig[] | null;
+  firstRunSeen?: FirstRunSeen;
+  permissionMode?: PermissionMode;
   agentTerminalSide?: PlannotatorConfig["agentTerminalSide"];
   agentTerminalDefaultAgent?: string;
   agentSwitch?: AgentSwitchConfigValue;
@@ -2044,6 +2087,8 @@ export function getServerConfig(
   const agentToolEnv = parseAgentToolEnv();
   const agentToolHost = agentToolHostOf(agentToolIntegration);
   const annotateView = parseAnnotateView(cfg.annotateView);
+  const firstRunSeen = parseFirstRunSeen(cfg.firstRunSeen);
+  const permissionMode = parsePermissionMode(cfg.permissionMode);
   return {
     displayName: cfg.displayName,
     diffOptions: cfg.diffOptions,
@@ -2062,6 +2107,8 @@ export function getServerConfig(
     ...(cfg.conventionalComments !== undefined && { conventionalComments: cfg.conventionalComments }),
     ...(cfg.conventionalLabels !== undefined && { conventionalLabels: cfg.conventionalLabels }),
     ...(cfg.quickLabels !== undefined && { quickLabels: cfg.quickLabels }),
+    ...(firstRunSeen && { firstRunSeen }),
+    ...(permissionMode && { permissionMode }),
     ...(isAgentTerminalSide(cfg.agentTerminalSide) && { agentTerminalSide: cfg.agentTerminalSide }),
     ...(typeof cfg.agentTerminalDefaultAgent === "string" &&
       cfg.agentTerminalDefaultAgent !== "" && {
@@ -2730,13 +2777,23 @@ export function resolveInboxTool(
   return parseInboxToolEnv(env) ?? configuredInboxTool(config, host) ?? INBOX_TOOL_DEFAULTS[host];
 }
 
-/** config.inboxReminder for one host: the shared boolean, the host's own entry, or undefined. */
-export function configuredInboxReminder(config: PlannotatorConfig, host: InboxToolHost): boolean | undefined {
+/**
+ * config.inboxReminder for any host name: the shared boolean, the host's own
+ * entry, or undefined. ZCode's SessionStart hook is not an Inbox tool host but
+ * honors the same setting, so it reads the shared or `runtimes.zcode` value
+ * through here.
+ */
+export function configuredInboxReminderForHost(config: PlannotatorConfig, host: string): boolean | undefined {
   const value = config.inboxReminder;
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return parseConfigBoolean((value as Record<string, unknown>)[host]);
   }
   return parseConfigBoolean(value);
+}
+
+/** config.inboxReminder for one Inbox tool host. */
+export function configuredInboxReminder(config: PlannotatorConfig, host: InboxToolHost): boolean | undefined {
+  return configuredInboxReminderForHost(config, host);
 }
 
 /**

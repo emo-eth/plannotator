@@ -1,5 +1,5 @@
 diff --git a/apps/hook/server/inbox-call-caller.test.ts b/apps/hook/server/inbox-call-caller.test.ts
-index 5c487a2920..568a5b9e74 100644
+index 330027aed7..8d54e6f2c0 100644
 --- a/apps/hook/server/inbox-call-caller.test.ts
 +++ b/apps/hook/server/inbox-call-caller.test.ts
 @@ -16,7 +16,7 @@ const caller = (flag: string | null, env: Record<string, string>) => {
@@ -12,7 +12,7 @@ index 5c487a2920..568a5b9e74 100644
    expect(caller("ses-ops", { PLANNOTATOR_SESSION_TAG: "claude-code:ses-ops", OPENCODE: "1" })).toEqual({ host: "claude-code", session: "ses-ops", name: "Claude Code" });
  });
 diff --git a/apps/hook/server/inbox-call-command.test.ts b/apps/hook/server/inbox-call-command.test.ts
-index c7f31c91f0..c7f15985e6 100644
+index a7c80c2afe..19d4e54fd0 100644
 --- a/apps/hook/server/inbox-call-command.test.ts
 +++ b/apps/hook/server/inbox-call-command.test.ts
 @@ -347,7 +347,7 @@ describe("what a script gets", () => {
@@ -48,10 +48,10 @@ index c7f31c91f0..c7f15985e6 100644
      expect(caller(null, { QWEN_CODE_SESSION_ID: QWEN_SESSION, QWEN_CODE: "1" })).toEqual({ host: "qwen", session: QWEN_SESSION, name: "Qwen Code" });
 -    expect(caller(null, { PI_SESSION_ID: "s", OMPCODE: "1" })).toEqual({ host: "pi", session: "s", name: "Pi" });
 +    expect(caller(null, { PI_SESSION_ID: "s", PLANNOTATOR_SESSION_PROJECT: "pi:s:/gro-344-no-such-folder", OMPCODE: "1" })).toEqual({ host: "pi", session: "s", name: "Pi" });
-     expect(caller(null, { CLAUDECODE: "1" })).toBeNull();
-     // DeepSeek Harness: its marker beside its own session is its own shell; DSH_SHELL alone names no session.
-     expect(caller(null, { DSH_SHELL: "1", DSH_SESSION_ID: "session-s" })).toEqual({ host: "dsh", session: "session-s", name: "DeepSeek Harness" });
-@@ -456,7 +456,7 @@ describe("who is calling", () => {
+     expect(caller(null, { PLANNOTATOR_VIBE_SESSION: "7c2d9e10-4b3a-4f6e-8d21-0a1b2c3d4e5f", VIBE_SESSION: "1", VIBE_CLI: "rust" })).toEqual({
+       host: "mistral-vibe",
+       session: "7c2d9e10-4b3a-4f6e-8d21-0a1b2c3d4e5f",
+@@ -468,7 +468,7 @@ describe("who is calling", () => {
      expect(caller(null, { DSH_SHELL: "1", DSH_SESSION_ID: "session-s", GEMINI_CLI: "1" })).toBe("session_ambiguous");
      // The person's own terminal in DSH Web (DSH_SESSION_ID, no DSH_SHELL): no DSH session, so whoever runs there is themselves.
      expect(caller(null, { DSH_SESSION_ID: "session-s" })).toBeNull();
@@ -61,7 +61,7 @@ index c7f31c91f0..c7f15985e6 100644
      expect(caller(null, { DSH_SESSION_ID: "session-s", CODEX_THREAD_ID: CODEX_THREAD })).toEqual({ host: "codex", session: CODEX_THREAD, name: "Codex" });
      // A subagent's model shell: the session Plannotator's plugin names (its parent).
 diff --git a/apps/hook/server/inbox-call-command.ts b/apps/hook/server/inbox-call-command.ts
-index be0dab6abf..aedcdb3f08 100644
+index 84541c1413..1c35f7da15 100644
 --- a/apps/hook/server/inbox-call-command.ts
 +++ b/apps/hook/server/inbox-call-command.ts
 @@ -59,7 +59,7 @@ import { fetchPairedFile, type PairedCall } from "./inbox-call-fetch";
@@ -73,7 +73,7 @@ index be0dab6abf..aedcdb3f08 100644
  
  /** One request never waits longer: a wedged Inbox must not hang a script. */
  const REQUEST_TIMEOUT_MS = 90_000;
-@@ -126,7 +126,13 @@ export function inboxCallerOf(flag: string | null, env: Record<string, string |
+@@ -128,7 +128,13 @@ export function inboxCallerOf(flag: string | null, env: Record<string, string |
    const variables: string[] = [];
    for (const variable of SESSION_VARIABLES) {
      // DSH_SESSION_ID names a session only in a DSH model shell (DSH_SHELL=1), where the plugin may name its parent.
@@ -148,10 +148,10 @@ index a4a28f89b5..838fc102fb 100644
      expect(await author(registry.port, fromPi.thread_id, 0)).toEqual({ kind: "agent", host: "pi", session: piSession, name: "Pi" });
  
 diff --git a/apps/hook/server/inbox-mcp-shim.ts b/apps/hook/server/inbox-mcp-shim.ts
-index 5c068c58c1..42dc006a9c 100644
+index 0fd2b1a652..453048d29b 100644
 --- a/apps/hook/server/inbox-mcp-shim.ts
 +++ b/apps/hook/server/inbox-mcp-shim.ts
-@@ -161,8 +161,11 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
+@@ -162,8 +162,11 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
    }
    const t3 = env[INBOX_T3_THREAD_ENV];
    if (isT3ThreadId(t3)) return { host: INBOX_T3_HOST, session: t3, name: INBOX_T3_NAME };
@@ -164,7 +164,7 @@ index 5c068c58c1..42dc006a9c 100644
    const codex = env.CODEX_THREAD_ID;
    if (isCodexThreadId(codex)) return { host: INBOX_CODEX_HOST, session: codex, name: INBOX_CODEX_NAME };
    const qwen = env[INBOX_QWEN_SESSION_ENV];
-@@ -186,6 +189,17 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
+@@ -187,6 +190,17 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
    return null;
  }
  
