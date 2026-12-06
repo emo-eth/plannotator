@@ -49,7 +49,7 @@ test("a moved note waiting for a cloud agent starts no run; a reply to it does",
     key_set_at: "2026-11-21T00:00:00.000Z",
     key_rejected_at: null,
   };
-  const agents = { list: () => [agent], agent: (session: string) => (session === CLOUD ? agent : null), homeRoot: () => null, markKeyRejected: () => {} } as unknown as InboxCloudAgents;
+  const agents = { list: () => [agent], agent: (session: string) => (session === CLOUD ? agent : null), homeRoot: () => null, ownedProjectId: () => project.id, markKeyRejected: () => {} } as unknown as InboxCloudAgents;
   const posted: string[] = [];
   const fakeFetch = (async (_url: string, init: { body: string }) => {
     posted.push(init.body);

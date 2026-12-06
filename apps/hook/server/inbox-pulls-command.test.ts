@@ -32,7 +32,7 @@ function standIn() {
   return { calls, entry: { port: server.port } as unknown as InboxRegistryEntry };
 }
 
-async function run(argv: string[], env: Record<string, string> = { PI_SESSION_ID: "pi-session-a" }) {
+async function run(argv: string[], env: Record<string, string> = { PI_SESSION_ID: "pi-session-a", PLANNOTATOR_SESSION_PROJECT: "pi:pi-session-a:/gro-344-no-such-folder" }) {
   const inbox = standIn();
   const out: string[] = [];
   const err: string[] = [];

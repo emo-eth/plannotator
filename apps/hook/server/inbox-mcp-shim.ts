@@ -68,6 +68,9 @@ import {
   INBOX_T3_HOST,
   INBOX_T3_NAME,
   INBOX_T3_THREAD_ENV,
+  INBOX_VIBE_HOST,
+  INBOX_VIBE_NAME,
+  INBOX_VIBE_SESSION_ENV,
   INBOX_WAKING_HOSTS,
   codexThreadOfCall,
   inboxId,
@@ -88,13 +91,14 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
-const FILLED_TOOLS = new Set(["send_message", "read_thread", "submit_guide", "card", "steps", "thread_pulls", "routine", "resolve_message"]);
+const FILLED_TOOLS = new Set(["send_message", "read_thread", "submit_guide", "card", "steps", "thread_pulls", "routine", "resolve_message", "rename_thread"]);
 /**
- * The filled tools that take no project: thread steps name their thread, and resolve_message its message (their
- * schemas are strict, so no `project_path`). resolve_message takes the session only with `moved_to` (a plain
- * archive is sent untouched, as an older Inbox's strict schema takes it), never an author.
+ * The filled tools that take no project: thread steps name their thread, resolve_message its message, and
+ * rename_thread its thread (their schemas are strict, so no `project_path`). resolve_message takes the session only
+ * with `moved_to` (a plain archive is sent untouched, as an older Inbox's strict schema takes it), never an author;
+ * rename_thread takes the session (a new name routes for that session) and no author (its schema has no `agent_name`).
  */
-const NO_PROJECT_TOOLS = new Set(["steps", "resolve_message"]);
+const NO_PROJECT_TOOLS = new Set(["steps", "resolve_message", "rename_thread"]);
 /** The tools that take the project but no session: search (its schema is strict, so no `agent_session`). */
 const PROJECT_ONLY_TOOLS = new Set(["search"]);
 /** The tools that record an author, and so take `agent_host` / `agent_name` (their schemas are strict). A card records who made and moved it; a thread's PRs, who added each. */
@@ -125,6 +129,8 @@ export interface InboxHostSession {
  * `isT3ThreadId`); then
  * `PI_SESSION_ID`, which Pi sets on each bash tool call; then
  * `CODEX_THREAD_ID`, which Codex sets in the commands its shell runs; Qwen's;
+ * `PLANNOTATOR_VIBE_SESSION`, which the Inbox puts only in the env of the MCP
+ * server of a Mistral Vibe session it launched (inbox-launch-vibe.ts);
  * last `DSH_SESSION_ID`, DeepSeek Harness's, only beside `DSH_SHELL=1` (its
  * MCP client strips every `DSH_*` variable, so this is a DSH model shell's
  * `plannotator inbox call`). Anything
@@ -156,14 +162,19 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
   }
   const t3 = env[INBOX_T3_THREAD_ENV];
   if (isT3ThreadId(t3)) return { host: INBOX_T3_HOST, session: t3, name: INBOX_T3_NAME };
+  // PI_SESSION_ID alone is not enough (GRO-344, fork): Oh My Pi sets it in every bash call, with or without
+  // Plannotator. It counts only beside the Pi extension's own PLANNOTATOR_SESSION_PROJECT for that same session
+  // (`piInboxOptedIn`).
   const pi = env.PI_SESSION_ID;
-  if (isInboxSessionId(pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
+  if (isInboxSessionId(pi) && piInboxOptedIn(env, pi)) return { host: "pi", session: pi, name: INBOX_SESSION_HOST_NAMES.pi! };
   const codex = env.CODEX_THREAD_ID;
   if (isCodexThreadId(codex)) return { host: INBOX_CODEX_HOST, session: codex, name: INBOX_CODEX_NAME };
   const qwen = env[INBOX_QWEN_SESSION_ENV];
   if (isQwenSessionId(qwen)) return { host: INBOX_QWEN_HOST, session: qwen, name: INBOX_QWEN_NAME };
   const muse = env[INBOX_MUSE_SESSION_ENV];
   if (isInboxSessionId(muse)) return { host: INBOX_MUSE_HOST, session: muse, name: INBOX_MUSE_NAME };
+  const vibe = env[INBOX_VIBE_SESSION_ENV];
+  if (isInboxSessionId(vibe)) return { host: INBOX_VIBE_HOST, session: vibe, name: INBOX_VIBE_NAME };
   // DeepSeek Harness sets DSH_SESSION_ID with DSH_SHELL=1 in every model shell. Only there: the person's own
   // terminal in DSH Web gets DSH_SESSION_ID without DSH_SHELL, and whatever runs in it is not that session.
   // Last, and only when no other agent's marker is there: every process started from a DSH shell inherits
@@ -177,6 +188,17 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
     if (isInboxSessionId(dsh)) return { host: INBOX_DSH_HOST, session: dsh, name: INBOX_SESSION_HOST_NAMES[INBOX_DSH_HOST]! };
   }
   return null;
+}
+
+/**
+ * Whether Pi session `session` opted in to the Inbox (GRO-344, fork): Plannotator's Pi extension registered its
+ * Inbox tool in it (`inboxTool.pi` or PLANNOTATOR_INBOX_TOOL on, the Inbox turned on), and so exports
+ * `PLANNOTATOR_SESSION_PROJECT` as `pi:<session>:<folder>` before each bash call. A bare PI_SESSION_ID, which
+ * Oh My Pi sets for every session, is not opt-in.
+ */
+export function piInboxOptedIn(env: Record<string, string | undefined>, session: string): boolean {
+  const project = inboxSessionProjectFromEnv(env);
+  return project !== null && project.host === "pi" && project.session === session;
 }
 
 export const INBOX_DSH_HOST = "dsh";
@@ -688,8 +710,13 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
       Accept: "application/json, text/event-stream",
     };
     const envelopeVersion = (outgoing.params?._meta as Record<string, unknown> | undefined)?.[PROTOCOL_VERSION_META_KEY];
-    if (typeof envelopeVersion === "string") headers["MCP-Protocol-Version"] = envelopeVersion;
-    else if (negotiatedVersion && outgoing.method !== "initialize") headers["MCP-Protocol-Version"] = negotiatedVersion;
+    if (typeof envelopeVersion === "string") {
+      headers["MCP-Protocol-Version"] = envelopeVersion;
+      if (isRequest) {
+        headers["Mcp-Method"] = outgoing.method!;
+        if (outgoing.method === "tools/call" && typeof outgoing.params?.name === "string") headers["Mcp-Name"] = outgoing.params.name;
+      }
+    } else if (negotiatedVersion && outgoing.method !== "initialize") headers["MCP-Protocol-Version"] = negotiatedVersion;
 
     let response: Response;
     try {
