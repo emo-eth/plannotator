@@ -12,6 +12,7 @@ import {
   inboxSectionWaitsOnPerson,
   type InboxCardColumn,
   type InboxCardHistoryEntry,
+  type InboxCardPriority,
   type InboxCardRef,
   type InboxCardWire,
   type InboxInitiative,
@@ -26,11 +27,12 @@ import { fullTime, whenTime } from '../format';
 import { AuthorMark, Icon } from '../icons';
 import { Tip } from '../components/Tip';
 import { inboxUrl } from '../inboxUrl';
-import { useInboxTextSize } from '../textSize';
+import { useInboxTypeKey } from '../inboxFont';
 import { clearCardTop, fitCardTop } from './cardTopFit';
 import { OnceButton } from './OnceButton';
 import { RefMarkIcon } from './RefMark';
 import { CardInitiativeMenu } from './BoardFilter';
+import { CardPriorityMenu } from './PriorityMark';
 import { cardAge, cardFoot, cardYou, columnChoices, historyWords, refState, sentTo, youThread } from './model';
 import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 
@@ -79,6 +81,7 @@ export interface CardPanelProps {
    */
   initiatives?: readonly InboxInitiative[];
   onInitiative?: (initiative: string | null) => void;
+  onPriority?: (priority: InboxCardPriority | null) => void;
 }
 
 /**
@@ -148,7 +151,7 @@ export function CardPanel(props: CardPanelProps) {
   const creatable = threadAt === null && card.column !== 'dropped' && (agent !== null || props.canAsk);
   // A phone's top bar gives way so it stays on one line (cardTopFit.ts): the thread action's icon alone, then the way back's chevron alone.
   const topRef = useRef<HTMLDivElement>(null);
-  const textSize = useInboxTextSize();
+  const textSize = useInboxTypeKey();
   const topSig = [phone, card.column, sent !== null, threadAt, creatable, you !== null, textSize].join('|');
   const topFittedFor = useRef('');
   const fitTopRef = useRef<(force?: boolean) => void>(() => {});
@@ -254,6 +257,12 @@ export function CardPanel(props: CardPanelProps) {
             <>
               <span className="ib-tdot" aria-hidden="true" />
               <CardInitiativeMenu initiatives={liveInitiatives} value={card.initiative ?? null} onPick={props.onInitiative} />
+            </>
+          )}
+          {props.onPriority && (
+            <>
+              <span className="ib-tdot" aria-hidden="true" />
+              <CardPriorityMenu card={card} onPick={props.onPriority} />
             </>
           )}
         </div>

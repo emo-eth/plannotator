@@ -96,8 +96,10 @@ export const SITE_GUARDS = [
 export const KNOWN_TOP = [
   'apps', 'packages', 'scripts', 'tests', 'build', 'docs', 'adr', 'spec', 'bin', 'patches', 'vendor', '.github', '.agents',
   '.claude-plugin', '.factory-plugin', '.product', '.adr-dir', '.gitignore', '.gitattributes', '.gitleaks.toml', '.semgrep.yml', '.semgrepignore',
-  'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md', 'SECURITY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'bun.lock', 'bunfig.toml',
+  'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md', 'README.zh-CN.md', 'README.vi.md', 'SECURITY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'bun.lock', 'bunfig.toml',
   'openpackage.yml', 'package.json',
+  // Fork only (emo-eth/plannotator, PATCH.md ci-picker-knows-patch-records): its patch record, read by no code or test.
+  'PATCH.md', '.patches',
 ];
 
 /** File kinds the graph handles: code, or data a test reaches by an import, a path string or its name. Any other kind runs everything. */
@@ -264,7 +266,8 @@ export const GATES: Record<string, Gate[]> = {
     { key: 'claude_code_mod', title: 'Claude Code mod (Windows)', paths: ['apps/hook/hooks/mod/**'] },
     {
       key: 'pi_runtime', title: 'Pi extension AI runtime (Windows)',
-      paths: ['apps/pi-extension/server/**', 'apps/pi-extension/vendor.sh', 'packages/ai/**', 'packages/server/agent-jobs*', 'packages/server/review-workspace*', 'packages/server/inbox-launch*', 'scripts/smoke-pi-extension-ai-runtime.ts'],
+      paths: ['apps/pi-extension/server/**', 'apps/pi-extension/vendor.sh', 'packages/ai/**', 'packages/server/agent-jobs*', 'packages/server/review-workspace*', 'packages/server/inbox-launch*', 'scripts/smoke-pi-extension-ai-runtime.ts',
+        'packages/server/browser*', 'packages/server/windows-system-programs*', 'tests/helpers/windows-browser-stub.ts', 'tests/helpers/windows-console-probe.ts'],
     },
     { key: 'install_cmd', title: 'install.cmd (Windows integration)', paths: ['scripts/install.cmd'] },
     { key: 'install_ps1', title: 'install.ps1 (Windows integration)', paths: ['scripts/install.ps1', 'scripts/check-data-dir-windows.ps1'] },
@@ -312,7 +315,7 @@ export const JOB_MAP: Record<string, Record<string, string>> = {
   'inbox-login-session.yml': { build: 'paths', 'login-session-macos': 'paths' },
   'relay.yml': { relay: 'paths' },
   'mobile-ios.yml': { ios: 'paths', 'ios-nightly': 'no-pr' },
-  'mobile-contract.yml': { contract: 'paths', ledger: 'paths' },
+  'mobile-contract.yml': { contract: 'paths' },
   'e2e-slice.yml': { plan: 'slice', slice: 'slice' },
   'inbox-e2e.yml': { head: 'label', build: 'label', plan: 'label', 'inbox-window-e2e': 'label', blame: 'label', 'full-ci': 'label' },
   'dast.yml': { 'passive-baseline': 'no-pr' },
@@ -884,17 +887,24 @@ export function plan(g: Graph, input: PlanInput): Plan {
     const rev = new Map<string, string[]>();
     const byLit = new Map<string, string[]>();
     const push = (m: Map<string, string[]>, k: string, v: string) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+    // A file that names a test file by its path (a lane list, an allowlist)
+    // reads that name, not what the test imports: it is reached when that test
+    // file itself changes, not when something the test reaches does.
+    const namedTest = new Map<string, string[]>();
     for (const [f, n] of Object.entries(g.graph)) {
-      for (const d of [...n.imports, ...n.refs]) push(rev, d, f);
+      for (const d of n.imports) push(rev, d, f);
+      for (const d of n.refs) push(TEST_RE.test(d) ? namedTest : rev, d, f);
       if (n.vendored) push(rev, n.vendored, f);
       for (const l of n.lits) push(byLit, l, f);
     }
     for (const [s, from] of [...seeds]) if (!CODE_RE.test(s)) for (const f of byLit.get(s.split('/').pop()!) ?? []) if (!seeds.has(f)) seeds.set(f, from);
+    const named = new Set(changes.map((c) => c.path));
     const via = new Map(seeds);
     const stack = [...seeds.keys()];
     while (stack.length) {
       const cur = stack.pop()!;
-      for (const d of rev.get(cur) ?? []) if (!via.has(d)) { via.set(d, via.get(cur)!); stack.push(d); }
+      const up = [...(rev.get(cur) ?? []), ...(named.has(cur) ? namedTest.get(cur) ?? [] : [])];
+      for (const d of up) if (!via.has(d)) { via.set(d, via.get(cur)!); stack.push(d); }
     }
     const changedSet = new Set(changes.map((c) => c.path));
     for (const t of all) {

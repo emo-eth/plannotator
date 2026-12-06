@@ -372,10 +372,12 @@ const ROUTINE_CREATE_OPTIONS = [
   "                      a subfolder). Default: your session's project, else this",
   "                      folder. Never home, / or a hidden folder.",
   "  --scratch           A new empty folder, made at the first run, instead.",
-  "  --agent <agent>     Who runs it: claude-code, codex, opencode or pi. Default: the",
-  "                      agent you are, when the Inbox knows which one you are. If",
-  "                      create answers 'validation_error: agent: …', ask the person",
-  "                      which agent runs it and pass that one. Never pick one yourself.",
+  "  --agent <agent>     Who runs it: claude-code, codex, opencode, pi,",
+  "                      oh-my-pi or mistral-vibe. Default: the agent you are,",
+  "                      when the Inbox knows which one you are. If create",
+  "                      answers 'validation_error: agent: …', ask the person",
+  "                      which agent runs it and pass that one. Never pick one",
+  "                      yourself.",
   "  --model <model>     The model it runs with. Default: the agent's own.",
   "  --effort <effort>   The reasoning effort it runs with. Default: the agent's own.",
   "  --file <path>       A file each run gets with its prompt. Repeat for more.",
@@ -721,6 +723,21 @@ export const INBOX_PROJECTS_USAGE = [
   "Run 'plannotator inbox --help' for when to use it.",
 ].join("\n");
 
+/** `plannotator inbox cloud-agents …` (inbox-cloud-agents-command.ts): which project each paired cloud agent owns (GRO-324). */
+export const INBOX_CLOUD_AGENTS_USAGE = [
+  "Usage:",
+  "  plannotator inbox cloud-agents [--json]",
+  "  plannotator inbox cloud-agents set <agent> <project> [--json]",
+  "  plannotator inbox cloud-agents clear <agent> [--json]",
+  "",
+  "Lists the paired cloud agents and the project each one owns, or sets it.",
+  "A person's reply in a thread of a project a cloud agent owns wakes that agent, whoever wrote the thread",
+  "or was addressed. Pairing sets its own place project; with none set, no project's replies wake it.",
+  "<agent>: its name or its session (cloud.…). <project>: a project's name or its id (prj_…).",
+  "A name that matches more than one is an error: use the session or the id.",
+  "stdout is the list and a text answer, or one JSON value with --json. Exit 0 ok, 1 refused or no Inbox, 2 bad usage.",
+].join("\n");
+
 /** What `plannotator inbox call` runs: the Inbox tool's actions. */
 export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
 
@@ -776,7 +793,8 @@ export const INBOX_CALL_USAGE = [
   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
   "",
   "Runs one Inbox action from a shell, so a script can make many fixes in one go.",
-  // `steps` and `routine` are left out: each is served only while the person has it on, and the guide names it then.
+  // `steps` and `routine` are left out: the guide names each while it is served (`routine` while the person has
+  // Routines on; `steps` always but code review only, since 2026-12-04), and these words stay as they were.
   `Actions: ${INBOX_CALL_ACTIONS.filter((action) => action !== "steps" && action !== "routine").join(", ")}. The JSON holds the action's fields, as in`,
   "'plannotator inbox --help'; - reads it from stdin (for PowerShell and for loops, where",
   "quoting JSON is painful). A stopped Inbox starts in the background.",
@@ -814,6 +832,7 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox projects [--json]",
   "  plannotator inbox projects combine <project id> --into <project id> [--json]",
   "  plannotator inbox projects undo <project id> [--json]",
+  "  plannotator inbox cloud-agents [set <agent> <project> | clear <agent>] [--json]",
   INBOX_ROWS_USAGE_LINE,
   "  plannotator inbox icon set <file> --request <id> [--json]",
   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
@@ -865,6 +884,9 @@ export const INBOX_COMMAND_USAGE = [
   "                                  (Codex, Qwen Code, T3 Code).",
   "  plannotator inbox projects      List the projects, combine one into another, undo a",
   "                                  combine: when the person asks to clean them up.",
+  "  plannotator inbox cloud-agents  Which project each paired cloud agent owns: a reply",
+  "                                  in its threads wakes it, whoever wrote the thread.",
+  "                                  set <agent> <project> | clear <agent>; --json.",
   "  plannotator inbox icon set      Hand back an animated agent icon, only when an Inbox",
   "                                  message asked you to (its request id starts ia_).",
   "  plannotator inbox call          Run one Inbox action from a script: JSON in, one JSON",
@@ -1055,7 +1077,7 @@ export const SUBCOMMAND_HELP: Record<string, string> = {
   theme: THEME_COMMAND_USAGE,
   review: [
     "Usage:",
-    "  plannotator review [--git | --gitbutler] [--base <ref>] [--diff-type <type>] [--local | --no-local] [--patch-file <path | ->] [--no-git-remote-check] [--title <text>] [--tailscale | --cloudflare-access] [--gate] [--json] [DIRECTORY | PR_URL]",
+    "  plannotator review [--git | --gitbutler] [--base <ref>] [--diff-type <type>] [--local | --no-local] [--patch-file <path | ->] [--no-git-remote-check] [--guide <id>] [--title <text>] [--tailscale | --cloudflare-access] [--gate] [--json] [DIRECTORY | PR_URL]",
     "",
     "Review local VCS changes or a GitHub, GitLab, Bitbucket Cloud or Forgejo / Gitea pull request in the browser.",
     "",
@@ -1077,6 +1099,8 @@ export const SUBCOMMAND_HELP: Record<string, string> = {
     "                stays what local refs resolve to; Fetch still works. Useful when",
     "                SSH auth costs a hardware-key touch. Also PLANNOTATOR_GIT_REMOTE_CHECK=0",
     "                or { \"gitRemoteCheck\": false } in the data dir's config.json.",
+    "  --guide <id>  Open the page on this saved guide (the id `plannotator guide import`",
+    "                prints). An id not saved for this review stops with an error.",
     "  --title <text>",
     "                Name the browser tab this, in place of \"<repo> · Code Review\"",
     "  --tailscale   Publish the loopback session over your tailnet via tailscale serve (HTTPS)",
@@ -1271,8 +1295,8 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
   if (!sub) return null;
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
   if (!(canonical in SUBCOMMAND_HELP)) return null;
-  // `inbox projects --help` (and rows, export, icon) is that command's own usage, not the whole guide.
-  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "rows" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
+  // `inbox projects --help` (and cloud-agents, rows, export, icon) is that command's own usage, not the whole guide.
+  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "cloud-agents" || args[1] === "rows" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
   return hasHelpFlag(args.slice(1)) ? canonical : null;
 }
 
