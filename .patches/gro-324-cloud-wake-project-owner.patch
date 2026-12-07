@@ -352,7 +352,7 @@ index 0000000000..8d5bcc932b
 +  }
 +}
 diff --git a/apps/hook/server/inbox-command.ts b/apps/hook/server/inbox-command.ts
-index d9653de08a..1531940ad1 100644
+index d9bb2117b6..a408ec6a0d 100644
 --- a/apps/hook/server/inbox-command.ts
 +++ b/apps/hook/server/inbox-command.ts
 @@ -99,6 +99,7 @@ import { runPermissionHook } from "./inbox-permission-hook";
@@ -363,7 +363,7 @@ index d9653de08a..1531940ad1 100644
  import { writeWholeToStdout } from "./write-whole-stdout";
  import { inboxStartTrace } from "./inbox-start-trace";
  import { inboxPairedRouteFetch } from "./inbox-call-command";
-@@ -959,6 +960,11 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
+@@ -961,6 +962,11 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
      process.exit(await runInboxProjectsCommand(args.slice(1), { json: assets.json === true, self: shellLine(selfCommand()), ensureRunning: () => ensureInboxRunning(dataDir), ...fetchRoute }));
    }
  
@@ -389,7 +389,7 @@ index 2ed146cfb9..20f58ff2cb 100644
  - **Claude Code routine:** the routine needs an API trigger. Tell the person: "In the routine on claude.ai/code: Edit, add an API trigger, Generate token. Then in Plannotator Settings, Cloud agents, press Add wake address and paste the Fire URL and the token." Routines cannot run more often than once an hour on a schedule, so the wake is the way.
  - **Grok Bot:** add a webhook trigger to the routine that does this work (if there is none, create a routine named "Plannotator Inbox" whose instruction is: "Follow https://plannotator.ai/inbox/cloud-agent.md, steps 1 to 5."). Then tell the person: "Open this routine in the Grok Bot desktop app, Webhook section. In Plannotator Settings, Cloud agents, press Add wake address and paste POST to and the key." Do not ask them to send you the key.
 diff --git a/apps/mobile/contract/parity/ledger.json b/apps/mobile/contract/parity/ledger.json
-index 900e379e26..35bece5bed 100644
+index 0c990aa503..cfded44ea8 100644
 --- a/apps/mobile/contract/parity/ledger.json
 +++ b/apps/mobile/contract/parity/ledger.json
 @@ -17726,6 +17726,7 @@
@@ -436,7 +436,7 @@ index 900e379e26..35bece5bed 100644
        "id": "undecided-window-api-inbox-coordinators",
        "title": "window:/api/inbox/coordinators",
 diff --git a/apps/mobile/contract/parity/surface.json b/apps/mobile/contract/parity/surface.json
-index 4b287fd61a..bd77473cb6 100644
+index 03ff059a46..250ba1eb7b 100644
 --- a/apps/mobile/contract/parity/surface.json
 +++ b/apps/mobile/contract/parity/surface.json
 @@ -241,6 +241,7 @@
@@ -447,7 +447,7 @@ index 4b287fd61a..bd77473cb6 100644
        "/api/inbox/cloud-agents/:id/remove",
        "/api/inbox/cloud-agents/:id/test",
        "/api/inbox/cloud-agents/:id/wake",
-@@ -1683,7 +1684,9 @@
+@@ -1685,7 +1686,9 @@
        "InboxRowLastSent.text",
        "InboxRowPriority.ask",
        "InboxRowPriority.at",
@@ -458,7 +458,7 @@ index 4b287fd61a..bd77473cb6 100644
        "InboxRowSnooze.until",
        "InboxRowUnsent.cant",
 diff --git a/docs/agent-guides/inbox-notifications-and-agents.md b/docs/agent-guides/inbox-notifications-and-agents.md
-index 36a14538e0..da7179d22c 100644
+index 61e6cf71e5..1a4cd0a67b 100644
 --- a/docs/agent-guides/inbox-notifications-and-agents.md
 +++ b/docs/agent-guides/inbox-notifications-and-agents.md
 @@ -368,20 +368,20 @@
@@ -471,9 +471,9 @@ index 36a14538e0..da7179d22c 100644
    - In the window: each paired agent is a live session (`pinCloud` in `inbox-sessions.ts`), session `cloud.<12 hex>`, labelled with its name, in its home (`homeRoot` in `inbox-cloud-agents.ts`: the project an older pairing chose, else its own place), for as long as it stays paired. Its host is its kind's (`INBOX_CLOUD_HOSTS`, `isInboxCloudHost`): `cloud-claude` (named "Claude Code routine", Claude Code's mark and rig), `cloud-grok` ("Grok Bot", Grok Bot's mark), `cloud-muse`, `cloud-hermes` ("Hermes Agent server", apart from the local Hermes plugin's "Hermes Agent") and `cloud-openclaw` ("OpenClaw server", apart from the local OpenClaw plugin's "OpenClaw") or `cloud` ("Cloud agent", a cloud). Hermes and OpenClaw here are one running on a server: they pair, read the same page and wake exactly like Other (any 2xx from the webhook counts as woken); only the name and mark differ, the marks being the `hermes` and `openclaw` glyphs in `TAB_GLYPHS` (`icons.tsx`), the same ones the local plugins use. New message's To lists it ("Grok Bot · Grok helper"), the sidebar's Agents shows it, the thread names it by the name its wakes carry. A removed agent's session reads `dead` (ended). These hosts are not in `INBOX_WAKING_HOSTS`: that list names agents that connect, and its wording reads it.
    - Grok Bot's mark (the owner, 2026-11-11: "Yes, with the glance animation"): `GrokBotIcon` in `packages/ui/components/icons/AgentIcons.tsx`, the "Meet Grok Bot" hero mark's two paths from https://x.ai/bot copied as served and cropped to the circle: a near-black circle with white eyes in light themes and a white circle with near-black eyes in dark ones (the owner, 2026-11-11), both real fills: the colours sit on the paths, and `.ib-gk-body, .am-gk-b` / `.ib-gk-eyes, .am-gk-e` in `inbox.css` make them white and near-black, and `.light` (the class the app puts on the root for a light theme, coloured ones included) turns them back. In the sidebar it is the `grok` rig (`agentFace/rigs.ts`, the same two paths as two parts; `agentFace/motion.ts` `grokRig`): still, and every 8 to 20 s (its own seed) the eyes glance to a side and back. No idle loop, blink or pointer-following; paused off screen and still under reduced motion, as every rig. The page itself animates the mark with its own script (path morphs), which is not copied; the glance is ours.
    - Muse by Meta (preset `muse`, host `cloud-muse`, named "Muse by Meta"). Meta documents no webhook, so it has no wake: pairing or `POST …/:session/wake` with an address answers `422 no_wake`, and its Wake address line says "Not needed: it checks for your messages itself." in place of the wake form and Send a test. Its one message points at its own page, `https://plannotator.ai/inbox/muse.md` (`INBOX_CLOUD_MUSE_PAGE`; source `apps/marketing/src/lib/inbox-muse.md`, uploaded by `deploy.yml` with the other two). The page has Muse install `plannotator`, keep the pairing string in a 0600 file (not Muse's credentials store, which asks for approval on each use), run `whoami`, keep `signal_url`, answer what already waits, then add a Hatch hook (Muse's runtime runs `~/hooks/scripts/plannotator-inbox.sh` every 10 s; it sources `$HATCH_HOOK_RUNTIME`, saves the signal before calling `wake`, and calls `silent` on no change or an unreachable signal). Hooks are undocumented by Meta (the page says so); only when the hook cannot be set up does Muse add a 5-minute scheduled task. Both start a turn with the same prompt: list threads, answer every `unread` one in the Inbox. The mark is a neutral drawn "M" (`ownMark` `cloud-muse`): Meta publishes no brand terms for Muse, so its logo is not used. Because nothing wakes it, it is a polling agent, as is any paired cloud agent of any kind with no wake address (the rule is the agent's own: no webhook set, `hasCloudWake`, not its host): its messages carry no `wakes` (`sessionWakes` in the door), its reads record delivery of a New message addressed to it, so it is not unread for it again (`recordOwnRead` through `store.setCloudPolling`), its connection says `polls: true`, and the thread shows the usual delivery line ("Saved for <name>. It sees it when it next reads this thread.", then "Delivered to <name>") instead of the wake line. An agent with a wake address keeps the wake line. Proof for a wake-less Other agent: `packages/server/inbox-agent-door.test.ts`. Proof: `apps/relay/test/muse.test.ts` (a stand-in Muse that runs the page's own shell blocks and hook script against a local relay: setup, one wake per reply, a dry run that writes nothing, the scheduled turn, Remove making the hook silent).
--  - The wake: a person's message for that session (New message, a reply in its thread) is POSTed with `Authorization: Bearer <key>`. A Claude routine gets `{ text }` only (`anthropic-version: 2023-06-01`); Grok Bot and Other get JSON with the same `text`, `thread: { id, subject, url }`, `still_open: { questions, actions }` and `messages: [{ id, at, body, files }]`. The text names the thread's subject, id and link (which opens only on the person's computer), what is still open and their words; files are named, never sent. At most 60 000 characters, cut with a note.
+-  - The wake: a person's message for that session (New message, a reply in its thread) is POSTed with `Authorization: Bearer <key>`. A Claude routine gets `{ text }` only (`anthropic-version: 2023-06-01`); Grok Bot and Other get JSON with the same `text`, `thread: { id, subject, url }`, `still_open: { questions, actions }` and `messages: [{ id, at, body, files }]`. The text names the thread's subject, id and link (which opens only on the person's computer), what is still open and their words; files are named, never sent. At most 60 000 characters, cut with a note. A coordinator's start or tell (experimental `coordinator`, `inbox-coordinator.md`; stored as a person-authored note with `coordinator_note`) is never passed off as the person's: the server hands each such item its approved notice (`coordinatorStartNotice` / `coordinatorTellNotice` from `packages/shared/inbox/coordinator-words.ts`, its agent named from its host, as a local agent's wake; core takes it in as `InboxCloudWakeItem.coordinator`, never importing shared), said before its words, and in the JSON as `messages[].coordinator`. A wake of only the coordinator's items starts "Plannotator Inbox: the person's coordinator wrote to you (<name>)." and heads them "The coordinator's message:" (or "The coordinator's <n> messages, oldest first:"); a wake that mixes the person's and the coordinator's keeps the person's first line and heading, with each coordinator item marked by its notice. A wake of only the person's words is unchanged, byte for byte (`packages/core/inbox-cloud.test.ts`).
 -  - The rules: at most one wake per thread per minute (`INBOX_CLOUD_WAKE_GAP_MS`); replies inside it are `held` and go together, oldest first. Each item's state is written on the message (`cloud_wake: { state, name, preset, at, next_at?, run_url?, status? }`, `InboxStore.recordCloudWake`) before the POST (`sending`) and after. Only a 200 is `started` (Other: any 2xx), recorded as the item's delivery with Claude's `claude_code_session_url` as `run_url`. No answer in 15 s (`INBOX_CLOUD_WAKE_TIMEOUT_MS`), a connection that broke mid-request, or a `sending` found at a start is `uncertain`, never sent again (a Claude routine has no idempotency key). A 5xx or no connection is `retrying` on the Codex backoff (30 s doubling to 10 min, and the minute is not spent); a 429 is `rate_limited` until its Retry-After (a minute when it gives none) for every thread of that agent; a 401 or 403 is `key_rejected`, said once on the agent (Settings asks for the new key; the held items go when it is saved); any other answer (a paused routine's 400, a 404) is `failed`, not tried again. Remove makes the agent's waiting items `unpaired`.
-+  - The wake: a person's message in a thread whose project the agent owns (`project_id`; set at pairing to its own place project; an agent with none owns nothing), written since it was set (`project_set_at`), is POSTed with `Authorization: Bearer <key>` — a New message addressed to it, a reply to it, and a reply to anyone else in that project's threads, whoever wrote the thread. A poster is never woken unless it owns the thread's project; a reply in a project nobody owns wakes no cloud agent, and one whose owner has no wake address wakes nobody. When such a reply was addressed to a cloud agent (a bot's own thread), it is logged once per thread per process ("no cloud agent owns project <name>; the reply in <thread> waits"); a reply to a local session is that session's to read, so nothing is logged for it. A reply from another linked computer's thread (a far wake) has no project here: it is the addressee's. A Claude routine gets `{ text }` only (`anthropic-version: 2023-06-01`); Grok Bot and Other get JSON with the same `text`, `thread: { id, subject, url }`, `still_open: { questions, actions }` and `messages: [{ id, at, body, files }]`. The text names the thread's subject, id and link (which opens only on the person's computer), what is still open and their words; files are named, never sent. At most 60 000 characters, cut with a note.
++  - The wake: a person's message in a thread whose project the agent owns (`project_id`; set at pairing to its own place project; an agent with none owns nothing), written since it was set (`project_set_at`), is POSTed with `Authorization: Bearer <key>` — a New message addressed to it, a reply to it, and a reply to anyone else in that project's threads, whoever wrote the thread. A poster is never woken unless it owns the thread's project; a reply in a project nobody owns wakes no cloud agent, and one whose owner has no wake address wakes nobody. When such a reply was addressed to a cloud agent (a bot's own thread), it is logged once per thread per process ("no cloud agent owns project <name>; the reply in <thread> waits"); a reply to a local session is that session's to read, so nothing is logged for it. A reply from another linked computer's thread (a far wake) has no project here: it is the addressee's. A Claude routine gets `{ text }` only (`anthropic-version: 2023-06-01`); Grok Bot and Other get JSON with the same `text`, `thread: { id, subject, url }`, `still_open: { questions, actions }` and `messages: [{ id, at, body, files }]`. The text names the thread's subject, id and link (which opens only on the person's computer), what is still open and their words; files are named, never sent. At most 60 000 characters, cut with a note. A coordinator's start or tell (experimental `coordinator`, `inbox-coordinator.md`; stored as a person-authored note with `coordinator_note`) is never passed off as the person's: the server hands each such item its approved notice (`coordinatorStartNotice` / `coordinatorTellNotice` from `packages/shared/inbox/coordinator-words.ts`, its agent named from its host, as a local agent's wake; core takes it in as `InboxCloudWakeItem.coordinator`, never importing shared), said before its words, and in the JSON as `messages[].coordinator`. A wake of only the coordinator's items starts "Plannotator Inbox: the person's coordinator wrote to you (<name>)." and heads them "The coordinator's message:" (or "The coordinator's <n> messages, oldest first:"); a wake that mixes the person's and the coordinator's keeps the person's first line and heading, with each coordinator item marked by its notice. A wake of only the person's words is unchanged, byte for byte (`packages/core/inbox-cloud.test.ts`).
 +  - The rules: at most one wake per thread per minute (`INBOX_CLOUD_WAKE_GAP_MS`); replies inside it are `held` and go together, oldest first. The sweep looks at a reply for the project's one owner (`store.pendingProjectReplies`: every person's message in the owner's projects, with the exclusions a delivery has — a moved note, a Ship stop line, a settled wake, a taken-back line, a scheduled run's line), never for the poster. Each item's state is written on the message (`cloud_wake: { state, name, preset, at, next_at?, run_url?, status? }`, `InboxStore.recordCloudWake`) before the POST (`sending`) and after. Only a 200 is `started` (Other: any 2xx), recorded as the item's delivery with Claude's `claude_code_session_url` as `run_url`. No answer in 15 s (`INBOX_CLOUD_WAKE_TIMEOUT_MS`), a connection that broke mid-request, or a `sending` found at a start is `uncertain`, never sent again (a Claude routine has no idempotency key). A 5xx or no connection is `retrying` on the Codex backoff (30 s doubling to 10 min, and the minute is not spent); a 429 is `rate_limited` until its Retry-After (a minute when it gives none) for every thread of that agent; a 401 or 403 is `key_rejected`, said once on the agent (Settings asks for the new key; the held items go when it is saved); any other answer (a paused routine's 400, a 404) is `failed`, not tried again. Remove makes the agent's waiting items `unpaired`.
    - The thread's line under the person's last message (`CloudWakeLine`, in place of the delivery line): "Woke Nightly fixer · run started · Open the run" (Grok Bot: "… · see Grok Bot's chat"), "Wakes Nightly fixer at 14:05, with your other replies since the last wake.", "Waking Nightly fixer…", "Nightly fixer did not answer in time. A run may have started; this is not sent again.", "Could not reach Nightly fixer (it answered 503). Trying again at 14:06.", "Nightly fixer is at its hourly limit. Next wake at 14:30.", "Nightly fixer refused its key. Nothing was started. Paste the new key" (a link to Settings → Remote devices), "Could not wake Nightly fixer: it was not found. Nothing was started.", "Not sent: Nightly fixer was removed."
    - Every device: the routes answer this computer and the owner over the tailnet. The phone's door has no settings route on its allowlist, so a paired phone cannot pair or test a cloud agent; it can write to one (compose and reply are on the door) and sees the same line.
@@ -487,7 +487,7 @@ index 36a14538e0..da7179d22c 100644
  - **Muse Code** (Meta's terminal coding agent; MCP only, no wake; every Muse fact in `packages/core/inbox-muse.ts`, from Meta's docs at dev.meta.ai/docs/muse-code read 2026-11-11, then checked against Muse Code 1.4.15 signed out on 2026-11-12).
    - Connection: the connect step writes the stdio entry into `$XDG_CONFIG_HOME/muse/settings.json` (`mcpServers`, as `muse mcp add` writes it, `type: "stdio"`, `mode: "optional"`; a file that still uses the older `mcp_servers` key gets the entry there, because Muse refuses a file with both (`ambiguous_user_key`); see "Connecting the agents on this computer" in `inbox-foundation.md`). Settings → Agents shows its row ("seen when it checks the Inbox; it can't be woken"), with no note: Muse's user rules file has no documented path. The harness picker's Muse Code tab shows `muse mcp add`. Muse starts user MCP servers only in a workspace it trusts, so an untrusted folder has no Inbox tools. It starts them with a cleared env (HOME, PATH, LANG, LOGNAME, SHELL, TERM, TMPDIR, USER and `MUSE_SESSION_ID`), so a `PLANNOTATOR_DATA_DIR` set in the person's shell does not reach the shim; an entry's own `env` does. Muse rewrites settings.json itself when a session starts (drops the default `type`, adds its own keys, no final newline), so uninstall cuts the entry alone instead of giving the bytes back.
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 237f164bb6..e5524704ff 100644
+index 1d5853eb12..5143321368 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -588,6 +588,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -782,10 +782,10 @@ index bf94ef97cd..fbf56c1c87 100644
      const named = await w.door(first.pairing.token, "send_message", { project: "Books", subject: "Close", body: "The quarter closes Friday." });
      const namedThread = named.result!.structuredContent!.thread_id as string;
 diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
-index 8e646ca363..99604ee6fb 100644
+index bc291c454f..1221ec460e 100644
 --- a/packages/server/inbox-cloud-agents.ts
 +++ b/packages/server/inbox-cloud-agents.ts
-@@ -34,6 +34,8 @@ export interface InboxCloudAgent {
+@@ -36,6 +36,8 @@ export interface InboxCloudAgent {
    url: string | null;
    key: string | null;
    project_id: string | null;
@@ -794,7 +794,7 @@ index 8e646ca363..99604ee6fb 100644
    created_at: string;
    key_set_at: string | null;
    key_rejected_at: string | null;
-@@ -62,7 +64,13 @@ export function readCloudAgents(dataDir: string): InboxCloudAgent[] {
+@@ -64,7 +66,13 @@ export function readCloudAgents(dataDir: string): InboxCloudAgent[] {
    try {
      const file = JSON.parse(readFileSync(path, "utf8")) as Partial<CloudAgentsFile>;
      return (Array.isArray(file.agents) ? file.agents : []).filter(
@@ -809,7 +809,7 @@ index 8e646ca363..99604ee6fb 100644
      );
    } catch {
      return [];
-@@ -157,13 +165,29 @@ export function createInboxCloudAgents(options: {
+@@ -159,13 +167,29 @@ export function createInboxCloudAgents(options: {
  
    const chosen = (agent: InboxCloudAgent): InboxProject | null => (agent.project_id ? store.project(store.canonicalProjectId(agent.project_id)) : null);
  
@@ -842,7 +842,7 @@ index 8e646ca363..99604ee6fb 100644
    const homeRoot = (agent: InboxCloudAgent): string => chosen(agent)?.root ?? placeRoot(agent);
  
    const home = (agent: InboxCloudAgent): InboxProject => chosen(agent) ?? store.ensureProject({ name: agent.name, root: placeRoot(agent) });
-@@ -179,6 +203,33 @@ export function createInboxCloudAgents(options: {
+@@ -181,6 +205,33 @@ export function createInboxCloudAgents(options: {
      return agent;
    };
  
@@ -876,7 +876,7 @@ index 8e646ca363..99604ee6fb 100644
    const refuseWake = (preset: InboxCloudPreset): never => {
      throw new CloudAgentError("no_wake", `${INBOX_CLOUD_PRESET_NAMES[preset]} has no wake address: it checks for your messages itself.`, "url");
    };
-@@ -210,14 +261,19 @@ export function createInboxCloudAgents(options: {
+@@ -212,14 +263,19 @@ export function createInboxCloudAgents(options: {
      if (!inboxCloudPresetWakes(preset) && (body.url != null || body.key != null)) refuseWake(preset);
      const webhook = webhookOf(body, false);
      const at = now().toISOString();
@@ -898,7 +898,7 @@ index 8e646ca363..99604ee6fb 100644
        created_at: at,
        key_set_at: webhook ? at : null,
        key_rejected_at: null,
-@@ -267,6 +323,7 @@ export function createInboxCloudAgents(options: {
+@@ -269,6 +325,7 @@ export function createInboxCloudAgents(options: {
      const agent = agents.find((candidate) => candidate.session === session);
      if (!agent) return false;
      if (agent.device_id) options.devices?.()?.revoke(agent.device_id);
@@ -906,7 +906,7 @@ index 8e646ca363..99604ee6fb 100644
      save(agents.filter((candidate) => candidate.session !== session));
      return true;
    };
-@@ -310,9 +367,11 @@ export function createInboxCloudAgents(options: {
+@@ -312,9 +369,11 @@ export function createInboxCloudAgents(options: {
      home,
      homeRoot,
      homeName,
@@ -1168,10 +1168,10 @@ index e9a99a8e4c..54a61cb850 100644
    const fakeFetch = (async (_url: string, init: { body: string }) => {
      posted.push(init.body);
 diff --git a/packages/server/inbox-cloud-wake.ts b/packages/server/inbox-cloud-wake.ts
-index ac5fad14de..73af40ee8e 100644
+index 8d50b2a6ee..cc23e3edb4 100644
 --- a/packages/server/inbox-cloud-wake.ts
 +++ b/packages/server/inbox-cloud-wake.ts
-@@ -93,6 +93,19 @@ export function createInboxCloudWake(options: {
+@@ -106,6 +106,19 @@ export function createInboxCloudWake(options: {
      return latest;
    };
  
@@ -1191,7 +1191,7 @@ index ac5fad14de..73af40ee8e 100644
    const schedule = (due: number) => {
      if (stopped) return;
      if (nextDue !== null && nextDue <= due && timer) return;
-@@ -188,12 +201,34 @@ export function createInboxCloudWake(options: {
+@@ -202,12 +215,34 @@ export function createInboxCloudWake(options: {
      const list = agents.list();
      const sessions = new Set(list.map((agent) => agent.session));
      if (sessions.size === 0) return;
@@ -1230,7 +1230,7 @@ index ac5fad14de..73af40ee8e 100644
        // Each item's wake state for this agent: a message's, or, in a ghost thread (Swarm), this member's own (its tag's),
        // so a second cloud member's wake never overwrites the first one's. `wakeOf` reads the item as listed, `wakeNow` now.
        const wakeOf = (item: InboxMessage) => store.cloudWakeOf(item, session);
-@@ -201,36 +236,67 @@ export function createInboxCloudWake(options: {
+@@ -215,36 +250,67 @@ export function createInboxCloudWake(options: {
          const latest = store.message(item.id);
          return latest ? store.cloudWakeOf(latest, session) : null;
        };
@@ -1345,10 +1345,10 @@ index df27a6811a..b844d09068 100644
    const fetch = (async (url: string) => {
      posts.push(url);
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 2ba679a689..adff050e3e 100644
+index 2edbbe7fd4..dc9d2279e0 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -8304,7 +8304,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8348,7 +8348,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        }
        if (path === "/api/inbox/cloud-agents" || path.startsWith("/api/inbox/cloud-agents/")) {
          if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
@@ -1362,7 +1362,7 @@ index 2ba679a689..adff050e3e 100644
          if (path === "/api/inbox/cloud-agents" && req.method === "GET") return json({ ...cloudView(), available: await cloudGate.available(cloudAgents.list().length) });
          if (req.method !== "POST") return json({ error: "Use POST." }, 405);
          const body = await readBody(req);
-@@ -8314,19 +8319,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8358,19 +8363,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              const paired = await cloudAgents.pair(body);
              return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
            }
@@ -1499,7 +1499,7 @@ index 4ba89ed3ad..33a67bf185 100644
  
    /**
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index a6dda35bb3..95d8220739 100644
+index 5ccdc2f280..0ec0009954 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -102,6 +102,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx

@@ -35,6 +35,27 @@ describe('parseTableContent', () => {
     expect([buildCsv(table!.content), buildCsvFromRows(headers, rows)]).toEqual([csv, csv]);
   });
 
+  test('ignores body cells beyond the last header', () => {
+    const markdown = [
+      '| Name | Value |',
+      '| --- | --- |',
+      '| alpha | 1 |',
+      '| beta | 2 | extra |',
+    ].join('\n');
+    const table = parseMarkdownToBlocks(markdown).find((block) => block.type === 'table');
+    expect(table).toBeDefined();
+    expect(parseTableContent(table!.content)).toEqual({
+      headers: ['Name', 'Value'],
+      rows: [['alpha', '1'], ['beta', '2']],
+    });
+    expect(buildCsv(table!.content)).toBe('Name,Value\nalpha,1\nbeta,2');
+  });
+
+  test('keeps all cells in pipe-delimited blocks without a table delimiter row', () => {
+    const { rows } = parseTableContent('| Name |\n| alpha | extra |');
+    expect(rows).toEqual([['alpha', 'extra']]);
+  });
+
   test('keeps a literal pipe at the end of a header or body row without a closing delimiter', () => {
     const markdown = [
       String.raw`| Name | Value\|`,
@@ -51,9 +72,29 @@ describe('parseTableContent', () => {
     expect(buildCsv(table!.content)).toBe('Name,Value|\nalpha,A|\nbeta,B|');
   });
 
-  test('a closing delimiter after an even number of backslashes is still stripped', () => {
-    const { rows } = parseTableContent(['| Name | Value |', '| --- | --- |', String.raw`| alpha | A\\|`].join('\n'));
-    expect(rows).toEqual([['alpha', String.raw`A\\`]]);
+  // GitHub (cmark-gfm) reads any `|` right after a backslash as an escaped pipe,
+  // however many backslashes come before it, in the middle of a row and at its end.
+  // A cell's `\|` becomes `|`, so `A\\|x` keeps `A\|x` and renders "A|x".
+  test('a pipe after a backslash at the very end of a row stays in its cell, as in the middle', () => {
+    const markdown = [
+      '| Name | Value |',
+      '| --- | --- |',
+      String.raw`| alpha | B\\|`,
+      '| beta | plain |',
+      String.raw`| gamma | C\|`,
+      String.raw`| A\\|x | y |`,
+    ].join('\n');
+    const table = parseMarkdownToBlocks(markdown).find((block) => block.type === 'table');
+    expect(table).toBeDefined();
+    expect(parseTableContent(table!.content)).toEqual({
+      headers: ['Name', 'Value'],
+      rows: [
+        ['alpha', String.raw`B\|`],
+        ['beta', 'plain'],
+        ['gamma', 'C|'],
+        [String.raw`A\|x`, 'y'],
+      ],
+    });
   });
 
   test('an indented table keeps its header cells over their columns', () => {
