@@ -1499,7 +1499,7 @@ index 4ba89ed3ad..33a67bf185 100644
  
    /**
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 5ccdc2f280..0ec0009954 100644
+index 9258d993f0..03d03e2d2a 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -102,6 +102,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx

@@ -901,10 +901,10 @@ index ff9c7ee0b3..415d8653f5 100644
      }
      return { ...section, threads };
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 7681f53d74..1f51b62da6 100644
+index b18ba51f73..67203157ea 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -13263,6 +13263,9 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -13288,6 +13288,9 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  }
  .ib-tcomb { position: absolute; z-index: 15; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--primary); font-size: var(--ib-fs-12-5, 12.5px); font-weight: 550; white-space: nowrap; overflow: hidden; }
  .ib-tcomb[data-end] { justify-content: flex-end; }
@@ -914,7 +914,7 @@ index 7681f53d74..1f51b62da6 100644
  /* The empty thread panel while a row is carried (EmptyThreadPanel.tsx): the pane drop zone's tint, stronger under the
     pointer, and "Open here" in the reply box's drop label. */
  .ib-pempty[data-thread-drop="target"] { background-image: linear-gradient(color-mix(in oklch, var(--primary) 6%, transparent), color-mix(in oklch, var(--primary) 6%, transparent)); }
-@@ -13338,3 +13341,14 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -13363,3 +13366,14 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-sknf { position: relative; display: block; }
  .ib-sknf > .ib-namer-in { width: 100%; }
  .pn-inbox .ib-namer-in[data-skill] { color: var(--primary); }
@@ -2826,7 +2826,7 @@ index 064e5652d0..4ba89ed3ad 100644
        // See above.
      }
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 0db2573e33..5ccdc2f280 100644
+index 8de552d332..9258d993f0 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -326,6 +326,7 @@ packages/inbox/keyboardKeys.test.tsx
