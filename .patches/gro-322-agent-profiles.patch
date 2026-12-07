@@ -861,7 +861,7 @@ index a2e6d2a273..2ed146cfb9 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index 2dc0e8dc24..0b5389a8ee 100644
+index c5c2d1a67b..734cce8705 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -36,6 +36,7 @@ Off words are read in any case, with spaces around them ignored. Only from the r
