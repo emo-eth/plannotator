@@ -116,6 +116,7 @@ packages/inbox/coordinator/coordinatorOff.test.tsx
 packages/inbox/coordinator/coordinatorPeek.test.tsx
 packages/inbox/coordinator/coordinatorPresence.test.tsx
 packages/inbox/coordinator/coordinatorScreen.test.tsx
+packages/inbox/coordinator/coordinatorSentThread.test.tsx
 packages/inbox/coordinator/coordinatorSettings.test.tsx
 packages/inbox/coordinator/coordinatorStartedThread.test.tsx
 packages/inbox/coordinator/presenceClear.test.tsx
@@ -172,6 +173,8 @@ packages/inbox/thread/reconnectFoot.test.tsx
 packages/inbox/thread/reconnectHang.test.tsx
 packages/inbox/fileCommentsUnsaved.test.ts
 packages/inbox/components/FieldVoice.test.tsx
+packages/inbox/components/inboxLabelsCase.test.tsx
+packages/inbox/components/questionCardLabels.test.tsx
 packages/inbox/components/FieldVoiceShows.test.tsx
 packages/inbox/threadHeader.test.tsx
 packages/inbox/threadRename.test.tsx
@@ -183,6 +186,7 @@ packages/inbox/composeStartName.test.tsx
 packages/inbox/choiceLabels.test.tsx
 packages/inbox/pasteTarget.test.ts
 packages/inbox/seenOnSight.test.tsx
+packages/inbox/threadReturnPill.test.tsx
 packages/inbox/thread/newBelowWatch.test.ts
 packages/inbox/panes/twoSlots.test.tsx
 packages/inbox/panes/usePaneOpens.test.tsx
@@ -264,6 +268,7 @@ packages/inbox/runTrustHowto.test.tsx
 packages/inbox/runLineClone.test.tsx
 packages/inbox/runLineOrca.test.tsx
 packages/inbox/sessionLabelPicker.test.tsx
+packages/inbox/toPickerAntigravity.test.tsx
 packages/inbox/sessionLabels.test.tsx
 packages/inbox/scriptPosts.test.tsx
 packages/inbox/listHeaderCompose.test.tsx

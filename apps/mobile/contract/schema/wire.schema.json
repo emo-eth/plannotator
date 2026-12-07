@@ -1765,6 +1765,10 @@
                 }
               ]
             },
+            "turn_error": {
+              "type": "boolean",
+              "const": true
+            },
             "scratch": {
               "anyOf": [
                 {
@@ -3750,6 +3754,7 @@
     "InboxLaunchAgent": {
       "type": "string",
       "enum": [
+        "antigravity",
         "claude-code",
         "codex",
         "mistral-vibe",
@@ -4875,6 +4880,7 @@
             "kind": {
               "type": "string",
               "enum": [
+                "send",
                 "start",
                 "tell",
                 "watch"

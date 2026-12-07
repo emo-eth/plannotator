@@ -2690,6 +2690,7 @@ public struct InboxAgentLaunch: Codable, Hashable, Sendable {
   public var threadId: ThreadID
   public var started: Bool?
   public var run: InboxAgentLaunchRun?
+  public var turnError: Bool?
   public var scratch: String?
   public var inner: InboxLaunchInner?
   public var rex: Bool?
@@ -2699,13 +2700,14 @@ public struct InboxAgentLaunch: Codable, Hashable, Sendable {
   /// Fields this app does not know: kept, and written back when encoded.
   public var unknownFields: [String: JSONValue] = [:]
 
-  static let knownKeys: Set<String> = ["id", "thread_id", "started", "run", "scratch", "inner", "rex", "t3", "orca", "adopted"]
+  static let knownKeys: Set<String> = ["id", "thread_id", "started", "run", "turn_error", "scratch", "inner", "rex", "t3", "orca", "adopted"]
 
-  public init(id: String, threadId: ThreadID, started: Bool? = nil, run: InboxAgentLaunchRun? = nil, scratch: String? = nil, inner: InboxLaunchInner? = nil, rex: Bool? = nil, t3: Bool? = nil, orca: Bool? = nil, adopted: Bool? = nil, unknownFields: [String: JSONValue] = [:]) {
+  public init(id: String, threadId: ThreadID, started: Bool? = nil, run: InboxAgentLaunchRun? = nil, turnError: Bool? = nil, scratch: String? = nil, inner: InboxLaunchInner? = nil, rex: Bool? = nil, t3: Bool? = nil, orca: Bool? = nil, adopted: Bool? = nil, unknownFields: [String: JSONValue] = [:]) {
     self.id = id
     self.threadId = threadId
     self.started = started
     self.run = run
+    self.turnError = turnError
     self.scratch = scratch
     self.inner = inner
     self.rex = rex
@@ -2721,6 +2723,7 @@ public struct InboxAgentLaunch: Codable, Hashable, Sendable {
     self.threadId = try c.decode(ThreadID.self, forKey: WireKey("thread_id"))
     self.started = try c.decodeIfPresent(Bool.self, forKey: WireKey("started"))
     self.run = try c.decodeIfPresent(InboxAgentLaunchRun.self, forKey: WireKey("run"))
+    self.turnError = try c.decodeIfPresent(Bool.self, forKey: WireKey("turn_error"))
     self.scratch = try c.decodeIfPresent(String.self, forKey: WireKey("scratch"))
     self.inner = try c.decodeIfPresent(InboxLaunchInner.self, forKey: WireKey("inner"))
     self.rex = try c.decodeIfPresent(Bool.self, forKey: WireKey("rex"))
@@ -2736,6 +2739,7 @@ public struct InboxAgentLaunch: Codable, Hashable, Sendable {
     try c.encode(self.threadId, forKey: WireKey("thread_id"))
     try c.encodeIfPresent(self.started, forKey: WireKey("started"))
     try c.encodeIfPresent(self.run, forKey: WireKey("run"))
+    try c.encodeIfPresent(self.turnError, forKey: WireKey("turn_error"))
     try c.encodeIfPresent(self.scratch, forKey: WireKey("scratch"))
     try c.encodeIfPresent(self.inner, forKey: WireKey("inner"))
     try c.encodeIfPresent(self.rex, forKey: WireKey("rex"))
@@ -5498,6 +5502,7 @@ public enum InboxInlineImageCaptured: Codable, Hashable, Sendable, RawRepresenta
 
 /// From `packages/core/inbox-types.ts`.
 public enum InboxLaunchAgent: Codable, Hashable, Sendable, RawRepresentable {
+  case antigravity
   case claudeCode
   case codex
   case mistralVibe
@@ -5507,10 +5512,11 @@ public enum InboxLaunchAgent: Codable, Hashable, Sendable, RawRepresentable {
   /// A value this app does not know (a newer Inbox).
   case unknown(String)
 
-  public static let known: [InboxLaunchAgent] = [.claudeCode, .codex, .mistralVibe, .ohMyPi, .opencode, .pi]
+  public static let known: [InboxLaunchAgent] = [.antigravity, .claudeCode, .codex, .mistralVibe, .ohMyPi, .opencode, .pi]
 
   public init(rawValue: String) {
     switch rawValue {
+    case "antigravity": self = .antigravity
     case "claude-code": self = .claudeCode
     case "codex": self = .codex
     case "mistral-vibe": self = .mistralVibe
@@ -5523,6 +5529,7 @@ public enum InboxLaunchAgent: Codable, Hashable, Sendable, RawRepresentable {
 
   public var rawValue: String {
     switch self {
+    case .antigravity: return "antigravity"
     case .claudeCode: return "claude-code"
     case .codex: return "codex"
     case .mistralVibe: return "mistral-vibe"
@@ -7260,16 +7267,18 @@ public struct InboxMessageWireCoordinatorNote: Codable, Hashable, Sendable {
 }
 
 public enum InboxMessageWireCoordinatorNoteKind: Codable, Hashable, Sendable, RawRepresentable {
+  case send
   case start
   case tell
   case watch
   /// A value this app does not know (a newer Inbox).
   case unknown(String)
 
-  public static let known: [InboxMessageWireCoordinatorNoteKind] = [.start, .tell, .watch]
+  public static let known: [InboxMessageWireCoordinatorNoteKind] = [.send, .start, .tell, .watch]
 
   public init(rawValue: String) {
     switch rawValue {
+    case "send": self = .send
     case "start": self = .start
     case "tell": self = .tell
     case "watch": self = .watch
@@ -7279,6 +7288,7 @@ public enum InboxMessageWireCoordinatorNoteKind: Codable, Hashable, Sendable, Ra
 
   public var rawValue: String {
     switch self {
+    case .send: return "send"
     case .start: return "start"
     case .tell: return "tell"
     case .watch: return "watch"
