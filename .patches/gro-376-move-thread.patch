@@ -295,10 +295,10 @@ index d2771e82df..b117b3c952 100644
        "name": "POST threads/:id/remove-agent",
        "method": "POST",
 diff --git a/apps/mobile/contract/generated/swift/Wire.swift b/apps/mobile/contract/generated/swift/Wire.swift
-index 2518e99c28..7cea026ea3 100644
+index f8cf19205e..80b75d1dfb 100644
 --- a/apps/mobile/contract/generated/swift/Wire.swift
 +++ b/apps/mobile/contract/generated/swift/Wire.swift
-@@ -14164,6 +14164,8 @@ public enum DoorRoutes {
+@@ -14172,6 +14172,8 @@ public enum DoorRoutes {
    public static let postMessageHandoffUndo = DoorRoute(name: "POST messages/:id/handoff/undo", method: .post, path: "messages/{message}/handoff/undo", grant: .phone, needsToken: true, kind: .hold, key: .body, answer: .json, range: false, relay: true)
    /// `POST threads/:id/name`: the window's `/api/inbox/threads/{thread}/name`.
    public static let postThreadName = DoorRoute(name: "POST threads/:id/name", method: .post, path: "threads/{thread}/name", grant: .phone, needsToken: true, kind: .hold, key: .body, answer: .json, range: false, relay: true)
@@ -307,7 +307,7 @@ index 2518e99c28..7cea026ea3 100644
    /// `POST threads/:id/remove-agent`: the window's `/api/inbox/threads/{thread}/remove-agent`.
    public static let postThreadRemoveAgent = DoorRoute(name: "POST threads/:id/remove-agent", method: .post, path: "threads/{thread}/remove-agent", grant: .phone, needsToken: true, kind: .hold, key: .body, answer: .json, range: false, relay: true)
    /// `POST threads/:id/remove-agent/undo`: the window's `/api/inbox/threads/{thread}/remove-agent/undo`.
-@@ -14376,7 +14378,7 @@ public enum DoorRoutes {
+@@ -14384,7 +14386,7 @@ public enum DoorRoutes {
    public static let getUpdate = DoorRoute(name: "GET update", method: .get, path: "update", grant: .machine, needsToken: true, kind: .read, key: nil, answer: .json, range: false, relay: true)
    /// `POST update`.
    public static let postUpdate = DoorRoute(name: "POST update", method: .post, path: "update", grant: .machine, needsToken: true, kind: .hold, key: .body, answer: .json, range: false, relay: true)
@@ -316,7 +316,7 @@ index 2518e99c28..7cea026ea3 100644
  }
  
  /// The door's routes as requests: `Door.postThreadSeen(thread: id)`.
-@@ -14474,6 +14476,7 @@ public enum Door {
+@@ -14482,6 +14484,7 @@ public enum Door {
    public static func postMessageReopen(message: MessageID) -> DoorRequest { DoorRequest(route: DoorRoutes.postMessageReopen, path: "messages/\(segment(message.rawValue))/reopen") }
    public static func postMessageHandoffUndo(message: MessageID) -> DoorRequest { DoorRequest(route: DoorRoutes.postMessageHandoffUndo, path: "messages/\(segment(message.rawValue))/handoff/undo") }
    public static func postThreadName(thread: ThreadID) -> DoorRequest { DoorRequest(route: DoorRoutes.postThreadName, path: "threads/\(segment(thread.rawValue))/name") }
@@ -325,10 +325,10 @@ index 2518e99c28..7cea026ea3 100644
    public static func postThreadRemoveAgentUndo(thread: ThreadID) -> DoorRequest { DoorRequest(route: DoorRoutes.postThreadRemoveAgentUndo, path: "threads/\(segment(thread.rawValue))/remove-agent/undo") }
    public static func postMessageAction(message: MessageID, action: String) -> DoorRequest { DoorRequest(route: DoorRoutes.postMessageAction, path: "messages/\(segment(message.rawValue))/actions/\(segment(action))") }
 diff --git a/apps/mobile/contract/parity/ledger.json b/apps/mobile/contract/parity/ledger.json
-index cfded44ea8..d5f5ef0833 100644
+index e847ee6570..0b057cb510 100644
 --- a/apps/mobile/contract/parity/ledger.json
 +++ b/apps/mobile/contract/parity/ledger.json
-@@ -26120,6 +26120,34 @@
+@@ -26148,6 +26148,34 @@
        "ios": {
          "state": "not-started"
        }
@@ -364,7 +364,7 @@ index cfded44ea8..d5f5ef0833 100644
    ]
  }
 diff --git a/apps/mobile/contract/parity/surface.json b/apps/mobile/contract/parity/surface.json
-index 250ba1eb7b..58cdd41aa4 100644
+index 2235890623..a0a9f47a3e 100644
 --- a/apps/mobile/contract/parity/surface.json
 +++ b/apps/mobile/contract/parity/surface.json
 @@ -172,6 +172,7 @@
@@ -384,7 +384,7 @@ index 250ba1eb7b..58cdd41aa4 100644
        "/api/inbox/threads/:id/read",
        "/api/inbox/threads/:id/reask",
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index d29e83b29c..e957191137 100644
+index aaa80266e7..3d35254d62 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -294,6 +294,19 @@ export interface InboxProject {
@@ -407,7 +407,7 @@ index d29e83b29c..e957191137 100644
  /**
   * The repository a project's git `origin` names (#1840): its path on the
   * forge (`owner/repo`, or a GitLab `group/sub/project`) and the remote's host,
-@@ -4269,8 +4282,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4276,8 +4289,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * up/down on its threads only with it; a machine without it keeps one level.
   * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
   * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
@@ -514,10 +514,10 @@ index 9ee68b8623..a03bda488e 100644
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 67203157ea..0dfecaac2e 100644
+index fcb91382df..f6707411cc 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -13377,3 +13377,22 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -13370,3 +13370,22 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-mrow .ib-lm-tt[data-take="level"] > .ib-plevel, .ib-nrow .ib-l2 > .ib-lm-tt[data-take="level"] > .ib-plevel { margin-top: 1px; }
  .ib-pmi > .ib-plevel { margin-right: 2px; }
  .ib-zsub > .ib-plevel { margin-right: 4px; }
@@ -866,10 +866,10 @@ index 324c2b2f52..d1446aa14e 100644
    // A run starts, stops or opens a terminal now, and a secret's value is never written to the outbox: sent now from a
    // press in a window there, or not at all (inbox-run-routes.ts).
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index dc9d2279e0..ed8910c983 100644
+index 2a7b488300..f77431532c 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2129,6 +2129,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2136,6 +2136,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // A thread only a linked machine holds goes through the window's own forward (inbox-machines.ts).
      snoozeOnMachine: async (threadId, until) => (machines ? machines.snoozeThread(threadId, until) : null),
      renameOnMachine: async (threadId, input) => (machines ? machines.renameThread(threadId, input) : null),
@@ -877,7 +877,7 @@ index dc9d2279e0..ed8910c983 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -9225,6 +9226,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9233,6 +9234,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(store.renameThread(threadId, body.name));
        }
  
@@ -1273,10 +1273,10 @@ index dd94ceb110..1e05830966 100644
    keyTaken(key: string): boolean;
    /** A new project: its first line, written whole. */
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 33a67bf185..b44b9cbe7a 100644
+index 5c8a16e35d..584f94d7c5 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -240,7 +240,7 @@ import {
+@@ -241,7 +241,7 @@ import {
    type InboxThreadPullRef,
    type InboxThreadPullState,
  } from "@plannotator/core/inbox-types";
@@ -1285,7 +1285,7 @@ index 33a67bf185..b44b9cbe7a 100644
  import {
    inboxHashtags,
    inboxInitiativeBareName,
-@@ -1117,6 +1117,12 @@ export class InboxStore {
+@@ -1118,6 +1118,12 @@ export class InboxStore {
    private readonly replyDraftListeners = new Set<(threadId: string) => void>();
    /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
    private reloads = 0;
@@ -1298,7 +1298,7 @@ index 33a67bf185..b44b9cbe7a 100644
    /**
     * Counts every change to what the list rows read (`listRow`): each line applied, a question or annotation put
     * back, a reply draft saved or dropped, a re-read, the live sessions handed in. `listRows()` keeps its last
-@@ -1183,7 +1189,52 @@ export class InboxStore {
+@@ -1184,7 +1190,52 @@ export class InboxStore {
      } catch {
        // Best effort (Windows, a filesystem without modes).
      }
@@ -1351,7 +1351,7 @@ index 33a67bf185..b44b9cbe7a 100644
      this.seq = Math.max(this.seq, contents.seqFloor);
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
-@@ -4810,12 +4861,88 @@ export class InboxStore {
+@@ -4814,12 +4865,88 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -1441,7 +1441,7 @@ index 33a67bf185..b44b9cbe7a 100644
    private applyAndTell(line: InboxLine): void {
      this.apply(line);
      for (const listener of this.listeners) {
-@@ -7676,6 +7803,8 @@ export class InboxStore {
+@@ -7705,6 +7832,8 @@ export class InboxStore {
     * from disk, so what routes and lists next is exactly what a restart reads.
     */
    deleteThread(threadId: string): void {
@@ -1450,7 +1450,7 @@ index 33a67bf185..b44b9cbe7a 100644
      const root = this.messages.get(threadId);
      if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
      const project = this.projectsById.get(root.project_id);
-@@ -7710,6 +7839,9 @@ export class InboxStore {
+@@ -7739,6 +7868,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -1460,7 +1460,7 @@ index 33a67bf185..b44b9cbe7a 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -7719,6 +7851,56 @@ export class InboxStore {
+@@ -7748,6 +7880,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -1517,7 +1517,7 @@ index 33a67bf185..b44b9cbe7a 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -7799,49 +7981,7 @@ export class InboxStore {
+@@ -7828,49 +8010,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
@@ -3294,7 +3294,7 @@ index 0000000000..4ea6838486
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 30e7a57f45..8b51964f1a 100644
+index 37e1bf92ba..54173f3ab4 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -141,6 +141,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
@@ -3306,10 +3306,10 @@ index 30e7a57f45..8b51964f1a 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 03d03e2d2a..26404ff41f 100644
+index 75ca9740ba..8e2bd9d053 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -178,6 +178,7 @@ packages/inbox/components/questionCardLabels.test.tsx
+@@ -179,6 +179,7 @@ packages/inbox/components/questionCardLabels.test.tsx
  packages/inbox/components/FieldVoiceShows.test.tsx
  packages/inbox/threadHeader.test.tsx
  packages/inbox/threadRename.test.tsx
@@ -3344,10 +3344,10 @@ index b1452cd53c..29ece81b48 100644
    await shot(page, 'desktop-light-menu-open.png');
    await requestItem(page).click();
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 5143321368..4a04c01ea5 100644
+index 9b5c319188..79fd8c0e58 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
-@@ -368,6 +368,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+@@ -369,6 +369,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
  | `/api/inbox/threads/:id/mark-unread` | POST | `{ serverSession? }`: Mark unread (`store.markUnread`): the latest agent message is new again (the row goes to New, bold). On a thread marked read it ends the Mark read first, as `/unread` does (its set-aside questions reopen) but keeping a 👍, and the "reopened" note an agent that was told is owed waits out the Undo window; otherwise only the look moves and no message is written. `{ undo: true }`: its exact Undo (`store.undoMarkUnread`: the same Mark read, look and closed questions back; `{ thread, wrote }`, `wrote` false when there is nothing to put back exactly). `{ look_only: true }`: the look alone, a standing Mark read left (`store.takeLookBack`). Linked mark `unread-ends-read`; an older Inbox ignores both flags; either one not a boolean is `422 validation_error`. No write when the person's reply came after the latest agent message, or it is new already. `409 thread_resolved` on every archived thread. Same guards. Returns `{ thread: row, wrote, through_seq }`: `wrote` false means nothing changed; `through_seq` is the latest agent message, and `/seen` capped there is the exact Undo |
  | `/api/inbox/threads/:id/remove-agent` | POST | `{ serverSession?, session }`: remove an agent from the thread (approval "inbox-remove-agent-from-thread"; `store.removeFromThread`): an entry on the root's `removed`, so it gets no later reply, note or wake from the thread and leaves its participants until the person writes to it again. Nothing is sent and nobody is woken. A second press writes nothing. `422 validation_error` without `session`, `404 thread_not_found`, `422 not_in_thread`, `409 last_agent`. Same guards; door route, outbox `set`, mark `remove-agent` (see inbox-compose.md "Remove an agent from a thread"). Returns `{ thread_id, removal }` |
  | `/api/inbox/threads/:id/name` | POST | `{ serverSession?, name?: string, subject?: string, agent?: { session, host } }`. With `agent`, an agent's `rename_thread` of this machine's thread sent from a linked machine (`inbox-machines.ts` `renameThread`, mark `agent-rename`): `store.renameThreadByAgent` with `name`, `subject` or both, as that agent's rename; returns `{ thread_id, thread_name, subject, changed }`. Without it, `name` is required: (its ⋯ menu and its row's menu; `store.renameThread`): the root written again with the trimmed `thread_name` and `named_by: { kind: "person" }`, so the list, the bar, search, an agent's `read_thread` and its wake title say it. A thread that routes by name (an agent's) keeps every name it had in the routing index and gains the new one, so an agent's later `send_message` with the old `thread` or the new one joins it. `422 validation_error` for a name `checkInboxThreadName` refuses (empty, over 120 characters, a line break), `404 thread_not_found`, `409 thread_name_taken` when another open thread of the project has the name or still answers to it (with `thread_id` when exactly one does, its error naming it by the name it shows now). The same name writes nothing. Window guards; the door takes it from a phone and a linked machine's window (`threads/:id/name`, outbox kind `set`, mark `thread-name`). Bun only (the Inbox). Returns `{ thread_id, thread_name }` |
@@ -3356,10 +3356,10 @@ index 5143321368..4a04c01ea5 100644
  | `/api/inbox/messages/:id/ack` | POST | `{ serverSession?, ack?, reaction? }`: a reaction on any agent message, sent to the agent after the Undo window (a note delivered like a reply); on the thread's latest agent message with no person's reply after it it is 👍 Looks good plus Mark read, anywhere else a reaction on its own (the ack's `standalone: true`, no Mark read, not sent if a question waits when its window ends); none while a question or action item in the thread is open or picked (`409 question_open`); `ack: false` takes it back (and the Mark read it made). `reaction: { emoji, label? }` (the reaction tray's emoji, `422 validation_error` when not one emoji; `null`: 👍 again) is kept on the ack; on a message already marked, inside the Undo window, it changes only the emoji. The agent gets the emoji the window closed on, with its name (see "The reaction tray"). Same guards. Returns `{ message, thread: row }`; `422 ack_not_allowed`, `409 thread_resolved` (see "👍 Looks good"), `409 ack_sent` (another emoji after the window closed, or `ack: false` on one already delivered) |
  | `/api/inbox/messages/:id/actions/:key` | POST | `{ serverSession?, outcome: "done" \| "cant" \| "skip" \| null, note?, staged?, note_only? }`: an action item's Done (an optional note), Can't do it (a reason, required) or Skip (no reason). `staged: true` (the window, decision mode too): it waits in the person's reply draft and goes only with their Send (the reply's `actions`), no timer; `null` takes it back. `note_only` (a note typed under the marked row): changes nothing on an item taken back meanwhile. Without `staged` (the device door, an older window): sent to the agent as the person's reply once the Undo window passes; `null` inside the window is the Undo. Answers `{ questions }` (the message's questions and action items). `409 action_already_sent` / `action_closed`, `422 validation_error` (a question's key, a bad outcome, Can't do it without a reason). Window guards; on the device door (contract 7.63). See "Action items an agent needs you to go do" |
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 3415353623..91adcc45d3 100644
+index d08f42b4b5..c97f371d95 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -302,6 +302,7 @@
+@@ -303,6 +303,7 @@
    "inbox-thread-foot.spec.ts": 16,
    "inbox-thread-header.spec.ts": 26,
    "inbox-thread-links.spec.ts": 82,

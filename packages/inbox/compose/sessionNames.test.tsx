@@ -7,7 +7,7 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
  */
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act } from 'react';
@@ -23,7 +23,8 @@ const { setInboxAgents, withGivenNames } = (hasDom ? await import('../agentsList
 
 const PROJECT = { id: 'prj_h', name: 'harbor', root: '/home/charlie/projects/harbor' };
 const CLOUD = 'cloud.0123456789ab';
-const live = (session: string, host: string, label?: string, root?: string) => ({ session, host, started_at: '2026-12-07T09:40:00.000Z', last_seen_at: '2026-12-07T10:00:00.000Z', busy: false, idle_since: null, last_thread: null, ...(label ? { label } : {}), ...(root ? { root } : {}) });
+const STARTED = '2026-12-07T09:40:00.000Z';
+const live = (session: string, host: string, label?: string, root?: string) => ({ session, host, started_at: STARTED, last_seen_at: '2026-12-07T10:00:00.000Z', busy: false, idle_since: null, last_thread: null, ...(label ? { label } : {}), ...(root ? { root } : {}) });
 const agent = (session: string, over: Partial<InboxAgent> = {}): InboxAgent => ({
   id: session,
   session,
@@ -51,6 +52,7 @@ afterEach(() => {
   sheet?.remove();
   sheet = null;
   setInboxAgents?.(null);
+  setSystemTime();
 });
 
 function render(node: React.ReactNode) {
@@ -161,6 +163,8 @@ test.skipIf(!hasDom)("a named row's agent and project span the project and folde
 
 test.skipIf(!hasDom)('two named rows that would read the same say the end of their folders; a row that reads apart is as it was; the time reads alike in named and plain rows', async () => {
   const { folderTails } = await import('./ToPicker');
+  // "Now" is the moment the sessions started, so the time reads without a date on any day and in any time zone.
+  setSystemTime(new Date(STARTED));
   const projects: InboxComposeProject[] = [
     {
       project: PROJECT,
@@ -186,4 +190,42 @@ test.skipIf(!hasDom)('two named rows that would read the same say the end of the
   // As few folder names as tell them apart.
   expect([...folderTails(['/w/harbor', '/w/harbor-docs']).values()]).toEqual(['harbor', 'harbor-docs']);
   expect([...folderTails(['/a/one/harbor', '/a/two/harbor']).values()]).toEqual(['one/harbor', 'two/harbor']);
+});
+
+test.skipIf(!hasDom)("two named rows in two worktrees of one repository (one project root) say their worktree, and To says it too; the main checkout's row and rows that read apart are as they were", async () => {
+  const { composeToName } = await import('./toName');
+  const { apartTails } = await import('./sessionApart');
+  const { composeTargets } = await import('./model');
+  // As the sessions read sends them (inbox-compose.ts): the same root, `worktree` only in a linked worktree.
+  const crane = (session: string, worktree?: string, host = 'claude-code') => ({ ...live(session, host, 'Crane telemetry'), ...(worktree ? { worktree } : {}) });
+  const projects: InboxComposeProject[] = [{ project: PROJECT, sessions: [crane('ses_a', 'fix-a'), crane('ses_b', 'fix-b'), crane('ses_main'), crane('ses_codex', 'fix-c', 'codex'), { ...live('ses_docs', 'claude-code', 'Docs sidebar'), worktree: 'fix-d' }] }];
+  render(<ToPicker groups={composeGroups(projects, null)} selected={null} home="/home/charlie" phone={false} onPick={() => {}} onClose={() => {}} />);
+  const row = (session: string) => host!.querySelector<HTMLElement>(`[role="option"][data-compose-session="${session}"]`)!;
+  const after = (session: string) => row(session).querySelector('[data-compose-named-after]')?.textContent;
+  expect(after('ses_a')).toBe('Claude Code · harbor · fix-a');
+  expect(after('ses_b')).toBe('Claude Code · harbor · fix-b');
+  expect(row('ses_a').getAttribute('aria-label')).toStartWith('Crane telemetry, Claude Code in harbor, ~/projects/harbor, fix-a, started ');
+  expect(row('ses_b').getAttribute('aria-label')).toStartWith('Crane telemetry, Claude Code in harbor, ~/projects/harbor, fix-b, started ');
+  // The main checkout's twin has no worktree to say; another agent's and another name's rows read apart: unchanged.
+  for (const [session, words] of [['ses_main', 'Claude Code · harbor'], ['ses_codex', 'Codex · harbor'], ['ses_docs', 'Claude Code · harbor']] as const) {
+    expect(after(session)).toBe(words);
+    expect(row(session).querySelector('[data-compose-apart]')).toBeNull();
+    expect(row(session).getAttribute('aria-label')).toStartWith(`${session === 'ses_docs' ? 'Docs sidebar' : 'Crane telemetry'}, ${words.split(' · ')[0]} in harbor, ~/projects/harbor, started `);
+  }
+  // To, with one of the pair picked: its spoken name and its Tip say the worktree; the main checkout's say as before.
+  const targets = composeTargets(projects);
+  const tails = apartTails(targets, (t) => t.label ?? null);
+  const said = (session: string) => composeToName({ target: targets.find((t) => t.session === session)!, name: 'Crane telemetry', apart: tails.get(session) ?? null, machine: null, start: null, ended: null, loading: false });
+  expect(said('ses_a')).toBe('To: Crane telemetry, Claude Code in harbor, fix-a. Change');
+  expect(said('ses_main')).toBe('To: Crane telemetry, Claude Code in harbor. Change');
+  act(() => root!.render(<ToSessionWords target={targets[0]!} name="Crane telemetry" machine={null} apart={tails.get('ses_a')} />));
+  expect(host!.querySelector('[data-compose-detail]')?.textContent).toBe('· harbor');
+  const detail = host!.querySelector<HTMLElement>('[data-compose-detail]')!;
+  // Base UI opens on pointer rest (ui's Tooltip.dom.test.tsx); its popup is portaled to the body.
+  await act(async () => {
+    detail.dispatchEvent(new MouseEvent('mouseenter'));
+    detail.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+  });
+  await act(async () => await new Promise((resolve) => setTimeout(resolve, 900)));
+  expect(document.querySelector('[data-project-tip] .ib-tip-name')?.textContent).toBe('harbor · fix-a');
 });
