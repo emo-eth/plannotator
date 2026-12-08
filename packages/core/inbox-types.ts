@@ -1026,6 +1026,13 @@ export interface InboxMessage {
   /** On a person's reply sent from the thread's canvas (prototype): what they drew or selected, as the agent reads it. The body never holds it. */
   sketch?: InboxReplySketch;
   /**
+   * On a person's reply the store composed (`sendReply`): their own words as typed, apart from what the
+   * Send added (the answers, the still-open line, the action items, the comments' feedback, a quote's lead). Stored
+   * so the window draws the words without cutting the body; served on `GET /api/inbox/threads/:id` only, never in
+   * what an agent reads (the body is what agents get, unchanged). Absent from older replies: the window cuts the body.
+   */
+  own_words?: string;
+  /**
    * On a person's message written away from this computer (another device, the phone app, a linked computer), as the
    * server told it from the request (inbox-sent-from.ts). Rendered for the agent at read time; absent from this computer.
    */
@@ -4374,6 +4381,8 @@ export interface InboxComposeSession {
   runtime?: InboxAgentRuntime;
   /** Where it lives, as Rex confirmed it for this answer (`InboxAgentPlace`, never with `show`). Additive. */
   place?: InboxAgentPlace;
+  /** The linked git worktree of its project's repository it works in, by its folder's name ("fix-a"). Absent in the main checkout. Additive. */
+  worktree?: string;
   inbox_off?: true;
 }
 

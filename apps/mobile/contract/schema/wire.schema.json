@@ -2779,6 +2779,9 @@
         "place": {
           "$ref": "#/$defs/InboxAgentPlace"
         },
+        "worktree": {
+          "type": "string"
+        },
         "inbox_off": {
           "type": "boolean",
           "const": true
@@ -5290,6 +5293,9 @@
         },
         "sketch": {
           "$ref": "#/$defs/InboxReplySketch"
+        },
+        "own_words": {
+          "type": "string"
         },
         "sent_from": {
           "anyOf": [
