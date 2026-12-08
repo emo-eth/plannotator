@@ -1577,6 +1577,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   };
   /** Where a short `group/project!45` points: the project's remote host, or the person's GitLab when it has none (inbox-project-host.ts). */
   const projectRepoHost = createProjectRepoHost({ store, repos, gitlabHosts });
+  /** A project's own origin, host and path, as cached (no git): its github.com rows that are never read or posted to (#4700). */
+  const projectRemote = (projectId: string) => {
+    const project = store.project(projectId);
+    const repo = project ? repos.get(project.root) : null;
+    return repo?.host ? { host: repo.host, path: repo.display } : null;
+  };
   // Until the startup read of every project's origin has begun, an empty cache says nothing yet about Tidy's suggestions.
   let repoReadsBegun = false;
 
@@ -1608,6 +1614,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
       const project = store.project(projectId);
       return project ? (repos.get(project.root)?.host ?? null) : null;
     },
+    projectRemoteOf: projectRemote,
     onLiveChange: (threadIds) => {
       for (const listener of threadPullLiveListeners) listener(threadIds);
     },
@@ -5614,7 +5621,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     farConnection: (session) => farTags.connectionOf(session),
     store,
     serverSession,
-    resolveRoot: async (path) => (await projectRoots.resolveNamed(path)).root,
+    // The root, and the linked worktree a session works in (the To list tells two alike sessions apart by it).
+    resolveRoot: (path) => projectRoots.resolveNamed(path),
     outdatedOf: (host, plugin, folder) => {
       if (host === "claude-code") return claudeVerdicts.get({ loaded: plugin, folder });
       if (host === "pi") return piSessionOutdated(plugin, version, { pinned: piPinned() });
@@ -8447,7 +8455,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
           }
           const body = await readBody(req);
           if (checkServerSession(body, serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
-          const result = await postThreadDecisions(store, posting[1]!, { pull: body.pull, tz: body.tz }, { runtime: options.prRuntime ?? prCommandRuntime, version, destination: loadConfig().inboxDecisionsPostTo, signedIn: (cli) => readSignedInHosts(options.refRunner ?? refCliRunner, cli), agent: inboxAgentReads(req, fromDeviceDoor.has(req)) });
+          const result = await postThreadDecisions(store, posting[1]!, { pull: body.pull, tz: body.tz }, { runtime: options.prRuntime ?? prCommandRuntime, version, destination: loadConfig().inboxDecisionsPostTo, signedIn: (cli) => readSignedInHosts(options.refRunner ?? refCliRunner, cli), agent: inboxAgentReads(req, fromDeviceDoor.has(req)), projectRemoteOf: projectRemote });
           return json(result.status === 200 ? { serverSession, ...result.body } : result.body, result.status);
         }
       }
