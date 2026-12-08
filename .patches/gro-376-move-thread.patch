@@ -20,7 +20,7 @@ index e78069c4f8..6a6452fa4f 100644
  /**
   * Before saying something was never discussed (approved 2026-11-15): the MCP search tool's description and --help's
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index 62464446f0..1634b678bf 100644
+index 62464446f0..c9efe56458 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -358,6 +358,37 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -106,7 +106,7 @@ index 90ad303af7..214da58510 100644
    "                                  in its threads wakes it, whoever wrote the thread.",
    "                                  set <agent> <project> | clear <agent>; --json.",
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 97f4215ed2..7d5eec7ca4 100644
+index 97f4215ed2..29327b5d64 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -192,6 +192,12 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
@@ -2504,7 +2504,7 @@ index 0000000000..9db355b6d4
 +});
 diff --git a/packages/server/inbox-mcp-move.ts b/packages/server/inbox-mcp-move.ts
 new file mode 100644
-index 0000000000..35599c0e67
+index 0000000000..606957d9fe
 --- /dev/null
 +++ b/packages/server/inbox-mcp-move.ts
 @@ -0,0 +1,72 @@
@@ -3294,10 +3294,10 @@ index 0000000000..4ea6838486
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 30e7a57f45..7793b850ed 100644
+index 30e7a57f45..8b51964f1a 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -141,6 +142,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
+@@ -141,6 +141,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
  - Tests: `packages/inbox/reactEveryMessage.test.tsx` (DOM: the face on an earlier message, the strip in its slot reacting on that message, the right-click menu emoji first, a link and selected text keeping the browser's menu, a skill emoji's reply words and `skill_reaction`, its row drawn as a typed reply's on a desktop and a phone); `packages/core/inbox-skill-reaction.test.ts` (the shown body, the folded line, the list's preview); `packages/server/inbox-search-shown.test.ts` (the window's search row "🦃 /bro", the agents' index and read the body); `packages/inbox/copyMessage.test.tsx` (its copy).
  
  **Rename a thread** (the owner's decision, 2026-11-29; the item reads "Rename thread…", the owner's words). "Rename thread…" leads the Copy thread group in the thread's ⋯ (desktop and the phone's sheet, `components/CopyMenus.tsx`) and in its row's menu (`components/RowMenu.tsx`, which opens the thread first), wherever the thread's machine takes it (this Inbox, or a linked one with the mark `thread-name`; `data/actions/renameThread.ts`). It turns the bar's title into the project rename field (`ProjectNameField`, `thread/ThreadNameField.tsx`, the ask kept in `thread/threadRename.ts`): it holds the name (the heading when the thread has none), all selected; Enter saves, Escape or leaving the field cancels, an empty name is refused, the cap is a thread name's 120 characters; Enter and Escape put focus back on ⋯. A refused save (another open thread's name) keeps the field open and says why in the window's toast. Every reader of the name reads the root's `thread_name` and follows it, live through the stream (`data/apply/list.ts`): the row, the bar, Pinned, the Archived group, search, mentions, an agent's `read_thread` ("Name: …"), its thread list and its wake title. Notifications, the tab title and Decision mode's title show the subject, not the name. An agent's sidebar name does not follow (it is the agent's: its host label, which a launch set from the thread's name, or the thread name it first got). Routing: `inbox-compose.md`. Tests: `packages/shared/inbox/store-thread-rename.test.ts`, `packages/server/inbox-thread-rename-route.test.ts`, `packages/inbox/threadRename.test.tsx`.
@@ -3306,7 +3306,7 @@ index 30e7a57f45..7793b850ed 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 03d03e2d2a..9341a5ee46 100644
+index 03d03e2d2a..26404ff41f 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -178,6 +178,7 @@ packages/inbox/components/questionCardLabels.test.tsx
@@ -3356,10 +3356,10 @@ index 5143321368..4a04c01ea5 100644
  | `/api/inbox/messages/:id/ack` | POST | `{ serverSession?, ack?, reaction? }`: a reaction on any agent message, sent to the agent after the Undo window (a note delivered like a reply); on the thread's latest agent message with no person's reply after it it is 👍 Looks good plus Mark read, anywhere else a reaction on its own (the ack's `standalone: true`, no Mark read, not sent if a question waits when its window ends); none while a question or action item in the thread is open or picked (`409 question_open`); `ack: false` takes it back (and the Mark read it made). `reaction: { emoji, label? }` (the reaction tray's emoji, `422 validation_error` when not one emoji; `null`: 👍 again) is kept on the ack; on a message already marked, inside the Undo window, it changes only the emoji. The agent gets the emoji the window closed on, with its name (see "The reaction tray"). Same guards. Returns `{ message, thread: row }`; `422 ack_not_allowed`, `409 thread_resolved` (see "👍 Looks good"), `409 ack_sent` (another emoji after the window closed, or `ack: false` on one already delivered) |
  | `/api/inbox/messages/:id/actions/:key` | POST | `{ serverSession?, outcome: "done" \| "cant" \| "skip" \| null, note?, staged?, note_only? }`: an action item's Done (an optional note), Can't do it (a reason, required) or Skip (no reason). `staged: true` (the window, decision mode too): it waits in the person's reply draft and goes only with their Send (the reply's `actions`), no timer; `null` takes it back. `note_only` (a note typed under the marked row): changes nothing on an item taken back meanwhile. Without `staged` (the device door, an older window): sent to the agent as the person's reply once the Undo window passes; `null` inside the window is the Undo. Answers `{ questions }` (the message's questions and action items). `409 action_already_sent` / `action_closed`, `422 validation_error` (a question's key, a bad outcome, Can't do it without a reason). Window guards; on the device door (contract 7.63). See "Action items an agent needs you to go do" |
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 3415353623..beab0bb252 100644
+index 3415353623..91adcc45d3 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -302,6 +303,7 @@
+@@ -302,6 +302,7 @@
    "inbox-thread-foot.spec.ts": 16,
    "inbox-thread-header.spec.ts": 26,
    "inbox-thread-links.spec.ts": 82,
@@ -3367,3 +3367,16 @@ index 3415353623..beab0bb252 100644
    "inbox-thread-panel.spec.ts": 26,
    "inbox-thread-parity.spec.ts": 1,
    "inbox-thread-pull-review-line.spec.ts": 4,
+diff --git a/apps/hook/tests/register.test.ts b/apps/hook/tests/register.test.ts
+index b4664d4155..ea67245d13 100644
+--- a/apps/hook/tests/register.test.ts
++++ b/apps/hook/tests/register.test.ts
+@@ -646,7 +646,7 @@ describe('register', () => {
+     expect(w.tools.map((t) => t.name)).toEqual(['plannotator_inbox', 'plannotator'])
+     const registered = w.tools.find((t) => t.name === 'plannotator_inbox')
+     // Every action a real Inbox offers, in the contract's order (INBOX_TOOL_ACTIONS); `steps` is every agent's (2026-12-04).
+-    expect(registered?.inputSchema.properties.action.enum).toEqual(['send_message', 'read_thread', 'search', 'resolve_message', 'snooze_thread', 'rename_thread', 'thread_pulls', 'submit_guide', 'get_guide_brief', 'steps'])
++    expect(registered?.inputSchema.properties.action.enum).toEqual(['send_message', 'read_thread', 'search', 'resolve_message', 'snooze_thread', 'rename_thread', 'move_thread', 'thread_pulls', 'submit_guide', 'get_guide_brief', 'steps'])
+     expect(calls).toEqual([])
+     expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
+     expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])
