@@ -6,8 +6,9 @@
 // drop or reorder either line.
 import '@plannotator/ui/utils/math-eager';
 import '@plannotator/ui/utils/identity-tater';
+import { countToolbarAction, flushToolbarCounts } from '@plannotator/ui/utils/usageCount';
 import { primeImageSizes, type ImageSizes } from './components/image-diff/imageSizes';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { type Origin, getAgentName } from '@plannotator/shared/agents';
 import { ThemeProvider, useTheme } from '@plannotator/ui/components/ThemeProvider';
 import { TooltipProvider } from '@plannotator/ui/components/Tooltip';
@@ -26,6 +27,7 @@ import {
   readApprovalNotesAdvert,
   resolvePlatformDecisionAction,
   resolveReviewDecisionAction,
+  type GuideProseComment,
 } from './reviewDecision';
 import { useUpdateCheck } from '@plannotator/ui/hooks/useUpdateCheck';
 import { useUpdateToast } from '@plannotator/ui/hooks/useUpdateToast';
@@ -81,10 +83,12 @@ import { useResizablePanel } from '@plannotator/ui/hooks/useResizablePanel';
 import { useCodeAnnotationDraft, type CodeDraftMergeItems, type CodeDraftTargetState } from '@plannotator/ui/hooks/useCodeAnnotationDraft';
 import { useGitAdd } from './hooks/useGitAdd';
 import { useHasSavedGuides } from './hooks/guide/useHasSavedGuides';
+import { useOpenGuideFromUrl } from './hooks/guide/useOpenGuideFromUrl';
 import { generateId } from './utils/generateId';
 import { parseDiagramEngineUrls } from './utils/diagramEngine';
 import { parseSemDiffAdvert } from './semDiff/protocol';
 import { createSemDiffClient } from './semDiff/semDiffClient';
+import { createSemanticChoices } from './semDiff/semanticChoices';
 import { loadSemDiffWorker } from './semDiff/loadSemDiffWorker';
 import { readPowerUpRejected, writePowerUpRejected, type PowerUpConfig, type PowerUpStatus } from './semDiff/powerUp';
 import { PowerUpStatusSlot } from './semDiff/PowerUpStatusSlot';
@@ -137,6 +141,8 @@ import { isVSCodePanel } from '@plannotator/ui/utils/vscodePanel';
 import { createTokenTargetTracker, type TokenTargetHandler } from './utils/tokenTarget';
 import {
   EMPTY_NAV_HISTORY,
+  GUIDE_NAV_LOCATION,
+  focusAsHome,
   navigateBack,
   navigateForward,
   pushNavJump,
@@ -196,6 +202,7 @@ import { useReviewFileFilter } from './hooks/useReviewFileFilter';
 import { useAutoViewed } from './hooks/useAutoViewed';
 import { useGroupByKind } from './hooks/useGroupByKind';
 import type { AllFilesLineTarget, AllFilesOrder } from './components/AllFilesCodeView';
+import type { GuideRevealLines, GuideRevealTarget } from '@plannotator/guide-viewer/host';
 import { useReviewProgress } from './hooks/useReviewProgress';
 import { resolveDiffSwitchUnviews } from './utils/autoViewed';
 import { toggleAutoViewed } from './utils/autoViewedNotice';
@@ -207,6 +214,7 @@ import { DEMO_DIFF } from './demoData';
 import { ReviewLoadError } from './components/ReviewLoadError';
 import { diffLoadFailureFromResponse, diffLoadFailureInfo, diffLoadUnreachable, type DiffLoadFailureInfo } from './utils/diffLoadFailure';
 import { exportReviewFeedback, buildProseFeedback, commitShaFromMode } from './utils/exportFeedback';
+import { isContextAnnotation } from '@plannotator/core/external-annotation';
 import { newFileComment } from './utils/fileComment';
 import { parseDiffToFiles } from './utils/diffParser';
 import {
@@ -273,6 +281,7 @@ import { shouldRepairPanelPair } from './utils/panelPairRepair';
 import { resolvePanelView } from './utils/resolvePanelView';
 import { isCommitDiffType, resolveCommitExitDiff, type CommitViewRestoreTarget } from './utils/commitViewRestore';
 import { needsGuideHint, markGuideHintSeen } from './utils/guideIntro';
+import { shareFirstRunSeen } from '@plannotator/ui/utils/firstRunSeen';
 import { ExternalLineAnnotationComposer } from './components/ExternalLineAnnotationComposer';
 import type { PRMetadata, PRReviewAction } from '@plannotator/shared/pr-types';
 import type { PRDiffScope, PRDiffScopeOption, PRStackInfo, PRStackTree } from '@plannotator/shared/pr-stack';
@@ -683,7 +692,7 @@ const ReviewApp: React.FC = () => {
   // Guide-mode reveal channel (see ReviewStateContext.guideRevealFile): sidebar
   // jumps while the guide is open route here instead of mutating the hidden
   // dock. Cleared on guide close below so reopening doesn't replay the reveal.
-  const [guideRevealFile, setGuideRevealFile] = useState<{ path: string; token: number } | null>(null);
+  const [guideRevealFile, setGuideRevealFile] = useState<GuideRevealTarget | null>(null);
   // The top bar's place for an open guide's diff controls (GuideDiffControls):
   // the guide hides the dock and with it the dock strip's controls.
   const [guideBarSlot, setGuideBarSlot] = useState<HTMLElement | null>(null);
@@ -696,10 +705,11 @@ const ReviewApp: React.FC = () => {
     setGuideRevealFile(null);
   }, [guideOpen, activeGuideJobId]);
   // Reveal entry point for jumps originating inside the guide itself (section
-  // file chips) — same fresh-token contract as the sidebar reveal sites below
-  // so repeat jumps to the same file re-fire the expand/focus/scroll effects.
-  const handleGuideRevealFile = useCallback((filePath: string) => {
-    setGuideRevealFile(prev => ({ path: filePath, token: (prev?.token ?? 0) + 1 }));
+  // file chips, `code:` links with their lines) — same fresh-token contract as
+  // the sidebar reveal sites below so repeat jumps to the same file re-fire the
+  // expand/focus/scroll effects.
+  const handleGuideRevealFile = useCallback((filePath: string, lines?: GuideRevealLines) => {
+    setGuideRevealFile(prev => ({ path: filePath, token: (prev?.token ?? 0) + 1, ...(lines ? { lines } : {}) }));
   }, []);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [copyRawDiffStatus, setCopyRawDiffStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -740,6 +750,48 @@ const ReviewApp: React.FC = () => {
   const hasSavedGuides = useHasSavedGuides(aiEnabled === false && !!origin);
   const guideReachable = aiUIEnabled || hasSavedGuides;
   const guideVisible = guideReachable && guideOpen;
+  // A jump from the guide to a file outside the review (Go to Definition) leaves the guide for the file, and Back
+  // (the jump history's) returns to it. Meanwhile the guide stays drawn, hidden at the size it had, so it comes back
+  // exactly as it was: the same place on the page, folds, chapters ticked, words being typed. `guideAway` is that size
+  // and place; it only counts while the guide is closed (opening the guide by any way ends it).
+  const guidePageRef = useRef<HTMLDivElement>(null);
+  const [guideAway, setGuideAway] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const guideParked = !!guideAway && !guideOpen && guideReachable;
+  /** What had the focus in the guide when it was left, to have it again on the way back. */
+  const guideFocusRef = useRef<HTMLElement | null>(null);
+  const leaveGuide = useCallback(() => {
+    const page = guidePageRef.current;
+    if (page) {
+      const focused = document.activeElement;
+      guideFocusRef.current = focused instanceof HTMLElement && page.contains(focused) ? focused : null;
+      // Fractional sizes (offset* rounds them): a box a fraction narrower would wrap its lines anew and move the page.
+      const box = page.getBoundingClientRect();
+      // Placed from the containing block's padding box (inside its border), as `absolute` places it.
+      const holder = page.offsetParent ?? page.parentElement;
+      const parent = holder?.getBoundingClientRect();
+      const top = box.top - (parent?.top ?? 0) - (holder?.clientTop ?? 0);
+      const left = box.left - (parent?.left ?? 0) - (holder?.clientLeft ?? 0);
+      setGuideAway({ top, left, width: box.width, height: box.height });
+    }
+    setGuideOpen(false);
+  }, []);
+  // Opening the guide, by Back or any other way, ends the time away; the focus goes back to where it was in it.
+  const wasParkedRef = useRef(false);
+  useLayoutEffect(() => {
+    const wasParked = wasParkedRef.current;
+    wasParkedRef.current = guideParked;
+    if (guideOpen && guideAway) setGuideAway(null);
+    if (!wasParked || !guideOpen) return;
+    const page = guidePageRef.current;
+    const before = guideFocusRef.current;
+    guideFocusRef.current = null;
+    if (!page) return;
+    if (before && before.isConnected && page.contains(before)) {
+      before.focus({ preventScroll: true });
+      if (document.activeElement === before) return;
+    }
+    focusAsHome(page);
+  }, [guideOpen, guideAway, guideParked]);
   const [gitUser, setGitUser] = useState<string | undefined>();
   const [isWSL, setIsWSL] = useState(false);
   const [reviewMode, setReviewMode] = useState<string | null>(null);
@@ -853,6 +905,7 @@ const ReviewApp: React.FC = () => {
   // bytes of changed images? Absent (old server, demo) reads as false, so no
   // preview renders and no /api/review-image request is ever issued.
   const [imagePreviewSupported, setImagePreviewSupported] = useState(false);
+  const [lfsImagePreviewSupported, setLfsImagePreviewSupported] = useState(false);
   // Markdown preview capability advert: the server can hand both sides of a
   // file in full (and serve a Markdown file's own images). Absent (old
   // server, demo) reads as false: no preview UI at all.
@@ -873,6 +926,10 @@ const ReviewApp: React.FC = () => {
   useEffect(() => () => semDiffClient?.dispose(), [semDiffClient]);
   const semanticDiffUsable = semDiffClient != null;
   const diffSemanticOn = useConfigValue('diffSemantic');
+  // Each file's "Show in the diff" switch, one for All changes and the file's tab; switching
+  // "Show moved & renamed code" starts every file again from that setting.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const semanticChoices = useMemo(() => createSemanticChoices(), [diffSemanticOn]);
   const diffPowerUpOn = useConfigValue('diffPowerUp');
   const [powerUpRejected, setPowerUpRejected] = useState<readonly string[]>(() => readPowerUpRejected());
   const rejectPowerUpLink = useCallback((candidateId: string) => {
@@ -1106,9 +1163,11 @@ const ReviewApp: React.FC = () => {
   const [autoUpdateNotice, setAutoUpdateNotice] = useState<AutoUpdateNotice | undefined>();
   const [autoUpdateSetting, setAutoUpdateSetting] = useState<{ env?: boolean } | undefined>();
   useEffect(() => {
-    if (!autoUpdateNotice || !claimAutoUpdateNotice(autoUpdateNotice)) return;
+    if (!autoUpdateNotice) return;
     const { title, description } = describeAutoUpdateNotice(autoUpdateNotice);
     const t = setTimeout(() => {
+      // Claimed as it shows: a page closed before then has not seen it.
+      if (!claimAutoUpdateNotice(autoUpdateNotice)) return;
       toast(title, {
         description,
         duration: autoUpdateNotice.kind === 'failed' ? 10000 : 6000,
@@ -1447,12 +1506,14 @@ const ReviewApp: React.FC = () => {
   // live SSE versions. Prefer the SSE version when both exist (same source,
   // type, and originalText). This avoids the timing issues of an effect-based
   // cleanup — draft-restored externals persist until SSE actually re-delivers them.
-  const allAnnotations = useMemo(() => {
+  const sessionAnnotations = useMemo(() => {
     if (externalAnnotations.length === 0) return annotations;
 
     const local = annotations.filter(a => {
       if (!a.source) return true;
+      // A context note (#2588) is never a live copy of a restored comment.
       return !externalAnnotations.some(ext =>
+        !isContextAnnotation(ext) &&
         ext.source === a.source &&
         ext.type === a.type &&
         ext.filePath === a.filePath &&
@@ -1464,13 +1525,21 @@ const ReviewApp: React.FC = () => {
 
     return [...local, ...externalAnnotations];
   }, [annotations, externalAnnotations]);
-  const allAnnotationsRef = useRef(allAnnotations);
-  allAnnotationsRef.current = allAnnotations;
+  // The reviewer's own review: an outside tool's context notes (#2588) are
+  // drawn on the diff but are not the reviewer's comments, so the sidebar, the
+  // counts, the draft, the feedback and Post never see them.
+  const allAnnotations = useMemo(
+    () => (sessionAnnotations.some(isContextAnnotation) ? sessionAnnotations.filter(a => !isContextAnnotation(a)) : sessionAnnotations),
+    [sessionAnnotations],
+  );
+  // Looked up by id (edit, delete, select, explain), so context notes too.
+  const allAnnotationsRef = useRef(sessionAnnotations);
+  allAnnotationsRef.current = sessionAnnotations;
   // Inline comments exclude outdated anchors and comments bound to another
   // local target; the sidebar still retains the session-wide list.
   const diffAnnotations = useMemo(
-    () => allAnnotations.filter(a => !a.outdated && (!a.localReviewTarget || a.localReviewTarget === localDraftTarget)),
-    [allAnnotations, localDraftTarget],
+    () => sessionAnnotations.filter(a => !a.outdated && (!a.localReviewTarget || a.localReviewTarget === localDraftTarget)),
+    [sessionAnnotations, localDraftTarget],
   );
 
   // Auto-save code annotation drafts
@@ -1837,7 +1906,12 @@ const ReviewApp: React.FC = () => {
     // containing the file expands/focuses/scrolls, and the selection below
     // lands in that viewer.
     if (guideOpen) {
-      setGuideRevealFile(prev => ({ path: filePath, token: (prev?.token ?? 0) + 1 }));
+      setGuideRevealFile(prev => ({
+        path: filePath,
+        token: (prev?.token ?? 0) + 1,
+        // Guide line targets refer to the new side of the file.
+        ...(side === 'new' ? { lines: { start: lineStart, end: lineEnd } } : {}),
+      }));
     } else {
       openDiffFile(filePath);
     }
@@ -2159,6 +2233,12 @@ const ReviewApp: React.FC = () => {
    */
   const goToNavLocation = useCallback((target: NavLocation & { symbol?: string }): NavLocation['restoreView'] => {
     if (!dockApi) return undefined;
+    // The guide, where it was left (kept drawn while away; see `guideAway`).
+    if (target.guide) {
+      // Only while a guide can be shown: with none (AI off, no saved guide) an empty takeover would hide the tree.
+      if (guideReachable) setGuideOpen(true);
+      return;
+    }
     if (target.restoreView) handleFileViewChange(target.restoreView.path, target.restoreView.view);
     if (target.path == null) {
       dockApi.getPanel(REVIEW_ALL_FILES_PANEL_ID)?.api.setActive();
@@ -2167,11 +2247,15 @@ const ReviewApp: React.FC = () => {
     const path = target.path;
     setRecentPaths((recent) => pushRecentPath(recent, path));
     const file = files.find((candidate) => candidate.path === path);
-    if (file && target.line && fileViewOf(path) === 'changes' && isLineRangeInPatch(file.patch, target.line, target.line, 'new')) {
-      // A line the diff shows: the diff, with the line selected.
+    // A line the diff shows: the diff, with the line selected. With the guide open, any line of a changed file goes to
+    // the guide's own diff of it, as a guide `code:` link with a line does: the guide opens the folded lines that hold
+    // it. The dock, and with it a changed file's Whole file view, is hidden behind the guide.
+    if (file && target.line && (guideOpen || (fileViewOf(path) === 'changes' && isLineRangeInPatch(file.patch, target.line, target.line, 'new')))) {
       handleScrollToAILines(path, target.line, target.line, 'new');
       return;
     }
+    // A file outside the review leaves the guide for it: the guide is kept, hidden as it is, for Back.
+    if (!file && guideVisible) leaveGuide();
     // Any other line of a changed file is in its Whole file view.
     let flipped: NavLocation['restoreView'];
     if (file && target.line && fileViewOf(path) !== 'whole') {
@@ -2184,24 +2268,32 @@ const ReviewApp: React.FC = () => {
       setRevealTarget({ path, line: target.line, symbol: target.symbol, token: revealCounterRef.current });
     }
     return flipped;
-  }, [dockApi, files, fileViewOf, handleFileViewChange, handleScrollToAILines, openRepoFile]);
+  }, [dockApi, files, fileViewOf, guideOpen, guideReachable, guideVisible, handleFileViewChange, handleScrollToAILines, leaveGuide, openRepoFile]);
+
+  /** Whether going to `target` now leaves the open guide (a file outside the review): then the guide is where it came from. */
+  const leavesGuide = useCallback(
+    (target: NavLocation) => guideVisible && !target.guide && target.path != null && !files.some((file) => file.path === target.path),
+    [files, guideVisible],
+  );
 
   const jumpTo = useCallback((target: NavLocation & { symbol?: string }, via: JumpVia, from?: NavLocation | null) => {
-    const origin = from === undefined ? currentNavLocation() : from;
+    const origin = leavesGuide(target) ? GUIDE_NAV_LOCATION : from === undefined ? currentNavLocation() : from;
     setJumpCrumb(origin && target.path ? { targetPath: target.path, from: origin, via } : null);
     const flipped = goToNavLocation(target);
     // Back undoes a view the jump changed (a changed file flipped to Whole file).
     setNavHistory((history) => pushNavJump(history, origin && flipped ? { ...origin, restoreView: flipped } : origin));
-  }, [currentNavLocation, goToNavLocation]);
+  }, [currentNavLocation, goToNavLocation, leavesGuide]);
 
   const navigateHistory = useCallback((direction: 'back' | 'forward') => {
-    const current = currentNavLocation();
+    // Forward from the guide (back to the file it was left for): the guide is where it starts.
+    const current = guideVisible ? GUIDE_NAV_LOCATION : currentNavLocation();
     const step = direction === 'back' ? navigateBack(navHistory, current) : navigateForward(navHistory, current);
-    if (!step) return;
+    // No guide to show any more (AI off, no saved guide): Back to it does nothing, and the history stays as it is.
+    if (!step || (step.target.guide && !guideReachable)) return;
     setNavHistory(step.history);
     setJumpCrumb(null);
     goToNavLocation(step.target);
-  }, [currentNavLocation, goToNavLocation, navHistory]);
+  }, [currentNavLocation, goToNavLocation, guideReachable, guideVisible, navHistory]);
 
   const needsCheckoutToast = useCallback(() => {
     toast('Code navigation requires a local checkout', {
@@ -2375,6 +2467,19 @@ const ReviewApp: React.FC = () => {
       : lastMainPanelIdRef.current ? dockApi.getPanel(lastMainPanelIdRef.current) : undefined;
     return (panel?.group?.element as HTMLElement | undefined) ?? null;
   }, [dockApi]);
+  // Left the guide for a file outside the review: the focus, in the guide now hidden, goes to the file's pane.
+  useEffect(() => {
+    if (!guideParked) return;
+    const frame = requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      const lost = !focused || focused === document.body || !focused.isConnected || !!guidePageRef.current?.contains(focused);
+      if (!lost) return;
+      const group = codeGroupElement();
+      const home = group?.querySelector<HTMLElement>('[data-pane-frame]') ?? group;
+      if (home) focusAsHome(home);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [guideParked, codeGroupElement]);
   const stepToChangeNow = useCallback(async (direction: ChangeStep) => {
     const container = codeGroupElement();
     if (!container) return;
@@ -2534,6 +2639,11 @@ const ReviewApp: React.FC = () => {
     }
   }, [guideOpen, origin, activeGuideJobId]);
 
+  // `review --guide <id>`: open on that saved guide once the first diff has
+  // loaded. Declared after the context-switch clear above, which runs in the
+  // same commit and must not undo it.
+  useOpenGuideFromUrl(!!origin, handleOpenGuide, window.location.search);
+
   // Open the combined PR overview (summary + checks + comments) as a center dock panel
   const openPROverviewPanel = useCallback(() => {
     const api = dockApi;
@@ -2624,13 +2734,18 @@ const ReviewApp: React.FC = () => {
   }, [dockApi, openAllFilesPanel, semanticDiffUsable]);
 
   const [semanticChanges, setSemanticChanges] = useState<readonly SemanticDiffChange[] | undefined>(undefined);
+  // The Semantic diff row's count: every row its list shows, binary files included.
+  const [semanticRowCount, setSemanticRowCount] = useState<number | undefined>(undefined);
   useEffect(() => {
     setSemanticChanges(undefined);
+    setSemanticRowCount(undefined);
     if (!semanticDiffUsable || !diffData?.rawPatch) return;
     let cancelled = false;
     loadReviewSemanticDiff()
       .then((data) => {
-        if (!cancelled) setSemanticChanges(data.changes);
+        if (cancelled) return;
+        setSemanticChanges(data.changes);
+        setSemanticRowCount(data.changes.length + data.binaryChanges.length);
       })
       .catch(() => {});
     return () => {
@@ -2928,6 +3043,7 @@ const ReviewApp: React.FC = () => {
         approvalNotesSupported?: boolean;
         serverSession?: string;
         imagePreviewSupported?: boolean;
+        lfsImagePreviewSupported?: boolean;
         markdownPreviewSupported?: boolean;
         repoFilesSupported?: boolean;
         diagramEngine?: unknown;
@@ -2954,6 +3070,7 @@ const ReviewApp: React.FC = () => {
         openStatePinned?: boolean;
         snapshotId?: string;
         imageSizes?: ImageSizes;
+        imageSizesPartial?: boolean;
         localDraftTarget?: string | null;
         serverConfig?: Record<string, unknown> & { displayName?: string; gitUser?: string; autoUpdate?: boolean; autoUpdateEnv?: boolean; updateCheck?: boolean; updateCheckEnv?: boolean };
         autoUpdateNotice?: unknown;
@@ -2964,6 +3081,10 @@ const ReviewApp: React.FC = () => {
         apiModeRef.current = true;
         // Initialize config store with server-provided values (config file > cookie > default)
         configStore.init(data.serverConfig);
+        // The guide hint another browser acknowledged (#1052, firstRunSeen.ts): read its gate again, and give the
+        // server the dialogs only this browser's cookies know.
+        shareFirstRunSeen();
+        setGuideHintActive(needsGuideHint());
         // gitUser drives the "Use git name" button in Settings; stays undefined (button hidden) when unavailable
         setGitUser(data.serverConfig?.gitUser);
         // Only the compiled CLI running the installer-managed binary offers the
@@ -2977,7 +3098,7 @@ const ReviewApp: React.FC = () => {
         updateCheckSetting.adopt(data.serverConfig as Record<string, unknown> | undefined);
         cookieHostSetting.adopt(data.serverConfig as Record<string, unknown> | undefined);
         adoptPackageChangesConfig(data.serverConfig as Record<string, unknown> | undefined);
-        primeImageSizes(data.snapshotId, data.imageSizes);
+        primeImageSizes(data.snapshotId, data.imageSizes, data.imageSizesPartial);
         setSnapshotId(data.snapshotId);
         setLocalDraftTarget(data.localDraftTarget ?? null);
         setAiEnabled(data.aiEnabled !== false);
@@ -3017,6 +3138,7 @@ const ReviewApp: React.FC = () => {
         // Stale-tab guard: every decision echoes this server's nonce.
         adoptServerSession(data.serverSession);
         setImagePreviewSupported(data.imagePreviewSupported === true);
+        setLfsImagePreviewSupported(data.lfsImagePreviewSupported === true);
         setMarkdownPreviewSupported(data.markdownPreviewSupported === true);
         setRepoFilesSupported(data.repoFilesSupported === true);
         setDiagramEngine(parseDiagramEngineUrls(data.diagramEngine));
@@ -3228,10 +3350,10 @@ const ReviewApp: React.FC = () => {
       return;
     }
     if (node.status === 'removed') return;
-    const origin = currentNavLocation();
+    const origin = leavesGuide({ path: node.file }) ? GUIDE_NAV_LOCATION : currentNavLocation();
     const flipped = goToNavLocation({ path: node.file, line: node.line });
     setNavHistory((history) => pushNavJump(history, origin && flipped ? { ...origin, restoreView: flipped } : origin));
-  }, [currentNavLocation, goToNavLocation, handleLineSelection, isCallFlowNodeInPatch, openDiffFile]);
+  }, [currentNavLocation, goToNavLocation, handleLineSelection, isCallFlowNodeInPatch, leavesGuide, openDiffFile]);
 
   // Sink for the experimental edit-to-suggestion flow: a completed edit
   // session delivers one hunk per contiguous changed region, each becoming a
@@ -3307,6 +3429,7 @@ const ReviewApp: React.FC = () => {
   const handleAddFileCommentForFile = useCallback((filePath: string, text: string, images?: ImageAttachment[]) => {
     const newAnnotation = newFileComment({ id: generateId(), filePath, text, images, createdAt: Date.now(), author: identity });
     if (!newAnnotation) return;
+    countToolbarAction('file_comment');
     addCodeAnnotationsWithHistory([withPRContext(newAnnotation)]);
   }, [identity, withPRContext, addCodeAnnotationsWithHistory]);
 
@@ -3560,6 +3683,25 @@ const ReviewApp: React.FC = () => {
     });
   }, [syncPlatformViewed, applyAutoViewSuppression, persistViewed]);
 
+  // A folder's right-click "Mark N files viewed" (or "not viewed"): the per-file
+  // Viewed checkbox's gesture for each file it changes (persist, auto-view
+  // suppression, the platform's Viewed state in PR mode).
+  const handleSetFilesViewed = useCallback((paths: string[], viewed: boolean) => {
+    const changed = paths.filter(path => viewedFilesRef.current.has(path) !== viewed);
+    if (changed.length === 0) return;
+    setViewedFiles(prev => {
+      const next = new Set(prev);
+      for (const path of changed) {
+        if (viewed) next.add(path);
+        else next.delete(path);
+      }
+      return next;
+    });
+    for (const path of changed) applyAutoViewSuppression(path, viewed);
+    persistViewed(changed, viewed);
+    syncPlatformViewed(changed, viewed);
+  }, [syncPlatformViewed, applyAutoViewSuppression, persistViewed]);
+
   // Auto-mark-viewed. The marker never decides anything the reviewer can't
   // undo: it only ADDS to viewedFiles, exactly like the `v` shortcut, and
   // gates nothing on submit.
@@ -3779,18 +3921,20 @@ const ReviewApp: React.FC = () => {
     aiReviewContext?: string;
     snapshotId?: string;
     imageSizes?: ImageSizes;
+    imageSizesPartial?: boolean;
     repoInfo?: { display: string; branch?: string };
     viewedFiles?: string[]; error?: string;
     callFlow?: CallFlowAdvert;
     agentCwd?: string | null;
     approvalNotesSupported?: boolean;
     imagePreviewSupported?: boolean;
+    lfsImagePreviewSupported?: boolean;
     markdownPreviewSupported?: boolean;
     repoFilesSupported?: boolean;
     draftState?: CodeDraftTargetState;
   }) {
     const isPRSwitch = !!data.prMetadata;
-    primeImageSizes(data.snapshotId, data.imageSizes);
+    primeImageSizes(data.snapshotId, data.imageSizes, data.imageSizesPartial);
     setSnapshotId(data.snapshotId);
     // In-place PR / scope switch (#1590): the draft target moved. Adopt the
     // new target's generation floor and offer any draft it holds.
@@ -3801,6 +3945,7 @@ const ReviewApp: React.FC = () => {
       setApprovalNotesSupported(readApprovalNotesAdvert(data.approvalNotesSupported));
     }
     if (data.imagePreviewSupported !== undefined) setImagePreviewSupported(data.imagePreviewSupported === true);
+    if (data.lfsImagePreviewSupported !== undefined) setLfsImagePreviewSupported(data.lfsImagePreviewSupported === true);
     if (data.markdownPreviewSupported !== undefined) setMarkdownPreviewSupported(data.markdownPreviewSupported === true);
     if (data.repoFilesSupported !== undefined) setRepoFilesSupported(data.repoFilesSupported === true);
     const nextFiles = parseDiffToFiles(data.rawPatch);
@@ -3904,6 +4049,7 @@ const ReviewApp: React.FC = () => {
         aiReviewContext?: string;
         snapshotId?: string;
         imageSizes?: ImageSizes;
+        imageSizesPartial?: boolean;
         diffType: string;
         base?: string;
         gitContext?: GitContext;
@@ -3916,6 +4062,7 @@ const ReviewApp: React.FC = () => {
         baseBehindRemote?: boolean;
         approvalNotesSupported?: boolean;
         imagePreviewSupported?: boolean;
+        lfsImagePreviewSupported?: boolean;
         markdownPreviewSupported?: boolean;
         repoFilesSupported?: boolean;
         superseded?: boolean;
@@ -3940,7 +4087,7 @@ const ReviewApp: React.FC = () => {
       // newer commit switch still needs — correct by construction. Failed
       // switches never get here either, keeping the memo for a later retry.
       if (!isCommitDiffType(data.diffType)) preCommitDiffRef.current = null;
-      primeImageSizes(data.snapshotId, data.imageSizes);
+      primeImageSizes(data.snapshotId, data.imageSizes, data.imageSizesPartial);
       setSnapshotId(data.snapshotId);
       setLocalDraftTarget(data.localDraftTarget ?? null);
       if (localDraftTarget || data.localDraftTarget) {
@@ -3955,6 +4102,7 @@ const ReviewApp: React.FC = () => {
         setApprovalNotesSupported(readApprovalNotesAdvert(data.approvalNotesSupported));
       }
       if (data.imagePreviewSupported !== undefined) setImagePreviewSupported(data.imagePreviewSupported === true);
+      if (data.lfsImagePreviewSupported !== undefined) setLfsImagePreviewSupported(data.lfsImagePreviewSupported === true);
       if (data.markdownPreviewSupported !== undefined) setMarkdownPreviewSupported(data.markdownPreviewSupported === true);
       if (data.repoFilesSupported !== undefined) setRepoFilesSupported(data.repoFilesSupported === true);
 
@@ -4746,10 +4894,12 @@ const ReviewApp: React.FC = () => {
     canUseLiveWorkspaceActions,
     contextExpansionAvailable: !isStaticPatch,
     imagePreviewAvailable: imagePreviewSupported && !isStaticPatch,
+    lfsImagePreviewAvailable: lfsImagePreviewSupported && !isStaticPatch,
     snapshotId,
     markdownPreview,
     diagramEngine,
     semDiffClient,
+    semanticChoices,
     revealInAllChanges: semDiffClient ? revealInAllChanges : undefined,
     semanticChanges,
     powerUp,
@@ -4890,7 +5040,7 @@ const ReviewApp: React.FC = () => {
   }), [
     files, filteredDiffFiles, matchesFileFilter, fileFilter.input, diffData?.rawPatch, activeFileIndex, guideOpen, isDiffPanelActive, effectiveDiffStyle, handleDiffStyleChange, isCompactTouchLayout, diffOverflow, diffIndicators,
     diffLineDiffType, diffShowLineNumbers, diffShowBackground,
-    diffExpandUnchanged, diffFontFamily, diffFontSize, activeDiffBase, committedBase, feedbackDiffContext, prReviewScopeLabel, prDiffScope, agentCwd, canUseLiveWorkspaceActions, isStaticPatch, imagePreviewSupported, snapshotId, markdownPreview, diagramEngine, semDiffClient, revealInAllChanges, semanticChanges, allFilesLineTarget, jumpTo, powerUp, rejectPowerUpLink, handleAddMarkdownPreviewComment, handleAskAIForMarkdownPreview,
+    diffExpandUnchanged, diffFontFamily, diffFontSize, activeDiffBase, committedBase, feedbackDiffContext, prReviewScopeLabel, prDiffScope, agentCwd, canUseLiveWorkspaceActions, isStaticPatch, imagePreviewSupported, lfsImagePreviewSupported, snapshotId, markdownPreview, diagramEngine, semDiffClient, semanticChoices, revealInAllChanges, semanticChanges, allFilesLineTarget, jumpTo, powerUp, rejectPowerUpLink, handleAddMarkdownPreviewComment, handleAskAIForMarkdownPreview,
     diffAnnotations, externalAnnotations,
     visibleDescriptionAnnotations, selectedDescriptionAnnotationId, handleAddDescriptionAnnotation,
     handleSelectDescriptionAnnotation, handleDeleteDescriptionAnnotation, handleAskAIForDescription,
@@ -5005,6 +5155,7 @@ const ReviewApp: React.FC = () => {
       const agentSwitchSettings = getAgentSwitchSettings('review');
       const effectiveAgent = getEffectiveAgentName(agentSwitchSettings);
 
+      flushToolbarCounts();
       const res = await fetch(feedbackUrl, {
         method: 'POST',
         signal: decisionSendSignal(),
@@ -5049,6 +5200,7 @@ const ReviewApp: React.FC = () => {
     setIsExiting(true);
     try {
       await flushReviewProgress();
+      flushToolbarCounts();
       const res = await fetch(withServerSessionQuery(`${exitUrl}draftGeneration=${getDraftGeneration()}`), { method: 'POST' });
       if (await noteServerSessionMismatch(res)) {
         setIsExiting(false);
@@ -5077,6 +5229,7 @@ const ReviewApp: React.FC = () => {
     sendStarted();
     try {
       await flushReviewProgress();
+      flushToolbarCounts();
       const res = await fetch(feedbackUrl, {
         method: 'POST',
         signal: decisionSendSignal(),
@@ -5196,17 +5349,19 @@ const ReviewApp: React.FC = () => {
   // above, it goes through history (undoable, draft-persisted, deletable via
   // the sidebar's existing delete); like it, it is deliberately NOT
   // withPRContext-stamped, so it survives an in-place PR switch (see the
-  // factory's doc in reviewDecision.ts).
-  const handleAddGeneralComment = useCallback((text: string): boolean => {
+  // factory's doc in reviewDecision.ts). `prose`: words selected in the
+  // guide's overview or a chapter's text, kept on the comment as its quote.
+  const handleAddGeneralComment = useCallback((text: string, prose?: GuideProseComment): boolean => {
     // Mirrors the 'note' route's guard: a commit during an in-flight decision
     // POST would append an annotation the captured body never carries — the
     // server then deletes the draft and the comment vanishes from wire and
     // archive alike.
     if (submitted || busyWithDecision) return false;
-    const note = createGeneralReviewComment(text, identity);
+    const note = createGeneralReviewComment(text, identity, prose);
     if (!note) return false;
     if (localDraftTarget) note.localReviewTarget = localDraftTarget;
     addCodeAnnotationsWithHistory([note]);
+    countToolbarAction('global_comment');
     return true;
   }, [identity, addCodeAnnotationsWithHistory, busyWithDecision, submitted, localDraftTarget]);
 
@@ -5400,6 +5555,7 @@ const ReviewApp: React.FC = () => {
           ? `Changes requested on ${platformLabel}${prLinks ? ': ' + prLinks : ''}`
           : `${mrLabel === 'MR' ? 'Merge request' : 'Pull request'} reviewed on ${platformLabel}${prLinks ? ': ' + prLinks : ''}`;
       await flushReviewProgress();
+      flushToolbarCounts();
       fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -5612,10 +5768,10 @@ const ReviewApp: React.FC = () => {
   // Explorer keys (the `review-explorer` scope): never over a dialog, the
   // guide, or while the review is settling; only Go to File works from a text
   // field (as in VS Code), every other key leaves typing alone.
-  const canHandleExplorerKey = useCallback((event: KeyboardEvent, options: { inText?: boolean } = {}): boolean => {
+  const canHandleExplorerKey = useCallback((event: KeyboardEvent, options: { inText?: boolean; overGuide?: boolean } = {}): boolean => {
     if (event.defaultPrevented || !dockApi || isLoading) return false;
     if (submitted || isSendingFeedback || isApproving || isExiting || isPlatformActioning) return false;
-    if (guideOpen || goToFileOpen || openSettingsMenu || showDestinationMenu || platformCommentDialog || showExportModal || showNoAnnotationsDialog || showExitWarning) return false;
+    if ((guideOpen && !options.overGuide) || goToFileOpen || openSettingsMenu || showDestinationMenu || platformCommentDialog || showExportModal || showNoAnnotationsDialog || showExitWarning) return false;
     if (hasActiveHistoryOverlay(document)) return false;
     const origin = event.composedPath?.()[0] ?? event.target;
     const typing = origin instanceof HTMLElement && (origin.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(origin.tagName));
@@ -5654,7 +5810,11 @@ const ReviewApp: React.FC = () => {
         handle: () => navigateHistory('back'),
       },
       navigateForward: {
-        when: (event) => canHandleExplorerKey(event),
+        // Over the guide too when Forward goes back to the file outside the review it was left for.
+        when: (event) => {
+          const next = navHistory.forward[navHistory.forward.length - 1];
+          return canHandleExplorerKey(event, { overGuide: !!next && leavesGuide(next) });
+        },
         handle: () => navigateHistory('forward'),
       },
       nextChange: {
@@ -6457,7 +6617,7 @@ const ReviewApp: React.FC = () => {
                 onSelectSemanticDiff={() => completeNavigatorSelection(openSemanticDiffPanel)}
                 isSemanticDiffActive={isSemanticDiffActive}
                 semanticDiffAvailable={semanticDiffUsable}
-                semanticDiffCount={semanticChanges?.length}
+                semanticDiffCount={semanticRowCount}
                 onSelectCallFlow={() => completeNavigatorSelection(openCallFlowPanel)}
                 isCallFlowActive={isCallFlowActive}
                 callFlowEnabled={callFlowEnabled}
@@ -6471,6 +6631,7 @@ const ReviewApp: React.FC = () => {
                 onDoubleClickFile={(index) => completeNavigatorSelection(() => handleFilePinned(index))}
                 annotations={allAnnotations}
                 viewedFiles={viewedFiles}
+                onSetFilesViewed={handleSetFilesViewed}
                 hideViewedFiles={hideViewedFiles}
                 onToggleHideViewed={() => setHideViewedFiles(prev => !prev)}
                 showViewedControls={reviewShowViewedControls}
@@ -6520,13 +6681,19 @@ const ReviewApp: React.FC = () => {
               replacement for either in the tree: the dock below stays
               mounted (just CSS-hidden) so its layout/scroll state survives
               toggling the guide open and closed. */}
-          {guideVisible && (
+          {(guideVisible || guideParked) && (
             <div
-              className="flex-1 min-w-0 overflow-y-auto"
-              inert={isCompactTransientSurfaceOpen || undefined}
-              aria-hidden={isCompactTransientSurfaceOpen || undefined}
+              ref={guidePageRef}
+              // Left for a file outside the review: hidden at the size and place it had, so nothing in it moves.
+              // outline-none: Back focuses the page itself (when nothing in it had the focus), which must not ring it.
+              className={guideParked ? 'absolute overflow-y-auto outline-none invisible pointer-events-none' : 'flex-1 min-w-0 overflow-y-auto outline-none'}
+              style={guideParked && guideAway ? { top: guideAway.top, left: guideAway.left, width: guideAway.width, height: guideAway.height } : undefined}
+              data-guide-away={guideParked ? '' : undefined}
+              inert={guideParked || isCompactTransientSurfaceOpen || undefined}
+              aria-hidden={guideParked || isCompactTransientSurfaceOpen || undefined}
             >
               <GuideScreen
+                away={guideParked}
                 activeGuideJobId={activeGuideJobId}
                 jobs={agentJobs.jobs}
                 capabilities={agentJobs.capabilities}

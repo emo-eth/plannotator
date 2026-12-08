@@ -24,6 +24,13 @@ describe("colorized patches", () => {
     expect(files[0].patch).not.toContain(ESC);
   });
 
+  it("parses a colored patch even when a changed line contains a diff header after a Unicode line separator", () => {
+    const patch = colorized.replace(`${ESC}[32mb${ESC}[m`, `${ESC}[32mb\u2028diff --git a/example.txt b/example.txt${ESC}[m`);
+    const files = parseDiffToFiles(patch);
+    expect(files.map((file) => [file.path, file.additions, file.deletions])).toEqual([["a.txt", 1, 0]]);
+    expect(files[0].patch).toContain("+b\u2028diff --git a/example.txt b/example.txt");
+  });
+
   it("leaves a plain patch whose content contains escape bytes untouched", () => {
     const plain = [
       "diff --git a/colors.sh b/colors.sh",
@@ -39,6 +46,28 @@ describe("colorized patches", () => {
 });
 
 describe("countPatchChanges", () => {
+  for (const eol of ["\n", "\r\n"]) {
+    it(`counts a removed \`- \` line but not the format-patch signature (${eol === "\n" ? "LF" : "CRLF"})`, () => {
+      const patch = [
+        "diff --git a/notes.txt b/notes.txt",
+        "--- a/notes.txt",
+        "+++ b/notes.txt",
+        "@@ -1,3 +1,3 @@",
+        "",
+        "-- ",
+        "-before",
+        "+after",
+        "+done",
+        "-- ",
+        "2.47.3",
+        "",
+      ].join(eol);
+
+      expect(countPatchChanges(patch)).toEqual({ additions: 2, deletions: 2 });
+      expect(parseDiffToFiles(patch)[0]).toMatchObject({ additions: 2, deletions: 2 });
+    });
+  }
+
   it("counts a merge conflict's combined diff by its first column", () => {
     // Real `git diff` (git 2.50) of an unmerged file: `diff --cc`, a `@@@` hunk, two marker columns.
     const combined = [
@@ -118,6 +147,36 @@ describe("parseDiffToFiles", () => {
     expect(files).toHaveLength(1);
     expect(files[0].path).toBe("api/new.bin");
     expect(files[0].oldPath).toBe("api/foo b/old.bin");
+  });
+
+  it("drops a CRLF patch's line ending from every path it reads", () => {
+    // A patch saved on Windows (`--patch-file` takes the bytes as they are)
+    // ends every line with CRLF. The CR is a line ending, never part of a
+    // filename: git quotes a name that really holds one.
+    const files = parseDiffToFiles([
+      "diff --git a/src/real.ts b/src/real.ts",
+      "--- a/src/real.ts",
+      "+++ b/src/real.ts",
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      'diff --git "a/old caf\\303\\251.ts" "b/new caf\\303\\251.ts"',
+      "similarity index 90%",
+      'rename from "old caf\\303\\251.ts"',
+      'rename to "new caf\\303\\251.ts"',
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      "diff --git a/bin old.bin b/bin old.bin",
+      "index 1234567..89abcde 100644",
+      "Binary files a/bin old.bin and b/bin old.bin differ",
+    ].join("\r\n"));
+
+    expect(files.map((f) => [f.path, f.oldPath])).toEqual([
+      ["src/real.ts", undefined],
+      ["new café.ts", "old café.ts"],
+      ["bin old.bin", undefined],
+    ]);
   });
 
   it("does not treat hunk body lines as file headers", () => {

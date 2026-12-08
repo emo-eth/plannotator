@@ -18,7 +18,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { encodeInboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
+import { stubbedAgentClis } from "../../../tests/helpers/agent-cli-guard";
 import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
+import { stopInboxesUnderWhenGone } from "../../../tests/helpers/inbox-process";
 import { NO_BROWSER } from "../../../tests/helpers/no-browser";
 import { inboxAgentProfilePath, isInboxAgentName, resolveInboxAgentSelection, saveInboxAgentPairing, takeInboxAgentFlag } from "./inbox-agent-profile";
 import { runInboxPairCommand } from "./inbox-pair-command";
@@ -36,17 +38,19 @@ const stubs: string[] = stubHookDistHtml();
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+const agents = stubbedAgentClis();
 
 /** A sandbox of its own: home, data dir, and the CLI's env with no pairing inherited. */
 function world() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-agent-profile-")));
   roots.push(root);
+  stopInboxesUnderWhenGone(root);
   const home = join(root, "home");
   const dataDir = join(root, "data");
   mkdirSync(home);
   mkdirSync(dataDir);
   const env = (extra: Record<string, string> = {}) => ({
-    PATH: process.env.PATH ?? "/usr/bin:/bin",
+    ...agents.env,
     TMPDIR: process.env.TMPDIR ?? tmpdir(),
     HOME: home,
     USERPROFILE: home,

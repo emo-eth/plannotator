@@ -246,7 +246,7 @@ describe('no code reads an allowlisted file', () => {
   const docs = tracked.filter((f) => allowlist.test(f));
   const isComment = (text: string) => /^\s*(\*|\/\/|#|\/\*|<!--)/.test(text);
   const grep = (args: string[]) =>
-    Bun.spawnSync(['git', 'grep', '-n', '-I', ...args, '--', ':!*.md', ':!*.mdx', ':!adr', ':!.gitignore', ':!scripts/ci-docs-only.*'], { cwd: repoRoot })
+    Bun.spawnSync(['git', 'grep', '-n', '-I', ...args, '--', ':!*.md', ':!*.mdx', ':!adr', ':!.gitignore', ':!scripts/ci-docs-only.*', ':!.patches'], { cwd: repoRoot })
       .stdout.toString().split('\n').filter(Boolean)
       .map((line) => /^([^:]+):(\d+):(.*)$/.exec(line)!)
       .filter((m) => !isComment(m[3]!));

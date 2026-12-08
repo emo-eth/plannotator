@@ -15,6 +15,11 @@ import {
   parseDiffMetadataPathLines,
   OVERSIZED_REVIEW_STUB_MARKER,
   oversizedReviewStubBytesLine,
+  parseLfsPointerDiff,
+  isGitBinaryPatchHeader,
+  isReviewImagePath,
+  splitPatchFiles,
+  type LfsPointer,
 } from "./diff-paths";
 import { parseDiffToFiles } from "@plannotator/core/diff-files";
 
@@ -2864,20 +2869,20 @@ export interface PatchFileEntry {
   hasHunks: boolean;
   isBinary: boolean;
   isOversizedStub: boolean;
+  lfsPointers?: { old?: LfsPointer; new?: LfsPointer };
 }
 
 /**
  * Find the chunk for `filePath` in `patch` (matched by its display path, the
  * same key the client and `isBinaryPatchFile` use). Headers are read only
  * before the first hunk, so a path that merely appears inside hunk content can
- * never match. Null when no chunk names the path.
+ * never match. Null when no chunk names the path. A chunk starts only after a
+ * `\n` (`splitPatchFiles`), so a changed line holding a lone CR, U+2028 or
+ * U+2029 before `diff --git ` neither cuts its file short nor names a file.
  */
 export function findPatchFileEntry(patch: string, filePath: string): PatchFileEntry | null {
-  const chunkStarts = [...patch.matchAll(/^diff --git /gm)];
-  for (let i = 0; i < chunkStarts.length; i++) {
-    const start = chunkStarts[i].index ?? 0;
-    const end = chunkStarts[i + 1]?.index ?? patch.length;
-    const lines = patch.slice(start, end).split("\n");
+  for (const chunk of splitPatchFiles(patch).files) {
+    const lines = chunk.split("\n");
     const header = parseDiffGitHeader(lines[0] ?? "");
     const fileLines = parseDiffFilePathLines(lines);
     const metadata = parseDiffMetadataPathLines(lines);
@@ -2893,7 +2898,7 @@ export function findPatchFileEntry(patch: string, filePath: string): PatchFileEn
     const hunkIndex = lines.findIndex((line) => line.startsWith("@@ "));
     const headerLines = hunkIndex === -1 ? lines : lines.slice(0, hunkIndex);
     const binaryLine = headerLines.find(
-      (line) => line === "GIT binary patch" || line.startsWith("Binary files "),
+      (line) => isGitBinaryPatchHeader(line) || line.startsWith("Binary files "),
     );
     const added =
       headerLines.some((line) => line.startsWith("new file mode ") || line === "--- /dev/null") ||
@@ -2910,6 +2915,11 @@ export function findPatchFileEntry(patch: string, filePath: string): PatchFileEn
         : oldPath && newPath && oldPath !== newPath
           ? "renamed"
           : "modified";
+    // Only an image chunk with a hunk can be an LFS image preview: skip the parse for the rest.
+    const pointers = hunkIndex !== -1 && (isReviewImagePath(newPath) || isReviewImagePath(oldPath))
+      ? parseLfsPointerDiff(chunk)
+      : null;
+    const lfsPointers = pointers && !!pointers.old === !!oldPath && !!pointers.new === !!newPath ? pointers : null;
     return {
       path,
       ...(oldPath ? { oldPath } : {}),
@@ -2918,6 +2928,7 @@ export function findPatchFileEntry(patch: string, filePath: string): PatchFileEn
       hasHunks: hunkIndex !== -1,
       isBinary: binaryLine !== undefined,
       isOversizedStub: headerLines.includes(OVERSIZED_REVIEW_STUB_MARKER),
+      ...(lfsPointers ? { lfsPointers } : {}),
     };
   }
   return null;
