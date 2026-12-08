@@ -360,7 +360,7 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
   },
   {
     "name": "move_thread",
-    "description": "Move one thread to another project. Its messages, questions, annotations, PRs, cards that link only it and swarm move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.",
+    "description": "Move one thread to another project. Its messages, questions, annotations, PRs and the cards that link only it move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -29,7 +29,7 @@ index 62464446f0..1634b678bf 100644
    },
 +  {
 +    "name": "move_thread",
-+    "description": "Move one thread to another project. Its messages, questions, annotations, PRs, cards that link only it and swarm move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.",
++    "description": "Move one thread to another project. Its messages, questions, annotations, PRs and the cards that link only it move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.",
 +    "inputSchema": {
 +      "type": "object",
 +      "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -116,7 +116,7 @@ index 97f4215ed2..7d5eec7ca4 100644
 +  move_thread: {
 +    args: ["thread_id", "project_id"],
 +    lines: [
-+      "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs, swarm and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
++      "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
 +    ],
 +  },
    // A thread's PRs (approval "inbox-pr-binding"): always on.
@@ -2523,7 +2523,7 @@ index 0000000000..35599c0e67
 +import { guarded, okComplete } from "./inbox-mcp-result";
 +
 +export const INBOX_MOVE_DESCRIPTION =
-+  "Move one thread to another project. Its messages, questions, annotations, PRs, cards that link only it and swarm move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.";
++  "Move one thread to another project. Its messages, questions, annotations, PRs and the cards that link only it move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.";
 +
 +export interface InboxMoveMcpContext {
 +  store: InboxStore;
