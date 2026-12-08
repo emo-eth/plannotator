@@ -4094,8 +4094,8 @@ export class InboxStore {
       this.appendQuestion({ ...withoutReview, action_result: null, revision: record.revision + 1, picked_by: null, picked_at: null }, at);
       return this.questionsOf(messageId);
     }
-    const at = this.stamp();
-    const orderAt = this.answerOrderAt();
+    const wall = this.stamp();
+    const orderAt = this.answerOrderAt(wall);
     // A staged mark changed (its note, or Done to Can't do it) keeps the time it was first marked.
     const keepAt = staged && result?.by === "person" && result.staged === true && state === "picked";
     this.appendQuestion(
@@ -4104,16 +4104,16 @@ export class InboxStore {
         action_result: {
           outcome: checked.outcome,
           note: checked.note,
-          at: keepAt ? result!.at : at,
+          at: keepAt ? result!.at : wall,
           by: "person",
           ...(staged ? { staged: true } : {}),
         },
         revision: record.revision + 1,
         picked_by: INBOX_PERSON,
-        picked_at: keepAt ? (record.picked_at ?? at) : at,
-        ...(keepAt ? (record.review ? { review: record.review } : {}) : { review: { id: record.review?.id ?? this.answerOrderOpenSession(), at: orderAt } }),
+        picked_at: keepAt ? (record.picked_at ?? wall) : wall,
+        ...(keepAt ? (record.review ? { review: record.review } : {}) : { review: { id: record.review?.id ?? this.answerOrderOpenSession(orderAt), at: orderAt } }),
       },
-      at,
+      wall,
     );
     return this.questionsOf(messageId);
   }
@@ -4838,14 +4838,17 @@ export class InboxStore {
    * timer, so "one sitting" is exactly the person's draft episode. An action that edits a record already in a
    * session keeps that session (`answerOrderRef(existing)`).
    */
-  private answerOrderOpenSession(): string {
-    if (!this.answerOrderOpen || this.answerOrderOpen.sealed) this.answerOrderOpen = { id: inboxId("rvw", this.now().getTime()), sealed: false };
+  private answerOrderOpenSession(at?: string): string {
+    if (!this.answerOrderOpen || this.answerOrderOpen.sealed) {
+      const time = at ?? this.stamp();
+      this.answerOrderOpen = { id: inboxId("rvw", Date.parse(time)), sealed: false };
+    }
     return this.answerOrderOpen.id;
   }
 
   /** The next action's time: strictly later than the last action's, so two actions in one millisecond still order. */
-  private answerOrderAt(): string {
-    const now = this.stamp();
+  private answerOrderAt(read?: string): string {
+    const now = read ?? this.stamp();
     const at = now > this.answerOrderLastAt ? now : new Date(Date.parse(this.answerOrderLastAt) + 1).toISOString();
     this.answerOrderLastAt = at;
     return at;
@@ -4854,7 +4857,7 @@ export class InboxStore {
   /** A record's session ref for an action taken now: the record's session, or the open one, with a fresh time. */
   private answerOrderRef(existing?: InboxAnswerOrderRef | null): InboxAnswerOrderRef {
     const at = this.answerOrderAt();
-    return existing ? { ...existing, at } : { id: this.answerOrderOpenSession(), at };
+    return existing ? { ...existing, at } : { id: this.answerOrderOpenSession(at), at };
   }
 
   /** A Send sealed `id`: actions already saved keep it; the next new action opens another session. */
@@ -6194,10 +6197,11 @@ export class InboxStore {
       throw new InboxError("validation_error", "questions: at least one question is required.", { field: "questions" });
     }
     const plan = this.planAnswers(message, entries, "pick", undefined, options);
-    const sessionId = this.answerOrderOpenSession();
+    let sessionId: string | null = null;
     for (const { record, answer } of plan) {
       // GRO-390: each answer keeps its own original time, so two picks in one request still order.
       const at = this.answerOrderAt();
+      if (sessionId === null) sessionId = this.answerOrderOpenSession(at);
       const { review: _review, ...withoutReview } = record;
       this.appendQuestion(
         {
@@ -6317,7 +6321,7 @@ export class InboxStore {
       skips.find((r) => r.review)?.review?.id ??
       stagedActions.find((r) => r.review)?.review?.id ??
       carried.find((r) => r.review)?.review?.id ??
-      this.answerOrderOpenSession();
+      this.answerOrderOpenSession(at);
     const wordsAt = carriedDraft?.review?.words_at ?? (words.trim() !== "" ? at : null);
     const review: InboxAnswerOrderRef = { id: sessionId, at, ...(wordsAt ? { words_at: wordsAt } : {}) };
     const sentIds = new Set([...plan.map((p) => p.record.id), ...skips.map((r) => r.id)]);
@@ -7771,7 +7775,7 @@ export class InboxStore {
       ...projected,
       review: existing?.review
         ? { ...existing.review, ...(words ? { words_at: projected.updated_at } : {}) }
-        : { id: this.answerOrderOpenSession(), at: projected.updated_at, ...(words ? { words_at: projected.updated_at } : {}) },
+        : { id: this.answerOrderOpenSession(projected.updated_at), at: projected.updated_at, ...(words ? { words_at: projected.updated_at } : {}) },
     };
     if (draft.review && draft.review.at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.at;
     if (draft.review?.words_at && draft.review.words_at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.words_at;
