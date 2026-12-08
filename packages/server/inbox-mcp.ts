@@ -1615,7 +1615,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             store.recordAgentRead([...records.messages.map((m) => m.id), ...repliesOfShownAnswers(store, records)], reader);
             // What was on screen, and where the person wrote it, read the same here as in the transcript: the line, not its parts.
             // A paired cloud agent: without a person's pictures read from this disk (inbox-agent-files.ts).
-            const thread = { ...records, messages: records.messages.map((m) => inboxFullReadLines(context.noLocalReads ? inboxCloudReadMessage(store.dir, m) : m)) };
+            const review = store.answerOrderOfThread(threadId);
+            const thread = { ...records, ...(review ? { review_session: review } : {}), messages: records.messages.map((m) => inboxFullReadLines(context.noLocalReads ? inboxCloudReadMessage(store.dir, m) : m)) };
             const replies = thread.messages.filter((m) => m.author.kind === "person").length;
             return ok(
               `Thread ${threadId}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.messages.length} message${thread.messages.length === 1 ? "" : "s"}, ${replies} from the person${thread.resolved_at ? ", resolved" : ""}.${naming?.line ?? ""}`,

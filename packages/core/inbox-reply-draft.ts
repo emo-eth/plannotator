@@ -277,7 +277,7 @@ export function projectReplyDraft(
   at: string,
 ): InboxReplyDraft {
   const updatedAt = existing && at <= existing.updated_at ? new Date(Date.parse(existing.updated_at) + 1).toISOString() : at;
-  const draft: InboxReplyDraft = { v: 1, thread_id: threadId, body: next.body, created_at: existing?.created_at ?? at, updated_at: updatedAt, ...(next.files.length > 0 ? { files: [...next.files] } : {}) };
+  const draft: InboxReplyDraft = { v: 1, thread_id: threadId, body: next.body, created_at: existing?.created_at ?? at, updated_at: updatedAt, ...(next.files.length > 0 ? { files: [...next.files] } : {}), ...(existing?.review ? { review: { ...existing.review } } : {}) };
   const aimed = next.recipients ?? existing?.recipients ?? [];
   if (aimed.length > 0) draft.recipients = [...aimed];
   const quoted = next.quote === undefined ? (existing?.quote ?? null) : next.quote;

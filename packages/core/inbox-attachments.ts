@@ -36,6 +36,7 @@
 import { diagramRenderKindForPath, isAnnotatableDocPath, isDotenvFileName } from "./annotatable";
 import { CODE_FILE_REGEX } from "./code-file";
 import { ulid } from "./inbox-types";
+import type { InboxAnswerOrderRef } from "./inbox-answer-order";
 
 /**
  * How the window draws a file: Plannotator's viewer for its type. `code` (a
@@ -277,6 +278,12 @@ export interface InboxAnnotationRecord {
   removed_at: string | null;
   /** The person's reply that carried it, or null while it waits for a Send. */
   sent_reply_id: string | null;
+  /**
+   * GRO-390 (additive): the review session it was written in, and the
+   * original time it was written (an edit keeps the id and moves `at`).
+   * Absent on records an older Inbox wrote.
+   */
+  review?: InboxAnswerOrderRef;
 }
 
 export const INBOX_ANNOTATION_CURRENT = "current";

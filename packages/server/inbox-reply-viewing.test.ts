@@ -91,6 +91,8 @@ test("the viewing line in the wake: after the words, under the details line, bef
     "",
     line,
     "",
+    expect.stringContaining("[Review session rvw_"),
+    "",
     "[for context: read_thread (opt: set limit) or search · help: plannotator inbox --help]",
   ];
   for (const wake of [inboxWakeText(command!), modWakeText(command!), codexQueueMessage(command!)]) {

@@ -46,6 +46,7 @@ import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
 import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
 import { INBOX_ATTACHMENT_FEEDBACK_TITLE, INBOX_GUIDE_FEEDBACK_TITLE, INBOX_MESSAGE_FEEDBACK_TITLE, INBOX_OWN_MESSAGE_FEEDBACK_TITLE } from "@plannotator/core/inbox-review";
 import { inboxAckReaction } from "@plannotator/shared/inbox/connection";
+import { inboxAnswerOrderReadLine, type InboxAnswerOrderDigest } from "@plannotator/core/inbox-answer-order";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import { inboxSearchBodyText, inboxSearchReplyText } from "@plannotator/shared/inbox/search";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
@@ -118,6 +119,8 @@ export interface AgentQuestionRef {
   file?: string;
   /** On a one-line message and in `thread.questions`: the prompt, clipped, so an answer ("Yes") says what it answers. */
   prompt?: string;
+  /** GRO-390: when the person picked this answer, the original time, not the Send's. Absent while unanswered. */
+  picked_at?: string;
 }
 
 /** A question's prompt on a one-line message: enough to tell what an answer answers. */
@@ -172,6 +175,8 @@ export interface AgentMessage {
   /** `inboxSketchBlock`, on a reply sent from the thread's canvas. */
   sketch?: string;
   review_comment?: string;
+  /** GRO-390: the review session this person's message was written in, and when. Absent on an agent's message. */
+  review?: { id: string; at: string; words_at?: string };
 }
 
 /** One agent session a person's reply tags, as an agent reads it. */
@@ -268,6 +273,11 @@ export interface ThreadWindowResult {
     earlier: AgentMessageLine[];
     /** Questions of messages older than `after` whose state changed since the cursor (open and picked ones are in the header). */
     questions?: (AgentQuestionRef & { message_id: string })[];
+    /**
+     * GRO-390: the review session of the person's latest send in this thread, with every other committed action of
+     * that sitting, oldest first. Absent when they never sent in a session this Inbox recorded. Never a draft.
+     */
+    review_session?: InboxAnswerOrderDigest;
   };
   window: {
     limit: number;
@@ -432,6 +442,7 @@ function questionRef(q: InboxQuestion, n: number): AgentQuestionRef {
     ...(result ? { result } : {}),
     ...(q.superseded_by ? { superseded_by: q.superseded_by.key ? `${q.superseded_by.message_id}/${q.superseded_by.key}` : q.superseded_by.message_id } : {}),
     ...(q.answered_in_reply ? { answered_in_reply: { reply: q.answered_in_reply.reply_id, quote: q.answered_in_reply.quote } } : {}),
+    ...(q.picked_at ? { picked_at: q.picked_at } : {}),
   };
 }
 
@@ -532,6 +543,7 @@ export function agentMessage(message: InboxMessageWire, form: AgentMessageForm =
     ...(inboxSentFromLine(message) ? { sent_from: inboxSentFromLine(message) } : {}),
     ...(inboxSketchBlock(message) ? { sketch: inboxSketchBlock(message) } : {}),
     ...(message.review_anchor ? { review_comment: reviewCommentText(message) } : {}),
+    ...(message.review ? { review: { id: message.review.id, at: message.review.at, ...(message.review.words_at ? { words_at: message.review.words_at } : {}) } } : {}),
   };
 }
 
@@ -776,6 +788,10 @@ export function windowedThread(
       messages,
       earlier,
       ...(elsewhere.length > 0 ? { questions: elsewhere } : {}),
+      ...(() => {
+        const review = store.answerOrderOfThread(threadId);
+        return review ? { review_session: review } : {};
+      })(),
     },
     window: {
       limit,
@@ -936,6 +952,7 @@ export function windowedThreadText(result: ThreadWindowResult, order: readonly s
     result.url,
   ].filter((part): part is string => part !== null);
   out.push(facts.join(" · "));
+  if (thread.review_session) out.push(inboxAnswerOrderReadLine(thread.review_session, thread.thread_id));
   const withChoices = thread.open_questions.reduce((sum, q) => sum + q.choices.join(" | ").length, 0) <= INBOX_HEADER_CHOICES_CHARS;
   const older = thread.message_count - window.full - window.lines - window.left_out;
   const personNewest = window.full - window.newest - window.expanded > 0;

@@ -138,7 +138,7 @@ describe("a plain reply", () => {
     expect(wake[0]).toBe(`Plannotator Inbox: ${NAME} (${id})`);
     // Body, ids and routing, as the wake carried them with the subject.
     expect(wake.slice(1)).toEqual(inboxWakeText({ ...command!, subject: SUBJECT }).split("\n").slice(1));
-    expect(wake.slice(1)).toEqual([INBOX_WAKE_INSTRUCTION, expect.stringContaining(`[Thread ${sent.thread_id}: `), "", command!.body, "", INBOX_WAKE_CLOSING_LINE]);
+    expect(wake.slice(1)).toEqual([INBOX_WAKE_INSTRUCTION, expect.stringContaining(`[Thread ${sent.thread_id}: `), "", command!.body, "", expect.stringContaining("[Review session rvw_"), "", INBOX_WAKE_CLOSING_LINE]);
   });
 
   test("in a thread with no name says `a reply`, and the subject enters nowhere", async () => {

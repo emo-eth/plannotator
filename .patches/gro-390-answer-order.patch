@@ -1,0 +1,2435 @@
+diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
+index e78069c4f8..bd08e11a2a 100644
+--- a/apps/hook/hooks/mod/inbox-contract.ts
++++ b/apps/hook/hooks/mod/inbox-contract.ts
+@@ -1490,6 +1490,28 @@ export interface InboxReplyCommand {
+    * (`INBOX_SEND_NOW_POLL_FIELD`). Absent on every other command.
+    */
+   now?: boolean
++  /**
++   * GRO-390: the person's review session as this reply's agent should know it: this reply's own answers and
++   * comments with their original times and content, and every other committed action the person took in the same
++   * sitting, oldest first. Only Sends are described, never a draft. Absent on a Tidy, a 👍, a hand-off notice, a
++   * moved notice and an older Inbox's command.
++   */
++  review?: {
++    id: string
++    at: string
++    answers: { message_id: string; key: string; at: string; value: string }[]
++    annotations: { id: string; at: string; text: string }[]
++    words_at: string | null
++    others: { kind: 'answer' | 'words' | 'annotation'; at: string; thread_id: string; thread_name: string; message_id: string; reply_id: string; sent_at: string; text: string; cut?: true }[]
++    others_total: number
++    others_cut?: true
++  }
++  /**
++   * GRO-390: this command is a notice that the person's review session continued in another thread after this
++   * session's own reply (`of` names that reply). The wake says it is not addressed to this session; `body` is the
++   * later reply and `review` is the sitting's order, so it can see its earlier instructions were revised.
++   */
++  review_notice?: { of: string; review_id: string; at: string }
+   /**
+    * On the person's 👍 Looks good, delivered once its Undo window passed
+    * (amended 2026-10-16: it reaches the agent): the agent message they
+@@ -2069,6 +2091,12 @@ export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
+  */
+ export const INBOX_MOVED_WAKE_INSTRUCTION = 'This is a notice from Plannotator Inbox, not a reply from the person. Nothing here needs an answer.'
+ 
++/**
++ * The second line of a review-session notice (GRO-390): a later reply in the person's sitting, for a session that
++ * answered earlier. It is not addressed to this session.
++ */
++export const INBOX_REVIEW_NOTICE_INSTRUCTION = "This is a notice from Plannotator Inbox, not a reply from the person. Their review session continued after your reply: the message below went to another agent. It is not addressed to you. Read it, and the review session paragraph with it, to see whether it changes what they asked of you. Do not answer it; if it changes your work, continue your own thread."
++
+ /** The fixed second line of every wake: who is speaking, and how to answer. */
+ export const INBOX_WAKE_INSTRUCTION =
+   "This is a user reply from Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above."
+@@ -2363,6 +2391,48 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown;
+  * is the first line, INBOX_MOVED_WAKE_INSTRUCTION and the note, closed by
+  * `[thread <id>]` alone: no reply instruction.
+  */
++
++/** The review-session paragraph a wake adds (GRO-390): the sitting's order, with each action's time and content. */
++function inboxAnswerOrderWakeLine(review: unknown, threadId: string | undefined): string {
++  if (!review || typeof review !== 'object') return ''
++  const r = review as Record<string, unknown>
++  const id = typeof r.id === 'string' ? r.id : ''
++  if (!id) return ''
++  const at = (value: unknown) => (typeof value === 'string' ? value : '')
++  const answers = Array.isArray(r.answers) ? r.answers : []
++  const annotations = Array.isArray(r.annotations) ? r.annotations : []
++  const others = Array.isArray(r.others) ? r.others : []
++  const lines: string[] = []
++  const own: string[] = []
++  for (const answer of answers) {
++    if (!answer || typeof answer !== 'object') continue
++    const a = answer as Record<string, unknown>
++    own.push(`"${at(a.key)}" at ${at(a.at)}: ${at(a.value)}`)
++  }
++  for (const annotation of annotations) {
++    if (!annotation || typeof annotation !== 'object') continue
++    const a = annotation as Record<string, unknown>
++    own.push(`comment ${at(a.id)} at ${at(a.at)}: ${at(a.text)}`)
++  }
++  const picked = answers.map((answer) => (answer && typeof answer === 'object' ? at((answer as Record<string, unknown>).at) : '')).filter(Boolean).join(', ')
++  const wordsAt = at(r.words_at)
++  lines.push(wordsAt && picked ? `Review session ${id}: the person's answers were picked at ${picked}, and their words were written at ${wordsAt}.` : wordsAt ? `Review session ${id}: the person's words were written at ${wordsAt}.` : `Review session ${id}: the person answered here at ${picked || at(r.at)}.`)
++  if (own.length > 0) lines.push(`Here, in the order answered: ${own.join('; ')}.`)
++  if (others.length > 0) {
++    lines.push('Earlier and later in this same review session (oldest first; another thread may be the person changing their mind):')
++    for (const action of others) {
++      if (!action || typeof action !== 'object') continue
++      const a = action as Record<string, unknown>
++      const where = at(a.thread_id) === threadId ? 'this thread' : `thread "${at(a.thread_name)}" (${at(a.thread_id)})`
++      const kind = a.kind === 'annotation' ? 'comment' : a.kind === 'words' ? 'words' : 'answer'
++      lines.push(`- ${at(a.at)} · ${kind} · ${where} · sent ${at(a.sent_at)} in ${at(a.reply_id)}: ${at(a.text)}${a.cut === true ? ' [cut; read_thread that thread for it whole]' : ''}`)
++    }
++  }
++  const total = typeof r.others_total === 'number' ? r.others_total : others.length
++  if (r.others_cut === true) lines.push(`(${total - others.length} more actions in this review session are not listed. Read the threads named above with read_thread.)`)
++  return `[${lines.join('\n')}]`
++}
++
+ export function inboxWakeText(
+   command: Pick<InboxReplyCommand, 'id' | 'subject' | 'body'> & {
+     type?: InboxReplyCommand['type']
+@@ -2389,10 +2459,21 @@ export function inboxWakeText(
+     pulls_changed?: unknown
+     steps_start?: unknown
+     context?: unknown
++    review?: unknown
++    review_notice?: unknown
+   },
+   now: number = Date.now(),
+   wording: { queued?: boolean } = {},
+ ): string {
++  // GRO-390: a later reply in the person's review sitting, for a session that answered earlier. It is not addressed
++  // to this session, so the wake says so and points at the order paragraph; nothing is asked of it in reply.
++  if (command.review_notice && typeof command.review_notice === 'object') {
++    const thread = wakeThreadId(command.thread_id)
++    const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || 'a later message'
++    const { body } = inboxWakeCommand(command)
++    const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
++    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_REVIEW_NOTICE_INSTRUCTION}${thread ? `\n[Thread ${thread}]` : ''}\n\n${review ? `${review}\n\n` : ''}${body}\n\n${INBOX_WAKE_CLOSING_LINE}`
++  }
+   // Tidy: the body is the wake; it spans threads, so the closing line names none.
+   if (command.tidy === true) {
+     return `Plannotator Inbox: ${(command.subject ?? '').replace(/\s+/g, ' ').trim() || 'Tidy'} (${command.id})\n${command.body}\n\n${INBOX_WAKE_CLOSING_LINE}`
+@@ -2472,7 +2553,9 @@ export function inboxWakeText(
+   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
+   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
+   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
+-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
++  const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
++  const reviewLine = review ? `\n\n${review}` : ''
++  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${reviewLine}${closing}`
+ }
+ 
+ /**
+diff --git a/apps/hook/hooks/mod/inbox.test.ts b/apps/hook/hooks/mod/inbox.test.ts
+index 99e494275c..1ca8bc523e 100644
+--- a/apps/hook/hooks/mod/inbox.test.ts
++++ b/apps/hook/hooks/mod/inbox.test.ts
+@@ -182,13 +182,27 @@ async function personSends(w: World, messageId: string, words: string): Promise<
+   return reply.id
+ }
+ 
+-/** A wake without what the Inbox's context adds to an older Inbox's wake: the thread line back to its id, no Replying to. */
+-const withoutContext = (text: string) =>
+-  text
+-    .split('\n')
++/** A wake without what the Inbox's context adds, and without the review-session paragraph (asserted on its own). */
++const withoutContext = (text: string) => {
++  const kept: string[] = []
++  let review = false
++  for (const line of text.split('\n')) {
++    if (!review && line.startsWith('[Review session ')) {
++      review = !line.endsWith(']')
++      if (kept.at(-1) === '') kept.pop()
++      continue
++    }
++    if (review) {
++      if (line.endsWith(']')) review = false
++      continue
++    }
++    kept.push(line)
++  }
++  return kept
+     .filter((line) => !line.startsWith('[Replying to '))
+     .map((line) => line.replace(/^\[Thread (msg_[0-9A-Za-z]+):.*\]$/, '[Thread $1]'))
+     .join('\n')
++}
+ /** A reply's stored body as the wake carries it: without the still-open sentence the details line replaces. */
+ const bodyInWake = (body: string) =>
+   body
+@@ -326,7 +340,8 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
+     expect(lines[2]).toBe(`[Thread ${asked.thread_id}: 2 messages, 1 question open, don't re-ask it; if the reply answers it, use answered_in_reply. If your work changed it (new pictures, choices or words), ask the new version and put the old one's id in supersedes, so its card closes. Your last message was just now]`)
+     expect(lines.at(-1)).toBe(INBOX_WAKE_CLOSING_LINE)
+     // The body sits whole above the closing line, after the first lines.
+-    expect(text.endsWith(`\n\n${bodyInWake(reply.body)}\n\n${lines.at(-1)}`)).toBe(true)
++    expect(text).toContain('[Review session rvw_')
++    expect(withoutContext(text).endsWith(`\n\n${bodyInWake(reply.body)}\n\n${lines.at(-1)}`)).toBe(true)
+     expect(text).toContain(words)
+     w.proof(`turn.start ${turn.id}:\n${turn.text}\n`)
+ 
+@@ -837,7 +852,7 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
+     const turn = await waitFor('the new-thread turn', () => session.turns.find((t) => t.text.includes(message.id)))
+     await Bun.sleep(3_000)
+     // The thread's subject is its short name; the wake asks the session to name the thread (its chip).
+-    expect(session.host.submits).toEqual([inboxWakeText({ type: 'message', new_thread: true, name_thread: true, id: message.id, subject: 'Idea: show which session wrote each thread', thread_id: message.thread_id, body: words })])
++    expect(session.host.submits.map(withoutContext)).toEqual([inboxWakeText({ type: 'message', new_thread: true, name_thread: true, id: message.id, subject: 'Idea: show which session wrote each thread', thread_id: message.thread_id, body: words })])
+     expect(session.host.submits[0]!.split('\n').slice(1, 3)).toEqual([INBOX_NEW_THREAD_INSTRUCTION, INBOX_NAME_THREAD_LINE])
+     w.proof(`turn.start ${turn.id} in session-compose:\n${turn.text}\n`)
+     const delivered = await waitFor('the delivery record', async () => (await thread(w, message.thread_id)).messages[0]?.delivery)
+diff --git a/apps/mobile/contract/generated/swift/Wire.swift b/apps/mobile/contract/generated/swift/Wire.swift
+index 2518e99c28..d8a3b1c7c0 100644
+--- a/apps/mobile/contract/generated/swift/Wire.swift
++++ b/apps/mobile/contract/generated/swift/Wire.swift
+@@ -3204,12 +3204,13 @@ public struct InboxAnnotationRecord: Codable, Hashable, Sendable {
+   public var updatedAt: String
+   public var removedAt: String?
+   public var sentReplyId: String?
++  public var review: InboxAnswerOrderRef?
+   /// Fields this app does not know: kept, and written back when encoded.
+   public var unknownFields: [String: JSONValue] = [:]
+ 
+-  static let knownKeys: Set<String> = ["id", "project_id", "thread_id", "message_id", "attachment_id", "path", "version", "guide", "message", "live", "annotation", "created_at", "updated_at", "removed_at", "sent_reply_id"]
++  static let knownKeys: Set<String> = ["id", "project_id", "thread_id", "message_id", "attachment_id", "path", "version", "guide", "message", "live", "annotation", "created_at", "updated_at", "removed_at", "sent_reply_id", "review"]
+ 
+-  public init(id: String, projectId: ProjectID, threadId: ThreadID, messageId: MessageID, attachmentId: AttachmentID, path: String, version: String, guide: InboxGuideCommentTarget? = nil, message: InboxMessageCommentTarget? = nil, live: InboxLiveCommentTarget? = nil, annotation: [String: JSONValue], createdAt: String, updatedAt: String, removedAt: String? = nil, sentReplyId: String? = nil, unknownFields: [String: JSONValue] = [:]) {
++  public init(id: String, projectId: ProjectID, threadId: ThreadID, messageId: MessageID, attachmentId: AttachmentID, path: String, version: String, guide: InboxGuideCommentTarget? = nil, message: InboxMessageCommentTarget? = nil, live: InboxLiveCommentTarget? = nil, annotation: [String: JSONValue], createdAt: String, updatedAt: String, removedAt: String? = nil, sentReplyId: String? = nil, review: InboxAnswerOrderRef? = nil, unknownFields: [String: JSONValue] = [:]) {
+     self.id = id
+     self.projectId = projectId
+     self.threadId = threadId
+@@ -3225,6 +3226,7 @@ public struct InboxAnnotationRecord: Codable, Hashable, Sendable {
+     self.updatedAt = updatedAt
+     self.removedAt = removedAt
+     self.sentReplyId = sentReplyId
++    self.review = review
+     self.unknownFields = unknownFields
+   }
+ 
+@@ -3245,6 +3247,7 @@ public struct InboxAnnotationRecord: Codable, Hashable, Sendable {
+     self.updatedAt = try c.decode(String.self, forKey: WireKey("updated_at"))
+     self.removedAt = try c.decodeIfPresent(String.self, forKey: WireKey("removed_at"))
+     self.sentReplyId = try c.decodeIfPresent(String.self, forKey: WireKey("sent_reply_id"))
++    self.review = try c.decodeIfPresent(InboxAnswerOrderRef.self, forKey: WireKey("review"))
+     self.unknownFields = try WireKey.rest(of: c, known: Self.knownKeys)
+   }
+ 
+@@ -3265,6 +3268,41 @@ public struct InboxAnnotationRecord: Codable, Hashable, Sendable {
+     try c.encode(self.updatedAt, forKey: WireKey("updated_at"))
+     try c.encode(self.removedAt, forKey: WireKey("removed_at"))
+     try c.encode(self.sentReplyId, forKey: WireKey("sent_reply_id"))
++    try c.encodeIfPresent(self.review, forKey: WireKey("review"))
++    try WireKey.write(unknownFields, to: &c)
++  }
++}
++
++/// From `packages/core/inbox-answer-order.ts`.
++public struct InboxAnswerOrderRef: Codable, Hashable, Sendable {
++  public var id: String
++  public var at: String
++  public var wordsAt: String?
++  /// Fields this app does not know: kept, and written back when encoded.
++  public var unknownFields: [String: JSONValue] = [:]
++
++  static let knownKeys: Set<String> = ["id", "at", "words_at"]
++
++  public init(id: String, at: String, wordsAt: String? = nil, unknownFields: [String: JSONValue] = [:]) {
++    self.id = id
++    self.at = at
++    self.wordsAt = wordsAt
++    self.unknownFields = unknownFields
++  }
++
++  public init(from decoder: Decoder) throws {
++    let c = try decoder.container(keyedBy: WireKey.self)
++    self.id = try c.decode(String.self, forKey: WireKey("id"))
++    self.at = try c.decode(String.self, forKey: WireKey("at"))
++    self.wordsAt = try c.decodeIfPresent(String.self, forKey: WireKey("words_at"))
++    self.unknownFields = try WireKey.rest(of: c, known: Self.knownKeys)
++  }
++
++  public func encode(to encoder: Encoder) throws {
++    var c = encoder.container(keyedBy: WireKey.self)
++    try c.encode(self.id, forKey: WireKey("id"))
++    try c.encode(self.at, forKey: WireKey("at"))
++    try c.encodeIfPresent(self.wordsAt, forKey: WireKey("words_at"))
+     try WireKey.write(unknownFields, to: &c)
+   }
+ }
+@@ -6884,6 +6922,8 @@ public struct InboxMessageWire: Codable, Hashable, Sendable {
+   public var pictureIt: InboxPictureItPage?
+   public var delivery: InboxDelivery?
+   public var takenBackAt: String?
++  public var review: InboxAnswerOrderRef?
++  public var reviewNoticed: [InboxMessageWireReviewNoticedItem]?
+   public var readByAgent: InboxMessageWireReadByAgent?
+   public var cloudWake: InboxCloudWake?
+   public var t3Wait: InboxMessageWireT3Wait?
+@@ -6936,9 +6976,9 @@ public struct InboxMessageWire: Codable, Hashable, Sendable {
+   /// Fields this app does not know: kept, and written back when encoded.
+   public var unknownFields: [String: JSONValue] = [:]
+ 
+-  static let knownKeys: Set<String> = ["questions", "actions", "seq", "sent_annotations", "id", "project_id", "thread_id", "reply_to", "author", "subject", "body", "created_at", "resolved_at", "moved_to", "removed", "idempotency_key", "thread_name", "person_seen_seq", "person_read_seq", "person_read_at", "person_seen_before_read", "set_aside", "ship_note", "coordinator_note", "moved_note", "ghost_of", "reopened", "reopen_held_at", "not_marked", "ack_of", "ack_reaction", "reask", "tidy", "agent_checked_seq", "agent_checked_at", "agent_checked_by", "attachments", "inline_images", "combine_left", "live_sites", "picture_it", "delivery", "taken_back_at", "read_by_agent", "cloud_wake", "t3_wait", "deliver_now_at", "deliver_now_by", "wait_started_at", "sent_again_to", "turn_error", "launch_note", "swarm_plan", "guide", "guide_reviewed", "guide_viewed", "review_verdict", "review_comments_of", "quote", "to", "base_path", "from_project", "wakes", "supersedes", "done", "answered_in_reply", "action_report", "run_note", "subject_question", "started_by_person", "board_request", "decision_ask", "rows_ask", "viewing", "sketch", "sent_from", "launch", "scheduled_run", "scheduled_change", "named_by", "reply_thread", "thread_naming", "ack", "tags", "handoff", "took_over", "review_live", "review_anchor", "review_batch", "review_resolved", "skill_reaction", "nudge"]
++  static let knownKeys: Set<String> = ["questions", "actions", "seq", "sent_annotations", "id", "project_id", "thread_id", "reply_to", "author", "subject", "body", "created_at", "resolved_at", "moved_to", "removed", "idempotency_key", "thread_name", "person_seen_seq", "person_read_seq", "person_read_at", "person_seen_before_read", "set_aside", "ship_note", "coordinator_note", "moved_note", "ghost_of", "reopened", "reopen_held_at", "not_marked", "ack_of", "ack_reaction", "reask", "tidy", "agent_checked_seq", "agent_checked_at", "agent_checked_by", "attachments", "inline_images", "combine_left", "live_sites", "picture_it", "delivery", "taken_back_at", "review", "review_noticed", "read_by_agent", "cloud_wake", "t3_wait", "deliver_now_at", "deliver_now_by", "wait_started_at", "sent_again_to", "turn_error", "launch_note", "swarm_plan", "guide", "guide_reviewed", "guide_viewed", "review_verdict", "review_comments_of", "quote", "to", "base_path", "from_project", "wakes", "supersedes", "done", "answered_in_reply", "action_report", "run_note", "subject_question", "started_by_person", "board_request", "decision_ask", "rows_ask", "viewing", "sketch", "sent_from", "launch", "scheduled_run", "scheduled_change", "named_by", "reply_thread", "thread_naming", "ack", "tags", "handoff", "took_over", "review_live", "review_anchor", "review_batch", "review_resolved", "skill_reaction", "nudge"]
+ 
+-  public init(questions: [InboxQuestion]? = nil, actions: [InboxQuestion]? = nil, seq: Int64? = nil, sentAnnotations: Double? = nil, id: MessageID, projectId: ProjectID, threadId: ThreadID, replyTo: String? = nil, author: InboxAuthor, subject: String? = nil, body: String, createdAt: String, resolvedAt: String? = nil, movedTo: InboxMovedTo? = nil, removed: [InboxRemoval]? = nil, idempotencyKey: String? = nil, threadName: String? = nil, personSeenSeq: Int64? = nil, personReadSeq: Int64? = nil, personReadAt: String? = nil, personSeenBeforeRead: Double? = nil, setAside: [String]? = nil, shipNote: InboxMessageWireShipNote? = nil, coordinatorNote: InboxMessageWireCoordinatorNote? = nil, movedNote: InboxMovedNote? = nil, ghostOf: String? = nil, reopened: [String]? = nil, reopenHeldAt: String? = nil, notMarked: [String]? = nil, ackOf: String? = nil, ackReaction: InboxReaction? = nil, reask: [String]? = nil, tidy: InboxTidyMark? = nil, agentCheckedSeq: Int64? = nil, agentCheckedAt: String? = nil, agentCheckedBy: String? = nil, attachments: [InboxAttachment]? = nil, inlineImages: [InboxInlineImage]? = nil, combineLeft: InboxCombineLeft? = nil, liveSites: [InboxLiveSiteRef]? = nil, pictureIt: InboxPictureItPage? = nil, delivery: InboxDelivery? = nil, takenBackAt: String? = nil, readByAgent: InboxMessageWireReadByAgent? = nil, cloudWake: InboxCloudWake? = nil, t3Wait: InboxMessageWireT3Wait? = nil, deliverNowAt: String? = nil, deliverNowBy: InboxMessageWireDeliverNowBy? = nil, waitStartedAt: String? = nil, sentAgainTo: String? = nil, turnError: Bool? = nil, launchNote: Bool? = nil, swarmPlan: Bool? = nil, guide: InboxGuideRef? = nil, guideReviewed: [Bool]? = nil, guideViewed: [String]? = nil, reviewVerdict: InboxReviewVerdictRecord? = nil, reviewCommentsOf: [String]? = nil, quote: InboxReplyQuote? = nil, to: InboxAddressee? = nil, basePath: String? = nil, fromProject: InboxMessageWireFromProject? = nil, wakes: Bool? = nil, supersedes: [String]? = nil, done: [String]? = nil, answeredInReply: [InboxAnsweredInReplyRequest]? = nil, actionReport: [String]? = nil, runNote: Bool? = nil, subjectQuestion: String? = nil, startedByPerson: Bool? = nil, boardRequest: Bool? = nil, decisionAsk: Bool? = nil, rowsAsk: Bool? = nil, viewing: InboxReplyViewing? = nil, sketch: InboxReplySketch? = nil, sentFrom: InboxMessageWireSentFrom? = nil, launch: InboxLaunchRecord? = nil, scheduledRun: InboxScheduledRun? = nil, scheduledChange: InboxScheduledChange? = nil, namedBy: InboxMessageWireNamedBy? = nil, replyThread: String? = nil, threadNaming: InboxMessageWireThreadNaming? = nil, ack: InboxAck? = nil, tags: [InboxTag]? = nil, handoff: InboxHandoff? = nil, tookOver: Bool? = nil, reviewLive: InboxReviewLive? = nil, reviewAnchor: InboxReviewAnchor? = nil, reviewBatch: InboxReviewBatch? = nil, reviewResolved: InboxReviewResolved? = nil, skillReaction: InboxSkillReaction? = nil, nudge: InboxGridNudge? = nil, unknownFields: [String: JSONValue] = [:]) {
++  public init(questions: [InboxQuestion]? = nil, actions: [InboxQuestion]? = nil, seq: Int64? = nil, sentAnnotations: Double? = nil, id: MessageID, projectId: ProjectID, threadId: ThreadID, replyTo: String? = nil, author: InboxAuthor, subject: String? = nil, body: String, createdAt: String, resolvedAt: String? = nil, movedTo: InboxMovedTo? = nil, removed: [InboxRemoval]? = nil, idempotencyKey: String? = nil, threadName: String? = nil, personSeenSeq: Int64? = nil, personReadSeq: Int64? = nil, personReadAt: String? = nil, personSeenBeforeRead: Double? = nil, setAside: [String]? = nil, shipNote: InboxMessageWireShipNote? = nil, coordinatorNote: InboxMessageWireCoordinatorNote? = nil, movedNote: InboxMovedNote? = nil, ghostOf: String? = nil, reopened: [String]? = nil, reopenHeldAt: String? = nil, notMarked: [String]? = nil, ackOf: String? = nil, ackReaction: InboxReaction? = nil, reask: [String]? = nil, tidy: InboxTidyMark? = nil, agentCheckedSeq: Int64? = nil, agentCheckedAt: String? = nil, agentCheckedBy: String? = nil, attachments: [InboxAttachment]? = nil, inlineImages: [InboxInlineImage]? = nil, combineLeft: InboxCombineLeft? = nil, liveSites: [InboxLiveSiteRef]? = nil, pictureIt: InboxPictureItPage? = nil, delivery: InboxDelivery? = nil, takenBackAt: String? = nil, review: InboxAnswerOrderRef? = nil, reviewNoticed: [InboxMessageWireReviewNoticedItem]? = nil, readByAgent: InboxMessageWireReadByAgent? = nil, cloudWake: InboxCloudWake? = nil, t3Wait: InboxMessageWireT3Wait? = nil, deliverNowAt: String? = nil, deliverNowBy: InboxMessageWireDeliverNowBy? = nil, waitStartedAt: String? = nil, sentAgainTo: String? = nil, turnError: Bool? = nil, launchNote: Bool? = nil, swarmPlan: Bool? = nil, guide: InboxGuideRef? = nil, guideReviewed: [Bool]? = nil, guideViewed: [String]? = nil, reviewVerdict: InboxReviewVerdictRecord? = nil, reviewCommentsOf: [String]? = nil, quote: InboxReplyQuote? = nil, to: InboxAddressee? = nil, basePath: String? = nil, fromProject: InboxMessageWireFromProject? = nil, wakes: Bool? = nil, supersedes: [String]? = nil, done: [String]? = nil, answeredInReply: [InboxAnsweredInReplyRequest]? = nil, actionReport: [String]? = nil, runNote: Bool? = nil, subjectQuestion: String? = nil, startedByPerson: Bool? = nil, boardRequest: Bool? = nil, decisionAsk: Bool? = nil, rowsAsk: Bool? = nil, viewing: InboxReplyViewing? = nil, sketch: InboxReplySketch? = nil, sentFrom: InboxMessageWireSentFrom? = nil, launch: InboxLaunchRecord? = nil, scheduledRun: InboxScheduledRun? = nil, scheduledChange: InboxScheduledChange? = nil, namedBy: InboxMessageWireNamedBy? = nil, replyThread: String? = nil, threadNaming: InboxMessageWireThreadNaming? = nil, ack: InboxAck? = nil, tags: [InboxTag]? = nil, handoff: InboxHandoff? = nil, tookOver: Bool? = nil, reviewLive: InboxReviewLive? = nil, reviewAnchor: InboxReviewAnchor? = nil, reviewBatch: InboxReviewBatch? = nil, reviewResolved: InboxReviewResolved? = nil, skillReaction: InboxSkillReaction? = nil, nudge: InboxGridNudge? = nil, unknownFields: [String: JSONValue] = [:]) {
+     self.questions = questions
+     self.actions = actions
+     self.seq = seq
+@@ -6982,6 +7022,8 @@ public struct InboxMessageWire: Codable, Hashable, Sendable {
+     self.pictureIt = pictureIt
+     self.delivery = delivery
+     self.takenBackAt = takenBackAt
++    self.review = review
++    self.reviewNoticed = reviewNoticed
+     self.readByAgent = readByAgent
+     self.cloudWake = cloudWake
+     self.t3Wait = t3Wait
+@@ -7079,6 +7121,8 @@ public struct InboxMessageWire: Codable, Hashable, Sendable {
+     self.pictureIt = try c.decodeIfPresent(InboxPictureItPage.self, forKey: WireKey("picture_it"))
+     self.delivery = try c.decodeIfPresent(InboxDelivery.self, forKey: WireKey("delivery"))
+     self.takenBackAt = try c.decodeIfPresent(String.self, forKey: WireKey("taken_back_at"))
++    self.review = try c.decodeIfPresent(InboxAnswerOrderRef.self, forKey: WireKey("review"))
++    self.reviewNoticed = try c.decodeIfPresent([InboxMessageWireReviewNoticedItem].self, forKey: WireKey("review_noticed"))
+     self.readByAgent = try c.decodeIfPresent(InboxMessageWireReadByAgent.self, forKey: WireKey("read_by_agent"))
+     self.cloudWake = try c.decodeIfPresent(InboxCloudWake.self, forKey: WireKey("cloud_wake"))
+     self.t3Wait = try c.decodeIfPresent(InboxMessageWireT3Wait.self, forKey: WireKey("t3_wait"))
+@@ -7176,6 +7220,8 @@ public struct InboxMessageWire: Codable, Hashable, Sendable {
+     try c.encodeIfPresent(self.pictureIt, forKey: WireKey("picture_it"))
+     try c.encodeIfPresent(self.delivery, forKey: WireKey("delivery"))
+     try c.encodeIfPresent(self.takenBackAt, forKey: WireKey("taken_back_at"))
++    try c.encodeIfPresent(self.review, forKey: WireKey("review"))
++    try c.encodeIfPresent(self.reviewNoticed, forKey: WireKey("review_noticed"))
+     try c.encodeIfPresent(self.readByAgent, forKey: WireKey("read_by_agent"))
+     try c.encodeIfPresent(self.cloudWake, forKey: WireKey("cloud_wake"))
+     try c.encodeIfPresent(self.t3Wait, forKey: WireKey("t3_wait"))
+@@ -7462,6 +7508,35 @@ public struct InboxMessageWireReadByAgent: Codable, Hashable, Sendable {
+   }
+ }
+ 
++public struct InboxMessageWireReviewNoticedItem: Codable, Hashable, Sendable {
++  public var session: String
++  public var at: String
++  /// Fields this app does not know: kept, and written back when encoded.
++  public var unknownFields: [String: JSONValue] = [:]
++
++  static let knownKeys: Set<String> = ["session", "at"]
++
++  public init(session: String, at: String, unknownFields: [String: JSONValue] = [:]) {
++    self.session = session
++    self.at = at
++    self.unknownFields = unknownFields
++  }
++
++  public init(from decoder: Decoder) throws {
++    let c = try decoder.container(keyedBy: WireKey.self)
++    self.session = try c.decode(String.self, forKey: WireKey("session"))
++    self.at = try c.decode(String.self, forKey: WireKey("at"))
++    self.unknownFields = try WireKey.rest(of: c, known: Self.knownKeys)
++  }
++
++  public func encode(to encoder: Encoder) throws {
++    var c = encoder.container(keyedBy: WireKey.self)
++    try c.encode(self.session, forKey: WireKey("session"))
++    try c.encode(self.at, forKey: WireKey("at"))
++    try WireKey.write(unknownFields, to: &c)
++  }
++}
++
+ public struct InboxMessageWireSentFrom: Codable, Hashable, Sendable {
+   public var kind: JSONValue
+   public var name: String?
+@@ -8018,6 +8093,7 @@ public struct InboxQuestion: Codable, Hashable, Sendable {
+   public var pickedBy: InboxPicker?
+   public var pickedAt: String?
+   public var sentReplyId: String?
++  public var review: InboxAnswerOrderRef?
+   public var messageId: MessageID
+   public var supersededBy: InboxSupersededBy?
+   public var answeredInReply: InboxAnsweredInReply?
+@@ -8034,9 +8110,9 @@ public struct InboxQuestion: Codable, Hashable, Sendable {
+   /// Fields this app does not know: kept, and written back when encoded.
+   public var unknownFields: [String: JSONValue] = [:]
+ 
+-  static let knownKeys: Set<String> = ["key", "position", "kind", "prompt", "context", "choices", "recommendation", "suggested_text", "stopped", "holds_up", "asked_by_agent_id", "orphaned", "state", "answer", "revision", "sent_revision", "picked_by", "picked_at", "sent_reply_id", "message_id", "superseded_by", "answered_in_reply", "set_aside_at", "action", "action_result", "attachment", "stakes", "shows", "why", "reversible", "prototype", "scenarios"]
++  static let knownKeys: Set<String> = ["key", "position", "kind", "prompt", "context", "choices", "recommendation", "suggested_text", "stopped", "holds_up", "asked_by_agent_id", "orphaned", "state", "answer", "revision", "sent_revision", "picked_by", "picked_at", "sent_reply_id", "review", "message_id", "superseded_by", "answered_in_reply", "set_aside_at", "action", "action_result", "attachment", "stakes", "shows", "why", "reversible", "prototype", "scenarios"]
+ 
+-  public init(key: String, position: Int64, kind: InboxQuestionKind, prompt: String, context: String? = nil, choices: [InboxQuestionChoice], recommendation: String? = nil, suggestedText: String? = nil, stopped: String? = nil, holdsUp: [String], askedByAgentId: String? = nil, orphaned: Bool, state: InboxQuestionState, answer: QuestionAnswer? = nil, revision: Int64, sentRevision: Int64, pickedBy: InboxPicker? = nil, pickedAt: String? = nil, sentReplyId: String? = nil, messageId: MessageID, supersededBy: InboxSupersededBy? = nil, answeredInReply: InboxAnsweredInReply? = nil, setAsideAt: String? = nil, action: InboxActionFacts? = nil, actionResult: InboxActionResult? = nil, attachment: InboxQuestionAttachment? = nil, stakes: String? = nil, shows: InboxQuestionShows? = nil, why: String? = nil, reversible: InboxQuestionReversible? = nil, prototype: InboxQuestionPrototype? = nil, scenarios: InboxQuestionScenarios? = nil, unknownFields: [String: JSONValue] = [:]) {
++  public init(key: String, position: Int64, kind: InboxQuestionKind, prompt: String, context: String? = nil, choices: [InboxQuestionChoice], recommendation: String? = nil, suggestedText: String? = nil, stopped: String? = nil, holdsUp: [String], askedByAgentId: String? = nil, orphaned: Bool, state: InboxQuestionState, answer: QuestionAnswer? = nil, revision: Int64, sentRevision: Int64, pickedBy: InboxPicker? = nil, pickedAt: String? = nil, sentReplyId: String? = nil, review: InboxAnswerOrderRef? = nil, messageId: MessageID, supersededBy: InboxSupersededBy? = nil, answeredInReply: InboxAnsweredInReply? = nil, setAsideAt: String? = nil, action: InboxActionFacts? = nil, actionResult: InboxActionResult? = nil, attachment: InboxQuestionAttachment? = nil, stakes: String? = nil, shows: InboxQuestionShows? = nil, why: String? = nil, reversible: InboxQuestionReversible? = nil, prototype: InboxQuestionPrototype? = nil, scenarios: InboxQuestionScenarios? = nil, unknownFields: [String: JSONValue] = [:]) {
+     self.key = key
+     self.position = position
+     self.kind = kind
+@@ -8056,6 +8132,7 @@ public struct InboxQuestion: Codable, Hashable, Sendable {
+     self.pickedBy = pickedBy
+     self.pickedAt = pickedAt
+     self.sentReplyId = sentReplyId
++    self.review = review
+     self.messageId = messageId
+     self.supersededBy = supersededBy
+     self.answeredInReply = answeredInReply
+@@ -8093,6 +8170,7 @@ public struct InboxQuestion: Codable, Hashable, Sendable {
+     self.pickedBy = try c.decodeIfPresent(InboxPicker.self, forKey: WireKey("picked_by"))
+     self.pickedAt = try c.decodeIfPresent(String.self, forKey: WireKey("picked_at"))
+     self.sentReplyId = try c.decodeIfPresent(String.self, forKey: WireKey("sent_reply_id"))
++    self.review = try c.decodeIfPresent(InboxAnswerOrderRef.self, forKey: WireKey("review"))
+     self.messageId = try c.decode(MessageID.self, forKey: WireKey("message_id"))
+     self.supersededBy = try c.decodeIfPresent(InboxSupersededBy.self, forKey: WireKey("superseded_by"))
+     self.answeredInReply = try c.decodeIfPresent(InboxAnsweredInReply.self, forKey: WireKey("answered_in_reply"))
+@@ -8130,6 +8208,7 @@ public struct InboxQuestion: Codable, Hashable, Sendable {
+     try c.encode(self.pickedBy, forKey: WireKey("picked_by"))
+     try c.encode(self.pickedAt, forKey: WireKey("picked_at"))
+     try c.encode(self.sentReplyId, forKey: WireKey("sent_reply_id"))
++    try c.encodeIfPresent(self.review, forKey: WireKey("review"))
+     try c.encode(self.messageId, forKey: WireKey("message_id"))
+     try c.encode(self.supersededBy, forKey: WireKey("superseded_by"))
+     try c.encodeIfPresent(self.answeredInReply, forKey: WireKey("answered_in_reply"))
+@@ -8795,12 +8874,13 @@ public struct InboxReplyDraft: Codable, Hashable, Sendable {
+   public var recipients: [String]?
+   public var quote: InboxReplyQuote?
+   public var mentions: [InboxReplyMention]?
++  public var review: InboxAnswerOrderRef?
+   /// Fields this app does not know: kept, and written back when encoded.
+   public var unknownFields: [String: JSONValue] = [:]
+ 
+-  static let knownKeys: Set<String> = ["v", "thread_id", "body", "created_at", "updated_at", "files", "recipients", "quote", "mentions"]
++  static let knownKeys: Set<String> = ["v", "thread_id", "body", "created_at", "updated_at", "files", "recipients", "quote", "mentions", "review"]
+ 
+-  public init(v: Double, threadId: ThreadID, body: String, createdAt: String, updatedAt: String, files: [InboxDraftFile]? = nil, recipients: [String]? = nil, quote: InboxReplyQuote? = nil, mentions: [InboxReplyMention]? = nil, unknownFields: [String: JSONValue] = [:]) {
++  public init(v: Double, threadId: ThreadID, body: String, createdAt: String, updatedAt: String, files: [InboxDraftFile]? = nil, recipients: [String]? = nil, quote: InboxReplyQuote? = nil, mentions: [InboxReplyMention]? = nil, review: InboxAnswerOrderRef? = nil, unknownFields: [String: JSONValue] = [:]) {
+     self.v = v
+     self.threadId = threadId
+     self.body = body
+@@ -8810,6 +8890,7 @@ public struct InboxReplyDraft: Codable, Hashable, Sendable {
+     self.recipients = recipients
+     self.quote = quote
+     self.mentions = mentions
++    self.review = review
+     self.unknownFields = unknownFields
+   }
+ 
+@@ -8824,6 +8905,7 @@ public struct InboxReplyDraft: Codable, Hashable, Sendable {
+     self.recipients = try c.decodeIfPresent([String].self, forKey: WireKey("recipients"))
+     self.quote = try c.decodeIfPresent(InboxReplyQuote.self, forKey: WireKey("quote"))
+     self.mentions = try c.decodeIfPresent([InboxReplyMention].self, forKey: WireKey("mentions"))
++    self.review = try c.decodeIfPresent(InboxAnswerOrderRef.self, forKey: WireKey("review"))
+     self.unknownFields = try WireKey.rest(of: c, known: Self.knownKeys)
+   }
+ 
+@@ -8838,6 +8920,7 @@ public struct InboxReplyDraft: Codable, Hashable, Sendable {
+     try c.encodeIfPresent(self.recipients, forKey: WireKey("recipients"))
+     try c.encodeIfPresent(self.quote, forKey: WireKey("quote"))
+     try c.encodeIfPresent(self.mentions, forKey: WireKey("mentions"))
++    try c.encodeIfPresent(self.review, forKey: WireKey("review"))
+     try WireKey.write(unknownFields, to: &c)
+   }
+ }
+diff --git a/apps/mobile/contract/parity/ledger.json b/apps/mobile/contract/parity/ledger.json
+index cfded44ea8..70dda7cb24 100644
+--- a/apps/mobile/contract/parity/ledger.json
++++ b/apps/mobile/contract/parity/ledger.json
+@@ -26120,6 +26120,118 @@
+       "ios": {
+         "state": "not-started"
+       }
++    },
++    {
++      "id": "undecided-field-inboxannotationrecord-review",
++      "title": "field:InboxAnnotationRecord.review",
++      "surface": [
++        "field:InboxAnnotationRecord.review"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxanswerorderref-at",
++      "title": "field:InboxAnswerOrderRef.at",
++      "surface": [
++        "field:InboxAnswerOrderRef.at"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxanswerorderref-id",
++      "title": "field:InboxAnswerOrderRef.id",
++      "surface": [
++        "field:InboxAnswerOrderRef.id"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxanswerorderref-words-at",
++      "title": "field:InboxAnswerOrderRef.words_at",
++      "surface": [
++        "field:InboxAnswerOrderRef.words_at"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxmessagewire-review",
++      "title": "field:InboxMessageWire.review",
++      "surface": [
++        "field:InboxMessageWire.review"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxmessagewire-review-noticed",
++      "title": "field:InboxMessageWire.review_noticed",
++      "surface": [
++        "field:InboxMessageWire.review_noticed"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxquestion-review",
++      "title": "field:InboxQuestion.review",
++      "surface": [
++        "field:InboxQuestion.review"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
++    },
++    {
++      "id": "undecided-field-inboxreplydraft-review",
++      "title": "field:InboxReplyDraft.review",
++      "surface": [
++        "field:InboxReplyDraft.review"
++      ],
++      "flows": [],
++      "mobile": "undecided",
++      "why": "",
++      "since": "2026-12-08",
++      "ios": {
++        "state": "not-started"
++      }
+     }
+   ]
+ }
+diff --git a/apps/mobile/contract/parity/surface.json b/apps/mobile/contract/parity/surface.json
+index 250ba1eb7b..b4e67f6e76 100644
+--- a/apps/mobile/contract/parity/surface.json
++++ b/apps/mobile/contract/parity/surface.json
+@@ -1099,10 +1099,14 @@
+       "InboxAnnotationRecord.path",
+       "InboxAnnotationRecord.project_id",
+       "InboxAnnotationRecord.removed_at",
++      "InboxAnnotationRecord.review",
+       "InboxAnnotationRecord.sent_reply_id",
+       "InboxAnnotationRecord.thread_id",
+       "InboxAnnotationRecord.updated_at",
+       "InboxAnnotationRecord.version",
++      "InboxAnswerOrderRef.at",
++      "InboxAnswerOrderRef.id",
++      "InboxAnswerOrderRef.words_at",
+       "InboxAnsweredInReply.at",
+       "InboxAnsweredInReply.message_id",
+       "InboxAnsweredInReply.quote",
+@@ -1486,10 +1490,12 @@
+       "InboxMessageWire.reply_thread",
+       "InboxMessageWire.reply_to",
+       "InboxMessageWire.resolved_at",
++      "InboxMessageWire.review",
+       "InboxMessageWire.review_anchor",
+       "InboxMessageWire.review_batch",
+       "InboxMessageWire.review_comments_of",
+       "InboxMessageWire.review_live",
++      "InboxMessageWire.review_noticed",
+       "InboxMessageWire.review_resolved",
+       "InboxMessageWire.review_verdict",
+       "InboxMessageWire.rows_ask",
+@@ -1569,6 +1575,7 @@
+       "InboxQuestion.prototype",
+       "InboxQuestion.recommendation",
+       "InboxQuestion.reversible",
++      "InboxQuestion.review",
+       "InboxQuestion.revision",
+       "InboxQuestion.scenarios",
+       "InboxQuestion.sent_reply_id",
+@@ -1615,6 +1622,7 @@
+       "InboxReplyDraft.mentions",
+       "InboxReplyDraft.quote",
+       "InboxReplyDraft.recipients",
++      "InboxReplyDraft.review",
+       "InboxReplyDraft.thread_id",
+       "InboxReplyDraft.updated_at",
+       "InboxReplyDraft.v",
+diff --git a/apps/mobile/contract/schema/required.json b/apps/mobile/contract/schema/required.json
+index db80c02a05..f22b328e43 100644
+--- a/apps/mobile/contract/schema/required.json
++++ b/apps/mobile/contract/schema/required.json
+@@ -314,6 +314,10 @@
+       "updated_at",
+       "version"
+     ],
++    "InboxAnswerOrderRef": [
++      "at",
++      "id"
++    ],
+     "InboxAnsweredInReply": [
+       "at",
+       "message_id",
+@@ -659,6 +663,10 @@
+       "at",
+       "session"
+     ],
++    "InboxMessageWireReviewNoticedItem": [
++      "at",
++      "session"
++    ],
+     "InboxMessageWireSentFrom": [
+       "kind"
+     ],
+diff --git a/apps/mobile/contract/schema/wire.schema.json b/apps/mobile/contract/schema/wire.schema.json
+index 59e76b9095..ae0b610a98 100644
+--- a/apps/mobile/contract/schema/wire.schema.json
++++ b/apps/mobile/contract/schema/wire.schema.json
+@@ -2177,6 +2177,9 @@
+               "type": "null"
+             }
+           ]
++        },
++        "review": {
++          "$ref": "#/$defs/InboxAnswerOrderRef"
+         }
+       },
+       "required": [
+@@ -2196,6 +2199,26 @@
+       "additionalProperties": true,
+       "x-source": "packages/core/inbox-attachments.ts"
+     },
++    "InboxAnswerOrderRef": {
++      "type": "object",
++      "properties": {
++        "id": {
++          "type": "string"
++        },
++        "at": {
++          "type": "string"
++        },
++        "words_at": {
++          "type": "string"
++        }
++      },
++      "required": [
++        "id",
++        "at"
++      ],
++      "additionalProperties": true,
++      "x-source": "packages/core/inbox-answer-order.ts"
++    },
+     "InboxAnsweredInReply": {
+       "type": "object",
+       "properties": {
+@@ -5013,6 +5036,28 @@
+             }
+           ]
+         },
++        "review": {
++          "$ref": "#/$defs/InboxAnswerOrderRef"
++        },
++        "review_noticed": {
++          "type": "array",
++          "items": {
++            "type": "object",
++            "properties": {
++              "session": {
++                "type": "string"
++              },
++              "at": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "session",
++              "at"
++            ],
++            "additionalProperties": true
++          }
++        },
+         "read_by_agent": {
+           "anyOf": [
+             {
+@@ -5914,6 +5959,9 @@
+             }
+           ]
+         },
++        "review": {
++          "$ref": "#/$defs/InboxAnswerOrderRef"
++        },
+         "message_id": {
+           "type": "string"
+         },
+@@ -6423,6 +6471,9 @@
+           "items": {
+             "$ref": "#/$defs/InboxReplyMention"
+           }
++        },
++        "review": {
++          "$ref": "#/$defs/InboxAnswerOrderRef"
+         }
+       },
+       "required": [
+diff --git a/apps/pi-extension/inbox.test.ts b/apps/pi-extension/inbox.test.ts
+index fe60699cfa..bba2979460 100644
+--- a/apps/pi-extension/inbox.test.ts
++++ b/apps/pi-extension/inbox.test.ts
+@@ -526,7 +526,7 @@ describe.skipIf(!piRuns)("Pi ↔ Plannotator Inbox (the real Pi in RPC mode, a r
+ 		const message = ((await response.json()) as { message: { id: string; thread_id: string } }).message;
+ 		const wake = await waitFor("the new-thread wake", () => wakes(pi)[0]);
+ 		expect(wake.split("\n").slice(1, 3)).toEqual([INBOX_NEW_THREAD_INSTRUCTION, INBOX_NAME_THREAD_LINE]);
+-		expect(wake).toBe(inboxWakeText({ type: "message", new_thread: true, name_thread: true, id: message.id, thread_id: message.thread_id, subject: "Idea: a retry budget for the relay", body: "Idea: a retry budget for the relay." }));
++		expect(wake.replace(/\n\n\[Review session [^\n]*\]/, "")).toBe(inboxWakeText({ type: "message", new_thread: true, name_thread: true, id: message.id, thread_id: message.thread_id, subject: "Idea: a retry budget for the relay", body: "Idea: a retry budget for the relay." }));
+ 		const answered = await waitFor("the answer in the person's thread", async () => {
+ 			const last = (await thread(w, message.thread_id)).messages.at(-1);
+ 			return last?.author.kind === "agent" ? last : null;
+diff --git a/packages/core/inbox-attachments.ts b/packages/core/inbox-attachments.ts
+index 6aef9f425b..87a5f71ec8 100644
+--- a/packages/core/inbox-attachments.ts
++++ b/packages/core/inbox-attachments.ts
+@@ -36,6 +36,7 @@
+ import { diagramRenderKindForPath, isAnnotatableDocPath, isDotenvFileName } from "./annotatable";
+ import { CODE_FILE_REGEX } from "./code-file";
+ import { ulid } from "./inbox-types";
++import type { InboxAnswerOrderRef } from "./inbox-answer-order";
+ 
+ /**
+  * How the window draws a file: Plannotator's viewer for its type. `code` (a
+@@ -277,6 +278,12 @@ export interface InboxAnnotationRecord {
+   removed_at: string | null;
+   /** The person's reply that carried it, or null while it waits for a Send. */
+   sent_reply_id: string | null;
++  /**
++   * GRO-390 (additive): the review session it was written in, and the
++   * original time it was written (an edit keeps the id and moves `at`).
++   * Absent on records an older Inbox wrote.
++   */
++  review?: InboxAnswerOrderRef;
+ }
+ 
+ export const INBOX_ANNOTATION_CURRENT = "current";
+diff --git a/packages/core/inbox-questions.ts b/packages/core/inbox-questions.ts
+index 26047a3ea4..5a8bdf9ce1 100644
+--- a/packages/core/inbox-questions.ts
++++ b/packages/core/inbox-questions.ts
+@@ -501,6 +501,7 @@ export function toInboxQuestion(record: InboxQuestionRecord, threadResolved: boo
+     picked_by: record.picked_by,
+     picked_at: record.picked_at,
+     sent_reply_id: record.sent_reply_id,
++    ...(record.review ? { review: { ...record.review } } : {}),
+     message_id: record.message_id,
+     superseded_by: record.superseded_by ? { message_id: record.superseded_by.message_id, key: record.superseded_by.key ?? null } : null,
+     set_aside_at: record.set_aside?.at ?? null,
+diff --git a/packages/core/inbox-reply-draft.ts b/packages/core/inbox-reply-draft.ts
+index 323a2de15b..c9312a1a8c 100644
+--- a/packages/core/inbox-reply-draft.ts
++++ b/packages/core/inbox-reply-draft.ts
+@@ -277,7 +277,7 @@ export function projectReplyDraft(
+   at: string,
+ ): InboxReplyDraft {
+   const updatedAt = existing && at <= existing.updated_at ? new Date(Date.parse(existing.updated_at) + 1).toISOString() : at;
+-  const draft: InboxReplyDraft = { v: 1, thread_id: threadId, body: next.body, created_at: existing?.created_at ?? at, updated_at: updatedAt, ...(next.files.length > 0 ? { files: [...next.files] } : {}) };
++  const draft: InboxReplyDraft = { v: 1, thread_id: threadId, body: next.body, created_at: existing?.created_at ?? at, updated_at: updatedAt, ...(next.files.length > 0 ? { files: [...next.files] } : {}), ...(existing?.review ? { review: { ...existing.review } } : {}) };
+   const aimed = next.recipients ?? existing?.recipients ?? [];
+   if (aimed.length > 0) draft.recipients = [...aimed];
+   const quoted = next.quote === undefined ? (existing?.quote ?? null) : next.quote;
+diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
+index d29e83b29c..4077136289 100644
+--- a/packages/core/inbox-types.ts
++++ b/packages/core/inbox-types.ts
+@@ -27,6 +27,7 @@ import type { InboxInitiative } from "./inbox-initiatives";
+ import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } from "./inbox-scheduled-types";
+ import type { InboxPictureItPage } from "./picture-it-page";
+ import type { InboxReviewVerdictRecord } from "./inbox-review";
++import type { InboxAnswerOrderRef } from "./inbox-answer-order";
+ import type { InboxReviewSource } from "./inbox-reviews";
+ import type { InboxTidyMark } from "./inbox-tidy";
+ import type { InboxLaunchChoices } from "./inbox-launch-choice";
+@@ -90,7 +91,7 @@ export { ulid } from "./ulid";
+ import { ulid } from "./ulid";
+ 
+ /** `upl`: a file the person uploaded for a message; `drf`: a draft of one (compose); `crd`: a Board card; `stp`: a session's steps in a thread; `ini`: a Board initiative; `lch`: a launch (an agent started from the Inbox); `sch`: a routine. */
+-export type InboxIdPrefix = "msg" | "prj" | "ses" | "dec" | "dev" | "upl" | "drf" | "crd" | "tdy" | "lch" | "ibx" | "stp" | "ini" | "cmb" | "sch";
++export type InboxIdPrefix = "msg" | "prj" | "ses" | "dec" | "dev" | "upl" | "drf" | "crd" | "tdy" | "lch" | "ibx" | "stp" | "ini" | "cmb" | "sch" | "rvw";
+ 
+ export function inboxId(prefix: InboxIdPrefix, now?: number): string {
+   return `${prefix}_${ulid(now)}`;
+@@ -121,6 +122,8 @@ const ID_RE: Record<InboxIdPrefix, RegExp> = {
+   ini: /^ini_[0-9A-HJKMNP-TV-Z]{26}$/,
+   /** A routine (packages/server/inbox-scheduled.ts). */
+   sch: /^sch_[0-9A-HJKMNP-TV-Z]{26}$/,
++  /** A review session (GRO-390: the person's answers in order, packages/core/inbox-answer-order.ts). */
++  rvw: /^rvw_[0-9A-HJKMNP-TV-Z]{26}$/,
+ };
+ 
+ export function isInboxId(prefix: InboxIdPrefix, value: unknown): value is string {
+@@ -830,6 +833,20 @@ export interface InboxMessage {
+    */
+   delivery?: InboxDelivery | null;
+   taken_back_at?: string | null;
++  /**
++   * GRO-390 (additive): on a person's message, the review session and the
++   * original time of the action that wrote it (their draft's words, or the
++   * Send's first answer). Answers, comments and drafts taken in the same
++   * sitting share the id; a Send seals that session, and their next action
++   * starts a new one. Absent on older records and on agents' messages.
++   */
++  review?: InboxAnswerOrderRef;
++  /**
++   * GRO-390 (additive): on a person's message, the sessions already told
++   * about it because they answered earlier in the same review session
++   * (`review_notice` wakes; packages/server/inbox.ts). Absent: none.
++   */
++  review_noticed?: { session: string; at: string }[];
+   read_by_agent?: { session: string | null; at: string } | null;
+   cloud_wake?: InboxCloudWake | null;
+   /**
+@@ -1935,6 +1952,13 @@ export interface InboxQuestionRecord {
+   picked_by: InboxPicker | null;
+   picked_at: string | null;
+   sent_reply_id: string | null;
++  /**
++   * GRO-390 (additive): the review session the person's answer was given in,
++   * and when they last gave it. A later edit keeps the id and moves `at`.
++   * `picked_at` is that same gesture, and a Send that does not change the
++   * answer keeps it. Absent on older records and while unanswered.
++   */
++  review?: InboxAnswerOrderRef;
+   /**
+    * The agent superseded this question with a later message (send_message's
+    * `supersedes`, or a `Replaces:` line in a newer block): it can no longer
+@@ -2112,6 +2136,8 @@ export interface InboxQuestion extends InboxQuestionContract {
+   picked_by: InboxPicker | null;
+   picked_at: string | null;
+   sent_reply_id: string | null;
++  /** GRO-390 (additive): the answer's review session and original time; absent on an older Inbox or while unanswered. */
++  review?: InboxAnswerOrderRef;
+   message_id: string;
+   /** What superseded it (`state: "superseded"`), or null. */
+   superseded_by: InboxSupersededBy | null;
+@@ -4151,6 +4177,13 @@ export interface InboxReplyDraft {
+    * with the words so any window or device that opens the draft has them. Absent: none, or an older Inbox's draft.
+    */
+   mentions?: InboxReplyMention[];
++  /**
++   * GRO-390 (additive): the review session this draft belongs to, and when
++   * its words were last written. An unsent draft is never described to an
++   * agent; the session id lets its Send keep the sitting's order when it
++   * lands (in this thread or another).
++   */
++  review?: InboxAnswerOrderRef;
+ }
+ 
+ /**
+diff --git a/packages/core/package.json b/packages/core/package.json
+index e919d40583..2186ac1c45 100644
+--- a/packages/core/package.json
++++ b/packages/core/package.json
+@@ -75,6 +75,7 @@
+     "./inbox-file-question-twin": "./inbox-file-question-twin.ts",
+     "./inbox-choice-twins": "./inbox-choice-twins.ts",
+     "./inbox-actions": "./inbox-actions.ts",
++    "./inbox-answer-order": "./inbox-answer-order.ts",
+     "./inbox-run-blocks": "./inbox-run-blocks.ts",
+     "./inbox-run-guide": "./inbox-run-guide.ts",
+     "./inbox-search": "./inbox-search.ts",
+diff --git a/packages/server/inbox-cloud-wake.ts b/packages/server/inbox-cloud-wake.ts
+index cc23e3edb4..d289ff50cf 100644
+--- a/packages/server/inbox-cloud-wake.ts
++++ b/packages/server/inbox-cloud-wake.ts
+@@ -15,6 +15,7 @@ import type { InboxStore } from "@plannotator/shared/inbox/store";
+ import { hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
+ import { postCloudWebhook } from "./inbox-cloud-post";
+ import { swarmNoticeOf } from "./inbox-swarm-wake";
++import { inboxAnswerOrderParagraph } from "@plannotator/core/inbox-answer-order";
+ 
+ const RETRY_FIRST_MS = 30_000;
+ const RETRY_MAX_MS = 10 * 60_000;
+@@ -139,7 +140,11 @@ export function createInboxCloudWake(options: {
+     const notice = swarmNoticeOf(store, item);
+     const body = from ? `${item.body}\n\n${from}` : item.body;
+     const coordinator = coordinatorNoticeOf(item);
+-    return { id: item.id, at: item.created_at, body: notice ? `${notice}\n\n${body}` : body, files: item.attachments?.length ?? 0, ...(coordinator ? { coordinator } : {}) };
++    // GRO-390: the sitting's order rides the wake, so a cloud agent sees which answer came first.
++    const digest = store.answerOrderDigestOf(item);
++    const review = digest ? inboxAnswerOrderParagraph(digest, { threadId: item.thread_id }) : "";
++    const withReview = review ? `${notice ? `${notice}\n\n${body}` : body}\n\n${review}` : notice ? `${notice}\n\n${body}` : body;
++    return { id: item.id, at: item.created_at, body: withReview, files: item.attachments?.length ?? 0, ...(coordinator ? { coordinator } : {}) };
+   };
+ 
+   const wakeThread = async (agent: InboxCloudWakeAgent, threadId: string, listed: InboxMessage[]): Promise<number | null> => {
+@@ -241,6 +246,16 @@ export function createInboxCloudWake(options: {
+         seen.add(item.id);
+         items.push(item);
+       }
++      // GRO-390: a later reply in this agent's review sitting, sent to another agent, so it learns its earlier
++      // instructions were revised. A reply it already gets as owner or addressee is not listed twice.
++      const owned = agents.ownedProjectId(agent);
++      const noticeIds = new Set<string>();
++      for (const notice of store.pendingAnswerOrderNotices(session, { owns: (projectId) => owned !== null && store.canonicalProjectId(projectId) === owned })) {
++        if (seen.has(notice.message.id)) continue;
++        seen.add(notice.message.id);
++        noticeIds.add(notice.message.id);
++        items.push(notice.message);
++      }
+       if (items.length === 0) continue;
+       const waker = hasCloudWake(agent) ? agent : null;
+       // Each item's wake state for this agent: a message's, or, in a ghost thread (Swarm), this member's own (its tag's),
+@@ -258,7 +273,18 @@ export function createInboxCloudWake(options: {
+       for (const item of items) {
+         // Words in a ghost thread (Swarm) are for the members they tag, each woken on its own: no project owner there.
+         const ghost = store.ghostParentOf(item.thread_id) !== null;
+-        if (ghost && !toItIds.has(item.id)) continue;
++        if (ghost && !toItIds.has(item.id) && !noticeIds.has(item.id)) continue;
++        if (noticeIds.has(item.id)) {
++          if (!waker) continue;
++          if (startPass && wakeOf(item)?.state === "sending") setWake(item, session, { ...wakeOf(item)!, state: "uncertain" });
++          const wake = wakeNow(item);
++          if (wake?.name === agent.name && inboxCloudWakeSettled(wake)) {
++            try { store.recordAnswerOrderNotice(item.id, session, "cloud"); } catch { /* already told, or the reply moved */ }
++            continue;
++          }
++          open.push(item);
++          continue;
++        }
+         const root = ghost ? null : store.message(item.thread_id);
+         // A reply of another linked computer's thread (the far wake writes no root here): it reached this agent
+         // because that computer handed it to it by name, so it is its addressee's — there is no project here to own.
+@@ -312,6 +338,12 @@ export function createInboxCloudWake(options: {
+         }
+         const lookAt = await wakeThread(waker, threadId, threadItems);
+         if (lookAt !== null) schedule(lookAt);
++        else {
++          for (const item of threadItems) {
++            if (!noticeIds.has(item.id) || !inboxCloudWakeSettled(wakeNow(item))) continue;
++            try { store.recordAnswerOrderNotice(item.id, session, "cloud"); } catch { /* the reply moved */ }
++          }
++        }
+       }
+     }
+   };
+diff --git a/packages/server/inbox-ended-reply.test.ts b/packages/server/inbox-ended-reply.test.ts
+index 8847593121..46155f0961 100644
+--- a/packages/server/inbox-ended-reply.test.ts
++++ b/packages/server/inbox-ended-reply.test.ts
+@@ -275,7 +275,8 @@ describe("the Pi and OpenCode wake (agent-link) for a redirected reply", () => {
+       expect(lines[2]).toBe(inboxRedirectedLine("Claude Code", sent.id));
+       // The details line says what stays open, so the stored body's own sentence stays out of the wake.
+       expect(sent.body).toContain("still open");
+-      expect(delivered[0]!.text.endsWith(`\n\nGo with backoff.\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
++      expect(delivered[0]!.text).toContain("\n\nGo with backoff.\n\n[Review session ");
++      expect(delivered[0]!.text.endsWith(`\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
+       let delivery: unknown = null;
+       for (let i = 0; i < 100 && !delivery; i++) {
+         delivery = (await thread(server, asked.thread_id)).messages.find((m) => m.id === sent.id)?.delivery ?? null;
+diff --git a/packages/server/inbox-mcp-read.ts b/packages/server/inbox-mcp-read.ts
+index 48810e7562..3c6bc43ae7 100644
+--- a/packages/server/inbox-mcp-read.ts
++++ b/packages/server/inbox-mcp-read.ts
+@@ -46,6 +46,7 @@ import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
+ import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
+ import { INBOX_ATTACHMENT_FEEDBACK_TITLE, INBOX_GUIDE_FEEDBACK_TITLE, INBOX_MESSAGE_FEEDBACK_TITLE, INBOX_OWN_MESSAGE_FEEDBACK_TITLE } from "@plannotator/core/inbox-review";
+ import { inboxAckReaction } from "@plannotator/shared/inbox/connection";
++import { inboxAnswerOrderReadLine, type InboxAnswerOrderDigest } from "@plannotator/core/inbox-answer-order";
+ import { InboxError } from "@plannotator/shared/inbox/schema";
+ import { inboxSearchBodyText, inboxSearchReplyText } from "@plannotator/shared/inbox/search";
+ import type { InboxStore } from "@plannotator/shared/inbox/store";
+@@ -118,6 +119,8 @@ export interface AgentQuestionRef {
+   file?: string;
+   /** On a one-line message and in `thread.questions`: the prompt, clipped, so an answer ("Yes") says what it answers. */
+   prompt?: string;
++  /** GRO-390: when the person picked this answer, the original time, not the Send's. Absent while unanswered. */
++  picked_at?: string;
+ }
+ 
+ /** A question's prompt on a one-line message: enough to tell what an answer answers. */
+@@ -172,6 +175,8 @@ export interface AgentMessage {
+   /** `inboxSketchBlock`, on a reply sent from the thread's canvas. */
+   sketch?: string;
+   review_comment?: string;
++  /** GRO-390: the review session this person's message was written in, and when. Absent on an agent's message. */
++  review?: { id: string; at: string; words_at?: string };
+ }
+ 
+ /** One agent session a person's reply tags, as an agent reads it. */
+@@ -268,6 +273,11 @@ export interface ThreadWindowResult {
+     earlier: AgentMessageLine[];
+     /** Questions of messages older than `after` whose state changed since the cursor (open and picked ones are in the header). */
+     questions?: (AgentQuestionRef & { message_id: string })[];
++    /**
++     * GRO-390: the review session of the person's latest send in this thread, with every other committed action of
++     * that sitting, oldest first. Absent when they never sent in a session this Inbox recorded. Never a draft.
++     */
++    review_session?: InboxAnswerOrderDigest;
+   };
+   window: {
+     limit: number;
+@@ -432,6 +442,7 @@ function questionRef(q: InboxQuestion, n: number): AgentQuestionRef {
+     ...(result ? { result } : {}),
+     ...(q.superseded_by ? { superseded_by: q.superseded_by.key ? `${q.superseded_by.message_id}/${q.superseded_by.key}` : q.superseded_by.message_id } : {}),
+     ...(q.answered_in_reply ? { answered_in_reply: { reply: q.answered_in_reply.reply_id, quote: q.answered_in_reply.quote } } : {}),
++    ...(q.picked_at ? { picked_at: q.picked_at } : {}),
+   };
+ }
+ 
+@@ -532,6 +543,7 @@ export function agentMessage(message: InboxMessageWire, form: AgentMessageForm =
+     ...(inboxSentFromLine(message) ? { sent_from: inboxSentFromLine(message) } : {}),
+     ...(inboxSketchBlock(message) ? { sketch: inboxSketchBlock(message) } : {}),
+     ...(message.review_anchor ? { review_comment: reviewCommentText(message) } : {}),
++    ...(message.review ? { review: { id: message.review.id, at: message.review.at, ...(message.review.words_at ? { words_at: message.review.words_at } : {}) } } : {}),
+   };
+ }
+ 
+@@ -776,6 +788,10 @@ export function windowedThread(
+       messages,
+       earlier,
+       ...(elsewhere.length > 0 ? { questions: elsewhere } : {}),
++      ...(() => {
++        const review = store.answerOrderOfThread(threadId);
++        return review ? { review_session: review } : {};
++      })(),
+     },
+     window: {
+       limit,
+@@ -936,6 +952,7 @@ export function windowedThreadText(result: ThreadWindowResult, order: readonly s
+     result.url,
+   ].filter((part): part is string => part !== null);
+   out.push(facts.join(" · "));
++  if (thread.review_session) out.push(inboxAnswerOrderReadLine(thread.review_session, thread.thread_id));
+   const withChoices = thread.open_questions.reduce((sum, q) => sum + q.choices.join(" | ").length, 0) <= INBOX_HEADER_CHOICES_CHARS;
+   const older = thread.message_count - window.full - window.lines - window.left_out;
+   const personNewest = window.full - window.newest - window.expanded > 0;
+diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
+index 1c4ee7ada6..7db243e69c 100644
+--- a/packages/server/inbox-mcp.ts
++++ b/packages/server/inbox-mcp.ts
+@@ -1615,7 +1615,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+             store.recordAgentRead([...records.messages.map((m) => m.id), ...repliesOfShownAnswers(store, records)], reader);
+             // What was on screen, and where the person wrote it, read the same here as in the transcript: the line, not its parts.
+             // A paired cloud agent: without a person's pictures read from this disk (inbox-agent-files.ts).
+-            const thread = { ...records, messages: records.messages.map((m) => inboxFullReadLines(context.noLocalReads ? inboxCloudReadMessage(store.dir, m) : m)) };
++            const review = store.answerOrderOfThread(threadId);
++            const thread = { ...records, ...(review ? { review_session: review } : {}), messages: records.messages.map((m) => inboxFullReadLines(context.noLocalReads ? inboxCloudReadMessage(store.dir, m) : m)) };
+             const replies = thread.messages.filter((m) => m.author.kind === "person").length;
+             return ok(
+               `Thread ${threadId}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.messages.length} message${thread.messages.length === 1 ? "" : "s"}, ${replies} from the person${thread.resolved_at ? ", resolved" : ""}.${naming?.line ?? ""}`,
+diff --git a/packages/server/inbox-reply-title.test.ts b/packages/server/inbox-reply-title.test.ts
+index f552a5a26c..5bd7422816 100644
+--- a/packages/server/inbox-reply-title.test.ts
++++ b/packages/server/inbox-reply-title.test.ts
+@@ -138,7 +138,7 @@ describe("a plain reply", () => {
+     expect(wake[0]).toBe(`Plannotator Inbox: ${NAME} (${id})`);
+     // Body, ids and routing, as the wake carried them with the subject.
+     expect(wake.slice(1)).toEqual(inboxWakeText({ ...command!, subject: SUBJECT }).split("\n").slice(1));
+-    expect(wake.slice(1)).toEqual([INBOX_WAKE_INSTRUCTION, expect.stringContaining(`[Thread ${sent.thread_id}: `), "", command!.body, "", INBOX_WAKE_CLOSING_LINE]);
++    expect(wake.slice(1)).toEqual([INBOX_WAKE_INSTRUCTION, expect.stringContaining(`[Thread ${sent.thread_id}: `), "", command!.body, "", expect.stringContaining("[Review session rvw_"), "", INBOX_WAKE_CLOSING_LINE]);
+   });
+ 
+   test("in a thread with no name says `a reply`, and the subject enters nowhere", async () => {
+diff --git a/packages/server/inbox-reply-viewing.test.ts b/packages/server/inbox-reply-viewing.test.ts
+index 8eed99d249..f8021f8016 100644
+--- a/packages/server/inbox-reply-viewing.test.ts
++++ b/packages/server/inbox-reply-viewing.test.ts
+@@ -91,6 +91,8 @@ test("the viewing line in the wake: after the words, under the details line, bef
+     "",
+     line,
+     "",
++    expect.stringContaining("[Review session rvw_"),
++    "",
+     "[for context: read_thread (opt: set limit) or search · help: plannotator inbox --help]",
+   ];
+   for (const wake of [inboxWakeText(command!), modWakeText(command!), codexQueueMessage(command!)]) {
+diff --git a/packages/server/inbox-tags.test.ts b/packages/server/inbox-tags.test.ts
+index 7277ef0c28..dfc1d733ea 100644
+--- a/packages/server/inbox-tags.test.ts
++++ b/packages/server/inbox-tags.test.ts
+@@ -535,7 +535,23 @@ describe("the Pi and OpenCode wake (agent-link) for a reply that tags", () => {
+       const sent = ((await response.json()) as { reply: { id: string; body: string } }).reply;
+       for (let i = 0; i < 200 && toOc.length === 0; i++) await Bun.sleep(50);
+       expect(toOc).toHaveLength(1);
+-      const withoutDetails = (text: string) => text.replace(/^\[Thread (msg_[0-9A-Za-z]+):.*\]$/m, "[Thread $1]");
++      const withoutDetails = (text: string) => {
++        const kept: string[] = [];
++        let review = false;
++        for (const line of text.split("\n")) {
++          if (!review && line.startsWith("[Review session ")) {
++            review = !line.endsWith("]");
++            if (kept.at(-1) === "") kept.pop();
++            continue;
++          }
++          if (review) {
++            if (line.endsWith("]")) review = false;
++            continue;
++          }
++          kept.push(line);
++        }
++        return kept.join("\n").replace(/^\[Thread (msg_[0-9A-Za-z]+):.*\]$/m, "[Thread $1]");
++      };
+       expect(withoutDetails(toOc[0]!.text)).toBe(inboxWakeText({ id: sent.id, thread_id: asked.thread_id, subject: "Should the queue own retries?", body: sent.body, tagged: { owner: "Pi" } }));
+       // OpenCode reads the thread before Pi's turn ends: Pi is still woken.
+       await client.callTool({ name: "read_thread", arguments: { thread_id: asked.thread_id, agent_session: "ses-oc" } });
+@@ -543,6 +559,7 @@ describe("the Pi and OpenCode wake (agent-link) for a reply that tags", () => {
+       piBusy = false;
+       for (let i = 0; i < 200 && toPi.length === 0; i++) await Bun.sleep(50);
+       expect(toPi).toHaveLength(1);
++      expect(toPi[0]!.text).toContain("[Review session rvw_");
+       expect(withoutDetails(toPi[0]!.text)).toBe(inboxWakeText({ id: sent.id, thread_id: asked.thread_id, subject: null, body: sent.body, also_tagged: ["OpenCode"] }));
+       let message: InboxThread["messages"][number] | undefined;
+       for (let i = 0; i < 100; i++) {
+diff --git a/packages/server/inbox-wake-context.test.ts b/packages/server/inbox-wake-context.test.ts
+index 0f535e3ee5..ee582c93b7 100644
+--- a/packages/server/inbox-wake-context.test.ts
++++ b/packages/server/inbox-wake-context.test.ts
+@@ -101,6 +101,8 @@ describe("the details line", () => {
+       "",
+       "Check the cache.",
+       "",
++      expect.stringContaining("[Review session rvw_"),
++      "",
+       INBOX_WAKE_CLOSING_LINE,
+     ]);
+   });
+@@ -283,11 +285,12 @@ describe("the Replying to line", () => {
+     const [command] = await w.poll();
+     for (const text of [inboxWakeText(command!), modWakeText(command!), codexQueueMessage(command!)]) {
+       const own = ownLines(text);
+-      expect(own).toHaveLength(4);
++      expect(own).toHaveLength(5);
+       expect(own[1]).toStartWith(`[Thread ${first.thread_id}: 3 messages`);
+       expect(own[2]).toStartWith(`[Replying to your message from just now (${first.message_id}): "`);
+       expect(own[2]).not.toMatch(/^.*: ".*["[\]].*"\]$/);
+-      expect(own[3]).toBe(INBOX_WAKE_CLOSING_LINE);
++      expect(own[3]).toStartWith("[Review session ");
++      expect(own[4]).toBe(INBOX_WAKE_CLOSING_LINE);
+     }
+   });
+ 
+@@ -436,7 +439,8 @@ describe("every host", () => {
+     expect(text).toContain("answer in the same thread: send_message with reply_to");
+     expect(text).not.toContain("plannotator_inbox");
+     expect(text).not.toContain("still open");
+-    expect(text.endsWith(`\n\nNot yet.\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
++    expect(text).toContain("\n\nNot yet.\n\n[Review session ");
++    expect(text.endsWith(`\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
+   });
+ 
+   test("a reply too long for Codex is cut, and the lines stay", async () => {
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index dc9d2279e0..039f1b9380 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -207,6 +207,8 @@ import {
+   INBOX_STEER_POLLS_POLL_FIELD,
+   INBOX_TAGS_POLL_FIELD,
+   inboxStopNoticeId,
++  inboxAnswerOrderNoticeId,
++  inboxAnswerOrderNoticeOf,
+   inboxReminderRulesText,
+   type InboxPlace,
+   type InboxReplyCommand,
+@@ -5212,9 +5214,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+    * session the reply tags gets the tagged wake, and the owner of a reply
+    * that tags others is told who else it went to.
+    */
++  const withAnswerOrder = (reply: InboxMessage, command: InboxReplyCommand): InboxReplyCommand => {
++    // GRO-390: the sitting's order rides every wake that carries the person's words, never a Tidy, a 👍 or a notice.
++    if (command.tidy || command.ack_of || command.handed_away || command.moved || command.review_notice) return command;
++    const review = store.answerOrderDigestOf(reply);
++    return review ? { ...command, review } : command;
++  };
+   const replyCommand = (reply: InboxMessage, sendNow = false, session: string | null = null): InboxReplyCommand => {
+     // Swarm (inbox-swarm-wake.ts): a ghost thread's words are a notice; a swarm's first message carries its join line.
+-    const command = swarmWakeOf(store, reply, replyCommandOf(reply, sendNow, session), swarmOn());
++    const command = withAnswerOrder(reply, swarmWakeOf(store, reply, replyCommandOf(reply, sendNow, session), swarmOn()));
+     // A Tidy body is written when the run starts: with steps turned off since, it goes without its steps lines.
+     if (command.tidy && !stepsOn()) return { ...command, body: inboxTidyBodyStepsOff(command.body) };
+     // Never on a Tidy, a 👍, a hand-off notice or the note that questions moved: those are not about the thread's work.
+@@ -5390,9 +5398,26 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         // Nor anything the T3 wake works on now or holds a `t3 thread send` claim for (on disk: across restarts too).
+         return live.pendingOf(session, { tags }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)));
+       };
++      // GRO-390: a later reply in this session's review sitting, sent to another agent, so this session learns its earlier
++      // instructions were revised without rereading. Its id is not the reply's: delivering it settles nothing there.
++      const answerOrderNoticeCommand = (later: InboxMessage, earlier: InboxMessage): InboxReplyCommand => {
++        const review = store.answerOrderDigestOf(later);
++        return {
++          type: "message",
++          id: inboxAnswerOrderNoticeId(later.id, session),
++          thread_id: later.thread_id,
++          reply_to: null,
++          subject: store.agentTitle(later, session),
++          body: `This is not addressed to you. The person's review session continued after your reply ${earlier.id}; the message below went to another agent.\n\n${inboxBodyForAgent(later, store.reviewBatchOf(later), store.reviewAnchorAbove(later))}`,
++          url: threadPageUrl(later.thread_id),
++          review_notice: { of: earlier.id, review_id: later.review!.id, at: later.created_at },
++          ...(review ? { review } : {}),
++        };
++      };
+       const commands = (items = handedOut()) => {
+         // Then what a linked computer handed it from a thread there (inbox-far-wakes.ts), to a connection that words a tag.
+-        const list = [...items.map((item) => replyCommand(item.message, sendNow, item.as)), ...(tags ? farWakes.pendingFor(session).flatMap((wake) => (t3Thread && t3Wake.holds(session, farWakeItem(wake)) ? [] : [wake.command])) : [])];
++        const notices = store.pendingAnswerOrderNotices(session).map(({ message, earlier }) => answerOrderNoticeCommand(message, earlier));
++        const list = [...items.map((item) => replyCommand(item.message, sendNow, item.as)), ...notices, ...(tags ? farWakes.pendingFor(session).flatMap((wake) => (t3Thread && t3Wake.holds(session, farWakeItem(wake)) ? [] : [wake.command])) : [])];
+         // Handed an item for the running turn: an older connection does not poll again until it goes in.
+         if (body[INBOX_STEER_POLLS_POLL_FIELD] !== true && list.some((command) => command.now === true)) live.steerHanded(session);
+         return list;
+@@ -5427,7 +5452,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         };
+         const timer = setTimeout(finish, waitMs);
+         const unsubscribe = store.subscribe((line) => {
+-          if (line.kind === "message" && (line.record.author.kind === "person" || store.isGhostSay(line.record)) && live.pendingOf(session, { tags }).length > 0) finish();
++          if (line.kind === "message" && (line.record.author.kind === "person" || store.isGhostSay(line.record)) && (live.pendingOf(session, { tags }).length > 0 || store.pendingAnswerOrderNotices(session).length > 0)) finish();
+         });
+         const stopAskWaits = ask.onWaits((waiting) => {
+           if (waiting === session) finish();
+@@ -5473,6 +5498,13 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     }
+     live.steerDone(session);
+     live.tookItem(session, body.id);
++    // GRO-390: the session was told about a later reply in its review sitting. The notice's id is not a message's, so
++    // nothing is settled in that thread: only that this session has been told.
++    const notice = inboxAnswerOrderNoticeOf(body.id);
++    if (notice) {
++      store.recordAnswerOrderNotice(notice.replyId, acting, host);
++      return json({ ok: true });
++    }
+     // A wake a linked computer handed it (inbox-far-wakes.ts): marked here, and that computer is told through the outbox.
+     const far = store.message(body.id) ? null : farWakes.delivered(session, body.id);
+     if (far) {
+diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
+index cadc4f5def..a970733505 100644
+--- a/packages/shared/inbox/connection.ts
++++ b/packages/shared/inbox/connection.ts
+@@ -50,6 +50,24 @@ export function inboxStopNoticeReply(id: string): string | null {
+   return id.length > '-stop'.length && id.endsWith('-stop') ? id.slice(0, -'-stop'.length) : null;
+ }
+ 
++/**
++ * The id of a review-session notice (GRO-390): a later reply in the person's sitting, handed to a session that
++ * answered earlier, is not addressed to it, so it goes by an id of its own (never the reply's: the reply is another
++ * session's, and a delivery of the notice must not settle it). A connection keeps and reports the id like any wake's.
++ */
++export function inboxAnswerOrderNoticeId(replyId: string, session: string): string {
++  return `${replyId}~review~${session}`;
++}
++
++/** The reply and session a review-session notice's id names; null for any other id. */
++export function inboxAnswerOrderNoticeOf(id: string): { replyId: string; session: string } | null {
++  const at = id.indexOf('~review~');
++  if (at <= 0) return null;
++  const replyId = id.slice(0, at);
++  const session = id.slice(at + '~review~'.length);
++  return replyId !== '' && session !== '' ? { replyId, session } : null;
++}
++
+ // --- CONTRACT (copied byte for byte into apps/hook/hooks/mod/inbox-contract.ts; edit packages/shared/inbox/connection.ts, then paste) ---
+ 
+ /** The agent tool every connection registers. */
+@@ -1535,6 +1553,28 @@ export interface InboxReplyCommand {
+    * (`INBOX_SEND_NOW_POLL_FIELD`). Absent on every other command.
+    */
+   now?: boolean
++  /**
++   * GRO-390: the person's review session as this reply's agent should know it: this reply's own answers and
++   * comments with their original times and content, and every other committed action the person took in the same
++   * sitting, oldest first. Only Sends are described, never a draft. Absent on a Tidy, a 👍, a hand-off notice, a
++   * moved notice and an older Inbox's command.
++   */
++  review?: {
++    id: string
++    at: string
++    answers: { message_id: string; key: string; at: string; value: string }[]
++    annotations: { id: string; at: string; text: string }[]
++    words_at: string | null
++    others: { kind: 'answer' | 'words' | 'annotation'; at: string; thread_id: string; thread_name: string; message_id: string; reply_id: string; sent_at: string; text: string; cut?: true }[]
++    others_total: number
++    others_cut?: true
++  }
++  /**
++   * GRO-390: this command is a notice that the person's review session continued in another thread after this
++   * session's own reply (`of` names that reply). The wake says it is not addressed to this session; `body` is the
++   * later reply and `review` is the sitting's order, so it can see its earlier instructions were revised.
++   */
++  review_notice?: { of: string; review_id: string; at: string }
+   /**
+    * On the person's 👍 Looks good, delivered once its Undo window passed
+    * (amended 2026-10-16: it reaches the agent): the agent message they
+@@ -2114,6 +2154,12 @@ export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
+  */
+ export const INBOX_MOVED_WAKE_INSTRUCTION = 'This is a notice from Plannotator Inbox, not a reply from the person. Nothing here needs an answer.'
+ 
++/**
++ * The second line of a review-session notice (GRO-390): a later reply in the person's sitting, for a session that
++ * answered earlier. It is not addressed to this session.
++ */
++export const INBOX_REVIEW_NOTICE_INSTRUCTION = "This is a notice from Plannotator Inbox, not a reply from the person. Their review session continued after your reply: the message below went to another agent. It is not addressed to you. Read it, and the review session paragraph with it, to see whether it changes what they asked of you. Do not answer it; if it changes your work, continue your own thread."
++
+ /** The fixed second line of every wake: who is speaking, and how to answer. */
+ export const INBOX_WAKE_INSTRUCTION =
+   "This is a user reply from Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above."
+@@ -2408,6 +2454,48 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown;
+  * is the first line, INBOX_MOVED_WAKE_INSTRUCTION and the note, closed by
+  * `[thread <id>]` alone: no reply instruction.
+  */
++
++/** The review-session paragraph a wake adds (GRO-390): the sitting's order, with each action's time and content. */
++function inboxAnswerOrderWakeLine(review: unknown, threadId: string | undefined): string {
++  if (!review || typeof review !== 'object') return ''
++  const r = review as Record<string, unknown>
++  const id = typeof r.id === 'string' ? r.id : ''
++  if (!id) return ''
++  const at = (value: unknown) => (typeof value === 'string' ? value : '')
++  const answers = Array.isArray(r.answers) ? r.answers : []
++  const annotations = Array.isArray(r.annotations) ? r.annotations : []
++  const others = Array.isArray(r.others) ? r.others : []
++  const lines: string[] = []
++  const own: string[] = []
++  for (const answer of answers) {
++    if (!answer || typeof answer !== 'object') continue
++    const a = answer as Record<string, unknown>
++    own.push(`"${at(a.key)}" at ${at(a.at)}: ${at(a.value)}`)
++  }
++  for (const annotation of annotations) {
++    if (!annotation || typeof annotation !== 'object') continue
++    const a = annotation as Record<string, unknown>
++    own.push(`comment ${at(a.id)} at ${at(a.at)}: ${at(a.text)}`)
++  }
++  const picked = answers.map((answer) => (answer && typeof answer === 'object' ? at((answer as Record<string, unknown>).at) : '')).filter(Boolean).join(', ')
++  const wordsAt = at(r.words_at)
++  lines.push(wordsAt && picked ? `Review session ${id}: the person's answers were picked at ${picked}, and their words were written at ${wordsAt}.` : wordsAt ? `Review session ${id}: the person's words were written at ${wordsAt}.` : `Review session ${id}: the person answered here at ${picked || at(r.at)}.`)
++  if (own.length > 0) lines.push(`Here, in the order answered: ${own.join('; ')}.`)
++  if (others.length > 0) {
++    lines.push('Earlier and later in this same review session (oldest first; another thread may be the person changing their mind):')
++    for (const action of others) {
++      if (!action || typeof action !== 'object') continue
++      const a = action as Record<string, unknown>
++      const where = at(a.thread_id) === threadId ? 'this thread' : `thread "${at(a.thread_name)}" (${at(a.thread_id)})`
++      const kind = a.kind === 'annotation' ? 'comment' : a.kind === 'words' ? 'words' : 'answer'
++      lines.push(`- ${at(a.at)} · ${kind} · ${where} · sent ${at(a.sent_at)} in ${at(a.reply_id)}: ${at(a.text)}${a.cut === true ? ' [cut; read_thread that thread for it whole]' : ''}`)
++    }
++  }
++  const total = typeof r.others_total === 'number' ? r.others_total : others.length
++  if (r.others_cut === true) lines.push(`(${total - others.length} more actions in this review session are not listed. Read the threads named above with read_thread.)`)
++  return `[${lines.join('\n')}]`
++}
++
+ export function inboxWakeText(
+   command: Pick<InboxReplyCommand, 'id' | 'subject' | 'body'> & {
+     type?: InboxReplyCommand['type']
+@@ -2434,10 +2522,21 @@ export function inboxWakeText(
+     pulls_changed?: unknown
+     steps_start?: unknown
+     context?: unknown
++    review?: unknown
++    review_notice?: unknown
+   },
+   now: number = Date.now(),
+   wording: { queued?: boolean } = {},
+ ): string {
++  // GRO-390: a later reply in the person's review sitting, for a session that answered earlier. It is not addressed
++  // to this session, so the wake says so and points at the order paragraph; nothing is asked of it in reply.
++  if (command.review_notice && typeof command.review_notice === 'object') {
++    const thread = wakeThreadId(command.thread_id)
++    const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || 'a later message'
++    const { body } = inboxWakeCommand(command)
++    const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
++    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_REVIEW_NOTICE_INSTRUCTION}${thread ? `\n[Thread ${thread}]` : ''}\n\n${review ? `${review}\n\n` : ''}${body}\n\n${INBOX_WAKE_CLOSING_LINE}`
++  }
+   // Tidy: the body is the wake; it spans threads, so the closing line names none.
+   if (command.tidy === true) {
+     return `Plannotator Inbox: ${(command.subject ?? '').replace(/\s+/g, ' ').trim() || 'Tidy'} (${command.id})\n${command.body}\n\n${INBOX_WAKE_CLOSING_LINE}`
+@@ -2517,7 +2616,9 @@ export function inboxWakeText(
+   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
+   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
+   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
+-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
++  const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
++  const reviewLine = review ? `\n\n${review}` : ''
++  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${reviewLine}${closing}`
+ }
+ 
+ /**
+diff --git a/packages/shared/inbox/reply-drafts.ts b/packages/shared/inbox/reply-drafts.ts
+index 50ca405bcc..da7755e1e1 100644
+--- a/packages/shared/inbox/reply-drafts.ts
++++ b/packages/shared/inbox/reply-drafts.ts
+@@ -80,6 +80,7 @@ function parse(text: string): InboxReplyDraftFile | null {
+     const quote = replyQuote(value.quote);
+     // The threads mentioned in the words (approval "inbox-drag-threads"): only those that still stand where they say.
+     const mentions = standingReplyMentions(value.body, value.mentions);
++    const review = replyDraftReview(value.review);
+     const draft: InboxReplyDraft = {
+       v: 1,
+       thread_id: value.thread_id,
+@@ -90,6 +91,7 @@ function parse(text: string): InboxReplyDraftFile | null {
+       ...(recipients && recipients.length > 0 ? { recipients } : {}),
+       ...(quote ? { quote } : {}),
+       ...(mentions.length > 0 ? { mentions } : {}),
++      ...(review ? { review } : {}),
+     };
+     return { draft, lastKey: inboxReplyDraftKey({ idempotency_key: value.last_key }) };
+   } catch {
+@@ -97,6 +99,16 @@ function parse(text: string): InboxReplyDraftFile | null {
+   }
+ }
+ 
++
++/** A draft's review session (GRO-390), or null when the file has none or it does not read. */
++function replyDraftReview(value: unknown): InboxReplyDraft["review"] {
++  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
++  const { id, at, words_at } = value as Record<string, unknown>;
++  if (typeof id !== "string" || !/^rvw_[0-9A-HJKMNP-TV-Z]{26}$/.test(id) || typeof at !== "string" || at === "") return undefined;
++  if (words_at !== undefined && typeof words_at !== "string") return undefined;
++  return { id, at, ...(typeof words_at === "string" && words_at !== "" ? { words_at } : {}) };
++}
++
+ /** A list of recipient session ids, or null when it is not one (not session ids as a tag names them, repeats). */
+ function recipientList(value: unknown): string[] | null {
+   if (!Array.isArray(value)) return null;
+diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
+index 33a67bf185..4dd11fcb6e 100644
+--- a/packages/shared/inbox/store.ts
++++ b/packages/shared/inbox/store.ts
+@@ -180,6 +180,16 @@ import {
+   type InboxLiveSiteRef,
+ } from "@plannotator/core/inbox-types";
+ import { checkReplyDraftConflict, projectReplyDraft, replyDraftFilesAfter, settleReplyDraftAfterSend } from "@plannotator/core/inbox-reply-draft";
++import {
++  INBOX_ANSWER_ORDER_OTHERS_MAX,
++  cutAnswerOrderText,
++  inboxAnnotationWords,
++  inboxAnswerOwnWords,
++  inboxAnswerWords,
++  type InboxAnswerOrderAction,
++  type InboxAnswerOrderDigest,
++  type InboxAnswerOrderRef,
++} from "@plannotator/core/inbox-answer-order";
+ import type { InboxReplyMention } from "@plannotator/core/inbox-types";
+ import { isInboxGhostRoot, type InboxSwarmRecord } from "@plannotator/core/inbox-swarm-types";
+ import { isLineRangeInPatch, parseDiffToFiles, type DiffFile } from "@plannotator/core/diff-files";
+@@ -1010,6 +1020,12 @@ export class InboxStore {
+    * by thread id: files outside the event log, read at load and kept here.
+    */
+   private readonly replyDrafts = new Map<string, InboxReplyDraft>();
++  /**
++   * GRO-390: the review session new unsent actions join (opened by the person's first action after a Send), and when
++   * the last action was taken. In memory only: `loadAnswerOrder` rebuilds both from the records after a restart.
++   */
++  private answerOrderOpen: { id: string; sealed: boolean } | null = null;
++  private answerOrderLastAt = "";
+   /**
+    * Per thread, the files its reply draft lost and has not taken back since, each with the `updated_at` of the
+    * draft that dropped it. A page's save sent against an older version does not add one again (`saveReplyDraft`):
+@@ -1201,6 +1217,7 @@ export class InboxStore {
+     this.loadSnoozes();
+     this.loadPriority();
+     this.loadThreadTags();
++    this.loadAnswerOrder();
+   }
+ 
+   /**
+@@ -4073,10 +4090,12 @@ export class InboxStore {
+       // Taken back (out of the draft, or inside the Undo window): nothing was sent. Nothing to take back on an open action item.
+       if (state === "open") return this.questionsOf(messageId);
+       const at = this.stamp();
+-      this.appendQuestion({ ...record, action_result: null, revision: record.revision + 1, picked_by: null, picked_at: null }, at);
++      const { review: _review, ...withoutReview } = record;
++      this.appendQuestion({ ...withoutReview, action_result: null, revision: record.revision + 1, picked_by: null, picked_at: null }, at);
+       return this.questionsOf(messageId);
+     }
+     const at = this.stamp();
++    const orderAt = this.answerOrderAt();
+     // A staged mark changed (its note, or Done to Can't do it) keeps the time it was first marked.
+     const keepAt = staged && result?.by === "person" && result.staged === true && state === "picked";
+     this.appendQuestion(
+@@ -4092,6 +4111,7 @@ export class InboxStore {
+         revision: record.revision + 1,
+         picked_by: INBOX_PERSON,
+         picked_at: keepAt ? (record.picked_at ?? at) : at,
++        ...(keepAt ? (record.review ? { review: record.review } : {}) : { review: { id: record.review?.id ?? this.answerOrderOpenSession(), at: orderAt } }),
+       },
+       at,
+     );
+@@ -4810,6 +4830,176 @@ export class InboxStore {
+     return this.now().toISOString();
+   }
+ 
++  // ─────────────────────── GRO-390: the order answered in ───────────────────────
++
++  /**
++   * The review session a new unsent action joins (GRO-390). A session opens on the person's first action after a
++   * Send and is sealed by the next Send (`sealAnswerOrder`): the next action starts a new one. There is no idle
++   * timer, so "one sitting" is exactly the person's draft episode. An action that edits a record already in a
++   * session keeps that session (`answerOrderRef(existing)`).
++   */
++  private answerOrderOpenSession(): string {
++    if (!this.answerOrderOpen || this.answerOrderOpen.sealed) this.answerOrderOpen = { id: inboxId("rvw", this.now().getTime()), sealed: false };
++    return this.answerOrderOpen.id;
++  }
++
++  /** The next action's time: strictly later than the last action's, so two actions in one millisecond still order. */
++  private answerOrderAt(): string {
++    const now = this.stamp();
++    const at = now > this.answerOrderLastAt ? now : new Date(Date.parse(this.answerOrderLastAt) + 1).toISOString();
++    this.answerOrderLastAt = at;
++    return at;
++  }
++
++  /** A record's session ref for an action taken now: the record's session, or the open one, with a fresh time. */
++  private answerOrderRef(existing?: InboxAnswerOrderRef | null): InboxAnswerOrderRef {
++    const at = this.answerOrderAt();
++    return existing ? { ...existing, at } : { id: this.answerOrderOpenSession(), at };
++  }
++
++  /** A Send sealed `id`: actions already saved keep it; the next new action opens another session. */
++  private sealAnswerOrder(id: string | null | undefined): void {
++    if (id && this.answerOrderOpen?.id === id) this.answerOrderOpen = { ...this.answerOrderOpen, sealed: true };
++  }
++
++  /**
++   * Rebuild the open session from the records after a restart: the latest unsent action's session (a draft, a pick,
++   * an action item mark, a comment), sealed when any Send of that session is committed. Unsent drafts of a sealed
++   * session stay in it, so their later Send keeps the sitting's order (only new actions start a new session).
++   */
++  private loadAnswerOrder(): void {
++    const committed = new Set<string>();
++    const open = new Map<string, string>();
++    const see = (ref: InboxAnswerOrderRef | null | undefined, pending: boolean) => {
++      if (!ref) return;
++      if (ref.at > this.answerOrderLastAt) this.answerOrderLastAt = ref.at;
++      if (!pending) committed.add(ref.id);
++      else if (!open.has(ref.id) || ref.at > open.get(ref.id)!) open.set(ref.id, ref.at);
++    };
++    for (const record of this.questions.values()) {
++      see(record.review, record.answer !== null && record.sent_reply_id === null && !record.set_aside && !record.superseded_by);
++    }
++    for (const record of this.annotations.values()) see(record.review, record.sent_reply_id === null && record.removed_at === null);
++    for (const draft of this.replyDrafts.values()) {
++      see(draft.review, true);
++      if (draft.review?.words_at && draft.review.words_at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.words_at;
++    }
++    for (const message of this.messages.values()) see(message.review, false);
++    const latest = [...open.entries()].sort((a, b) => b[1].localeCompare(a[1]))[0];
++    this.answerOrderOpen = latest ? { id: latest[0], sealed: committed.has(latest[0]) } : null;
++  }
++
++  /**
++   * The review session of the latest person's send in a thread, as read_thread reports it (GRO-390): the newest
++   * reply that carries a session. Null when none does (an older Inbox's records, or the person never wrote).
++   */
++  answerOrderOfThread(threadId: string): InboxAnswerOrderDigest | null {
++    const messages = this.threadMessages(threadId).filter((m) => m.author.kind === "person" && m.review && !isInboxNote(m) && (m.reply_to !== null || m.to !== undefined));
++    const last = messages[messages.length - 1];
++    return last ? this.answerOrderDigestOf(last) : null;
++  }
++
++  /**
++   * What one committed reply tells its agent about the person's review session (GRO-390): its own answers and
++   * comments with their original times and content, and every other action the person took in the same session,
++   * committed by another Send, in the order they took them. Only messages in the log are described, so a draft, an
++   * unsent pick or an unsent comment in any thread is never exposed. Bounded: at most `INBOX_ANSWER_ORDER_OTHERS_MAX`
++   * other actions and `INBOX_ANSWER_ORDER_TEXT_MAX` characters each, with `others_total` and the thread ids so the
++   * reader can fetch the rest with read_thread.
++   */
++  answerOrderDigestOf(message: InboxMessage): InboxAnswerOrderDigest | null {
++    const ref = message.review;
++    if (!ref || message.author.kind !== "person" || isInboxNote(message) || (!message.reply_to && !message.to)) return null;
++    const answers = [...this.questions.values()]
++      .filter((q) => q.sent_reply_id === message.id && q.answer !== null && q.picked_at !== null)
++      .map((q) => ({ message_id: q.message_id, key: q.key, at: q.picked_at!, value: inboxAnswerWords(q.answer) }))
++      .sort((a, b) => a.at.localeCompare(b.at));
++    const annotations = [...this.annotations.values()]
++      .filter((a) => a.sent_reply_id === message.id)
++      .map((a) => ({ id: a.id, at: a.review?.at ?? a.updated_at, text: inboxAnnotationWords(a.annotation) }))
++      .sort((a, b) => a.at.localeCompare(b.at));
++    const actions: InboxAnswerOrderAction[] = [];
++    for (const sibling of this.messages.values()) {
++      if (sibling.id === message.id || sibling.author.kind !== "person" || sibling.review?.id !== ref.id) continue;
++      if (isInboxNote(sibling) || (!sibling.reply_to && !sibling.to)) continue;
++      const root = this.messages.get(sibling.thread_id);
++      const threadName = root?.thread_name || root?.subject || sibling.thread_id;
++      const sentAt = sibling.created_at;
++      for (const q of this.questions.values()) {
++        if (q.sent_reply_id !== sibling.id || q.answer === null || q.picked_at === null) continue;
++        const value = cutAnswerOrderText(`${q.prompt.replace(/\s+/g, " ").trim()} -> ${inboxAnswerWords(q.answer)}`);
++        actions.push({ kind: "answer", at: q.picked_at, thread_id: sibling.thread_id, thread_name: threadName, message_id: q.message_id, reply_id: sibling.id, sent_at: sentAt, text: value.text, ...(value.cut ? { cut: true as const } : {}) });
++      }
++      for (const a of this.annotations.values()) {
++        if (a.sent_reply_id !== sibling.id) continue;
++        const text = cutAnswerOrderText(inboxAnnotationWords(a.annotation));
++        actions.push({ kind: "annotation", at: a.review?.at ?? a.updated_at, thread_id: sibling.thread_id, thread_name: threadName, message_id: a.message_id, reply_id: sibling.id, sent_at: sentAt, text: text.text, ...(text.cut ? { cut: true as const } : {}) });
++      }
++      // Only words the person typed (`words_at`). A question-only Send's "Answered N questions." lead is the Inbox's, not theirs.
++      const own = sibling.review?.words_at ? inboxAnswerOwnWords(sibling) : "";
++      if (own.trim() !== "") {
++        const text = cutAnswerOrderText(own);
++        actions.push({ kind: "words", at: sibling.review!.words_at!, thread_id: sibling.thread_id, thread_name: threadName, message_id: sibling.id, reply_id: sibling.id, sent_at: sentAt, text: text.text, ...(text.cut ? { cut: true as const } : {}) });
++      }
++    }
++    actions.sort((a, b) => a.at.localeCompare(b.at) || a.reply_id.localeCompare(b.reply_id));
++    const kept = actions.slice(0, INBOX_ANSWER_ORDER_OTHERS_MAX);
++    return {
++      id: ref.id,
++      at: ref.at,
++      answers,
++      annotations,
++      words_at: ref.words_at ?? null,
++      others: kept,
++      others_total: actions.length,
++      ...(actions.length > kept.length ? { others_cut: true as const } : {}),
++    };
++  }
++
++  /**
++   * The later committed replies a session must be told about (GRO-390): it received a reply in the same review session
++   * earlier, and a later Send in that session (another thread, or this one) has not been delivered to it. The person
++   * sent the later words to another agent; this session is told so it can see that its earlier instructions were
++   * revised, instead of discovering it only if it rereads. Oldest first, and only for a message it was not handed
++   * normally (an addressee or a tag gets the reply itself).
++   */
++  pendingAnswerOrderNotices(session: string, options: { owns?: (projectId: string) => boolean } = {}): { message: InboxMessage; earlier: InboxMessage }[] {
++    const owns = options.owns ?? (() => false);
++    const out: { message: InboxMessage; earlier: InboxMessage }[] = [];
++    for (const message of this.messages.values()) {
++      const ref = message.review;
++      if (!ref || message.author.kind !== "person" || isInboxNote(message) || (!message.reply_to && !message.to)) continue;
++      if (message.review_noticed?.some((n) => n.session === session)) continue;
++      // Already handed as this session's own reply, or as the project's owner's wake: no second notice.
++      if (this.isFor(message, session) || tagOf(message, session) || owns(message.project_id)) continue;
++      let earlier: InboxMessage | undefined;
++      for (const sibling of this.messages.values()) {
++        if (sibling.id === message.id || sibling.review?.id !== ref.id || sibling.author.kind !== "person") continue;
++        const deliveredToSession = this.isOwner(sibling, session) || !!tagOf(sibling, session) || owns(sibling.project_id);
++        if (!deliveredToSession) continue;
++        if (!earlier || sibling.created_at > earlier.created_at) earlier = sibling;
++      }
++      if (!earlier || earlier.created_at >= message.created_at) continue;
++      out.push({ message, earlier });
++    }
++    return out.sort((a, b) => (this.messageSeq.get(a.message.id) ?? 0) - (this.messageSeq.get(b.message.id) ?? 0));
++  }
++
++  /**
++   * The earlier session was told about a later reply in its review session (the wake's delivery acknowledgement): the
++   * reply records it, once per session, so the notice is never handed twice. Idempotent.
++   */
++  recordAnswerOrderNotice(replyId: string, session: string, host: string): InboxMessage {
++    const reply = this.messages.get(replyId);
++    if (!reply || !reply.review) throw new InboxError("message_not_found", `No reply ${replyId}.`);
++    void host;
++    if (reply.review_noticed?.some((n) => n.session === session)) return reply;
++    const at = this.stamp();
++    const next: InboxMessage = { ...reply, review_noticed: [...(reply.review_noticed ?? []), { session, at }] };
++    this.appendMessage(next, at);
++    return next;
++  }
++
+   /** Persist one line through the log (`project`: the record's; null for an initiative), then apply it and tell every subscriber. */
+   private write(project: InboxProject | null, line: InboxLine): void {
+     this.log.append(line, project);
+@@ -6004,15 +6194,19 @@ export class InboxStore {
+       throw new InboxError("validation_error", "questions: at least one question is required.", { field: "questions" });
+     }
+     const plan = this.planAnswers(message, entries, "pick", undefined, options);
+-    const at = this.stamp();
++    const sessionId = this.answerOrderOpenSession();
+     for (const { record, answer } of plan) {
++      // GRO-390: each answer keeps its own original time, so two picks in one request still order.
++      const at = this.answerOrderAt();
++      const { review: _review, ...withoutReview } = record;
+       this.appendQuestion(
+         {
+-          ...record,
++          ...(answer ? record : withoutReview),
+           answer: answer ?? null,
+           revision: record.revision + 1,
+           picked_by: answer ? INBOX_PERSON : null,
+           picked_at: answer ? at : null,
++          ...(answer ? { review: { id: record.review?.id ?? sessionId, at } } : {}),
+         },
+         at,
+       );
+@@ -6113,7 +6307,19 @@ export class InboxStore {
+     }
+ 
+     const replyId = inboxId("msg");
+-    const at = this.stamp();
++    const at = this.answerOrderAt();
++    // GRO-390: the session this Send acts in. An answer or comment saved before this Send keeps its own session (its
++    // records do); a draft's session carries into the Send that sends it. Only new actions at Send take the open one.
++    const carriedDraft = this.replyDrafts.get(message.thread_id) ?? null;
++    const sessionId =
++      carriedDraft?.review?.id ??
++      plan.find((p) => p.record.review)?.record.review?.id ??
++      skips.find((r) => r.review)?.review?.id ??
++      stagedActions.find((r) => r.review)?.review?.id ??
++      carried.find((r) => r.review)?.review?.id ??
++      this.answerOrderOpenSession();
++    const wordsAt = carriedDraft?.review?.words_at ?? (words.trim() !== "" ? at : null);
++    const review: InboxAnswerOrderRef = { id: sessionId, at, ...(wordsAt ? { words_at: wordsAt } : {}) };
+     const sentIds = new Set([...plan.map((p) => p.record.id), ...skips.map((r) => r.id)]);
+     const skipped = skips.map(
+       (record) =>
+@@ -6126,22 +6332,34 @@ export class InboxStore {
+           sent_reply_id: replyId,
+           picked_by: INBOX_PERSON,
+           picked_at: at,
++          review: { id: record.review?.id ?? sessionId, at },
+         }) satisfies InboxQuestionRecord,
+     );
+     const answered = plan.map(({ record, answer }) => {
+       const nextAnswer = answer === undefined ? record.answer : answer;
+       const revision = answer === undefined ? record.revision : record.revision + 1;
++      const givenAt = record.review?.at ?? record.picked_at ?? at;
++      // A Send that repeats a saved pick keeps its original time. Only a new or changed answer is stamped now.
++      const kept = answer === undefined || (record.answer != null && JSON.stringify(answer) === JSON.stringify(record.answer));
+       return {
+         ...record,
+         answer: nextAnswer,
+         revision,
+         sent_revision: revision,
+         sent_reply_id: replyId,
+-        ...(answer === undefined ? {} : { picked_by: INBOX_PERSON, picked_at: at }),
++        ...(kept
++          ? { review: record.review ?? { id: sessionId, at: givenAt } }
++          : { picked_by: INBOX_PERSON, picked_at: at, review: { id: record.review?.id ?? sessionId, at } }),
+       } satisfies InboxQuestionRecord;
+     });
+     const actionsSent = stagedActions.map(
+-      (record) => ({ ...record, sent_revision: record.revision, sent_reply_id: replyId }) satisfies InboxQuestionRecord,
++      (record) =>
++        ({
++          ...record,
++          sent_revision: record.revision,
++          sent_reply_id: replyId,
++          review: record.review ?? { id: sessionId, at: record.picked_at ?? at },
++        }) satisfies InboxQuestionRecord,
+     );
+     const updated = [...answered, ...skipped];
+     // Every message the reply answers questions on (the reply's own first
+@@ -6244,6 +6462,7 @@ export class InboxStore {
+       ...(quoted ? { quote: quoted.quote } : {}),
+       ...(input.review_anchor ? { review_anchor: input.review_anchor } : {}),
+       ...(input.review_batch ? { review_batch: input.review_batch } : {}),
++      review,
+       ...(skillReaction ? { skill_reaction: skillReaction } : {}),
+       ...(nudge ? { nudge } : {}),
+     };
+@@ -6253,8 +6472,11 @@ export class InboxStore {
+     this.settleHandoffsIn(message.thread_id);
+     try {
+       for (const record of [...updated, ...actionsSent]) this.appendQuestion(record, at);
+-      for (const record of carried) this.appendAnnotation({ ...record, sent_reply_id: replyId, updated_at: at }, at);
++      for (const record of carried) {
++        this.appendAnnotation({ ...record, sent_reply_id: replyId, updated_at: at, review: record.review ?? { id: sessionId, at: record.updated_at } }, at);
++      }
+       this.appendMessage(reply, at);
++      this.sealAnswerOrder(sessionId);
+     } catch (error) {
+       for (const { record } of plan) this.restoreQuestion(record);
+       for (const record of skips) this.restoreQuestion(record);
+@@ -7012,7 +7234,8 @@ export class InboxStore {
+     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
+       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
+     }
+-    const at = this.stamp();
++    const review = this.answerOrderRef(existing?.review);
++    const at = review.at;
+     const record: InboxAnnotationRecord = {
+       id,
+       project_id: hit.message.project_id,
+@@ -7028,6 +7251,7 @@ export class InboxStore {
+       updated_at: at,
+       removed_at: null,
+       sent_reply_id: null,
++      review,
+     };
+     this.appendAnnotation(record, at);
+     return record;
+@@ -7085,7 +7309,8 @@ export class InboxStore {
+     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
+       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
+     }
+-    const at = this.stamp();
++    const review = this.answerOrderRef(existing?.review);
++    const at = review.at;
+     const record: InboxAnnotationRecord = {
+       id,
+       project_id: message.project_id,
+@@ -7100,6 +7325,7 @@ export class InboxStore {
+       updated_at: at,
+       removed_at: null,
+       sent_reply_id: null,
++      review,
+     };
+     this.appendAnnotation(record, at);
+     return record;
+@@ -7129,7 +7355,8 @@ export class InboxStore {
+     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
+       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
+     }
+-    const at = this.stamp();
++    const review = this.answerOrderRef(existing?.review);
++    const at = review.at;
+     const record: InboxAnnotationRecord = {
+       id,
+       project_id: message.project_id,
+@@ -7145,6 +7372,7 @@ export class InboxStore {
+       updated_at: at,
+       removed_at: null,
+       sent_reply_id: null,
++      review,
+     };
+     this.appendAnnotation(record, at);
+     return record;
+@@ -7225,7 +7453,8 @@ export class InboxStore {
+     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
+       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
+     }
+-    const at = this.stamp();
++    const review = this.answerOrderRef(existing?.review);
++    const at = review.at;
+     const record: InboxAnnotationRecord = {
+       id,
+       project_id: message.project_id,
+@@ -7240,6 +7469,7 @@ export class InboxStore {
+       updated_at: at,
+       removed_at: null,
+       sent_reply_id: null,
++      review,
+     };
+     this.appendAnnotation(record, at);
+     return record;
+@@ -7319,7 +7549,8 @@ export class InboxStore {
+     const target = (existing && this.messages.get(existing.message_id)) || lastAgent;
+     if (this.closedByArchive(target)) throw new InboxError("thread_resolved", "This thread is resolved; reopen it to annotate.");
+     const pageUrl = typeof page === "string" ? page : null;
+-    const at = this.stamp();
++    const review = this.answerOrderRef(existing?.review);
++    const at = review.at;
+     const record: InboxAnnotationRecord = {
+       id,
+       project_id: root.project_id,
+@@ -7334,6 +7565,7 @@ export class InboxStore {
+       updated_at: at,
+       removed_at: null,
+       sent_reply_id: null,
++      review,
+     };
+     this.appendAnnotation(record, at);
+     return record;
+@@ -7531,7 +7763,18 @@ export class InboxStore {
+     const now = this.stamp();
+     const last = this.replyDraftLastStamps.get(threadId);
+     const at = last !== undefined && now <= last ? new Date(Date.parse(last) + 1).toISOString() : now;
+-    const draft = projectReplyDraft(threadId, existing, { body, files, recipients, quote, mentions }, at);
++    const projected = projectReplyDraft(threadId, existing, { body, files, recipients, quote, mentions }, at);
++    // GRO-390: an unsent draft is never described to an agent; its session lets its Send keep the sitting's order.
++    // A save of words moves `words_at`; a files-only draft (a Send left its files behind) keeps both times.
++    const words = body.trim() !== "";
++    const draft: InboxReplyDraft = {
++      ...projected,
++      review: existing?.review
++        ? { ...existing.review, ...(words ? { words_at: projected.updated_at } : {}) }
++        : { id: this.answerOrderOpenSession(), at: projected.updated_at, ...(words ? { words_at: projected.updated_at } : {}) },
++    };
++    if (draft.review && draft.review.at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.at;
++    if (draft.review?.words_at && draft.review.words_at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.words_at;
+     this.replyDraftLastStamps.set(threadId, draft.updated_at);
+     writeInboxReplyDraft(this.dir, draft, key);
+     this.replyDrafts.set(threadId, draft);
+diff --git a/scripts/mobile/schema-sources.ts b/scripts/mobile/schema-sources.ts
+index 3116aa6a43..32448b9c2e 100644
+--- a/scripts/mobile/schema-sources.ts
++++ b/scripts/mobile/schema-sources.ts
+@@ -8,6 +8,8 @@ export const SCHEMA_SOURCES = [
+   'packages/core/code-file.ts',
+   'packages/core/forge-ref-card.ts',
+   'packages/core/forge-refs.ts',
++  'packages/core/inbox-actions.ts',
++  'packages/core/inbox-answer-order.ts',
+   'packages/core/inbox-answers.ts',
+   'packages/core/inbox-antigravity.ts',
+   'packages/core/inbox-attachments.ts',
+@@ -20,35 +22,46 @@ export const SCHEMA_SOURCES = [
+   'packages/core/inbox-delivery.ts',
+   'packages/core/inbox-door-version.ts',
+   'packages/core/inbox-file-missing-words.ts',
++  'packages/core/inbox-folding.ts',
+   'packages/core/inbox-format.ts',
+   'packages/core/inbox-git-url.ts',
+   'packages/core/inbox-initiatives.ts',
++  'packages/core/inbox-inline-media.ts',
++  'packages/core/inbox-last-sent.ts',
+   'packages/core/inbox-launch-choice.ts',
+   'packages/core/inbox-link-through.ts',
+   'packages/core/inbox-local-work.ts',
+   'packages/core/inbox-muse.ts',
++  'packages/core/inbox-new-thread-ask.ts',
+   'packages/core/inbox-open-in.ts',
+   'packages/core/inbox-orca.ts',
+   'packages/core/inbox-permission.ts',
+   'packages/core/inbox-pull-handoff.ts',
+   'packages/core/inbox-pull-risk.ts',
+   'packages/core/inbox-pulls.ts',
++  'packages/core/inbox-questions.ts',
+   'packages/core/inbox-qwen.ts',
+   'packages/core/inbox-removed.ts',
++  'packages/core/inbox-reply-quote.ts',
+   'packages/core/inbox-review.ts',
+   'packages/core/inbox-reviews.ts',
++  'packages/core/inbox-row-preview.ts',
+   'packages/core/inbox-rows-words.ts',
++  'packages/core/inbox-run-blocks.ts',
+   'packages/core/inbox-scheduled-types.ts',
+   'packages/core/inbox-sent-from.ts',
+   'packages/core/inbox-ship-words.ts',
+   'packages/core/inbox-ship.ts',
++  'packages/core/inbox-skill-reaction.ts',
+   'packages/core/inbox-snooze.ts',
+   'packages/core/inbox-steps.ts',
+   'packages/core/inbox-surface-bridge.ts',
+   'packages/core/inbox-swarm-types.ts',
+   'packages/core/inbox-t3.ts',
+   'packages/core/inbox-tag-colours.ts',
++  'packages/core/inbox-thread-mention.ts',
+   'packages/core/inbox-thread-pulls.ts',
++  'packages/core/inbox-thread-subject.ts',
+   'packages/core/inbox-tidy.ts',
+   'packages/core/inbox-types.ts',
+   'packages/core/inbox-vibe.ts',
+@@ -64,6 +77,7 @@ export const SCHEMA_SOURCES = [
+   'packages/core/question-scenarios.ts',
+   'packages/core/review-threads.ts',
+   'packages/core/shape.ts',
++  'packages/core/skill-reference-block.ts',
+   'packages/core/text-cut.ts',
+   'packages/core/ulid.ts',
+   'packages/shared/inbox/devices.ts',
+diff --git a/packages/core/inbox-answer-order.ts b/packages/core/inbox-answer-order.ts
+new file mode 100644
+index 0000000000..d02bfedfcc
+--- /dev/null
++++ b/packages/core/inbox-answer-order.ts
+@@ -0,0 +1,211 @@
++/**
++ * GRO-390: the order the person answered in, across the threads of one review sitting.
++ *
++ * A review session is the person's own draft episode, not a clock: it opens
++ * on their first unsent action (a pick, an action item's Done or Can't do it,
++ * reply words, a comment) after the last Send, spans threads, and is sealed
++ * by the first Send after it (the Sends of one episode: every answer, words
++ * or comment saved before that Send keeps the session id and its own time).
++ * Actions after the seal start a new session. Nothing here uses an idle
++ * timer: two answers a day apart while nothing was sent are the same session,
++ * and two answers a second apart across a Send are not.
++ *
++ * The shapes below are additive fields on records the Inbox already keeps
++ * (`review` on a person's message, a question record, an annotation and a
++ * reply draft); older readers ignore them. Only committed messages (a Send)
++ * are ever described to an agent, so an unsent draft, an unsent pick or an
++ * unsent comment never leaks through another thread.
++ */
++
++import { inboxLastSentText } from './inbox-last-sent';
++
++/** The most actions another reply contributes to one digest; past it, `others_total` says how many, and `more` names where to read them. */
++export const INBOX_ANSWER_ORDER_OTHERS_MAX = 12;
++
++/** The most characters one other action's words keep in a digest; a longer one names its reply to read whole. */
++export const INBOX_ANSWER_ORDER_TEXT_MAX = 600;
++
++/** A review session's id: `rvw_` and a ULID (packages/shared/inbox/store.ts mints it). */
++export const INBOX_ANSWER_ORDER_ID_RE = /^rvw_[0-9A-HJKMNP-TV-Z]{26}$/;
++
++/**
++ * What one action of the person's keeps of the session it was taken in: the
++ * session id and when they took it (the original time; a later edit keeps
++ * the id and moves `at`). `words_at` is only on a reply draft: when the
++ * person's words were last written, apart from a pick or a comment saved
++ * after them.
++ */
++export interface InboxAnswerOrderRef {
++  id: string;
++  at: string;
++  words_at?: string;
++}
++
++/** One answer of the reply being described: its question, when it was picked, and what it says. */
++export interface InboxAnswerOrderAnswer {
++  message_id: string;
++  key: string;
++  at: string;
++  /** The answer in words (`skipped`, a choice's label, text), never a picked-but-unsent one: this reply carried it. */
++  value: string;
++}
++
++/** One comment of the reply being described: when it was written, and what it says (or the words it quotes). */
++export interface InboxAnswerOrderAnnotation {
++  id: string;
++  at: string;
++  text: string;
++}
++
++/**
++ * An action the person took in the same review session, committed by another
++ * reply: an answer, their words, or a comment, in the order they took them.
++ * `body` exists when the action is `words` (their own words as sent); every
++ * action names the thread and reply that carries it so an agent can read it
++ * whole (`read_thread`), past any cut here.
++ */
++export interface InboxAnswerOrderAction {
++  kind: 'answer' | 'words' | 'annotation';
++  /** The action's original time, ISO-8601 UTC. */
++  at: string;
++  /** The thread it happened in. */
++  thread_id: string;
++  /** The thread's name, or its subject, or its id. */
++  thread_name: string;
++  /** The message the action is on (a question's message, or the reply for words). */
++  message_id: string;
++  /** The person's reply that carried it (a `msg_` id). */
++  reply_id: string;
++  /** When that reply was sent. */
++  sent_at: string;
++  /** The answer (`prompt -> value`), the words (their own, without the Inbox's answer sections), or the comment. */
++  text: string;
++  /** The words kept by a `words` action's `text` were cut. */
++  cut?: true;
++}
++
++/**
++ * What a reply tells its agent about the person's sitting (`InboxReplyCommand.review`,
++ * read_thread's `thread.review_session`): this reply's own answer times and
++ * content, and every other action the person took in the same session that
++ * was committed by another reply, oldest first. Never an unsent draft.
++ */
++export interface InboxAnswerOrderDigest {
++  /** The review session. */
++  id: string;
++  /** When the reply itself was written / sent (the session's own first action is in `at` for an earlier sibling). */
++  at: string;
++  /** This reply's answers, in the order picked, with their values. */
++  answers: InboxAnswerOrderAnswer[];
++  /** This reply's comments, in the order written. */
++  annotations: InboxAnswerOrderAnnotation[];
++  /** This reply's own words, when the person typed any (their draft's last save). */
++  words_at: string | null;
++  /** Other actions committed in the same session, oldest first (at most `INBOX_ANSWER_ORDER_OTHERS_MAX`). */
++  others: InboxAnswerOrderAction[];
++  /** How many other actions there are, `others` included. */
++  others_total: number;
++  /** True when `others_total` is greater than `others.length`: read the named threads for the rest. */
++  others_cut?: true;
++}
++
++/** The answer in words, one line: a written answer, choices, a skipped question, never JSON. */
++export function inboxAnswerWords(answer: unknown): string {
++  if (!answer || typeof answer !== 'object') return '(no answer)';
++  const a = answer as Record<string, unknown>;
++  if (a.skipped) return 'skipped';
++  const one = (value: unknown) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
++  const parts: string[] = [];
++  if (Array.isArray(a.selected)) {
++    for (const choice of a.selected) {
++      const label = choice && typeof choice === 'object' ? one((choice as Record<string, unknown>).label) : one(choice);
++      if (label) parts.push(label);
++    }
++  }
++  const text = one(a.text);
++  if (text) parts.push(text);
++  const note = one(a.note);
++  if (note) parts.push(`note: ${note}`);
++  if (parts.length === 0) parts.push(one(a.other) || '(empty answer)');
++  return parts.join('; ');
++}
++
++/** A comment's words for a digest: what the person wrote, else the words they quoted, else that it is a comment. */
++export function inboxAnnotationWords(annotation: Record<string, unknown> | null | undefined): string {
++  if (!annotation) return '(comment)';
++  const text = typeof annotation.text === 'string' ? annotation.text.replace(/\s+/g, ' ').trim() : '';
++  if (text) return text;
++  const quote = typeof annotation.originalText === 'string' ? annotation.originalText.replace(/\s+/g, ' ').trim() : '';
++  return quote ? `on "${quote}"` : '(comment)';
++}
++
++/** The person's own words in a sent reply (the answers and comments sections removed), one line, cut like a row. */
++export function inboxAnswerOwnWords(message: { body: string; attachments?: unknown; reask?: unknown }): string {
++  try {
++    return inboxLastSentText(message as never);
++  } catch {
++    return '';
++  }
++}
++
++/** Cut `text` at `INBOX_ANSWER_ORDER_TEXT_MAX` characters, at a word: the digest says where to read the rest. */
++export function cutAnswerOrderText(text: string): { text: string; cut: boolean } {
++  const folded = text.replace(/\r\n/g, '\n').trim();
++  if (folded.length <= INBOX_ANSWER_ORDER_TEXT_MAX) return { text: folded, cut: false };
++  const cut = folded.slice(0, INBOX_ANSWER_ORDER_TEXT_MAX);
++  const space = cut.lastIndexOf(' ');
++  return { text: (space > INBOX_ANSWER_ORDER_TEXT_MAX / 2 ? cut.slice(0, space) : cut).trimEnd(), cut: true };
++}
++
++/** The other threads the digest's cut actions name, for its read-the-rest line. */
++function readMoreLine(digest: InboxAnswerOrderDigest): string {
++  const threads = [...new Set(digest.others.map((action) => action.thread_id))];
++  return threads.length > 0 ? ` Read the rest with read_thread ${threads.map((id) => `"${id}"`).join(', ')}.` : '';
++}
++
++/**
++ * The wake and read line for a review session: what the person did, in the
++ * order they did it, with their original times and the content of every
++ * other committed action. Bounded (a digest keeps `INBOX_ANSWER_ORDER_OTHERS_MAX`
++ * actions and `INBOX_ANSWER_ORDER_TEXT_MAX` characters each), and it says what
++ * was cut and where to read it whole, so an agent is never handed a silently
++ * shortened account.
++ */
++export function inboxAnswerOrderParagraph(digest: InboxAnswerOrderDigest, options: { threadId?: string } = {}): string {
++  const lines: string[] = [];
++  const own: string[] = [];
++  for (const answer of digest.answers) own.push(`"${answer.key}" at ${answer.at}: ${answer.value}`);
++  for (const annotation of digest.annotations) own.push(`comment ${annotation.id} at ${annotation.at}: ${annotation.text}`);
++  const session = `Review session ${digest.id}`;
++  const picked = digest.answers.map((a) => a.at).join(', ');
++  const head = digest.words_at && picked
++    ? `${session}: the person's answers were picked at ${picked}, and their words were written at ${digest.words_at}.`
++    : digest.words_at
++      ? `${session}: the person's words were written at ${digest.words_at}.`
++      : `${session}: the person answered here at ${picked || digest.at}.`;
++  lines.push(head);
++  if (own.length > 0) lines.push(`Here, in the order answered: ${own.join('; ')}.`);
++  if (digest.others.length > 0) {
++    lines.push('Earlier and later in this same review session (oldest first; another thread may be the person changing their mind):');
++    for (const action of digest.others) {
++      const where = action.thread_id === options.threadId ? 'this thread' : `thread "${action.thread_name}" (${action.thread_id})`;
++      const kind = action.kind === 'answer' ? 'answer' : action.kind === 'annotation' ? 'comment' : 'words';
++      lines.push(`- ${action.at} · ${kind} · ${where} · sent ${action.sent_at} in ${action.reply_id}: ${action.text}${action.cut ? ' [cut; read_thread that thread for it whole]' : ''}`);
++    }
++  }
++  if (digest.others_cut) lines.push(`(${digest.others_total - digest.others.length} more actions in this review session are not listed.${readMoreLine(digest)})`);
++  return `[${lines.join('\n')}]`;
++}
++
++/**
++ * The shorter line read_thread adds to a thread's header: the session and how
++ * many actions it holds, with the other threads' actions in the same
++ * order-preserving form. `null` when the thread's messages carry no session.
++ */
++export function inboxAnswerOrderReadLine(digest: InboxAnswerOrderDigest, threadId: string): string {
++  const others = digest.others
++    .map((action) => `${action.at} ${action.kind} in ${action.thread_id === threadId ? "this thread" : action.thread_id}${action.text ? `: ${action.text}` : ""}`)
++    .join("; ");
++  const more = digest.others_cut ? ` ${digest.others_total - digest.others.length} more; read the threads named above.` : "";
++  return `Review session ${digest.id} (latest ${digest.at}).${others ? ` Other actions in this review session, oldest first: ${others}.` : ""}${more}`;
++}
+diff --git a/packages/server/inbox-answer-order.test.ts b/packages/server/inbox-answer-order.test.ts
+new file mode 100644
+index 0000000000..4b7e390742
+--- /dev/null
++++ b/packages/server/inbox-answer-order.test.ts
+@@ -0,0 +1,261 @@
++/**
++ * GRO-390: the order the person answered in is the order of their actions, not the order the Sends landed,
++ * and a later Send tells the earlier recipient. A review session is the draft episode (opened by the first
++ * unsent action, sealed by the next Send), never an idle timer.
++ */
++import { afterEach, expect, test } from "bun:test";
++import { mkdtempSync, realpathSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { INBOX_BRIDGE_EVENT_PATH, INBOX_BRIDGE_POLL_PATH, inboxWakeText, parseInboxBridgeCommands } from "@plannotator/shared/inbox/connection";
++import { InboxStore } from "@plannotator/shared/inbox/store";
++import { startInboxServer, type InboxServer } from "./inbox";
++import { windowedThread } from "./inbox-mcp-read";
++
++const roots: string[] = [];
++const servers: InboxServer[] = [];
++afterEach(() => {
++  for (const server of servers.splice(0)) server.stop();
++  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
++});
++
++function world() {
++  const root = mkdtempSync(join(tmpdir(), "plannotator-answer-order-"));
++  roots.push(root);
++  let clock = Date.parse("2026-12-08T04:00:00.000Z");
++  const store = InboxStore.open(root, { now: () => new Date(clock) });
++  const project = store.ensureProject({ name: "ledger", root: "/work/ledger" });
++  const ask = (session: string, thread: string, prompt: string) =>
++    store.sendMessage({
++      project_id: project.id,
++      author: { kind: "agent", host: "claude-code", session, name: null },
++      body: `:::question\n${prompt}\n\n- [ ] Yes\n- [ ] No\n\nRecommended: Yes\n:::`,
++      thread,
++      idempotency_key: `ask-${thread}`,
++    }).message;
++  return {
++    store,
++    root,
++    tick: (ms = 60_000) => {
++      clock += ms;
++    },
++    ask,
++  };
++}
++
++const answer = (q: { key: string; kind: string; prompt: string }, selected: string) => ({ v: 1 as const, key: q.key, kind: q.kind as "single", prompt: q.prompt, selected: [selected] });
++
++test("picks, a draft and a comment share one session across threads, and a Send seals it", () => {
++  const w = world();
++  const askedA = w.ask("ses-a", "alpha", "Ship NDJSON?");
++  const askedB = w.ask("ses-b", "beta", "Keep the old format?");
++  w.tick();
++  const draft = w.store.saveReplyDraft(askedA.thread_id, { body: "Use NDJSON after all", base: null })!;
++  w.tick();
++  const qB = w.store.questionsOf(askedB.id)[0]!;
++  w.store.savePicks(askedB.id, [{ key: qB.key, revision: qB.revision, answer: answer(qB, "No") }]);
++  w.tick();
++  const comment = w.store.saveMessageAnnotation(askedA.id, { id: "cmt-1", type: "COMMENT", originalText: "Ship NDJSON?", text: "Do the second one instead" });
++  const picked = w.store.questionsOf(askedB.id)[0]!;
++  expect(draft.review?.id).toBe(picked.review?.id);
++  expect(comment.review?.id).toBe(draft.review?.id);
++  expect(draft.review!.words_at! < picked.picked_at!).toBe(true);
++  expect(picked.picked_at! < comment.review!.at).toBe(true);
++
++  // An unsent draft is not a message, so the other thread's read cannot see it.
++  const before = windowedThread(w.store, askedB.thread_id, { caller: "ses-b" }, "http://127.0.0.1/#beta");
++  expect(JSON.stringify(before.result)).not.toContain("Use NDJSON after all");
++  expect(before.result.thread.review_session ?? null).toBeNull();
++
++  const sentB = w.store.sendReply(askedB.id, { questions: [{ key: picked.key, revision: picked.revision }], idempotency_key: "send-b" }).reply!;
++  const sentA = w.store.sendReply(askedA.id, { words: "Use NDJSON after all", idempotency_key: "send-a", annotation_ids: [comment.id], clear_draft: draft.updated_at }).reply!;
++  expect(sentA.review?.id).toBe(sentB.review?.id);
++  expect(sentA.review?.words_at).toBe(draft.review?.words_at);
++  expect(sentB.review?.id.startsWith("rvw_")).toBe(true);
++
++  const digest = w.store.answerOrderDigestOf(sentA)!;
++  expect(digest.answers).toEqual([]);
++  expect(digest.annotations.map((a) => a.text)).toEqual(["Do the second one instead"]);
++  expect(digest.others.map((action) => action.kind)).toEqual(["answer"]);
++  expect(digest.others[0]).toMatchObject({ thread_id: askedB.thread_id, text: expect.stringContaining("No"), at: picked.picked_at });
++  expect(digest.words_at! < digest.others[0]!.at).toBe(true);
++  expect(digest.others[0]!.at < digest.annotations[0]!.at).toBe(true);
++
++  // The earlier recipient is told; the later one already has the earlier reply in its own wake.
++  const notices = w.store.pendingAnswerOrderNotices("ses-b");
++  expect(notices.map((n) => n.message.id)).toEqual([sentA.id]);
++  expect(notices[0]!.earlier.id).toBe(sentB.id);
++  expect(w.store.pendingAnswerOrderNotices("ses-a")).toEqual([]);
++  w.store.recordAnswerOrderNotice(sentA.id, "ses-b", "claude-code");
++  expect(w.store.pendingAnswerOrderNotices("ses-b")).toEqual([]);
++
++  const readA = windowedThread(w.store, askedA.thread_id, { caller: "ses-a" }, "http://127.0.0.1/#alpha");
++  expect(readA.result.thread.review_session?.id).toBe(sentA.review?.id);
++  expect(readA.result.thread.review_session?.others[0]?.value ?? readA.result.thread.review_session?.others[0]?.text).toContain("No");
++  expect(readA.result.thread.messages.find((m) => m.id === sentA.id)?.review?.words_at).toBe(draft.review?.words_at);
++  expect(readA.result.thread.messages.find((m) => m.id === askedA.id)?.questions?.[0]?.picked_at ?? null).toBeNull();
++
++  // The Send sealed the sitting: the next unsent action is a new session.
++  w.tick();
++  const qA = w.store.questionsOf(askedA.id)[0]!;
++  w.store.savePicks(askedA.id, [{ key: qA.key, revision: qA.revision, answer: answer(qA, "Yes") }]);
++  expect(w.store.questionsOf(askedA.id)[0]!.review?.id).not.toBe(sentA.review?.id);
++});
++
++test("a later Send still keeps a draft's session after an earlier Send sealed it, and the earlier bot is notified", () => {
++  const w = world();
++  const askedA = w.ask("ses-a", "alpha", "Ship NDJSON?");
++  const askedB = w.ask("ses-b", "beta", "Keep the old format?");
++  w.tick();
++  const draft = w.store.saveReplyDraft(askedB.thread_id, { body: "No, replace that", base: null })!;
++  w.tick();
++  const qA = w.store.questionsOf(askedA.id)[0]!;
++  w.store.savePicks(askedA.id, [{ key: qA.key, revision: qA.revision, answer: answer(qA, "Yes") }]);
++  const picked = w.store.questionsOf(askedA.id)[0]!;
++  const first = w.store.sendReply(askedA.id, { questions: [{ key: picked.key, revision: picked.revision }], idempotency_key: "first" }).reply!;
++  const second = w.store.sendReply(askedB.id, { words: "No, replace that", idempotency_key: "second", clear_draft: draft.updated_at }).reply!;
++  expect(second.review?.id).toBe(first.review?.id);
++  expect(w.store.answerOrderDigestOf(second)!.others[0]).toMatchObject({ kind: "answer", at: picked.picked_at, text: expect.stringContaining("Yes") });
++  expect(w.store.pendingAnswerOrderNotices("ses-a").map((n) => n.message.id)).toEqual([second.id]);
++  expect(w.store.pendingAnswerOrderNotices("ses-b")).toEqual([]);
++});
++
++test("two picks in one save keep distinct original times, and a restart keeps an unsent draft's session", () => {
++  const w = world();
++  const asked = w.store.sendMessage({
++    project_id: w.store.ensureProject({ name: "ledger", root: "/work/ledger" }).id,
++    author: { kind: "agent", host: "claude-code", session: "ses-a", name: null },
++    body: ":::question\nFirst?\n\n- [ ] Yes\n- [ ] No\n\nRecommended: Yes\n:::\n\n:::question\nSecond?\n\n- [ ] Yes\n- [ ] No\n\nRecommended: Yes\n:::",
++    thread: "alpha",
++    idempotency_key: "ask-both",
++  }).message;
++  const [q1, q2] = w.store.questionsOf(asked.id);
++  w.store.savePicks(asked.id, [
++    { key: q1!.key, revision: q1!.revision, answer: answer(q1!, "Yes") },
++    { key: q2!.key, revision: q2!.revision, answer: answer(q2!, "No") },
++  ]);
++  const [a, b] = w.store.questionsOf(asked.id);
++  expect(a!.review?.id).toBe(b!.review?.id);
++  expect(a!.picked_at! < b!.picked_at!).toBe(true);
++  const draft = w.store.saveReplyDraft(asked.thread_id, { body: "both, in that order", base: null })!;
++  const reopened = InboxStore.open(w.root, { now: () => new Date(Date.parse("2026-12-09T00:00:00.000Z")) });
++  expect(reopened.replyDraft(asked.thread_id)?.review?.id).toBe(draft.review?.id);
++  const sent = reopened.sendReply(asked.id, {
++    words: "both, in that order",
++    idempotency_key: "later",
++    clear_draft: draft.updated_at,
++    questions: [
++      { key: a!.key, revision: a!.revision },
++      { key: b!.key, revision: b!.revision },
++    ],
++  }).reply!;
++  expect(sent.review?.id).toBe(draft.review?.id);
++  const digest = reopened.answerOrderDigestOf(sent)!;
++  expect(digest.answers.map((item) => item.value)).toEqual(["Yes", "No"]);
++  expect(digest.answers[0]!.at).toBe(a!.picked_at);
++  expect(digest.answers[1]!.at).toBe(b!.picked_at);
++});
++
++test("a Send that repeats a saved answer inline keeps the original pick time", () => {
++  const w = world();
++  const asked = w.ask("ses-a", "alpha", "Ship NDJSON?");
++  const q = w.store.questionsOf(asked.id)[0]!;
++  w.tick();
++  w.store.savePicks(asked.id, [{ key: q.key, revision: q.revision, answer: answer(q, "Yes") }]);
++  const picked = w.store.questionsOf(asked.id)[0]!;
++  w.tick();
++  const sent = w.store.sendReply(asked.id, {
++    idempotency_key: "inline",
++    words: "",
++    questions: [{ key: picked.key, revision: picked.revision, answer: answer(q, "Yes") }],
++  }).reply!;
++  const stored = w.store.questionsOf(asked.id)[0]!;
++  expect(stored.picked_at).toBe(picked.picked_at);
++  expect(w.store.answerOrderDigestOf(sent)!.answers[0]!.at).toBe(picked.picked_at);
++});
++
++
++test("a wake names the sitting and a review notice is not worded as a reply to answer", () => {
++  const w = world();
++  const askedA = w.ask("ses-a", "alpha", "Ship NDJSON?");
++  const askedB = w.ask("ses-b", "beta", "Keep the old format?");
++  w.tick();
++  const draft = w.store.saveReplyDraft(askedA.thread_id, { body: "Use NDJSON", base: null })!;
++  w.tick();
++  w.store.savePicks(askedB.id, [{ key: w.store.questionsOf(askedB.id)[0]!.key, revision: 0, answer: answer(w.store.questionsOf(askedB.id)[0]!, "No") }]);
++  const picked = w.store.questionsOf(askedB.id)[0]!;
++  const sentB = w.store.sendReply(askedB.id, { questions: [{ key: picked.key, revision: picked.revision }], idempotency_key: "b" }).reply!;
++  const sentA = w.store.sendReply(askedA.id, { words: "Use NDJSON", idempotency_key: "a", clear_draft: draft.updated_at }).reply!;
++  const review = w.store.answerOrderDigestOf(sentA)!;
++  const text = inboxWakeText({ type: "reply", id: sentA.id, thread_id: sentA.thread_id, subject: "alpha", body: sentA.body, review });
++  expect(text).toContain(`Review session ${review.id}`);
++  expect(text).toContain("No");
++  expect(text).toContain(picked.picked_at!);
++  const notice = w.store.pendingAnswerOrderNotices("ses-b")[0]!;
++  const told = inboxWakeText({
++    type: "message",
++    id: `${sentA.id}~review~ses-b`,
++    thread_id: sentA.thread_id,
++    subject: "alpha",
++    body: sentA.body,
++    review,
++    review_notice: { of: notice.earlier.id, review_id: sentA.review!.id, at: sentA.created_at },
++  });
++  expect(told).toContain("not a reply from the person");
++  expect(told).toContain("not addressed to you");
++  expect(told).not.toContain("This is a user reply");
++  expect(notice.earlier.id).toBe(sentB.id);
++});
++
++
++test("the bridge hands the later reply's order to the earlier session, and a delivery settles the notice only", async () => {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-answer-order-bridge-")));
++  roots.push(root);
++  const server = await startInboxServer({ dataDir: root });
++  servers.push(server);
++  const store = server.store;
++  const project = store.ensureProject({ name: "ledger", root: "/work/ledger" });
++  const ask = (session: string, thread: string) =>
++    store.sendMessage({
++      project_id: project.id,
++      author: { kind: "agent", host: "claude-code", session, name: null },
++      body: ":::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n\nRecommended: Yes\n:::",
++      thread,
++      idempotency_key: `ask-${thread}`,
++    }).message;
++  const askedB = ask("ses-b", "beta");
++  const askedA = ask("ses-a", "alpha");
++  const draft = store.saveReplyDraft(askedA.thread_id, { body: "No, do the second", base: null })!;
++  const qB = store.questionsOf(askedB.id)[0]!;
++  store.savePicks(askedB.id, [{ key: qB.key, revision: qB.revision, answer: answer(qB, "Yes") }]);
++  const picked = store.questionsOf(askedB.id)[0]!;
++  store.sendReply(askedB.id, { questions: [{ key: picked.key, revision: picked.revision }], idempotency_key: "send-b" });
++  store.sendReply(askedA.id, { words: "No, do the second", idempotency_key: "send-a", clear_draft: draft.updated_at });
++
++  const poll = async (session: string) => {
++    const response = await fetch(`http://127.0.0.1:${server.port}${INBOX_BRIDGE_POLL_PATH}`, {
++      method: "POST",
++      headers: { "Content-Type": "application/json", Authorization: `Bearer ${server.token}` },
++      body: JSON.stringify({ session, waitMs: 0 }),
++    });
++    expect(response.status).toBe(200);
++    return parseInboxBridgeCommands(await response.text());
++  };
++  const forA = await poll("ses-a");
++  expect(forA.some((command) => command.review?.others.some((action) => action.text.includes("Yes") && action.at === picked.picked_at))).toBe(true);
++  const forB = await poll("ses-b");
++  const notice = forB.find((command) => command.review_notice);
++  expect(notice?.review_notice?.of).toBeTruthy();
++  expect(notice?.body).toContain("No, do the second");
++  expect(inboxWakeText(notice!)).toContain("not addressed to you");
++  expect(forB.some((command) => command.id === notice!.id.replace(/~review~ses-b$/, ""))).toBe(false);
++
++  const delivered = await fetch(`http://127.0.0.1:${server.port}${INBOX_BRIDGE_EVENT_PATH}`, {
++    method: "POST",
++    headers: { "Content-Type": "application/json", Authorization: `Bearer ${server.token}` },
++    body: JSON.stringify({ session: "ses-b", host: "claude-code", type: "delivered", id: notice!.id }),
++  });
++  expect(delivered.status).toBe(200);
++  expect((await poll("ses-b")).some((command) => command.review_notice)).toBe(false);
++  expect(store.message(askedB.id)?.delivery ?? null).toBeNull();
++});

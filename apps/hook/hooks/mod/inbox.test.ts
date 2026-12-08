@@ -182,13 +182,27 @@ async function personSends(w: World, messageId: string, words: string): Promise<
   return reply.id
 }
 
-/** A wake without what the Inbox's context adds to an older Inbox's wake: the thread line back to its id, no Replying to. */
-const withoutContext = (text: string) =>
-  text
-    .split('\n')
+/** A wake without what the Inbox's context adds, and without the review-session paragraph (asserted on its own). */
+const withoutContext = (text: string) => {
+  const kept: string[] = []
+  let review = false
+  for (const line of text.split('\n')) {
+    if (!review && line.startsWith('[Review session ')) {
+      review = !line.endsWith(']')
+      if (kept.at(-1) === '') kept.pop()
+      continue
+    }
+    if (review) {
+      if (line.endsWith(']')) review = false
+      continue
+    }
+    kept.push(line)
+  }
+  return kept
     .filter((line) => !line.startsWith('[Replying to '))
     .map((line) => line.replace(/^\[Thread (msg_[0-9A-Za-z]+):.*\]$/, '[Thread $1]'))
     .join('\n')
+}
 /** A reply's stored body as the wake carries it: without the still-open sentence the details line replaces. */
 const bodyInWake = (body: string) =>
   body
@@ -326,7 +340,8 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
     expect(lines[2]).toBe(`[Thread ${asked.thread_id}: 2 messages, 1 question open, don't re-ask it; if the reply answers it, use answered_in_reply. If your work changed it (new pictures, choices or words), ask the new version and put the old one's id in supersedes, so its card closes. Your last message was just now]`)
     expect(lines.at(-1)).toBe(INBOX_WAKE_CLOSING_LINE)
     // The body sits whole above the closing line, after the first lines.
-    expect(text.endsWith(`\n\n${bodyInWake(reply.body)}\n\n${lines.at(-1)}`)).toBe(true)
+    expect(text).toContain('[Review session rvw_')
+    expect(withoutContext(text).endsWith(`\n\n${bodyInWake(reply.body)}\n\n${lines.at(-1)}`)).toBe(true)
     expect(text).toContain(words)
     w.proof(`turn.start ${turn.id}:\n${turn.text}\n`)
 
@@ -837,7 +852,7 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
     const turn = await waitFor('the new-thread turn', () => session.turns.find((t) => t.text.includes(message.id)))
     await Bun.sleep(3_000)
     // The thread's subject is its short name; the wake asks the session to name the thread (its chip).
-    expect(session.host.submits).toEqual([inboxWakeText({ type: 'message', new_thread: true, name_thread: true, id: message.id, subject: 'Idea: show which session wrote each thread', thread_id: message.thread_id, body: words })])
+    expect(session.host.submits.map(withoutContext)).toEqual([inboxWakeText({ type: 'message', new_thread: true, name_thread: true, id: message.id, subject: 'Idea: show which session wrote each thread', thread_id: message.thread_id, body: words })])
     expect(session.host.submits[0]!.split('\n').slice(1, 3)).toEqual([INBOX_NEW_THREAD_INSTRUCTION, INBOX_NAME_THREAD_LINE])
     w.proof(`turn.start ${turn.id} in session-compose:\n${turn.text}\n`)
     const delivered = await waitFor('the delivery record', async () => (await thread(w, message.thread_id)).messages[0]?.delivery)

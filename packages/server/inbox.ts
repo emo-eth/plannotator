@@ -207,6 +207,8 @@ import {
   INBOX_STEER_POLLS_POLL_FIELD,
   INBOX_TAGS_POLL_FIELD,
   inboxStopNoticeId,
+  inboxAnswerOrderNoticeId,
+  inboxAnswerOrderNoticeOf,
   inboxReminderRulesText,
   type InboxPlace,
   type InboxReplyCommand,
@@ -5212,9 +5214,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    * session the reply tags gets the tagged wake, and the owner of a reply
    * that tags others is told who else it went to.
    */
+  const withAnswerOrder = (reply: InboxMessage, command: InboxReplyCommand): InboxReplyCommand => {
+    // GRO-390: the sitting's order rides every wake that carries the person's words, never a Tidy, a 👍 or a notice.
+    if (command.tidy || command.ack_of || command.handed_away || command.moved || command.review_notice) return command;
+    const review = store.answerOrderDigestOf(reply);
+    return review ? { ...command, review } : command;
+  };
   const replyCommand = (reply: InboxMessage, sendNow = false, session: string | null = null): InboxReplyCommand => {
     // Swarm (inbox-swarm-wake.ts): a ghost thread's words are a notice; a swarm's first message carries its join line.
-    const command = swarmWakeOf(store, reply, replyCommandOf(reply, sendNow, session), swarmOn());
+    const command = withAnswerOrder(reply, swarmWakeOf(store, reply, replyCommandOf(reply, sendNow, session), swarmOn()));
     // A Tidy body is written when the run starts: with steps turned off since, it goes without its steps lines.
     if (command.tidy && !stepsOn()) return { ...command, body: inboxTidyBodyStepsOff(command.body) };
     // Never on a Tidy, a 👍, a hand-off notice or the note that questions moved: those are not about the thread's work.
@@ -5390,9 +5398,26 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         // Nor anything the T3 wake works on now or holds a `t3 thread send` claim for (on disk: across restarts too).
         return live.pendingOf(session, { tags }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)));
       };
+      // GRO-390: a later reply in this session's review sitting, sent to another agent, so this session learns its earlier
+      // instructions were revised without rereading. Its id is not the reply's: delivering it settles nothing there.
+      const answerOrderNoticeCommand = (later: InboxMessage, earlier: InboxMessage): InboxReplyCommand => {
+        const review = store.answerOrderDigestOf(later);
+        return {
+          type: "message",
+          id: inboxAnswerOrderNoticeId(later.id, session),
+          thread_id: later.thread_id,
+          reply_to: null,
+          subject: store.agentTitle(later, session),
+          body: `This is not addressed to you. The person's review session continued after your reply ${earlier.id}; the message below went to another agent.\n\n${inboxBodyForAgent(later, store.reviewBatchOf(later), store.reviewAnchorAbove(later))}`,
+          url: threadPageUrl(later.thread_id),
+          review_notice: { of: earlier.id, review_id: later.review!.id, at: later.created_at },
+          ...(review ? { review } : {}),
+        };
+      };
       const commands = (items = handedOut()) => {
         // Then what a linked computer handed it from a thread there (inbox-far-wakes.ts), to a connection that words a tag.
-        const list = [...items.map((item) => replyCommand(item.message, sendNow, item.as)), ...(tags ? farWakes.pendingFor(session).flatMap((wake) => (t3Thread && t3Wake.holds(session, farWakeItem(wake)) ? [] : [wake.command])) : [])];
+        const notices = store.pendingAnswerOrderNotices(session).map(({ message, earlier }) => answerOrderNoticeCommand(message, earlier));
+        const list = [...items.map((item) => replyCommand(item.message, sendNow, item.as)), ...notices, ...(tags ? farWakes.pendingFor(session).flatMap((wake) => (t3Thread && t3Wake.holds(session, farWakeItem(wake)) ? [] : [wake.command])) : [])];
         // Handed an item for the running turn: an older connection does not poll again until it goes in.
         if (body[INBOX_STEER_POLLS_POLL_FIELD] !== true && list.some((command) => command.now === true)) live.steerHanded(session);
         return list;
@@ -5427,7 +5452,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         };
         const timer = setTimeout(finish, waitMs);
         const unsubscribe = store.subscribe((line) => {
-          if (line.kind === "message" && (line.record.author.kind === "person" || store.isGhostSay(line.record)) && live.pendingOf(session, { tags }).length > 0) finish();
+          if (line.kind === "message" && (line.record.author.kind === "person" || store.isGhostSay(line.record)) && (live.pendingOf(session, { tags }).length > 0 || store.pendingAnswerOrderNotices(session).length > 0)) finish();
         });
         const stopAskWaits = ask.onWaits((waiting) => {
           if (waiting === session) finish();
@@ -5473,6 +5498,13 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     }
     live.steerDone(session);
     live.tookItem(session, body.id);
+    // GRO-390: the session was told about a later reply in its review sitting. The notice's id is not a message's, so
+    // nothing is settled in that thread: only that this session has been told.
+    const notice = inboxAnswerOrderNoticeOf(body.id);
+    if (notice) {
+      store.recordAnswerOrderNotice(notice.replyId, acting, host);
+      return json({ ok: true });
+    }
     // A wake a linked computer handed it (inbox-far-wakes.ts): marked here, and that computer is told through the outbox.
     const far = store.message(body.id) ? null : farWakes.delivered(session, body.id);
     if (far) {

@@ -27,6 +27,7 @@ import type { InboxInitiative } from "./inbox-initiatives";
 import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } from "./inbox-scheduled-types";
 import type { InboxPictureItPage } from "./picture-it-page";
 import type { InboxReviewVerdictRecord } from "./inbox-review";
+import type { InboxAnswerOrderRef } from "./inbox-answer-order";
 import type { InboxReviewSource } from "./inbox-reviews";
 import type { InboxTidyMark } from "./inbox-tidy";
 import type { InboxLaunchChoices } from "./inbox-launch-choice";
@@ -90,7 +91,7 @@ export { ulid } from "./ulid";
 import { ulid } from "./ulid";
 
 /** `upl`: a file the person uploaded for a message; `drf`: a draft of one (compose); `crd`: a Board card; `stp`: a session's steps in a thread; `ini`: a Board initiative; `lch`: a launch (an agent started from the Inbox); `sch`: a routine. */
-export type InboxIdPrefix = "msg" | "prj" | "ses" | "dec" | "dev" | "upl" | "drf" | "crd" | "tdy" | "lch" | "ibx" | "stp" | "ini" | "cmb" | "sch";
+export type InboxIdPrefix = "msg" | "prj" | "ses" | "dec" | "dev" | "upl" | "drf" | "crd" | "tdy" | "lch" | "ibx" | "stp" | "ini" | "cmb" | "sch" | "rvw";
 
 export function inboxId(prefix: InboxIdPrefix, now?: number): string {
   return `${prefix}_${ulid(now)}`;
@@ -121,6 +122,8 @@ const ID_RE: Record<InboxIdPrefix, RegExp> = {
   ini: /^ini_[0-9A-HJKMNP-TV-Z]{26}$/,
   /** A routine (packages/server/inbox-scheduled.ts). */
   sch: /^sch_[0-9A-HJKMNP-TV-Z]{26}$/,
+  /** A review session (GRO-390: the person's answers in order, packages/core/inbox-answer-order.ts). */
+  rvw: /^rvw_[0-9A-HJKMNP-TV-Z]{26}$/,
 };
 
 export function isInboxId(prefix: InboxIdPrefix, value: unknown): value is string {
@@ -830,6 +833,20 @@ export interface InboxMessage {
    */
   delivery?: InboxDelivery | null;
   taken_back_at?: string | null;
+  /**
+   * GRO-390 (additive): on a person's message, the review session and the
+   * original time of the action that wrote it (their draft's words, or the
+   * Send's first answer). Answers, comments and drafts taken in the same
+   * sitting share the id; a Send seals that session, and their next action
+   * starts a new one. Absent on older records and on agents' messages.
+   */
+  review?: InboxAnswerOrderRef;
+  /**
+   * GRO-390 (additive): on a person's message, the sessions already told
+   * about it because they answered earlier in the same review session
+   * (`review_notice` wakes; packages/server/inbox.ts). Absent: none.
+   */
+  review_noticed?: { session: string; at: string }[];
   read_by_agent?: { session: string | null; at: string } | null;
   cloud_wake?: InboxCloudWake | null;
   /**
@@ -1936,6 +1953,13 @@ export interface InboxQuestionRecord {
   picked_at: string | null;
   sent_reply_id: string | null;
   /**
+   * GRO-390 (additive): the review session the person's answer was given in,
+   * and when they last gave it. A later edit keeps the id and moves `at`.
+   * `picked_at` is that same gesture, and a Send that does not change the
+   * answer keeps it. Absent on older records and while unanswered.
+   */
+  review?: InboxAnswerOrderRef;
+  /**
    * The agent superseded this question with a later message (send_message's
    * `supersedes`, or a `Replaces:` line in a newer block): it can no longer
    * be answered, and a pick saved on it is never sent. Absent or null while
@@ -2112,6 +2136,8 @@ export interface InboxQuestion extends InboxQuestionContract {
   picked_by: InboxPicker | null;
   picked_at: string | null;
   sent_reply_id: string | null;
+  /** GRO-390 (additive): the answer's review session and original time; absent on an older Inbox or while unanswered. */
+  review?: InboxAnswerOrderRef;
   message_id: string;
   /** What superseded it (`state: "superseded"`), or null. */
   superseded_by: InboxSupersededBy | null;
@@ -4151,6 +4177,13 @@ export interface InboxReplyDraft {
    * with the words so any window or device that opens the draft has them. Absent: none, or an older Inbox's draft.
    */
   mentions?: InboxReplyMention[];
+  /**
+   * GRO-390 (additive): the review session this draft belongs to, and when
+   * its words were last written. An unsent draft is never described to an
+   * agent; the session id lets its Send keep the sitting's order when it
+   * lands (in this thread or another).
+   */
+  review?: InboxAnswerOrderRef;
 }
 
 /**

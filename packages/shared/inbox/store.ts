@@ -180,6 +180,16 @@ import {
   type InboxLiveSiteRef,
 } from "@plannotator/core/inbox-types";
 import { checkReplyDraftConflict, projectReplyDraft, replyDraftFilesAfter, settleReplyDraftAfterSend } from "@plannotator/core/inbox-reply-draft";
+import {
+  INBOX_ANSWER_ORDER_OTHERS_MAX,
+  cutAnswerOrderText,
+  inboxAnnotationWords,
+  inboxAnswerOwnWords,
+  inboxAnswerWords,
+  type InboxAnswerOrderAction,
+  type InboxAnswerOrderDigest,
+  type InboxAnswerOrderRef,
+} from "@plannotator/core/inbox-answer-order";
 import type { InboxReplyMention } from "@plannotator/core/inbox-types";
 import { isInboxGhostRoot, type InboxSwarmRecord } from "@plannotator/core/inbox-swarm-types";
 import { isLineRangeInPatch, parseDiffToFiles, type DiffFile } from "@plannotator/core/diff-files";
@@ -1011,6 +1021,12 @@ export class InboxStore {
    */
   private readonly replyDrafts = new Map<string, InboxReplyDraft>();
   /**
+   * GRO-390: the review session new unsent actions join (opened by the person's first action after a Send), and when
+   * the last action was taken. In memory only: `loadAnswerOrder` rebuilds both from the records after a restart.
+   */
+  private answerOrderOpen: { id: string; sealed: boolean } | null = null;
+  private answerOrderLastAt = "";
+  /**
    * Per thread, the files its reply draft lost and has not taken back since, each with the `updated_at` of the
    * draft that dropped it. A page's save sent against an older version does not add one again (`saveReplyDraft`):
    * it is that page sending again a change whose answer it never read, after another window took the file out.
@@ -1201,6 +1217,7 @@ export class InboxStore {
     this.loadSnoozes();
     this.loadPriority();
     this.loadThreadTags();
+    this.loadAnswerOrder();
   }
 
   /**
@@ -4073,10 +4090,12 @@ export class InboxStore {
       // Taken back (out of the draft, or inside the Undo window): nothing was sent. Nothing to take back on an open action item.
       if (state === "open") return this.questionsOf(messageId);
       const at = this.stamp();
-      this.appendQuestion({ ...record, action_result: null, revision: record.revision + 1, picked_by: null, picked_at: null }, at);
+      const { review: _review, ...withoutReview } = record;
+      this.appendQuestion({ ...withoutReview, action_result: null, revision: record.revision + 1, picked_by: null, picked_at: null }, at);
       return this.questionsOf(messageId);
     }
     const at = this.stamp();
+    const orderAt = this.answerOrderAt();
     // A staged mark changed (its note, or Done to Can't do it) keeps the time it was first marked.
     const keepAt = staged && result?.by === "person" && result.staged === true && state === "picked";
     this.appendQuestion(
@@ -4092,6 +4111,7 @@ export class InboxStore {
         revision: record.revision + 1,
         picked_by: INBOX_PERSON,
         picked_at: keepAt ? (record.picked_at ?? at) : at,
+        ...(keepAt ? (record.review ? { review: record.review } : {}) : { review: { id: record.review?.id ?? this.answerOrderOpenSession(), at: orderAt } }),
       },
       at,
     );
@@ -4808,6 +4828,176 @@ export class InboxStore {
 
   private stamp(): string {
     return this.now().toISOString();
+  }
+
+  // ─────────────────────── GRO-390: the order answered in ───────────────────────
+
+  /**
+   * The review session a new unsent action joins (GRO-390). A session opens on the person's first action after a
+   * Send and is sealed by the next Send (`sealAnswerOrder`): the next action starts a new one. There is no idle
+   * timer, so "one sitting" is exactly the person's draft episode. An action that edits a record already in a
+   * session keeps that session (`answerOrderRef(existing)`).
+   */
+  private answerOrderOpenSession(): string {
+    if (!this.answerOrderOpen || this.answerOrderOpen.sealed) this.answerOrderOpen = { id: inboxId("rvw", this.now().getTime()), sealed: false };
+    return this.answerOrderOpen.id;
+  }
+
+  /** The next action's time: strictly later than the last action's, so two actions in one millisecond still order. */
+  private answerOrderAt(): string {
+    const now = this.stamp();
+    const at = now > this.answerOrderLastAt ? now : new Date(Date.parse(this.answerOrderLastAt) + 1).toISOString();
+    this.answerOrderLastAt = at;
+    return at;
+  }
+
+  /** A record's session ref for an action taken now: the record's session, or the open one, with a fresh time. */
+  private answerOrderRef(existing?: InboxAnswerOrderRef | null): InboxAnswerOrderRef {
+    const at = this.answerOrderAt();
+    return existing ? { ...existing, at } : { id: this.answerOrderOpenSession(), at };
+  }
+
+  /** A Send sealed `id`: actions already saved keep it; the next new action opens another session. */
+  private sealAnswerOrder(id: string | null | undefined): void {
+    if (id && this.answerOrderOpen?.id === id) this.answerOrderOpen = { ...this.answerOrderOpen, sealed: true };
+  }
+
+  /**
+   * Rebuild the open session from the records after a restart: the latest unsent action's session (a draft, a pick,
+   * an action item mark, a comment), sealed when any Send of that session is committed. Unsent drafts of a sealed
+   * session stay in it, so their later Send keeps the sitting's order (only new actions start a new session).
+   */
+  private loadAnswerOrder(): void {
+    const committed = new Set<string>();
+    const open = new Map<string, string>();
+    const see = (ref: InboxAnswerOrderRef | null | undefined, pending: boolean) => {
+      if (!ref) return;
+      if (ref.at > this.answerOrderLastAt) this.answerOrderLastAt = ref.at;
+      if (!pending) committed.add(ref.id);
+      else if (!open.has(ref.id) || ref.at > open.get(ref.id)!) open.set(ref.id, ref.at);
+    };
+    for (const record of this.questions.values()) {
+      see(record.review, record.answer !== null && record.sent_reply_id === null && !record.set_aside && !record.superseded_by);
+    }
+    for (const record of this.annotations.values()) see(record.review, record.sent_reply_id === null && record.removed_at === null);
+    for (const draft of this.replyDrafts.values()) {
+      see(draft.review, true);
+      if (draft.review?.words_at && draft.review.words_at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.words_at;
+    }
+    for (const message of this.messages.values()) see(message.review, false);
+    const latest = [...open.entries()].sort((a, b) => b[1].localeCompare(a[1]))[0];
+    this.answerOrderOpen = latest ? { id: latest[0], sealed: committed.has(latest[0]) } : null;
+  }
+
+  /**
+   * The review session of the latest person's send in a thread, as read_thread reports it (GRO-390): the newest
+   * reply that carries a session. Null when none does (an older Inbox's records, or the person never wrote).
+   */
+  answerOrderOfThread(threadId: string): InboxAnswerOrderDigest | null {
+    const messages = this.threadMessages(threadId).filter((m) => m.author.kind === "person" && m.review && !isInboxNote(m) && (m.reply_to !== null || m.to !== undefined));
+    const last = messages[messages.length - 1];
+    return last ? this.answerOrderDigestOf(last) : null;
+  }
+
+  /**
+   * What one committed reply tells its agent about the person's review session (GRO-390): its own answers and
+   * comments with their original times and content, and every other action the person took in the same session,
+   * committed by another Send, in the order they took them. Only messages in the log are described, so a draft, an
+   * unsent pick or an unsent comment in any thread is never exposed. Bounded: at most `INBOX_ANSWER_ORDER_OTHERS_MAX`
+   * other actions and `INBOX_ANSWER_ORDER_TEXT_MAX` characters each, with `others_total` and the thread ids so the
+   * reader can fetch the rest with read_thread.
+   */
+  answerOrderDigestOf(message: InboxMessage): InboxAnswerOrderDigest | null {
+    const ref = message.review;
+    if (!ref || message.author.kind !== "person" || isInboxNote(message) || (!message.reply_to && !message.to)) return null;
+    const answers = [...this.questions.values()]
+      .filter((q) => q.sent_reply_id === message.id && q.answer !== null && q.picked_at !== null)
+      .map((q) => ({ message_id: q.message_id, key: q.key, at: q.picked_at!, value: inboxAnswerWords(q.answer) }))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const annotations = [...this.annotations.values()]
+      .filter((a) => a.sent_reply_id === message.id)
+      .map((a) => ({ id: a.id, at: a.review?.at ?? a.updated_at, text: inboxAnnotationWords(a.annotation) }))
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const actions: InboxAnswerOrderAction[] = [];
+    for (const sibling of this.messages.values()) {
+      if (sibling.id === message.id || sibling.author.kind !== "person" || sibling.review?.id !== ref.id) continue;
+      if (isInboxNote(sibling) || (!sibling.reply_to && !sibling.to)) continue;
+      const root = this.messages.get(sibling.thread_id);
+      const threadName = root?.thread_name || root?.subject || sibling.thread_id;
+      const sentAt = sibling.created_at;
+      for (const q of this.questions.values()) {
+        if (q.sent_reply_id !== sibling.id || q.answer === null || q.picked_at === null) continue;
+        const value = cutAnswerOrderText(`${q.prompt.replace(/\s+/g, " ").trim()} -> ${inboxAnswerWords(q.answer)}`);
+        actions.push({ kind: "answer", at: q.picked_at, thread_id: sibling.thread_id, thread_name: threadName, message_id: q.message_id, reply_id: sibling.id, sent_at: sentAt, text: value.text, ...(value.cut ? { cut: true as const } : {}) });
+      }
+      for (const a of this.annotations.values()) {
+        if (a.sent_reply_id !== sibling.id) continue;
+        const text = cutAnswerOrderText(inboxAnnotationWords(a.annotation));
+        actions.push({ kind: "annotation", at: a.review?.at ?? a.updated_at, thread_id: sibling.thread_id, thread_name: threadName, message_id: a.message_id, reply_id: sibling.id, sent_at: sentAt, text: text.text, ...(text.cut ? { cut: true as const } : {}) });
+      }
+      // Only words the person typed (`words_at`). A question-only Send's "Answered N questions." lead is the Inbox's, not theirs.
+      const own = sibling.review?.words_at ? inboxAnswerOwnWords(sibling) : "";
+      if (own.trim() !== "") {
+        const text = cutAnswerOrderText(own);
+        actions.push({ kind: "words", at: sibling.review!.words_at!, thread_id: sibling.thread_id, thread_name: threadName, message_id: sibling.id, reply_id: sibling.id, sent_at: sentAt, text: text.text, ...(text.cut ? { cut: true as const } : {}) });
+      }
+    }
+    actions.sort((a, b) => a.at.localeCompare(b.at) || a.reply_id.localeCompare(b.reply_id));
+    const kept = actions.slice(0, INBOX_ANSWER_ORDER_OTHERS_MAX);
+    return {
+      id: ref.id,
+      at: ref.at,
+      answers,
+      annotations,
+      words_at: ref.words_at ?? null,
+      others: kept,
+      others_total: actions.length,
+      ...(actions.length > kept.length ? { others_cut: true as const } : {}),
+    };
+  }
+
+  /**
+   * The later committed replies a session must be told about (GRO-390): it received a reply in the same review session
+   * earlier, and a later Send in that session (another thread, or this one) has not been delivered to it. The person
+   * sent the later words to another agent; this session is told so it can see that its earlier instructions were
+   * revised, instead of discovering it only if it rereads. Oldest first, and only for a message it was not handed
+   * normally (an addressee or a tag gets the reply itself).
+   */
+  pendingAnswerOrderNotices(session: string, options: { owns?: (projectId: string) => boolean } = {}): { message: InboxMessage; earlier: InboxMessage }[] {
+    const owns = options.owns ?? (() => false);
+    const out: { message: InboxMessage; earlier: InboxMessage }[] = [];
+    for (const message of this.messages.values()) {
+      const ref = message.review;
+      if (!ref || message.author.kind !== "person" || isInboxNote(message) || (!message.reply_to && !message.to)) continue;
+      if (message.review_noticed?.some((n) => n.session === session)) continue;
+      // Already handed as this session's own reply, or as the project's owner's wake: no second notice.
+      if (this.isFor(message, session) || tagOf(message, session) || owns(message.project_id)) continue;
+      let earlier: InboxMessage | undefined;
+      for (const sibling of this.messages.values()) {
+        if (sibling.id === message.id || sibling.review?.id !== ref.id || sibling.author.kind !== "person") continue;
+        const deliveredToSession = this.isOwner(sibling, session) || !!tagOf(sibling, session) || owns(sibling.project_id);
+        if (!deliveredToSession) continue;
+        if (!earlier || sibling.created_at > earlier.created_at) earlier = sibling;
+      }
+      if (!earlier || earlier.created_at >= message.created_at) continue;
+      out.push({ message, earlier });
+    }
+    return out.sort((a, b) => (this.messageSeq.get(a.message.id) ?? 0) - (this.messageSeq.get(b.message.id) ?? 0));
+  }
+
+  /**
+   * The earlier session was told about a later reply in its review session (the wake's delivery acknowledgement): the
+   * reply records it, once per session, so the notice is never handed twice. Idempotent.
+   */
+  recordAnswerOrderNotice(replyId: string, session: string, host: string): InboxMessage {
+    const reply = this.messages.get(replyId);
+    if (!reply || !reply.review) throw new InboxError("message_not_found", `No reply ${replyId}.`);
+    void host;
+    if (reply.review_noticed?.some((n) => n.session === session)) return reply;
+    const at = this.stamp();
+    const next: InboxMessage = { ...reply, review_noticed: [...(reply.review_noticed ?? []), { session, at }] };
+    this.appendMessage(next, at);
+    return next;
   }
 
   /** Persist one line through the log (`project`: the record's; null for an initiative), then apply it and tell every subscriber. */
@@ -6004,15 +6194,19 @@ export class InboxStore {
       throw new InboxError("validation_error", "questions: at least one question is required.", { field: "questions" });
     }
     const plan = this.planAnswers(message, entries, "pick", undefined, options);
-    const at = this.stamp();
+    const sessionId = this.answerOrderOpenSession();
     for (const { record, answer } of plan) {
+      // GRO-390: each answer keeps its own original time, so two picks in one request still order.
+      const at = this.answerOrderAt();
+      const { review: _review, ...withoutReview } = record;
       this.appendQuestion(
         {
-          ...record,
+          ...(answer ? record : withoutReview),
           answer: answer ?? null,
           revision: record.revision + 1,
           picked_by: answer ? INBOX_PERSON : null,
           picked_at: answer ? at : null,
+          ...(answer ? { review: { id: record.review?.id ?? sessionId, at } } : {}),
         },
         at,
       );
@@ -6113,7 +6307,19 @@ export class InboxStore {
     }
 
     const replyId = inboxId("msg");
-    const at = this.stamp();
+    const at = this.answerOrderAt();
+    // GRO-390: the session this Send acts in. An answer or comment saved before this Send keeps its own session (its
+    // records do); a draft's session carries into the Send that sends it. Only new actions at Send take the open one.
+    const carriedDraft = this.replyDrafts.get(message.thread_id) ?? null;
+    const sessionId =
+      carriedDraft?.review?.id ??
+      plan.find((p) => p.record.review)?.record.review?.id ??
+      skips.find((r) => r.review)?.review?.id ??
+      stagedActions.find((r) => r.review)?.review?.id ??
+      carried.find((r) => r.review)?.review?.id ??
+      this.answerOrderOpenSession();
+    const wordsAt = carriedDraft?.review?.words_at ?? (words.trim() !== "" ? at : null);
+    const review: InboxAnswerOrderRef = { id: sessionId, at, ...(wordsAt ? { words_at: wordsAt } : {}) };
     const sentIds = new Set([...plan.map((p) => p.record.id), ...skips.map((r) => r.id)]);
     const skipped = skips.map(
       (record) =>
@@ -6126,22 +6332,34 @@ export class InboxStore {
           sent_reply_id: replyId,
           picked_by: INBOX_PERSON,
           picked_at: at,
+          review: { id: record.review?.id ?? sessionId, at },
         }) satisfies InboxQuestionRecord,
     );
     const answered = plan.map(({ record, answer }) => {
       const nextAnswer = answer === undefined ? record.answer : answer;
       const revision = answer === undefined ? record.revision : record.revision + 1;
+      const givenAt = record.review?.at ?? record.picked_at ?? at;
+      // A Send that repeats a saved pick keeps its original time. Only a new or changed answer is stamped now.
+      const kept = answer === undefined || (record.answer != null && JSON.stringify(answer) === JSON.stringify(record.answer));
       return {
         ...record,
         answer: nextAnswer,
         revision,
         sent_revision: revision,
         sent_reply_id: replyId,
-        ...(answer === undefined ? {} : { picked_by: INBOX_PERSON, picked_at: at }),
+        ...(kept
+          ? { review: record.review ?? { id: sessionId, at: givenAt } }
+          : { picked_by: INBOX_PERSON, picked_at: at, review: { id: record.review?.id ?? sessionId, at } }),
       } satisfies InboxQuestionRecord;
     });
     const actionsSent = stagedActions.map(
-      (record) => ({ ...record, sent_revision: record.revision, sent_reply_id: replyId }) satisfies InboxQuestionRecord,
+      (record) =>
+        ({
+          ...record,
+          sent_revision: record.revision,
+          sent_reply_id: replyId,
+          review: record.review ?? { id: sessionId, at: record.picked_at ?? at },
+        }) satisfies InboxQuestionRecord,
     );
     const updated = [...answered, ...skipped];
     // Every message the reply answers questions on (the reply's own first
@@ -6244,6 +6462,7 @@ export class InboxStore {
       ...(quoted ? { quote: quoted.quote } : {}),
       ...(input.review_anchor ? { review_anchor: input.review_anchor } : {}),
       ...(input.review_batch ? { review_batch: input.review_batch } : {}),
+      review,
       ...(skillReaction ? { skill_reaction: skillReaction } : {}),
       ...(nudge ? { nudge } : {}),
     };
@@ -6253,8 +6472,11 @@ export class InboxStore {
     this.settleHandoffsIn(message.thread_id);
     try {
       for (const record of [...updated, ...actionsSent]) this.appendQuestion(record, at);
-      for (const record of carried) this.appendAnnotation({ ...record, sent_reply_id: replyId, updated_at: at }, at);
+      for (const record of carried) {
+        this.appendAnnotation({ ...record, sent_reply_id: replyId, updated_at: at, review: record.review ?? { id: sessionId, at: record.updated_at } }, at);
+      }
       this.appendMessage(reply, at);
+      this.sealAnswerOrder(sessionId);
     } catch (error) {
       for (const { record } of plan) this.restoreQuestion(record);
       for (const record of skips) this.restoreQuestion(record);
@@ -7012,7 +7234,8 @@ export class InboxStore {
     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
     }
-    const at = this.stamp();
+    const review = this.answerOrderRef(existing?.review);
+    const at = review.at;
     const record: InboxAnnotationRecord = {
       id,
       project_id: hit.message.project_id,
@@ -7028,6 +7251,7 @@ export class InboxStore {
       updated_at: at,
       removed_at: null,
       sent_reply_id: null,
+      review,
     };
     this.appendAnnotation(record, at);
     return record;
@@ -7085,7 +7309,8 @@ export class InboxStore {
     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
     }
-    const at = this.stamp();
+    const review = this.answerOrderRef(existing?.review);
+    const at = review.at;
     const record: InboxAnnotationRecord = {
       id,
       project_id: message.project_id,
@@ -7100,6 +7325,7 @@ export class InboxStore {
       updated_at: at,
       removed_at: null,
       sent_reply_id: null,
+      review,
     };
     this.appendAnnotation(record, at);
     return record;
@@ -7129,7 +7355,8 @@ export class InboxStore {
     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
     }
-    const at = this.stamp();
+    const review = this.answerOrderRef(existing?.review);
+    const at = review.at;
     const record: InboxAnnotationRecord = {
       id,
       project_id: message.project_id,
@@ -7145,6 +7372,7 @@ export class InboxStore {
       updated_at: at,
       removed_at: null,
       sent_reply_id: null,
+      review,
     };
     this.appendAnnotation(record, at);
     return record;
@@ -7225,7 +7453,8 @@ export class InboxStore {
     if (existing && (existing.sent_reply_id !== null || existing.removed_at !== null)) {
       throw new InboxError("annotation_closed", "This annotation was already sent or removed.");
     }
-    const at = this.stamp();
+    const review = this.answerOrderRef(existing?.review);
+    const at = review.at;
     const record: InboxAnnotationRecord = {
       id,
       project_id: message.project_id,
@@ -7240,6 +7469,7 @@ export class InboxStore {
       updated_at: at,
       removed_at: null,
       sent_reply_id: null,
+      review,
     };
     this.appendAnnotation(record, at);
     return record;
@@ -7319,7 +7549,8 @@ export class InboxStore {
     const target = (existing && this.messages.get(existing.message_id)) || lastAgent;
     if (this.closedByArchive(target)) throw new InboxError("thread_resolved", "This thread is resolved; reopen it to annotate.");
     const pageUrl = typeof page === "string" ? page : null;
-    const at = this.stamp();
+    const review = this.answerOrderRef(existing?.review);
+    const at = review.at;
     const record: InboxAnnotationRecord = {
       id,
       project_id: root.project_id,
@@ -7334,6 +7565,7 @@ export class InboxStore {
       updated_at: at,
       removed_at: null,
       sent_reply_id: null,
+      review,
     };
     this.appendAnnotation(record, at);
     return record;
@@ -7531,7 +7763,18 @@ export class InboxStore {
     const now = this.stamp();
     const last = this.replyDraftLastStamps.get(threadId);
     const at = last !== undefined && now <= last ? new Date(Date.parse(last) + 1).toISOString() : now;
-    const draft = projectReplyDraft(threadId, existing, { body, files, recipients, quote, mentions }, at);
+    const projected = projectReplyDraft(threadId, existing, { body, files, recipients, quote, mentions }, at);
+    // GRO-390: an unsent draft is never described to an agent; its session lets its Send keep the sitting's order.
+    // A save of words moves `words_at`; a files-only draft (a Send left its files behind) keeps both times.
+    const words = body.trim() !== "";
+    const draft: InboxReplyDraft = {
+      ...projected,
+      review: existing?.review
+        ? { ...existing.review, ...(words ? { words_at: projected.updated_at } : {}) }
+        : { id: this.answerOrderOpenSession(), at: projected.updated_at, ...(words ? { words_at: projected.updated_at } : {}) },
+    };
+    if (draft.review && draft.review.at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.at;
+    if (draft.review?.words_at && draft.review.words_at > this.answerOrderLastAt) this.answerOrderLastAt = draft.review.words_at;
     this.replyDraftLastStamps.set(threadId, draft.updated_at);
     writeInboxReplyDraft(this.dir, draft, key);
     this.replyDrafts.set(threadId, draft);

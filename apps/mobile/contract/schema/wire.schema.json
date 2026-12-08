@@ -2177,6 +2177,9 @@
               "type": "null"
             }
           ]
+        },
+        "review": {
+          "$ref": "#/$defs/InboxAnswerOrderRef"
         }
       },
       "required": [
@@ -2195,6 +2198,26 @@
       ],
       "additionalProperties": true,
       "x-source": "packages/core/inbox-attachments.ts"
+    },
+    "InboxAnswerOrderRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string"
+        },
+        "words_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "at"
+      ],
+      "additionalProperties": true,
+      "x-source": "packages/core/inbox-answer-order.ts"
     },
     "InboxAnsweredInReply": {
       "type": "object",
@@ -5013,6 +5036,28 @@
             }
           ]
         },
+        "review": {
+          "$ref": "#/$defs/InboxAnswerOrderRef"
+        },
+        "review_noticed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "session": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "session",
+              "at"
+            ],
+            "additionalProperties": true
+          }
+        },
         "read_by_agent": {
           "anyOf": [
             {
@@ -5914,6 +5959,9 @@
             }
           ]
         },
+        "review": {
+          "$ref": "#/$defs/InboxAnswerOrderRef"
+        },
         "message_id": {
           "type": "string"
         },
@@ -6423,6 +6471,9 @@
           "items": {
             "$ref": "#/$defs/InboxReplyMention"
           }
+        },
+        "review": {
+          "$ref": "#/$defs/InboxAnswerOrderRef"
         }
       },
       "required": [

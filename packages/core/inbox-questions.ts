@@ -501,6 +501,7 @@ export function toInboxQuestion(record: InboxQuestionRecord, threadResolved: boo
     picked_by: record.picked_by,
     picked_at: record.picked_at,
     sent_reply_id: record.sent_reply_id,
+    ...(record.review ? { review: { ...record.review } } : {}),
     message_id: record.message_id,
     superseded_by: record.superseded_by ? { message_id: record.superseded_by.message_id, key: record.superseded_by.key ?? null } : null,
     set_aside_at: record.set_aside?.at ?? null,

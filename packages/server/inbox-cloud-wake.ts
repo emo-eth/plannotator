@@ -15,6 +15,7 @@ import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
 import { postCloudWebhook } from "./inbox-cloud-post";
 import { swarmNoticeOf } from "./inbox-swarm-wake";
+import { inboxAnswerOrderParagraph } from "@plannotator/core/inbox-answer-order";
 
 const RETRY_FIRST_MS = 30_000;
 const RETRY_MAX_MS = 10 * 60_000;
@@ -139,7 +140,11 @@ export function createInboxCloudWake(options: {
     const notice = swarmNoticeOf(store, item);
     const body = from ? `${item.body}\n\n${from}` : item.body;
     const coordinator = coordinatorNoticeOf(item);
-    return { id: item.id, at: item.created_at, body: notice ? `${notice}\n\n${body}` : body, files: item.attachments?.length ?? 0, ...(coordinator ? { coordinator } : {}) };
+    // GRO-390: the sitting's order rides the wake, so a cloud agent sees which answer came first.
+    const digest = store.answerOrderDigestOf(item);
+    const review = digest ? inboxAnswerOrderParagraph(digest, { threadId: item.thread_id }) : "";
+    const withReview = review ? `${notice ? `${notice}\n\n${body}` : body}\n\n${review}` : notice ? `${notice}\n\n${body}` : body;
+    return { id: item.id, at: item.created_at, body: withReview, files: item.attachments?.length ?? 0, ...(coordinator ? { coordinator } : {}) };
   };
 
   const wakeThread = async (agent: InboxCloudWakeAgent, threadId: string, listed: InboxMessage[]): Promise<number | null> => {
@@ -241,6 +246,16 @@ export function createInboxCloudWake(options: {
         seen.add(item.id);
         items.push(item);
       }
+      // GRO-390: a later reply in this agent's review sitting, sent to another agent, so it learns its earlier
+      // instructions were revised. A reply it already gets as owner or addressee is not listed twice.
+      const owned = agents.ownedProjectId(agent);
+      const noticeIds = new Set<string>();
+      for (const notice of store.pendingAnswerOrderNotices(session, { owns: (projectId) => owned !== null && store.canonicalProjectId(projectId) === owned })) {
+        if (seen.has(notice.message.id)) continue;
+        seen.add(notice.message.id);
+        noticeIds.add(notice.message.id);
+        items.push(notice.message);
+      }
       if (items.length === 0) continue;
       const waker = hasCloudWake(agent) ? agent : null;
       // Each item's wake state for this agent: a message's, or, in a ghost thread (Swarm), this member's own (its tag's),
@@ -258,7 +273,18 @@ export function createInboxCloudWake(options: {
       for (const item of items) {
         // Words in a ghost thread (Swarm) are for the members they tag, each woken on its own: no project owner there.
         const ghost = store.ghostParentOf(item.thread_id) !== null;
-        if (ghost && !toItIds.has(item.id)) continue;
+        if (ghost && !toItIds.has(item.id) && !noticeIds.has(item.id)) continue;
+        if (noticeIds.has(item.id)) {
+          if (!waker) continue;
+          if (startPass && wakeOf(item)?.state === "sending") setWake(item, session, { ...wakeOf(item)!, state: "uncertain" });
+          const wake = wakeNow(item);
+          if (wake?.name === agent.name && inboxCloudWakeSettled(wake)) {
+            try { store.recordAnswerOrderNotice(item.id, session, "cloud"); } catch { /* already told, or the reply moved */ }
+            continue;
+          }
+          open.push(item);
+          continue;
+        }
         const root = ghost ? null : store.message(item.thread_id);
         // A reply of another linked computer's thread (the far wake writes no root here): it reached this agent
         // because that computer handed it to it by name, so it is its addressee's — there is no project here to own.
@@ -312,6 +338,12 @@ export function createInboxCloudWake(options: {
         }
         const lookAt = await wakeThread(waker, threadId, threadItems);
         if (lookAt !== null) schedule(lookAt);
+        else {
+          for (const item of threadItems) {
+            if (!noticeIds.has(item.id) || !inboxCloudWakeSettled(wakeNow(item))) continue;
+            try { store.recordAnswerOrderNotice(item.id, session, "cloud"); } catch { /* the reply moved */ }
+          }
+        }
       }
     }
   };

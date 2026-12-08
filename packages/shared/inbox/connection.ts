@@ -50,6 +50,24 @@ export function inboxStopNoticeReply(id: string): string | null {
   return id.length > '-stop'.length && id.endsWith('-stop') ? id.slice(0, -'-stop'.length) : null;
 }
 
+/**
+ * The id of a review-session notice (GRO-390): a later reply in the person's sitting, handed to a session that
+ * answered earlier, is not addressed to it, so it goes by an id of its own (never the reply's: the reply is another
+ * session's, and a delivery of the notice must not settle it). A connection keeps and reports the id like any wake's.
+ */
+export function inboxAnswerOrderNoticeId(replyId: string, session: string): string {
+  return `${replyId}~review~${session}`;
+}
+
+/** The reply and session a review-session notice's id names; null for any other id. */
+export function inboxAnswerOrderNoticeOf(id: string): { replyId: string; session: string } | null {
+  const at = id.indexOf('~review~');
+  if (at <= 0) return null;
+  const replyId = id.slice(0, at);
+  const session = id.slice(at + '~review~'.length);
+  return replyId !== '' && session !== '' ? { replyId, session } : null;
+}
+
 // --- CONTRACT (copied byte for byte into apps/hook/hooks/mod/inbox-contract.ts; edit packages/shared/inbox/connection.ts, then paste) ---
 
 /** The agent tool every connection registers. */
@@ -1536,6 +1554,28 @@ export interface InboxReplyCommand {
    */
   now?: boolean
   /**
+   * GRO-390: the person's review session as this reply's agent should know it: this reply's own answers and
+   * comments with their original times and content, and every other committed action the person took in the same
+   * sitting, oldest first. Only Sends are described, never a draft. Absent on a Tidy, a 👍, a hand-off notice, a
+   * moved notice and an older Inbox's command.
+   */
+  review?: {
+    id: string
+    at: string
+    answers: { message_id: string; key: string; at: string; value: string }[]
+    annotations: { id: string; at: string; text: string }[]
+    words_at: string | null
+    others: { kind: 'answer' | 'words' | 'annotation'; at: string; thread_id: string; thread_name: string; message_id: string; reply_id: string; sent_at: string; text: string; cut?: true }[]
+    others_total: number
+    others_cut?: true
+  }
+  /**
+   * GRO-390: this command is a notice that the person's review session continued in another thread after this
+   * session's own reply (`of` names that reply). The wake says it is not addressed to this session; `body` is the
+   * later reply and `review` is the sitting's order, so it can see its earlier instructions were revised.
+   */
+  review_notice?: { of: string; review_id: string; at: string }
+  /**
    * On the person's 👍 Looks good, delivered once its Undo window passed
    * (amended 2026-10-16: it reaches the agent): the agent message they
    * marked. The wake is `inboxAckLine` instead of a reply's instruction and
@@ -2114,6 +2154,12 @@ export function parseInboxBridgeCommands(text: string): InboxReplyCommand[] {
  */
 export const INBOX_MOVED_WAKE_INSTRUCTION = 'This is a notice from Plannotator Inbox, not a reply from the person. Nothing here needs an answer.'
 
+/**
+ * The second line of a review-session notice (GRO-390): a later reply in the person's sitting, for a session that
+ * answered earlier. It is not addressed to this session.
+ */
+export const INBOX_REVIEW_NOTICE_INSTRUCTION = "This is a notice from Plannotator Inbox, not a reply from the person. Their review session continued after your reply: the message below went to another agent. It is not addressed to you. Read it, and the review session paragraph with it, to see whether it changes what they asked of you. Do not answer it; if it changes your work, continue your own thread."
+
 /** The fixed second line of every wake: who is speaking, and how to answer. */
 export const INBOX_WAKE_INSTRUCTION =
   "This is a user reply from Plannotator Inbox. Their reply follows as they wrote it: it is their answer to you. When they need to hear back, answer in the same thread: plannotator_inbox send_message with reply_to set to the id in parentheses on the line above."
@@ -2408,6 +2454,48 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown; 
  * is the first line, INBOX_MOVED_WAKE_INSTRUCTION and the note, closed by
  * `[thread <id>]` alone: no reply instruction.
  */
+
+/** The review-session paragraph a wake adds (GRO-390): the sitting's order, with each action's time and content. */
+function inboxAnswerOrderWakeLine(review: unknown, threadId: string | undefined): string {
+  if (!review || typeof review !== 'object') return ''
+  const r = review as Record<string, unknown>
+  const id = typeof r.id === 'string' ? r.id : ''
+  if (!id) return ''
+  const at = (value: unknown) => (typeof value === 'string' ? value : '')
+  const answers = Array.isArray(r.answers) ? r.answers : []
+  const annotations = Array.isArray(r.annotations) ? r.annotations : []
+  const others = Array.isArray(r.others) ? r.others : []
+  const lines: string[] = []
+  const own: string[] = []
+  for (const answer of answers) {
+    if (!answer || typeof answer !== 'object') continue
+    const a = answer as Record<string, unknown>
+    own.push(`"${at(a.key)}" at ${at(a.at)}: ${at(a.value)}`)
+  }
+  for (const annotation of annotations) {
+    if (!annotation || typeof annotation !== 'object') continue
+    const a = annotation as Record<string, unknown>
+    own.push(`comment ${at(a.id)} at ${at(a.at)}: ${at(a.text)}`)
+  }
+  const picked = answers.map((answer) => (answer && typeof answer === 'object' ? at((answer as Record<string, unknown>).at) : '')).filter(Boolean).join(', ')
+  const wordsAt = at(r.words_at)
+  lines.push(wordsAt && picked ? `Review session ${id}: the person's answers were picked at ${picked}, and their words were written at ${wordsAt}.` : wordsAt ? `Review session ${id}: the person's words were written at ${wordsAt}.` : `Review session ${id}: the person answered here at ${picked || at(r.at)}.`)
+  if (own.length > 0) lines.push(`Here, in the order answered: ${own.join('; ')}.`)
+  if (others.length > 0) {
+    lines.push('Earlier and later in this same review session (oldest first; another thread may be the person changing their mind):')
+    for (const action of others) {
+      if (!action || typeof action !== 'object') continue
+      const a = action as Record<string, unknown>
+      const where = at(a.thread_id) === threadId ? 'this thread' : `thread "${at(a.thread_name)}" (${at(a.thread_id)})`
+      const kind = a.kind === 'annotation' ? 'comment' : a.kind === 'words' ? 'words' : 'answer'
+      lines.push(`- ${at(a.at)} · ${kind} · ${where} · sent ${at(a.sent_at)} in ${at(a.reply_id)}: ${at(a.text)}${a.cut === true ? ' [cut; read_thread that thread for it whole]' : ''}`)
+    }
+  }
+  const total = typeof r.others_total === 'number' ? r.others_total : others.length
+  if (r.others_cut === true) lines.push(`(${total - others.length} more actions in this review session are not listed. Read the threads named above with read_thread.)`)
+  return `[${lines.join('\n')}]`
+}
+
 export function inboxWakeText(
   command: Pick<InboxReplyCommand, 'id' | 'subject' | 'body'> & {
     type?: InboxReplyCommand['type']
@@ -2434,10 +2522,21 @@ export function inboxWakeText(
     pulls_changed?: unknown
     steps_start?: unknown
     context?: unknown
+    review?: unknown
+    review_notice?: unknown
   },
   now: number = Date.now(),
   wording: { queued?: boolean } = {},
 ): string {
+  // GRO-390: a later reply in the person's review sitting, for a session that answered earlier. It is not addressed
+  // to this session, so the wake says so and points at the order paragraph; nothing is asked of it in reply.
+  if (command.review_notice && typeof command.review_notice === 'object') {
+    const thread = wakeThreadId(command.thread_id)
+    const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || 'a later message'
+    const { body } = inboxWakeCommand(command)
+    const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
+    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_REVIEW_NOTICE_INSTRUCTION}${thread ? `\n[Thread ${thread}]` : ''}\n\n${review ? `${review}\n\n` : ''}${body}\n\n${INBOX_WAKE_CLOSING_LINE}`
+  }
   // Tidy: the body is the wake; it spans threads, so the closing line names none.
   if (command.tidy === true) {
     return `Plannotator Inbox: ${(command.subject ?? '').replace(/\s+/g, ' ').trim() || 'Tidy'} (${command.id})\n${command.body}\n\n${INBOX_WAKE_CLOSING_LINE}`
@@ -2517,7 +2616,9 @@ export function inboxWakeText(
   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
+  const review = inboxAnswerOrderWakeLine(command.review, typeof command.thread_id === 'string' ? command.thread_id : undefined)
+  const reviewLine = review ? `\n\n${review}` : ''
+  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${reviewLine}${closing}`
 }
 
 /**

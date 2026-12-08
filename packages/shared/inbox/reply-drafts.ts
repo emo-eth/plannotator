@@ -80,6 +80,7 @@ function parse(text: string): InboxReplyDraftFile | null {
     const quote = replyQuote(value.quote);
     // The threads mentioned in the words (approval "inbox-drag-threads"): only those that still stand where they say.
     const mentions = standingReplyMentions(value.body, value.mentions);
+    const review = replyDraftReview(value.review);
     const draft: InboxReplyDraft = {
       v: 1,
       thread_id: value.thread_id,
@@ -90,11 +91,22 @@ function parse(text: string): InboxReplyDraftFile | null {
       ...(recipients && recipients.length > 0 ? { recipients } : {}),
       ...(quote ? { quote } : {}),
       ...(mentions.length > 0 ? { mentions } : {}),
+      ...(review ? { review } : {}),
     };
     return { draft, lastKey: inboxReplyDraftKey({ idempotency_key: value.last_key }) };
   } catch {
     return null;
   }
+}
+
+
+/** A draft's review session (GRO-390), or null when the file has none or it does not read. */
+function replyDraftReview(value: unknown): InboxReplyDraft["review"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { id, at, words_at } = value as Record<string, unknown>;
+  if (typeof id !== "string" || !/^rvw_[0-9A-HJKMNP-TV-Z]{26}$/.test(id) || typeof at !== "string" || at === "") return undefined;
+  if (words_at !== undefined && typeof words_at !== "string") return undefined;
+  return { id, at, ...(typeof words_at === "string" && words_at !== "" ? { words_at } : {}) };
 }
 
 /** A list of recipient session ids, or null when it is not one (not session ids as a tag names them, repeats). */

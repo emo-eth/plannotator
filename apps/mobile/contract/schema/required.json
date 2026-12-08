@@ -314,6 +314,10 @@
       "updated_at",
       "version"
     ],
+    "InboxAnswerOrderRef": [
+      "at",
+      "id"
+    ],
     "InboxAnsweredInReply": [
       "at",
       "message_id",
@@ -656,6 +660,10 @@
       "kind"
     ],
     "InboxMessageWireReadByAgent": [
+      "at",
+      "session"
+    ],
+    "InboxMessageWireReviewNoticedItem": [
       "at",
       "session"
     ],

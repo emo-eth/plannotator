@@ -26120,6 +26120,118 @@
       "ios": {
         "state": "not-started"
       }
+    },
+    {
+      "id": "undecided-field-inboxannotationrecord-review",
+      "title": "field:InboxAnnotationRecord.review",
+      "surface": [
+        "field:InboxAnnotationRecord.review"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxanswerorderref-at",
+      "title": "field:InboxAnswerOrderRef.at",
+      "surface": [
+        "field:InboxAnswerOrderRef.at"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxanswerorderref-id",
+      "title": "field:InboxAnswerOrderRef.id",
+      "surface": [
+        "field:InboxAnswerOrderRef.id"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxanswerorderref-words-at",
+      "title": "field:InboxAnswerOrderRef.words_at",
+      "surface": [
+        "field:InboxAnswerOrderRef.words_at"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxmessagewire-review",
+      "title": "field:InboxMessageWire.review",
+      "surface": [
+        "field:InboxMessageWire.review"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxmessagewire-review-noticed",
+      "title": "field:InboxMessageWire.review_noticed",
+      "surface": [
+        "field:InboxMessageWire.review_noticed"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxquestion-review",
+      "title": "field:InboxQuestion.review",
+      "surface": [
+        "field:InboxQuestion.review"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-field-inboxreplydraft-review",
+      "title": "field:InboxReplyDraft.review",
+      "surface": [
+        "field:InboxReplyDraft.review"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
     }
   ]
 }

@@ -101,6 +101,8 @@ describe("the details line", () => {
       "",
       "Check the cache.",
       "",
+      expect.stringContaining("[Review session rvw_"),
+      "",
       INBOX_WAKE_CLOSING_LINE,
     ]);
   });
@@ -283,11 +285,12 @@ describe("the Replying to line", () => {
     const [command] = await w.poll();
     for (const text of [inboxWakeText(command!), modWakeText(command!), codexQueueMessage(command!)]) {
       const own = ownLines(text);
-      expect(own).toHaveLength(4);
+      expect(own).toHaveLength(5);
       expect(own[1]).toStartWith(`[Thread ${first.thread_id}: 3 messages`);
       expect(own[2]).toStartWith(`[Replying to your message from just now (${first.message_id}): "`);
       expect(own[2]).not.toMatch(/^.*: ".*["[\]].*"\]$/);
-      expect(own[3]).toBe(INBOX_WAKE_CLOSING_LINE);
+      expect(own[3]).toStartWith("[Review session ");
+      expect(own[4]).toBe(INBOX_WAKE_CLOSING_LINE);
     }
   });
 
@@ -436,7 +439,8 @@ describe("every host", () => {
     expect(text).toContain("answer in the same thread: send_message with reply_to");
     expect(text).not.toContain("plannotator_inbox");
     expect(text).not.toContain("still open");
-    expect(text.endsWith(`\n\nNot yet.\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
+    expect(text).toContain("\n\nNot yet.\n\n[Review session ");
+    expect(text.endsWith(`\n\n${INBOX_WAKE_CLOSING_LINE}`)).toBe(true);
   });
 
   test("a reply too long for Codex is cut, and the lines stay", async () => {
