@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.23` (`4ab39b94a5322e0a44ad11294e4f0bf4846eb20e`), merged with a normal merge commit (`d561fcf`) by https://github.com/emo-eth/plannotator/pull/2 (GRO-283), on top of the earlier `v0.29.17`, `v0.29.18`, `v0.29.19`, `v0.29.20` (`4c973a4`), `v0.29.21` (`1db4a64`) and `v0.29.22` (`b02ea3d`) merges.
 
-Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`, then `gro-377-merge-into`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. The move and merge patches each apply alone to that tree, and both in that order; they do not apply alone to a clean `v0.29.23`, because they sit on the priority menu and the cloud-owner rule. Applied in this order they give this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
+Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`, then `gro-377-merge-into`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. Fork `main` at `df62474` (the merge of PR #2) has the same tree as `35cde10`. The move and merge patches each apply alone to that tree, and both in that order; they do not apply alone to a clean `v0.29.23`, because they sit on the priority menu and the cloud-owner rule. Applied in this order they give this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -80,7 +80,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - retire-if: upstream routes a cloud wake by a project owner of its own. Then keep upstream's and move the live mapping onto it.
 
 ## gro-376-move-thread: Move to project, one thread, with Undo
-- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-376
+- status: active. Pull request https://github.com/emo-eth/plannotator/pull/7. Fork `main` (`df62474`) is merged into the branch with a normal merge. That merge changed no file, because `main` has the same tree as `35cde10`, so the patch file is unchanged. Ticket: https://linear.app/emo-eth/issue/GRO-376
 - intent: Move one thread to another project on this computer, from the thread menu, the row menu, the command, or an agent's `move_thread`. Undo moves it back.
 - rationale: A thread posted in the wrong project could only be renamed or copied. James asked for a real move that keeps the thread's records, its place in history, and a way back.
 - behaviour:
@@ -94,7 +94,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - retire-if: upstream adds a move of one thread to another project that keeps `seq` and has Undo.
 
 ## gro-377-merge-into: Merge into, on the project menu, same path as rename-combine
-- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-377
+- status: active. Pull request https://github.com/emo-eth/plannotator/pull/8. Fork `main` (`df62474`) and the PR #7 branch are merged into this branch with normal merges, so it contains PR #7; merging PR #8 also lands PR #7. Neither merge changed code: `main` has the same tree as `35cde10`, and PR #7's two new commits change only `PATCH.md`. The patch file is unchanged. Ticket: https://linear.app/emo-eth/issue/GRO-377
 - intent: An explicit Merge into… on the project menu. It uses the existing combine. It does not move a thread.
 - rationale: The only way to merge was to rename a project to another project's name. James asked for the action in the menu, with a confirm, and for the target's owner to keep the project when the two have different cloud owners.
 - behaviour:
