@@ -192,6 +192,12 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
       "Rename an existing thread or update its one-line subject (`thread_id` may be any message id in the thread). A linked machine's thread: by its thread id. Pass `name` (1–120 characters, one line), `subject` (one line), or both. A thread that routes by name keeps answering to its old names, and another open thread's name is refused with `thread_name_taken`. Sends nothing.",
     ],
   },
+  move_thread: {
+    args: ["thread_id", "project_id"],
+    lines: [
+      "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs, swarm and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
+    ],
+  },
   // A thread's PRs (approval "inbox-pr-binding"): always on.
   thread_pulls: {
     args: ["thread_id", "add", "remove", "ship"],
@@ -616,6 +622,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     "```text",
     `${self} inbox projects [--json]`,
     `${self} inbox projects combine <project id> --into <project id> [--json]`,
+    `${self} inbox projects move <thread id> --to <project id> [--json]`,
     `${self} inbox projects undo <project id> [--json]`,
     "```",
     "",
@@ -625,6 +632,8 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     "4. Tell the person what you combined, and that you can undo it. Their window shows no notice of your combine: the project just leaves the sidebar.",
     "",
     "`undo` takes the id of the project that went in, listed under \"Combined into it\", not the one that stayed. It works at any time, from any session, and brings back that project with whatever went into it. It gives back the project's name, its cards and its threads, the ones started since the combine too. A message or a card that joined the other project's thread stays with that thread. After an undo, the project is not suggested back into the project it left, or into whatever that project has gone into. Combining never crosses machines.",
+    "",
+    "`move` puts one thread in another project when the person asks, for example a thread an agent started in the wrong folder. Its replies, questions, cards that link only it, Priority and draft go with it, and it keeps its place in the list. It prints the command that moves it back. Never move a thread unless the person asked.",
     "",
     ...INBOX_ROWS_HELP_SECTION,
     "",

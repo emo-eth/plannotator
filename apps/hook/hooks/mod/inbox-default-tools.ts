@@ -359,6 +359,37 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
     }
   },
   {
+    "name": "move_thread",
+    "description": "Move one thread to another project. Its messages, questions, annotations, PRs, cards that link only it and swarm move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "thread_id": {
+          "type": "string",
+          "description": "The thread to move (or a message id in it, on this computer)."
+        },
+        "project_id": {
+          "type": "string",
+          "description": "The project to move it to: its `prj_…` id (`plannotator inbox projects` lists them)."
+        },
+        "agent_session": {
+          "description": "Session id (filled by the connection).",
+          "type": "string"
+        },
+        "agent_host": {
+          "description": "Agent host (filled by the connection).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "thread_id",
+        "project_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "thread_pulls",
     "description": "A thread's pull/merge requests: `add`, `remove`, or neither to list them with live state and who added each. The thread's agent owns the list; the person can change it too.",
     "inputSchema": {

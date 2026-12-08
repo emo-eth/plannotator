@@ -100,7 +100,8 @@ const menu = () => document.querySelector<HTMLElement>('[data-thread-menu]');
 async function rename() {
   await press(head().querySelector('[data-thread-more]')!);
   const items = [...menu()!.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim());
-  expect(items.indexOf('Rename thread…')).toBe(items.indexOf('Copy thread') - 1);
+  expect(items.indexOf('Move to project…')).toBe(items.indexOf('Rename thread…') + 1);
+  expect(items.indexOf('Copy thread')).toBe(items.indexOf('Move to project…') + 1);
   await press(menu()!.querySelector('[data-thread-rename-item]')!);
   return field()!;
 }

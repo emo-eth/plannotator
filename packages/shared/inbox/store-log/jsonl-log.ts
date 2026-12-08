@@ -26,7 +26,7 @@ import {
   STEPS_FILE,
   SWARM_FILE,
 } from "../schema";
-import type { InboxLog, InboxLogContents, InboxLogUsage } from "./log";
+import type { InboxLog, InboxLogContents, InboxLogUsage, InboxThreadMovePlan } from "./log";
 
 const FILE_OF: Record<InboxLine["kind"], string> = {
   project: PROJECT_FILE,
@@ -47,6 +47,24 @@ const FLOORED: ReadonlySet<InboxLine["kind"]> = new Set(["card", "steps", "threa
 /** Every project file the store reads, in the order it always read them (swarm last: a thread's swarm follows its messages). */
 const PROJECT_FILES = [PROJECT_FILE, MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE, SWARM_FILE];
 
+/** The project files a move rewrites: everything that carries a record's own project, never a project line. */
+const MOVED_FILES = [MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE, SWARM_FILE];
+
+/** Where a move in progress is kept until its last file is written: a crash is finished by the next read. */
+export const INBOX_THREAD_MOVE_FILE = "thread-move.json";
+
+/**
+ * A move's journal, written whole before any record is touched: the folders (keys, ids and roots) and the ids whose
+ * lines go. The ids name the lines at finish time; a line already in the target is not written again.
+ */
+export interface InboxThreadMoveJournal {
+  from: { key: string; id: string; root: string };
+  to: { key: string; id: string; root: string };
+  threads: string[];
+  messages: string[];
+  cards: string[];
+}
+
 export function jsonlInboxLog(dir: string): InboxLog {
   return new JsonlInboxLog(dir);
 }
@@ -59,6 +77,10 @@ class JsonlInboxLog implements InboxLog {
 
   read(): InboxLogContents {
     this.tornFiles.clear();
+    // A move that did not finish (a crash, a failed write) is completed here, before anything is read: its journal
+    // says which lines go, and a line already in the target is not written again.
+    const moving = this.readThreadMove();
+    if (moving) this.finishThreadMove(moving);
     let seqFloor = this.readSeqFloor();
     const lines: InboxLine[] = [];
     // The Board's initiatives: one file for every project, on the same seq.
@@ -79,22 +101,37 @@ class JsonlInboxLog implements InboxLog {
 
   append(line: InboxLine, project: InboxProject | null): void {
     const file = line.kind === "initiative" || line.kind === "scheduled" || !project ? join(this.dir, FILE_OF[line.kind]) : join(this.folder(project), FILE_OF[line.kind]);
-    const prefix = this.tornFiles.has(file) ? "\n" : "";
-    try {
-      appendFileSync(file, `${prefix}${JSON.stringify(line)}\n`, { mode: 0o600 });
-    } catch (error) {
-      // A failed append may have left part of the line (disk full): the next
-      // append starts on a fresh line so it cannot be glued to the fragment.
-      this.tornFiles.add(file);
-      throw error;
-    }
-    this.tornFiles.delete(file);
+    this.appendLine(file, line);
     if (!FLOORED.has(line.kind)) return;
     try {
       this.keepSeqFloor(line.seq);
     } catch {
       // Best effort: the line is written; only a downgrade would read the floor.
     }
+  }
+
+  /**
+   * Move one thread's records to another project's folder (`.moveThread` in `log.ts`): the journal first, then the
+   * target's lines, then the source without them. Every line keeps its `seq` and `at`, so nothing a reader counts as
+   * new appears except the record's `project_id` (and a message's `base_path`, which keeps its files resolving).
+   */
+  moveThread(plan: InboxThreadMovePlan): void {
+    // A journal already here is a move that did not finish (a failed write, or a store that has not read since): finish
+    // it first, or writing this one over it would leave its thread split between folders for good.
+    const pending = this.readThreadMove();
+    if (pending) this.finishThreadMove(pending);
+    const journal: InboxThreadMoveJournal = {
+      from: { key: plan.from.key, id: plan.from.id, root: plan.from.root },
+      to: { key: plan.to.key, id: plan.to.id, root: plan.to.root },
+      threads: [...plan.threadIds],
+      messages: [...plan.messageIds],
+      cards: [...plan.cardIds],
+    };
+    const path = join(this.dir, INBOX_THREAD_MOVE_FILE);
+    const temp = `${path}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(journal)}\n`, { mode: 0o600 });
+    renameSync(temp, path);
+    this.finishThreadMove(journal);
   }
 
   keyTaken(key: string): boolean {
@@ -185,6 +222,89 @@ class JsonlInboxLog implements InboxLog {
     return join(this.dir, INBOX_PROJECTS_DIR, project.key);
   }
 
+  /** One line appended at this folder's file: a torn last line gets a newline first, and a failed write notes it. */
+  private appendLine(file: string, line: InboxLine): void {
+    const prefix = this.tornFiles.has(file) ? "\n" : "";
+    try {
+      appendFileSync(file, `${prefix}${JSON.stringify(line)}\n`, { mode: 0o600 });
+    } catch (error) {
+      // A failed append may have left part of the line (disk full): the next
+      // append starts on a fresh line so it cannot be glued to the fragment.
+      this.tornFiles.add(file);
+      throw error;
+    }
+    this.tornFiles.delete(file);
+  }
+
+  private readThreadMove(): InboxThreadMoveJournal | null {
+    const text = readIfThere(join(this.dir, INBOX_THREAD_MOVE_FILE));
+    return text === null ? null : parseThreadMoveJournal(text);
+  }
+
+  /**
+   * Finish a journalled move: the target first, skipping a line it already has (the crash was after that append), then
+   * the source rewritten whole without the moved lines (temp file, then rename), then the journal goes. Running it
+   * again after a crash at any point writes each line once.
+   */
+  private finishThreadMove(journal: InboxThreadMoveJournal): void {
+    const journalPath = join(this.dir, INBOX_THREAD_MOVE_FILE);
+    if (journal.from.key === journal.to.key) {
+      rmSync(journalPath, { force: true });
+      return;
+    }
+    const fromDir = join(this.dir, INBOX_PROJECTS_DIR, journal.from.key);
+    const toDir = join(this.dir, INBOX_PROJECTS_DIR, journal.to.key);
+    mkdirSync(toDir, { recursive: true, mode: 0o700 });
+    const threads = new Set(journal.threads);
+    const messages = new Set(journal.messages);
+    const cards = new Set(journal.cards);
+    for (const name of MOVED_FILES) {
+      const source = join(fromDir, name);
+      // Already rewritten (or never written): nothing left to move in this file. Any other failure throws, so the
+      // journal stays and the next read tries again, rather than finishing a move with this file left behind.
+      const text = readIfThere(source);
+      if (text === null) continue;
+      if (text.length > 0 && !text.endsWith("\n")) this.tornFiles.add(source);
+      const kept: string[] = [];
+      const moved: InboxLine[] = [];
+      for (const raw of text.split("\n")) {
+        const line = parseInboxLine(raw);
+        if (!line) continue;
+        if (isMovedLine(line, threads, messages, cards)) moved.push(movedLine(line, journal));
+        else kept.push(raw);
+      }
+      if (moved.length === 0) continue;
+      const target = join(toDir, name);
+      const known = this.lineKeys(target);
+      for (const line of moved.sort((a, b) => a.seq - b.seq || a.id.localeCompare(b.id))) {
+        const key = lineKey(line);
+        if (known.has(key)) continue;
+        this.appendLine(target, line);
+        known.add(key);
+      }
+      const temp = `${source}.${process.pid}.tmp`;
+      writeFileSync(temp, kept.length > 0 ? `${kept.join("\n")}\n` : "", { mode: 0o600 });
+      renameSync(temp, source);
+      this.tornFiles.delete(source);
+    }
+    rmSync(journalPath, { force: true });
+  }
+
+  /** The `(kind, id, seq)` of every line a file holds, so a retried move writes none of them twice. */
+  private lineKeys(path: string): Set<string> {
+    // A target file that is not there holds no lines. An unreadable one is not "empty": reading on would append
+    // lines it already has (a retried move), so it throws and the journal waits for the next read.
+    const text = readIfThere(path);
+    if (text === null) return new Set();
+    if (text.length > 0 && !text.endsWith("\n")) this.tornFiles.add(path);
+    const keys = new Set<string>();
+    for (const raw of text.split("\n")) {
+      const line = parseInboxLine(raw);
+      if (line) keys.add(lineKey(line));
+    }
+    return keys;
+  }
+
   /** One store file's lines into `into` (none when it is missing); a torn last line is noted for the next append. */
   private readLines(path: string, into: InboxLine[]): void {
     let text: string;
@@ -215,6 +335,98 @@ class JsonlInboxLog implements InboxLog {
     } catch {
       return 0;
     }
+  }
+}
+
+/** A file's text, or null when it is not there. Any other read failure throws: a move must not finish blind. */
+function readIfThere(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw error;
+  }
+}
+
+/**
+ * A journal's own line, or null when the file is not one this reader can use
+ * (not JSON, a side without key/id/root, a list that is not strings).
+ */
+function parseThreadMoveJournal(text: string): InboxThreadMoveJournal | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const journal = value as Record<string, unknown>;
+  const side = (given: unknown) => {
+    if (!given || typeof given !== "object") return null;
+    const s = given as Record<string, unknown>;
+    return typeof s.key === "string" && typeof s.id === "string" && typeof s.root === "string" ? { key: s.key, id: s.id, root: s.root } : null;
+  };
+  const list = (given: unknown): string[] | null => (Array.isArray(given) && given.every((entry) => typeof entry === "string") ? (given as string[]) : null);
+  const from = side(journal.from);
+  const to = side(journal.to);
+  const threads = list(journal.threads);
+  const messages = list(journal.messages);
+  const cards = list(journal.cards);
+  return from && to && threads && messages && cards ? { from, to, threads, messages, cards } : null;
+}
+
+/** One line's identity in the log: a retried move tells what it already wrote by these three. */
+function lineKey(line: InboxLine): string {
+  return `${line.kind}\0${line.id}\0${line.seq}`;
+}
+
+/** Whether a line belongs to the thread being moved (or a card whose links all moved). */
+function isMovedLine(line: InboxLine, threads: ReadonlySet<string>, messages: ReadonlySet<string>, cards: ReadonlySet<string>): boolean {
+  switch (line.kind) {
+    case "message":
+      return threads.has(line.record.thread_id);
+    case "question":
+      return messages.has(line.record.message_id);
+    case "annotation":
+    case "steps":
+    case "thread_pull":
+    case "swarm":
+      return threads.has(line.record.thread_id);
+    case "card":
+      return cards.has(line.record.id);
+    default:
+      return false;
+  }
+}
+
+/**
+ * A line as the target folder keeps it: its `project_id` is the target's, and a message's `base_path` follows the
+ * folders (unset, it becomes the source's root so its files keep resolving; equal to the target's root it goes, so
+ * moving back gives back the line as it was).
+ */
+function movedLine(line: InboxLine, journal: InboxThreadMoveJournal): InboxLine {
+  switch (line.kind) {
+    case "message": {
+      const record = { ...line.record, project_id: journal.to.id };
+      if (!record.base_path) record.base_path = journal.from.root;
+      else if (record.base_path === journal.to.root) delete record.base_path;
+      return { ...line, record };
+    }
+    case "question":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    case "annotation":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    case "card":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    case "steps":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    case "thread_pull":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    case "swarm":
+      return { ...line, record: { ...line.record, project_id: journal.to.id } };
+    default:
+      return line;
   }
 }
 

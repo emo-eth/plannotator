@@ -107,7 +107,7 @@ test('a right-click opens the menu without opening the thread; Copy link copies 
   await expect(row).toBeVisible();
   await row.click({ button: 'right' });
   await expect(menu(page)).toBeVisible();
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Snooze', 'Mark read', 'Archive']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Snooze', 'Mark read', 'Archive']);
   await expect(page.locator(`[data-row="${threads.search}"]`)).toHaveAttribute('data-menu', '');
   expect(page.url()).not.toContain('thread=');
   await shot(page, '01-menu-light.png');
@@ -140,7 +140,7 @@ test('the keyboard: Shift+F10 on a focused row opens the menu, Escape and Tab gi
   await expect(menu(page)).toBeFocused();
   await page.keyboard.press('ArrowDown');
   // The first item first: Open in its own tab (Open to the side is offered only with a thread open), then Select
-  // (approval "inbox-multi-select"), Star thread, Add to Priority, Priority level, Add tag, Copy thread and Copy link.
+  // (approval "inbox-multi-select"), Star thread, Add to Priority, Priority level, Add tag, Rename thread…, Move to project…, Copy thread and Copy link.
   await expect(menu(page).getByRole('menuitem').first()).toBeFocused();
   await expect(menu(page).getByRole('menuitem', { name: 'Open in its own tab' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
@@ -154,8 +154,10 @@ test('the keyboard: Shift+F10 on a focused row opens the menu, Escape and Tab gi
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-add-tag-item]')).toBeFocused();
   await page.keyboard.press('ArrowDown');
-  // "Rename thread…" leads the copies.
+  // "Rename thread…" leads the copies. Move to project… follows it.
   await expect(page.locator('[data-row-action="rename"]')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('[data-thread-move-item]')).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-row-action="copy-thread"]')).toBeFocused();
   await page.keyboard.press('ArrowDown');
