@@ -195,7 +195,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
   move_thread: {
     args: ["thread_id", "project_id"],
     lines: [
-      "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs, swarm and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
+      "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
     ],
   },
   // A thread's PRs (approval "inbox-pr-binding"): always on.

@@ -13,7 +13,7 @@ import type { MachineMoveAnswer } from "./inbox-machines";
 import { guarded, okComplete } from "./inbox-mcp-result";
 
 export const INBOX_MOVE_DESCRIPTION =
-  "Move one thread to another project. Its messages, questions, annotations, PRs, cards that link only it and swarm move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.";
+  "Move one thread to another project. Its messages, questions, annotations, PRs and the cards that link only it move with it; Priority, reply drafts, pins and snoozes stay. The answer gives `from`: move it back there to undo. A thread on a linked machine moves on that machine.";
 
 export interface InboxMoveMcpContext {
   store: InboxStore;
