@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.23` (`4ab39b94a5322e0a44ad11294e4f0bf4846eb20e`), merged with a normal merge commit (`d561fcf`) by https://github.com/emo-eth/plannotator/pull/2 (GRO-283), on top of the earlier `v0.29.17`, `v0.29.18`, `v0.29.19`, `v0.29.20` (`4c973a4`), `v0.29.21` (`1db4a64`) and `v0.29.22` (`b02ea3d`) merges.
 
-Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. The move patch applies to that tree. It does not apply alone to a clean `v0.29.23`, because it sits on the priority menu. Applied in this order it gives this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
+Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. Fork `main` at `df62474` (the merge of PR #2) has the same tree as `35cde10`. The move patch applies to that tree. It does not apply alone to a clean `v0.29.23`, because it sits on the priority menu. Applied in this order it gives this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -80,7 +80,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - retire-if: upstream routes a cloud wake by a project owner of its own. Then keep upstream's and move the live mapping onto it.
 
 ## gro-376-move-thread: Move to project, one thread, with Undo
-- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-376
+- status: active. Pull request https://github.com/emo-eth/plannotator/pull/7. Fork `main` (`df62474`) is merged into the branch with a normal merge. That merge changed no file, because `main` has the same tree as `35cde10`, so the patch file is unchanged. Ticket: https://linear.app/emo-eth/issue/GRO-376
 - intent: Move one thread to another project on this computer, from the thread menu, the row menu, the command, or an agent's `move_thread`. Undo moves it back.
 - rationale: A thread posted in the wrong project could only be renamed or copied. James asked for a real move that keeps the thread's records, its place in history, and a way back.
 - behaviour:
