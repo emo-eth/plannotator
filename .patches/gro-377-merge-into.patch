@@ -950,3 +950,15 @@ index 03d03e2d2a..9341a5ee46 100644
  packages/inbox/projectRenameWarning.test.tsx
  packages/inbox/rowMenu.test.tsx
  packages/inbox/copyMessage.test.tsx
+diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
+index 3415353623..beab0bb252 100644
+--- a/tests/e2e/shard-times.json
++++ b/tests/e2e/shard-times.json
+@@ -189,6 +189,7 @@
+   "inbox-project-combine.spec.ts": 21,
+   "inbox-project-labels.spec.ts": 1,
+   "inbox-project-menu.spec.ts": 5,
++  "inbox-project-merge.spec.ts": 2,
+   "inbox-project-rename.spec.ts": 11,
+   "inbox-project-tags.spec.ts": 2,
+   "inbox-projects-sort.spec.ts": 9,
