@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.24` (`d3ade81247d10f719b97d5338b7190b42d32f5e7`), merged with a normal merge commit (`6cc36e5`) by the GRO-283 v0.29.24 pull request, on top of the earlier `v0.29.17`, `v0.29.18`, `v0.29.19`, `v0.29.20` (`4c973a4`), `v0.29.21` (`1db4a64`), `v0.29.22` (`b02ea3d`) and `v0.29.23` (`d561fcf`, https://github.com/emo-eth/plannotator/pull/2) merges.
 
-Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`. Each patch applies alone to a clean `v0.29.24` checkout (`git apply --check`), and the three applied in that order give this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`) and the generated mobile files (`bun scripts/mobile/all.ts` makes them).
+Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`. Each patch applies alone to a clean `v0.29.24` checkout (`git apply --check`), and the three applied in that order give this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`), the upstream pick `upstream-637952b-pinned-clock-tests` (an upstream commit; see its `reconstruct`) and the generated mobile files (`bun scripts/mobile/all.ts` makes them).
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -66,6 +66,17 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: add `'PATCH.md', '.patches'` to `KNOWN_TOP`, with the one-line fork comment; add `':!.patches'` to the grep pathspecs in `scripts/ci-docs-only.test.ts`.
 - verify: `u2-scratch bun test scripts/ci-affected-map.test.ts scripts/ci-docs-only.test.ts`.
 - retire-if: the fork drops PATCH.md, or upstream's picker accepts unknown top-level docs files.
+
+## upstream-637952b-pinned-clock-tests: two Inbox DOM tests pin the clock (upstream commit taken early)
+- status: active. Added by the GRO-283 v0.29.24 pull request.
+- intent: The DOM tests `packages/inbox/compose/sessionNames.test.tsx` and `packages/inbox/sentFeedback.test.tsx` pass on any day and in any time zone.
+- rationale: In `v0.29.24`, each test checks that a time stamp reads as a time only ("10:53 AM"), with data fixed at 2026-12-07. From 2026-12-08 the stamp reads "Dec 7, 10:53 AM", and the fork's CI lanes dom-3 and dom-4 failed. Upstream fixed it on its `main` after the release.
+- behaviour: each of the two tests calls `setSystemTime` with its data's moment, and resets it in `afterEach`. Product code is unchanged.
+- scope: the two test files.
+- commits: cherry-pick (`-x`) of upstream `637952b8929c86d251f6e5f6fc25113e51138436` ("Pin the clock in two Inbox DOM tests that expected today's time").
+- reconstruct: `git cherry-pick -x 637952b8929c86d251f6e5f6fc25113e51138436` from `backnotprop/plannotator`.
+- verify: `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/compose/sessionNames.test.tsx packages/inbox/sentFeedback.test.tsx`.
+- retire-if: the next upstream release tag contains `637952b`. The merge then takes it, and this entry goes.
 
 ## gro-324-cloud-wake-project-owner: a reply wakes the cloud agent that owns the thread's project
 - status: active. Pull request https://github.com/emo-eth/plannotator/pull/4 (branch `fix/gro-324-cloud-wake-project-owner`), merged into this branch with a normal merge. Ticket: https://linear.app/emo-eth/issue/GRO-324
