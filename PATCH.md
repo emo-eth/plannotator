@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.23` (`4ab39b94a5322e0a44ad11294e4f0bf4846eb20e`), merged with a normal merge commit (`d561fcf`) by https://github.com/emo-eth/plannotator/pull/2 (GRO-283), on top of the earlier `v0.29.17`, `v0.29.18`, `v0.29.19`, `v0.29.20` (`4c973a4`), `v0.29.21` (`1db4a64`) and `v0.29.22` (`b02ea3d`) merges.
 
-Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. The move patch applies to that tree. It does not apply alone to a clean `v0.29.23`, because it sits on the priority menu. Applied in this order it gives this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
+Patch order: `gro-244-priority-levels`, then `gro-322-agent-profiles`, then `gro-324-cloud-wake-project-owner`, then `gro-376-move-thread`, then `gro-377-merge-into`. The first three each apply alone to a clean `v0.29.23` checkout (`git apply --check`), and those three applied in that order give `35cde10`. The move and merge patches each apply alone to that tree, and both in that order; they do not apply alone to a clean `v0.29.23`, because they sit on the priority menu and the cloud-owner rule. Applied in this order they give this branch's code exactly, except the two CI entries (no patch file; see their `reconstruct`). The generated mobile files are in the move patch; `bun scripts/mobile/all.ts` regenerates them.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -92,3 +92,16 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: from `35cde10` (v0.29.23 with the three patches above applied), `git apply --check .patches/gro-376-move-thread.patch`, then `git apply`. It does not apply alone to a clean `v0.29.23`. Then `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`.
 - verify: `u2-scratch bun test packages/shared/inbox/store-thread-move.test.ts packages/server/inbox-thread-move-route.test.ts packages/server/inbox-mcp-move.test.ts apps/hook/server/inbox-projects-move-command.test.ts`; `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/threadMove.test.tsx`; compiled binary: `tests/e2e/inbox-thread-move.spec.ts`.
 - retire-if: upstream adds a move of one thread to another project that keeps `seq` and has Undo.
+
+## gro-377-merge-into: Merge into, on the project menu, same path as rename-combine
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-377
+- intent: An explicit Merge into… on the project menu. It uses the existing combine. It does not move a thread.
+- rationale: The only way to merge was to rename a project to another project's name. James asked for the action in the menu, with a confirm, and for the target's owner to keep the project when the two have different cloud owners.
+- behaviour:
+  - After Rename… and Reset name, on this machine's projects only, when Combine is wired. A picker of the other projects, then a confirm that names the source, the target, and how many threads the source lists. Confirm calls `projectWrites.combineProjects` (the existing `POST /api/inbox/projects/:id/combine`). Nothing is moved on disk. Undo is the combine toast.
+  - When the two projects have different cloud owners, the confirm says the target's owner keeps the project. `ownedProjectId` gives the head to the agent whose raw `project_id` comes first in `projectGroup` (the head, then oldest). The others own nothing while the projects are combined. Undo writes nothing and gives each owner its own project back, because each id is its own head again.
+  - Rename-combine is unchanged.
+- scope: `packages/inbox/components/ProjectRow.tsx`, `packages/inbox/components/ProjectMergeDialog.tsx`, `packages/server/inbox-cloud-agents.ts` (`ownedProjectId`), `docs/agent-guides/inbox-messages.md`, `tests/dom-test-list.txt`. No new route.
+- reconstruct: from `35cde10`, `git apply --check .patches/gro-377-merge-into.patch`, then `git apply`. It does not apply alone to a clean `v0.29.23` (`inbox-cloud-agents.ts` is the GRO-324 file). Apply it after `gro-376-move-thread` only when both are wanted; each applies alone to `35cde10`.
+- verify: `u2-scratch bun test packages/server/inbox-project-combine-keeps.test.ts`; `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/projectMenuMerge.test.tsx packages/inbox/projectMenu.test.tsx`; compiled binary: `tests/e2e/inbox-project-merge.spec.ts`, `tests/e2e/inbox-project-combine.spec.ts`.
+- retire-if: upstream adds Merge into on the project menu that uses its own combine, with the same undo.
