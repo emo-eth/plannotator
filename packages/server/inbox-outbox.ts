@@ -376,6 +376,9 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   "POST threads/:id/remove-agent/undo": "set",
   // A thread's Rename… (mark `thread-name`): the root's name, the last one written wins; the same name writes nothing.
   "POST threads/:id/name": "set",
+  // A thread's Move to project… (mark `thread-project`): a state, so a held one lands once; a thread already there
+  // answers moved: false and writes nothing, and the Undo moves it back by its own `from`.
+  "POST threads/:id/project": "set",
   "POST messages/:id/actions/(a-[0-9a-f]{8}(?:-\\d{1,3})?)": "set",
   // A run starts, stops or opens a terminal now, and a secret's value is never written to the outbox: sent now from a
   // press in a window there, or not at all (inbox-run-routes.ts).

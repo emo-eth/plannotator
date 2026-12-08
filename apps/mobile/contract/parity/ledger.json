@@ -26148,6 +26148,34 @@
       "ios": {
         "state": "not-started"
       }
+    },
+    {
+      "id": "undecided-door-post-threads-id-project",
+      "title": "door:POST threads/:id/project",
+      "surface": [
+        "door:POST threads/:id/project"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
+    },
+    {
+      "id": "undecided-window-api-inbox-threads-id-project",
+      "title": "window:/api/inbox/threads/:id/project",
+      "surface": [
+        "window:/api/inbox/threads/:id/project"
+      ],
+      "flows": [],
+      "mobile": "undecided",
+      "why": "",
+      "since": "2026-12-08",
+      "ios": {
+        "state": "not-started"
+      }
     }
   ]
 }

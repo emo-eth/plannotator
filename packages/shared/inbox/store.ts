@@ -241,7 +241,7 @@ import {
   type InboxThreadPullRef,
   type InboxThreadPullState,
 } from "@plannotator/core/inbox-types";
-import type { InboxActivityModel } from "@plannotator/core/inbox-types";
+import type { InboxActivityModel, InboxThreadMove } from "@plannotator/core/inbox-types";
 import {
   inboxHashtags,
   inboxInitiativeBareName,
@@ -1119,6 +1119,12 @@ export class InboxStore {
   /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
   private reloads = 0;
   /**
+   * Set when a move's write failed and the read after it did too: what this view holds may not be the disk's (a journal
+   * waits, and a thread may sit in either folder). Every write and every move tries the read again first, and writes
+   * nothing from the stale view when it still fails.
+   */
+  private needsReload = false;
+  /**
    * Counts every change to what the list rows read (`listRow`): each line applied, a question or annotation put
    * back, a reply draft saved or dropped, a re-read, the live sessions handed in. `listRows()` keeps its last
    * answer while this stays the same (`rowsMemo`).
@@ -1184,7 +1190,52 @@ export class InboxStore {
     } catch {
       // Best effort (Windows, a filesystem without modes).
     }
+    // Read before anything is cleared: a read that fails (a journal it cannot finish) leaves the view as it was, so
+    // the caller keeps a usable view to serve from and try again, instead of every map going empty.
     const contents = this.log.read();
+    this.latestAgentIds.clear();
+    this.firstSessionIds.clear();
+    this.personActs.clear();
+    this.lastSends.clear();
+    this.threadLines.clear();
+    this.latest.clear();
+    this.projectsById.clear();
+    this.projectsByRoot.clear();
+    this.projectLabels = null;
+    this.projectGroups = null;
+    this.messages.clear();
+    this.launchedRootIds.clear();
+    this.scheduledRunByThread.clear();
+    this.scheduledLinesOf.clear();
+    this.scheduledKeys.clear();
+    this.scheduledById.clear();
+    this.messageSeq.clear();
+    this.resolvedSeq.clear();
+    this.unarchivedSeq.clear();
+    this.readdressed.clear();
+    this.questions.clear();
+    this.sentBefore.clear();
+    this.messageQuestions.clear();
+    this.threadMembers.clear();
+    this.namedThreads.clear();
+    this.routedRoots.clear();
+    this.personNamed.clear();
+    this.annotations.clear();
+    this.unsentAnnotations.clear();
+    this.cards.clear();
+    this.cardHeardSeq.clear();
+    this.stepsById.clear();
+    this.stepsIdOf.clear();
+    this.stepsIdsByThread.clear();
+    this.pullsById.clear();
+    this.pullIdsByThread.clear();
+    this.swarmsByThread.clear();
+    this.ghostParents.clear();
+    this.pullEvents.clear();
+    this.initiativesById.clear();
+    this.tagThreads.clear();
+    this.personTagsByMessage.clear();
+    this.personTagMessages.clear();
     this.seq = Math.max(this.seq, contents.seqFloor);
     this.replyDrafts.clear();
     this.replyDraftRemovals.clear();
@@ -4814,10 +4865,86 @@ export class InboxStore {
     return this.now().toISOString();
   }
 
-  /** Persist one line through the log (`project`: the record's; null for an initiative), then apply it and tell every subscriber. */
+  /**
+   * Persist one line through the log (`project`: the record's; null for an initiative), then apply it and tell every
+   * subscriber. A line prepared before a move that finished meanwhile (see `ensureFresh`) follows its thread, or its
+   * card, to the project the log now holds it in: the same rewrite the move makes, so a reply written into the view
+   * that still showed the old project is not stranded there.
+   */
   private write(project: InboxProject | null, line: InboxLine): void {
+    this.ensureFresh();
+    if (project) {
+      const home = this.lineHome(line);
+      if (home && "project_id" in line.record && line.record.project_id !== home.id) {
+        line = this.reproject(line, home);
+        project = home;
+      }
+    }
     this.log.append(line, project);
     this.applyAndTell(line);
+  }
+
+  /**
+   * Read the log again when a failed move's read has not finished it: its journal is on disk and what this view holds
+   * may predate it. Throws while the read still fails, before anything is written from that view.
+   */
+  private ensureFresh(): void {
+    if (!this.needsReload) return;
+    this.reload();
+    this.needsReload = false;
+  }
+
+  /** The project a line's thread (or card) is in now; null when the line names neither, or the view has no record of it. */
+  private lineHome(line: InboxLine): InboxProject | null {
+    const rootOf = (threadId: string): InboxProject | null => {
+      const root = this.messages.get(threadId);
+      return root?.thread_id === threadId ? this.projectsById.get(root.project_id) ?? null : null;
+    };
+    switch (line.kind) {
+      case "message":
+        return rootOf(line.record.thread_id);
+      case "question": {
+        const message = this.messages.get(line.record.message_id);
+        return message ? rootOf(message.thread_id) : null;
+      }
+      case "annotation":
+      case "steps":
+      case "thread_pull":
+      case "swarm":
+        return rootOf(line.record.thread_id);
+      case "card": {
+        const card = this.cards.get(line.record.id);
+        return card ? this.projectsById.get(card.project_id) ?? null : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** A line whose thread (or card) the read finds in another project: the move's rewrite, applied to this line. */
+  private reproject<T extends InboxLine>(line: T, target: InboxProject): T {
+    switch (line.kind) {
+      case "message": {
+        const record = line.record;
+        const fromRoot = this.projectsById.get(record.project_id)?.root;
+        record.project_id = target.id;
+        // Its files were written against the old folder: the base_path rule the move uses keeps them resolving.
+        if (!record.base_path) {
+          if (fromRoot) record.base_path = fromRoot;
+        } else if (record.base_path === target.root) delete record.base_path;
+        return line;
+      }
+      case "question":
+      case "annotation":
+      case "card":
+      case "steps":
+      case "thread_pull":
+      case "swarm":
+        line.record.project_id = target.id;
+        return line;
+      default:
+        return line;
+    }
   }
 
   private applyAndTell(line: InboxLine): void {
@@ -7705,6 +7832,8 @@ export class InboxStore {
    * from disk, so what routes and lists next is exactly what a restart reads.
    */
   deleteThread(threadId: string): void {
+    // A delete rewrites the project folder the view names: after a move that folder may no longer be the thread's.
+    this.ensureFresh();
     const root = this.messages.get(threadId);
     if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
     const project = this.projectsById.get(root.project_id);
@@ -7739,6 +7868,9 @@ export class InboxStore {
 
   /** Delete a project: its whole folder, then every blob no other record uses. */
   deleteProject(projectId: string): void {
+    // A journal that is moving a thread out of this project must finish before its old folder goes: removing the folder
+    // first would leave the target's copy alone, and a line not copied yet would be gone.
+    this.ensureFresh();
     const project = this.projectsById.get(projectId);
     if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
     const markups = this.markupsOf((record) => record.project_id === projectId);
@@ -7746,6 +7878,56 @@ export class InboxStore {
     this.releaseScheduledThreads((id) => this.messages.get(id)?.project_id === projectId);
     this.log.deleteProject(project, this.seq);
     this.reload(markups);
+  }
+
+  /**
+   * Move one thread to another project (Move to project…): its lines and its ghost threads', their questions,
+   * annotations, steps, PRs and swarm, and every line of a card whose links are all moved threads, go to the other
+   * project's folder. Every line keeps its `seq` and `at`, so cursors, first-seen order, archive order and histories
+   * do not change; only `project_id` is rewritten, and a message's `base_path` follows the folders (the rule a send
+   * across a combined project uses), so moving back writes the records as they were. Priority, reply drafts, pins,
+   * snoozes, tags, canvas and routines are keyed by thread id and stay. The store then reads the files again, as a
+   * delete does, and writes the root once more in its new folder so every window's stream sees the row change.
+   */
+  moveThread(threadId: string, projectId: string): InboxThreadMove {
+    // A move planned from a view that predates a pending journal would write that journal over (the log finishes it
+    // first now) and could name a `from` folder the thread has partly left: read first, and plan on what the log holds.
+    this.ensureFresh();
+    const root = this.messages.get(threadId);
+    if (!root || root.thread_id !== threadId || root.taken_back_at) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    // A ghost thread is reached only through its parent: it moves with the parent, never alone.
+    if (this.ghostParents.has(threadId)) throw new InboxError("validation_error", "A swarm's ghost thread moves with its thread.", { field: "thread" });
+    const to = this.projectsById.get(projectId);
+    if (!to) throw new InboxError("project_not_found", `No project ${projectId}.`, { field: "project_id" });
+    const from = this.projectsById.get(root.project_id);
+    if (!from) throw new InboxError("project_not_found", `No project ${root.project_id}.`, { field: "project_id" });
+    if (from.id === to.id) return { thread_id: threadId, from: from.id, to: to.id, moved: false };
+    const threadIds = [threadId, ...[...this.ghostParents].filter(([ghost, parent]) => parent === threadId && this.messages.has(ghost)).map(([ghost]) => ghost)];
+    const messageIds = new Set(threadIds.flatMap((id) => this.threadMembers.get(id) ?? []));
+    const moving = new Set(threadIds);
+    const cardIds = [...this.cards.values()]
+      .filter((card) => card.project_id === from.id && card.threads.length > 0 && card.threads.every((id) => moving.has(id)))
+      .map((card) => card.id);
+    try {
+      this.log.moveThread({ threadIds, messageIds, cardIds, from, to });
+    } catch (error) {
+      // The log wrote its journal before touching a record, so the disk now says where the move was going. Read it so
+      // the move finishes here; when that read fails too, remember it and let every write and move read again first,
+      // so none of them is made from a view that predates the journal (a later move would overwrite it; a reply would
+      // be written into the folder the thread is leaving). The caller still gets this write's error.
+      this.needsReload = true;
+      try {
+        this.ensureFresh();
+      } catch {
+        // Still unreadable: the next write or move tries again, and until then nothing is written.
+      }
+      throw error;
+    }
+    this.reload();
+    const moved = this.messages.get(threadId);
+    if (!moved) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    this.appendMessage(moved, this.stamp());
+    return { thread_id: threadId, from: from.id, to: to.id, moved: true };
   }
 
   /**
@@ -7828,49 +8010,7 @@ export class InboxStore {
   private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
     this.reloads += 1;
     this.changes += 1;
-    this.latestAgentIds.clear();
-    this.firstSessionIds.clear();
-    this.personActs.clear();
-    this.lastSends.clear();
-    this.threadLines.clear();
-    this.latest.clear();
-    this.projectsById.clear();
-    this.projectsByRoot.clear();
-    this.projectLabels = null;
-    this.projectGroups = null;
-    this.messages.clear();
-    this.launchedRootIds.clear();
-    this.scheduledRunByThread.clear();
-    this.scheduledLinesOf.clear();
-    this.scheduledKeys.clear();
-    this.scheduledById.clear();
-    this.messageSeq.clear();
-    this.resolvedSeq.clear();
-    this.unarchivedSeq.clear();
-    this.readdressed.clear();
-    this.questions.clear();
-    this.sentBefore.clear();
-    this.messageQuestions.clear();
-    this.threadMembers.clear();
-    this.namedThreads.clear();
-    this.routedRoots.clear();
-    this.personNamed.clear();
-    this.annotations.clear();
-    this.unsentAnnotations.clear();
-    this.cards.clear();
-    this.cardHeardSeq.clear();
-    this.stepsById.clear();
-    this.stepsIdOf.clear();
-    this.stepsIdsByThread.clear();
-    this.pullsById.clear();
-    this.pullIdsByThread.clear();
-    this.swarmsByThread.clear();
-    this.ghostParents.clear();
-    this.pullEvents.clear();
-    this.initiativesById.clear();
-    this.tagThreads.clear();
-    this.personTagsByMessage.clear();
-    this.personTagMessages.clear();
+    // `load()` clears the old view only after its read succeeds.
     this.load();
     const used = pendingInboxUploadBlobs(this.dir);
     const attachmentIds = new Set<string>();

@@ -30,6 +30,7 @@ import { MenuEmojiRow, offeredCells } from '../thread/ReactStrip';
 import { useSavedReactions } from '../reactions';
 import { canRenameThread } from '../data/actions/renameThread';
 import { startThreadRename, useThreadRenameHost } from '../thread/threadRename';
+import { MoveProjectItem, ThreadMoveHost } from './MoveProjectDialog';
 import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
 import type { ThreadPriorityItems } from '../priority';
 
@@ -39,7 +40,7 @@ import type { ThreadPriorityItems } from '../priority';
  * head line (shown on hover, keyboard focus or while its menu is open, the
  * sidebar ⋯'s rule; always on a phone): Copy message, Copy link to message,
  * then Copy thread. A right-click on the head line opens the same menu (not
- * on a phone). The thread header's ⋯ holds Pin thread, Copy thread, Copy link and Copy
+ * on a phone). The thread header's ⋯ holds Pin thread, Rename thread…, Move to project…, Copy thread, Copy link and Copy
  * thread ID. Base UI carries the keys (arrows, Home/End, type-ahead, Escape
  * and Tab close, focus back to ⋯); no new shortcut. The look is the project
  * menu's (`.ib-pm`); on a phone, its bottom sheet with a title.
@@ -653,6 +654,7 @@ export function ThreadMore(
                     Rename thread…
                   </Menu.Item>
                 )}
+                {thread.project?.id ? <MoveProjectItem threadId={thread.thread_id} projectId={thread.project.id} /> : null}
                 <Menu.Item className="ib-pmi" label="Copy thread" onClick={() => copies.thread()} data-copy-item="thread">
                   <Icon name="stack" size={15} />
                   Copy thread
@@ -709,6 +711,7 @@ export function ThreadMore(
         </Menu.Positioner>
       </Menu.Portal>
       {ship.log}
+      <ThreadMoveHost />
     </Menu.Root>
   );
 }

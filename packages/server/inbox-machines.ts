@@ -25,7 +25,7 @@
  *    (`link-back`, `unlink`).
  */
 
-import { INBOX_LINKED_MARKS, inboxPullUrlOfKey, inboxRowArchived, isInboxId, type InboxAgentsGroup, type InboxCardWire, type InboxInitiative, type InboxListRow, type InboxMachineAccountsRead, type InboxSentFrom, type InboxTagColours } from "@plannotator/core/inbox-types";
+import { INBOX_LINKED_MARKS, inboxPullUrlOfKey, inboxRowArchived, isInboxId, type InboxAgentsGroup, type InboxCardWire, type InboxInitiative, type InboxListRow, type InboxMachineAccountsRead, type InboxSentFrom, type InboxTagColours, type InboxThreadMove } from "@plannotator/core/inbox-types";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
 import { InboxError, inboxDir } from "@plannotator/shared/inbox/schema";
 import { inboxSnoozeRefusal, inboxSnoozeRunning } from "@plannotator/core/inbox-snooze";
@@ -386,6 +386,14 @@ export interface MachineRenameAnswer {
   thread_name: string | null;
   subject: string | null;
   changed: boolean;
+  held: string | null;
+}
+
+/** An agent's move of a linked machine's thread: its answer there, or `held`, the words for a write that waits. */
+export interface MachineMoveAnswer {
+  machine: string;
+  name: string;
+  move: InboxThreadMove | null;
   held: string | null;
 }
 
@@ -1489,6 +1497,24 @@ export function createInboxMachines(context: InboxMachinesContext) {
     return { machine, name, thread_name: held ? null : text(body.thread_name), subject: held ? null : text(body.subject), changed: held ? false : body.changed !== false, held };
   };
 
+  /**
+   * An agent's `move_thread` of a linked machine's thread: the person's Move to project… route there
+   * (`threads/:id/project`), so that machine writes the move. Null: no linked machine lists the thread. A machine too
+   * old to take it (no mark `thread-project`) is refused here, nothing sent.
+   */
+  const moveThread = async (threadId: string, projectId: string): Promise<MachineMoveAnswer | null> => {
+    const owner = linkedThreadOwner(threadId);
+    if (!owner) return null;
+    const { peer, machine, name } = owner;
+    if (!peer.list!.marks.includes("thread-project")) throw new InboxError("machine_needs_update", `Update Plannotator on ${name}: it cannot move threads to another project yet. Nothing changed.`);
+    const { body, held } = await agentWriteThere(machine, name, threadId, `threads/${encodeURIComponent(threadId)}/project`, { project_id: projectId });
+    if (held) return { machine, name, move: null, held };
+    const text = (value: unknown) => (typeof value === "string" ? value : null);
+    const [id, from, to] = [text(body.thread_id), text(body.from), text(body.to)];
+    if (!id || !from || !to || typeof body.moved !== "boolean") throw new InboxError("machine_refused", `${name} answered the move without its result. Read the thread to see where it is.`);
+    return { machine, name, move: { thread_id: id, from, to, moved: body.moved }, held: null };
+  };
+
   // ── A linked machine's accounts (Settings → Accounts, the Usage peek) ──
 
   /**
@@ -1869,6 +1895,7 @@ export function createInboxMachines(context: InboxMachinesContext) {
     farCard,
     snoozeThread,
     renameThread,
+    moveThread,
     /**
      * A write this Inbox makes itself on a linked machine's thread (a Combine's archive there, and its Undo;
      * inbox-combine-far.ts): held in the outbox as the window's writes are, so one queue and one key per write, sent

@@ -1344,6 +1344,24 @@
       "relay": true
     },
     {
+      "name": "POST threads/:id/project",
+      "method": "POST",
+      "path": "threads/{thread}/project",
+      "params": [
+        "thread"
+      ],
+      "call": "postThreadProject",
+      "window": "/api/inbox/threads/{thread}/project",
+      "grant": "phone",
+      "auth": "token",
+      "kind": "hold",
+      "write": "set",
+      "key": "body",
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
       "name": "POST threads/:id/remove-agent",
       "method": "POST",
       "path": "threads/{thread}/remove-agent",

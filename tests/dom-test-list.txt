@@ -179,6 +179,7 @@ packages/inbox/components/questionCardLabels.test.tsx
 packages/inbox/components/FieldVoiceShows.test.tsx
 packages/inbox/threadHeader.test.tsx
 packages/inbox/threadRename.test.tsx
+packages/inbox/threadMove.test.tsx
 packages/inbox/snoozeBackLine.test.tsx
 packages/inbox/launchMenuTailnet.test.tsx
 packages/inbox/remoteLaunchThread.test.tsx
@@ -352,6 +353,7 @@ packages/inbox/replyDraftFiles.test.tsx
 packages/inbox/skipNote.test.tsx
 packages/inbox/picksWhileComposing.test.tsx
 packages/inbox/projectMenu.test.tsx
+packages/inbox/projectMenuMerge.test.tsx
 packages/inbox/projectRenameWarning.test.tsx
 packages/inbox/rowMenu.test.tsx
 packages/inbox/copyMessage.test.tsx

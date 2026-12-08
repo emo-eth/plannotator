@@ -295,6 +295,19 @@ export interface InboxProject {
 }
 
 /**
+ * One thread moved to another project (Move to project…): what the store did,
+ * so the window's Undo can move it back. `from` is the thread's own project
+ * before the move, a combined member included. `moved: false` means it was
+ * already in `to` and nothing was written.
+ */
+export interface InboxThreadMove {
+  thread_id: string;
+  from: string;
+  to: string;
+  moved: boolean;
+}
+
+/**
  * The repository a project's git `origin` names (#1840): its path on the
  * forge (`owner/repo`, or a GitLab `group/sub/project`) and the remote's host,
  * null when the host did not parse. The window links bare `#123` refs with it.
@@ -4276,8 +4289,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * up/down on its threads only with it; a machine without it keeps one level.
  * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
  * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
+ * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
+ * so that window offers Move to project… on them.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "thread-project"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";

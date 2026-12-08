@@ -333,7 +333,7 @@ test.skipIf(!hasDom)("the header ⋯ menu's Star thread pins and Unstar thread u
   // In its own group with Add to Priority, Priority level and Add tag, after the read actions and Snooze (which lead the menu), with a separator on each side.
   // The thread is open, so its questions still wait but it was looked at: it offers Mark unread too (owner, 2026-11-25).
   const first = await openThreadMenu();
-  expect([...threadMenu()!.querySelectorAll('[role="menuitem"]')].slice(0, 9).map((el) => el.textContent?.trim())).toEqual(['Mark read', 'Mark unread', 'Snooze', 'Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread']);
+  expect([...threadMenu()!.querySelectorAll('[role="menuitem"]')].slice(0, 10).map((el) => el.textContent?.trim())).toEqual(['Mark read', 'Mark unread', 'Snooze', 'Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread']);
   expect(first.previousElementSibling?.getAttribute('role')).toBe('separator');
   const after = (n: number) => Array.from({ length: n }).reduce<Element | null | undefined>((el) => el?.nextElementSibling, first);
   expect(after(1)?.hasAttribute('data-thread-priority-item')).toBe(true);
