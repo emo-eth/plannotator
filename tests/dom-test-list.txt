@@ -59,6 +59,7 @@ packages/ui/components/chat/chatSanitizer.dom.test.ts
 packages/ui/components/chat/chatRichMarkdown.dom.test.tsx
 packages/ui/components/chat/chatKeepBlankLines.dom.test.tsx
 packages/review-editor/hooks/useAIChat.newChat.test.tsx
+packages/review-editor/components/AIConfigBar.choice.dom.test.tsx
 packages/ui/hooks/useAgentSettings.dom.test.tsx
 packages/ui/utils/codeHighlight.test.ts
 packages/ui/utils/codeHighlight.deferral.test.ts
@@ -217,6 +218,7 @@ packages/inbox/soundSettings.test.tsx
 packages/inbox/pressLooks.test.ts
 packages/inbox/notifyHook.test.tsx
 packages/inbox/notificationStates.test.tsx
+packages/inbox/notificationTurnOn.test.tsx
 packages/inbox/attachmentStepping.test.tsx
 packages/inbox/imageZoom.test.tsx
 packages/inbox/fullView.test.tsx
@@ -341,6 +343,7 @@ packages/inbox/firstRunNotifications.test.tsx
 packages/inbox/tour.test.tsx
 packages/inbox/tailnetOwner.test.tsx
 packages/inbox/sentReply.test.tsx
+packages/inbox/sentFeedback.test.tsx
 packages/inbox/skillHighlightSent.test.ts
 packages/inbox/tagHighlightSent.test.tsx
 packages/inbox/threadFoot.test.tsx
@@ -401,6 +404,7 @@ packages/inbox/threadLinksDrawn.test.tsx
 packages/inbox/writerRefRepo.test.tsx
 packages/inbox/sentQuestionLocked.test.tsx
 packages/inbox/perfMarks.test.ts
+packages/inbox/perfBreakdown.test.ts
 packages/inbox/themeToggle.test.tsx
 packages/inbox/sidebarUpdateDot.test.tsx
 packages/inbox/sidebarSections.test.tsx
@@ -527,6 +531,7 @@ packages/review-editor/App.semanticSwitch.test.tsx
 packages/review-editor/App.fileContentOnce.test.tsx
 packages/review-editor/components/ReviewPanelToggle.test.tsx
 packages/review-editor/App.commitsJj.test.tsx
+packages/review-editor/components/CommitsPanel.range.test.tsx
 packages/review-editor/App.emptyDiffSwitch.test.tsx
 packages/review-editor/App.sessionTitle.test.tsx
 packages/review-editor/App.diffLoadFailure.test.tsx
@@ -1026,6 +1031,7 @@ packages/ui/components/CodeSnippetPreview.lineClick.test.tsx
 packages/review-editor/live/live.dom.test.tsx
 packages/review-editor/components/minimap/DiffMinimap.sync.test.tsx
 packages/ui/components/AgentsTab.launch.dom.test.tsx
+packages/ui/components/AgentsTab.antigravity.dom.test.tsx
 packages/ui/hooks/useLaunchConfig.dom.test.tsx
 packages/review-editor/components/image-diff/ImageStage.test.tsx
 packages/review-editor/components/image-diff/imageSizes.test.tsx

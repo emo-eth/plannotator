@@ -927,7 +927,7 @@ index 0000000000..e032d86a70
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 30e7a57f45..7793b850ed 100644
+index 37e1bf92ba..7501b374b5 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -118,6 +118,7 @@
@@ -939,10 +939,10 @@ index 30e7a57f45..7793b850ed 100644
  - **Hiding is automatic and derived** (`shownProjects`): a project whose threads are all archived (none came back) leaves PROJECTS, however it got there (Archive all, or archiving the last thread by hand). Nothing is stored; it comes back with the next thread that puts it in the list (a new message, a `reply_to` that brings a thread back, Unarchive). The project the list is filtered to (`#project=`) stays, dimmed (`data-held`), until the person leaves it, and the list says "Everything in <project> is archived." with "See archived threads" (`#settings/archived`). When every project is hidden the sidebar says "Nothing open. Archived projects are in Settings → Archived." (only "Nothing open." when nothing is archived, e.g. the threads were deleted). A hidden project stays reachable from Settings → Archived, search and a `#project=` link. A folder from an Inbox older than `listed` is always drawn.
  - **Server** (`packages/shared/inbox/project-batch.ts`, routes in `packages/server/inbox.ts`): `POST /api/inbox/projects/:id/read`, `/unread` and `/resolve` (see "Inbox Server"), each a loop over the store's per-thread `markRead` / `resolveThread`, so the store stays append-only and gets no new record kind; one synchronous loop, nothing interleaved. The window's guards (same origin, `serverSession`). An optional `batch_id` (1 to 128 of `[A-Za-z0-9_-]`) replays the first answer on a retry (in memory, the last 50; the same id on another project or action is `409 batch_id_reused`); a repeat without one finds nothing eligible and writes nothing. An Undo names its threads; one that is not this project's, or that the store now refuses, is skipped and listed in `skipped`. A write that fails partway stops the loop: the threads already changed get their set-aside notes and are answered (200) with `error: { code: "batch_incomplete", message }` (the cause goes to stderr), the answer is remembered for the `batch_id`, and the window shows the toast as a warning with Undo for what did apply. The toast counts the threads the server's answer names. Also on the phone's door (contract 7.43 to 7.45), whose idempotency log replays a batch's answer. `GET /api/inbox/projects` and the list model's `projects` carry the additive `listed` (threads the window's list holds) and `archived`.
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 03d03e2d2a..9341a5ee46 100644
+index 75ca9740ba..c2454c92a3 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -349,6 +350,7 @@ packages/inbox/replyDraftFiles.test.tsx
+@@ -352,6 +352,7 @@ packages/inbox/replyDraftFiles.test.tsx
  packages/inbox/skipNote.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
@@ -951,7 +951,7 @@ index 03d03e2d2a..9341a5ee46 100644
  packages/inbox/rowMenu.test.tsx
  packages/inbox/copyMessage.test.tsx
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 3415353623..beab0bb252 100644
+index d08f42b4b5..0df626e076 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
 @@ -189,6 +189,7 @@
