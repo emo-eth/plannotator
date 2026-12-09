@@ -269,9 +269,10 @@ test.skipIf(!hasDom)('no section when nothing is pinned; Star thread leads the r
   });
   await until(() => rowMenu()?.getAttribute('data-row-menu') === ids.stopped, 'the row menu');
   const items = [...rowMenu()!.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim());
-  expect(items.slice(0, 6)).toEqual(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Add tag']);
-  // Its own group with Add to Priority, Priority level and Add tag: a separator right after them.
-  expect(rowMenu()!.querySelector('[data-row-action="pin"] + [data-row-action="priority-add"] + [data-priority-level-item] + [data-add-tag-item] + [role="separator"]')).not.toBeNull();
+  // No tag used yet in this Inbox: Add tag waits in the thread's ⋯ (tagsHiddenUntilUsed.test.tsx), not here.
+  expect(items.slice(0, 6)).toEqual(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Rename thread…']);
+  // Its own group with Add to Priority and Priority level: a separator right after them.
+  expect(rowMenu()!.querySelector('[data-row-action="pin"] + [data-row-action="priority-add"] + [data-priority-level-item] + [role="separator"]')).not.toBeNull();
   await act(async () => {
     rowMenu()!.querySelector<HTMLElement>('[data-row-action="pin"]')!.click();
   });

@@ -108,7 +108,7 @@ test.afterAll(async () => {
 test('Merge into… lists the other projects, names the count and the owners, and Undo splits them', async () => {
   const { page, ids } = world;
   await row(page, 'docs-site').locator('.ib-pmore').click();
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Add tag', 'Rename…', 'Merge into…']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…', 'Merge into…']);
   await page.locator('[data-project-action="merge"]').click();
   await expect(dialog(page)).toBeVisible();
   const offered = await page.locator('[data-project-merge]').evaluateAll((els) => els.map((el) => el.getAttribute('data-project-merge')));

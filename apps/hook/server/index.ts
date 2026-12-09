@@ -520,7 +520,7 @@ let rawArgs = argsAfterOrigin.args;
   const args = rawArgs;
   if (args[0] === "inbox" && args[1] === "antigravity") {
     const { runInboxAntigravityCommand } = await import("./inbox-antigravity-command");
-    process.exit(await runInboxAntigravityCommand(args.slice(2), { env: process.env, dataDir: getPlannotatorDataDir() }));
+    process.exit(await runInboxAntigravityCommand(args.slice(2), { env: process.env, dataDir: getPlannotatorDataDir(), cwd: process.env.PLANNOTATOR_CWD || process.cwd() }));
   }
 }
 // `plannotator routine <command> [options]`: sugar over `inbox call routine` (routine-command.ts). Its --help needs no Inbox.
