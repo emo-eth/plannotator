@@ -388,80 +388,11 @@ index 2ed146cfb9..20f58ff2cb 100644
  
  - **Claude Code routine:** the routine needs an API trigger. Tell the person: "In the routine on claude.ai/code: Edit, add an API trigger, Generate token. Then in Plannotator Settings, Cloud agents, press Add wake address and paste the Fire URL and the token." Routines cannot run more often than once an hour on a schedule, so the wake is the way.
  - **Grok Bot:** add a webhook trigger to the routine that does this work (if there is none, create a routine named "Plannotator Inbox" whose instruction is: "Follow https://plannotator.ai/inbox/cloud-agent.md, steps 1 to 5."). Then tell the person: "Open this routine in the Grok Bot desktop app, Webhook section. In Plannotator Settings, Cloud agents, press Add wake address and paste POST to and the key." Do not ask them to send you the key.
-diff --git a/apps/mobile/contract/parity/ledger.json b/apps/mobile/contract/parity/ledger.json
-index 9d2f150bbd..e847ee6570 100644
---- a/apps/mobile/contract/parity/ledger.json
-+++ b/apps/mobile/contract/parity/ledger.json
-@@ -17726,6 +17726,7 @@
-       "surface": [
-         "window:/api/inbox/cloud-agents/:id/key",
-         "window:/api/inbox/cloud-agents/:id/pairing",
-+        "window:/api/inbox/cloud-agents/:id/project",
-         "window:/api/inbox/cloud-agents/:id/remove",
-         "window:/api/inbox/cloud-agents/:id/test",
-         "window:/api/inbox/cloud-agents/:id/wake"
-@@ -25744,6 +25745,34 @@
-         "state": "not-started"
-       }
-     },
-+    {
-+      "id": "undecided-field-inboxrowpriority-level",
-+      "title": "field:InboxRowPriority.level",
-+      "surface": [
-+        "field:InboxRowPriority.level"
-+      ],
-+      "flows": [],
-+      "mobile": "undecided",
-+      "why": "",
-+      "since": "2026-12-02",
-+      "ios": {
-+        "state": "not-started"
-+      }
-+    },
-+    {
-+      "id": "undecided-field-inboxrowpriority-rank",
-+      "title": "field:InboxRowPriority.rank",
-+      "surface": [
-+        "field:InboxRowPriority.rank"
-+      ],
-+      "flows": [],
-+      "mobile": "undecided",
-+      "why": "",
-+      "since": "2026-12-02",
-+      "ios": {
-+        "state": "not-started"
-+      }
-+    },
-     {
-       "id": "undecided-window-api-inbox-coordinators",
-       "title": "window:/api/inbox/coordinators",
-diff --git a/apps/mobile/contract/parity/surface.json b/apps/mobile/contract/parity/surface.json
-index c0d52052da..2235890623 100644
---- a/apps/mobile/contract/parity/surface.json
-+++ b/apps/mobile/contract/parity/surface.json
-@@ -241,6 +241,7 @@
-       "/api/inbox/cloud-agents",
-       "/api/inbox/cloud-agents/:id/key",
-       "/api/inbox/cloud-agents/:id/pairing",
-+      "/api/inbox/cloud-agents/:id/project",
-       "/api/inbox/cloud-agents/:id/remove",
-       "/api/inbox/cloud-agents/:id/test",
-       "/api/inbox/cloud-agents/:id/wake",
-@@ -1687,7 +1688,9 @@
-       "InboxRowLastSent.text",
-       "InboxRowPriority.ask",
-       "InboxRowPriority.at",
-+      "InboxRowPriority.level",
-       "InboxRowPriority.person",
-+      "InboxRowPriority.rank",
-       "InboxRowSnooze.at",
-       "InboxRowSnooze.until",
-       "InboxRowUnsent.cant",
 diff --git a/docs/agent-guides/inbox-notifications-and-agents.md b/docs/agent-guides/inbox-notifications-and-agents.md
-index 7232d0789a..aec20746ef 100644
+index 12e7ec4d82..17b67fbf72 100644
 --- a/docs/agent-guides/inbox-notifications-and-agents.md
 +++ b/docs/agent-guides/inbox-notifications-and-agents.md
-@@ -368,20 +368,20 @@
+@@ -369,20 +369,20 @@
  - **Cloud agents** (the design "Pair a cloud agent", not in this repo: step 1 the wake, step 2 the agent door; the door answers this computer only until the relay carries it, so a real routine still answers where it works). A Claude Code routine, a Grok Bot routine or any webhook (`packages/core/inbox-cloud.ts` pure parts, `packages/server/inbox-cloud-agents.ts` the file and routes, `packages/server/inbox-cloud-wake.ts` the wake, `packages/server/inbox-cloud-post.ts` the one POST; the window's `packages/inbox/cloud/`). Bun Inbox only: there is no Pi Inbox.
    - Shown only where it can work (one function, `available` in `packages/server/inbox-cloud-gate.ts`, where a second condition such as a Tailscale path goes): the section is hidden until the relay has answered once from this computer (a GET to the relay with a 4 s timeout, fired by the section's own read, one at a time, never retried by itself; a marker `inbox/relay-answered` keeps the answer, so it never hides again when offline), and always shown when an agent is already paired. No copy explains the absence. Proof: `packages/server/inbox-cloud-gate.test.ts`.
    - **How does this work?** (`packages/inbox/cloud/how/`): a quiet button beside the Cloud agents title opens a four-step walk-through in the Inbox's own dialog (`Modal`; a full-height sheet on a phone): what a cloud agent is, pairing with one message, the relay (both sides call out; sealed, the relay cannot read it), and how it hears back (a wake within a minute, which goes from this computer straight to the agent's own service with the reply's words, not through the relay; or its next check), ending on Remove and New pairing. Each step is a picture drawn in the app's own parts and marks, a bold line and one sentence; Back and Next, Done, Escape, the close button or a click outside. No new keys. Its words must stay true to the door (the tools `/mcp` serves, the refused path inputs), the setup and the wake: change them with those.
@@ -487,10 +418,10 @@ index 7232d0789a..aec20746ef 100644
  - **Muse Code** (Meta's terminal coding agent; MCP only, no wake; every Muse fact in `packages/core/inbox-muse.ts`, from Meta's docs at dev.meta.ai/docs/muse-code read 2026-11-11, then checked against Muse Code 1.4.15 signed out on 2026-11-12).
    - Connection: the connect step writes the stdio entry into `$XDG_CONFIG_HOME/muse/settings.json` (`mcpServers`, as `muse mcp add` writes it, `type: "stdio"`, `mode: "optional"`; a file that still uses the older `mcp_servers` key gets the entry there, because Muse refuses a file with both (`ambiguous_user_key`); see "Connecting the agents on this computer" in `inbox-foundation.md`). Settings → Agents shows its row ("seen when it checks the Inbox; it can't be woken"), with no note: Muse's user rules file has no documented path. The harness picker's Muse Code tab shows `muse mcp add`. Muse starts user MCP servers only in a workspace it trusts, so an untrusted folder has no Inbox tools. It starts them with a cleared env (HOME, PATH, LANG, LOGNAME, SHELL, TERM, TMPDIR, USER and `MUSE_SESSION_ID`), so a `PLANNOTATOR_DATA_DIR` set in the person's shell does not reach the shim; an entry's own `env` does. Muse rewrites settings.json itself when a session starts (drops the default `type`, adds its own keys, no final newline), so uninstall cuts the entry alone instead of giving the bytes back.
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 718b794c00..9b5c319188 100644
+index 919290febf..63a3478ec8 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
-@@ -589,6 +589,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+@@ -603,6 +603,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
  | `/api/inbox/cloud-agents/:session/wake` | POST | `{ serverSession?, url, key }`: add or replace its webhook (Add its wake address); `422` as for pairing |
  | `/api/inbox/cloud-agents/:session/pairing` | POST | `{ serverSession? }`: New pairing: revokes its device (the old string answers `device_revoked` at once) and mints a new one for the same session; `{ agent, pairing, setup, agents, projects }` |
  | `/api/inbox/cloud-agents/:session/remove` | POST | `{ serverSession? }`: unpair; the address and key leave `inbox/cloud-agents.json` and its agent device is revoked (its secret deleted) at once; its waiting items read "Not sent" |
@@ -622,7 +553,7 @@ index 139a32d467..581c9d6626 100644
              onModel={setModel}
              onSetup={(setup) => opened(agent.session, setup)}
 diff --git a/packages/inbox/cloud/cloud.css b/packages/inbox/cloud/cloud.css
-index ab2f5abacc..b02f7792e6 100644
+index 076c92ba00..5a799764a1 100644
 --- a/packages/inbox/cloud/cloud.css
 +++ b/packages/inbox/cloud/cloud.css
 @@ -6,6 +6,7 @@
@@ -1345,10 +1276,10 @@ index df27a6811a..b844d09068 100644
    const fetch = (async (url: string) => {
      posts.push(url);
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index bf88d6b91d..2a7b488300 100644
+index f5d2e171d5..bea2446b48 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -8356,7 +8356,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8494,7 +8494,12 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        }
        if (path === "/api/inbox/cloud-agents" || path.startsWith("/api/inbox/cloud-agents/")) {
          if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
@@ -1362,7 +1293,7 @@ index bf88d6b91d..2a7b488300 100644
          if (path === "/api/inbox/cloud-agents" && req.method === "GET") return json({ ...cloudView(), available: await cloudGate.available(cloudAgents.list().length) });
          if (req.method !== "POST") return json({ error: "Use POST." }, 405);
          const body = await readBody(req);
-@@ -8366,19 +8371,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8504,19 +8509,24 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              const paired = await cloudAgents.pair(body);
              return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
            }
@@ -1391,10 +1322,10 @@ index bf88d6b91d..2a7b488300 100644
          }
        }
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 64187a2acd..5c8a16e35d 100644
+index 132a24226c..1093fe79cd 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -7961,6 +7961,76 @@ export class InboxStore {
+@@ -7977,6 +7977,76 @@ export class InboxStore {
      return new Map([...found].map(([session, list]) => [session, list.sort((a, b) => a.seq - b.seq).map((entry) => entry.message)]));
    }
  
@@ -1471,7 +1402,7 @@ index 64187a2acd..5c8a16e35d 100644
    /** Whether a person's `message` waits for `session` as its owner, untagged (`pendingReplies`' rule): read_thread lists it, and its mark never passes it unshown. */
    owedTo(message: InboxMessage, session: string): boolean {
      return this.isOwner(message, session) && this.pendingFor(message, session, { tags: false });
-@@ -7991,25 +8061,7 @@ export class InboxStore {
+@@ -8007,25 +8077,7 @@ export class InboxStore {
      const tag = owner ? null : tagOf(message, session);
      if (tag) return !tag.delivery && options.tags !== false;
      if (message.delivery || !owner) return false;
@@ -1499,10 +1430,10 @@ index 64187a2acd..5c8a16e35d 100644
  
    /**
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 563cb54b79..75ca9740ba 100644
+index b2df8c5066..a61718a3d1 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -103,6 +103,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx
+@@ -104,6 +104,7 @@ packages/ui/components/RefHoverCard.dom.test.tsx
  packages/inbox/images.test.tsx
  packages/inbox/parts/MessageBody/cloudPictures.test.tsx
  packages/inbox/cloudContextMedia.test.tsx
