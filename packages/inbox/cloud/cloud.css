@@ -6,7 +6,6 @@
 .pn-inbox .ib-cl-line-a .ib-btn { height: 28px; padding: 0 11px; font-size: var(--ib-fs-13, 13px); }
 .ib-cl-line-t { display: grid; grid-template-columns: 170px minmax(0, 1fr); align-items: baseline; gap: 2px 14px; flex: 1 1 auto; min-width: 0; }
 .ib-cl-line-a { flex: none; display: flex; gap: 8px; }
-.pn-inbox .ib-cl-line-a .ib-vkey { flex: none; width: 210px; max-width: 40vw; height: 28px; }
 .ib-cl-k { font-size: var(--ib-fs-13-5, 13.5px); color: var(--foreground); }
 .ib-cl-v { font-size: var(--ib-fs-12-5, 12.5px); line-height: 1.45; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .ib-cl-said { min-width: 0; font-size: var(--ib-fs-12-5, 12.5px); color: var(--muted-foreground); overflow-wrap: anywhere; }
