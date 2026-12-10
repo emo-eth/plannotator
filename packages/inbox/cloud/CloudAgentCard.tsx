@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { inboxCloudHostOf, INBOX_CLOUD_PRESET_NAMES, type InboxCloudAgentView, type InboxCloudSetup } from '@plannotator/core/inbox-cloud';
 import { inboxApi, type CloudAgentsModel } from '../api';
-import { cloudProjectApi } from '../data/cloudProject';
 import { HostMark, Icon } from '../icons';
 import { errorText, type Fresh } from './cloudShared';
 import { CloudSetup } from './CloudSetup';
@@ -112,8 +111,8 @@ function CloudProjectRow({
     if (next === current) return;
     setBusy(true);
     onError(null);
-    cloudProjectApi
-      .set(agent.session, next || null)
+    inboxApi
+      .setCloudProject(agent.session, next || null)
       .then(onModel)
       .catch((cause) => onError(errorText(cause)))
       .finally(() => setBusy(false));

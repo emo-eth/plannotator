@@ -429,19 +429,34 @@ index 919290febf..63a3478ec8 100644
  | `/api/inbox/agent/call` | POST | The agent door (contract section 13, `packages/server/inbox-agent-door.ts`): `Authorization: Bearer <the pairing's token>`, `{ tool, arguments }`; `200 { result }` for `whoami`, `upload_piece` and `upload_finish` (a file up to 100 MB in pieces), `fetch_file` (one 1 MiB piece of a file of a message it may read, `packages/server/inbox-agent-files.ts`; a message a linked machine holds: that machine's piece, read there by `offset`, inbox-machines.md), `route` (one request of `inbox rows`, `projects`, `icon` or `export-decisions` to its window route, answered by the listener's own handler, `packages/server/inbox-agent-routes.ts`), `send_message`, `read_thread`, `search` (read_thread and search reach linked machines' threads as a local agent's do, inbox-machines.md), `resolve_message` with the identity, project and scope the Inbox sets. This computer only (`403 local_only` through the tailnet, `forbidden_host`, `origin_not_allowed`); `401 device_token_missing` / `device_token_invalid` / `device_revoked`, `403 device_not_an_agent` for a phone's or machine's token. The same door takes the agent's sealed commands through the relay, in-process |
  | `/api/inbox/tailnet` | GET / POST | `{ tailnet: { on, address, error } }`; POST `{ serverSession?, on }` switches "Reach from my tailnet" (`409 tailnet_port_taken`, `409 tailnet_unavailable`) |
  | `/api/inbox/lan` | GET / POST | `{ lan: { on, address, fingerprint, bonjour, error } }`; POST `{ serverSession?, on }` switches "Reach from this Wi-Fi" (`409 lan_unavailable` when `openssl` cannot make the certificate) |
+diff --git a/packages/inbox/api.ts b/packages/inbox/api.ts
+index d5283ce952..bc3aaaf9b4 100644
+--- a/packages/inbox/api.ts
++++ b/packages/inbox/api.ts
+@@ -1010,6 +1010,8 @@ export interface SearchRequest {
+ /** GET /api/inbox/sessions: every live session, grouped by project (compose). */
+ export interface CloudAgentsModel {
+   agents: InboxCloudAgentView[];
++  /** The projects a cloud agent can be set to (its one owned project), as Settings lists them. */
++  projects?: { id: string; name: string }[];
+   available?: boolean;
+ }
+ 
+@@ -1950,6 +1952,9 @@ export const inboxApi = {
+   newCloudPairing: (session: string) =>
+     post<CloudAgentsModel & { agent: InboxCloudAgentView; setup: InboxCloudSetup | null }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/pairing`), {}),
+   setCloudWake: (session: string, url: string, key: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/wake`), { url, key }),
++  /** The one project its replies wake it for (GRO-324); null for none. `409 project_owned` when another agent has it. */
++  setCloudProject: (session: string, projectId: string | null) =>
++    post<CloudAgentsModel & { agent: InboxCloudAgentView }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/project`), { project_id: projectId }),
+   testCloudAgent: (session: string) => post<CloudAgentsModel & { test: CloudAgentTest }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/test`), {}),
+   rekeyCloudAgent: (session: string, key: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/key`), { key }),
+   removeCloudAgent: (session: string) => post<CloudAgentsModel>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/remove`), {}),
 diff --git a/packages/inbox/cloud/CloudAgentCard.tsx b/packages/inbox/cloud/CloudAgentCard.tsx
-index 4ae9e63e7a..63dd2eaf4f 100644
+index 4ae9e63e7a..74cda9105d 100644
 --- a/packages/inbox/cloud/CloudAgentCard.tsx
 +++ b/packages/inbox/cloud/CloudAgentCard.tsx
-@@ -1,6 +1,7 @@
- import { useState } from 'react';
- import { inboxCloudHostOf, INBOX_CLOUD_PRESET_NAMES, type InboxCloudAgentView, type InboxCloudSetup } from '@plannotator/core/inbox-cloud';
- import { inboxApi, type CloudAgentsModel } from '../api';
-+import { cloudProjectApi } from '../data/cloudProject';
- import { HostMark, Icon } from '../icons';
- import { errorText, type Fresh } from './cloudShared';
- import { CloudSetup } from './CloudSetup';
-@@ -9,12 +10,15 @@ import { CloudLine, CloudNewKey, CloudWakeRow } from './CloudWake';
+@@ -9,12 +9,15 @@ import { CloudLine, CloudNewKey, CloudWakeRow } from './CloudWake';
  
  export function CloudAgentCard({
    agent,
@@ -457,7 +472,7 @@ index 4ae9e63e7a..63dd2eaf4f 100644
    fresh: Fresh | null;
    onModel: (model: CloudAgentsModel) => void;
    onSetup: (setup: InboxCloudSetup | null) => void;
-@@ -67,6 +71,7 @@ export function CloudAgentCard({
+@@ -67,6 +70,7 @@ export function CloudAgentCard({
        ) : (
          <div className="ib-cl-more">
            {agent.key_rejected_at && agent.preset !== 'muse' && <CloudNewKey agent={agent} onModel={onModel} />}
@@ -465,7 +480,7 @@ index 4ae9e63e7a..63dd2eaf4f 100644
            <CloudWakeRow agent={agent} onModel={onModel} />
            <CloudLine k="Pairing" v="A new one stops the old one working." data={{ 'data-cloud-pairing-row': '' }}>
              <button type="button" className="ib-btn" disabled={busy !== null} onClick={newPairing} data-cloud-new-pairing="">
-@@ -84,3 +89,56 @@ export function CloudAgentCard({
+@@ -84,3 +88,56 @@ export function CloudAgentCard({
      </div>
    );
  }
@@ -492,8 +507,8 @@ index 4ae9e63e7a..63dd2eaf4f 100644
 +    if (next === current) return;
 +    setBusy(true);
 +    onError(null);
-+    cloudProjectApi
-+      .set(agent.session, next || null)
++    inboxApi
++      .setCloudProject(agent.session, next || null)
 +      .then(onModel)
 +      .catch((cause) => onError(errorText(cause)))
 +      .finally(() => setBusy(false));
@@ -523,28 +538,10 @@ index 4ae9e63e7a..63dd2eaf4f 100644
 +  );
 +}
 diff --git a/packages/inbox/cloud/CloudAgents.tsx b/packages/inbox/cloud/CloudAgents.tsx
-index 139a32d467..581c9d6626 100644
+index 139a32d467..11c1ed1bc3 100644
 --- a/packages/inbox/cloud/CloudAgents.tsx
 +++ b/packages/inbox/cloud/CloudAgents.tsx
-@@ -1,6 +1,7 @@
- import { useCallback, useEffect, useRef, useState } from 'react';
- import type { InboxCloudSetup } from '@plannotator/core/inbox-cloud';
--import { inboxApi, type CloudAgentsModel } from '../api';
-+import { inboxApi } from '../api';
-+import type { CloudAgentsWithProjects } from '../data/cloudProject';
- import { HostMark, Icon } from '../icons';
- import { CloudAgentCard } from './CloudAgentCard';
- import { CloudPairForm } from './CloudPairForm';
-@@ -10,7 +11,7 @@ const LIVE_POLL_MS = 3_000;
- const IDLE_POLL_MS = 30_000;
- 
- export function CloudAgentsSection() {
--  const [model, setModel] = useState<CloudAgentsModel | null>(null);
-+  const [model, setModel] = useState<CloudAgentsWithProjects | null>(null);
-   const [hidden, setHidden] = useState(false);
-   const [adding, setAdding] = useState(false);
-   const [fresh, setFresh] = useState<Record<string, Fresh>>({});
-@@ -51,6 +52,7 @@ export function CloudAgentsSection() {
+@@ -51,6 +51,7 @@ export function CloudAgentsSection() {
            <CloudAgentCard
              key={agent.session}
              agent={agent}
@@ -566,10 +563,10 @@ index 076c92ba00..5a799764a1 100644
  .ib-cl-said { min-width: 0; font-size: var(--ib-fs-12-5, 12.5px); color: var(--muted-foreground); overflow-wrap: anywhere; }
 diff --git a/packages/inbox/cloudProjectPicker.test.tsx b/packages/inbox/cloudProjectPicker.test.tsx
 new file mode 100644
-index 0000000000..f39b74e761
+index 0000000000..ed056356ae
 --- /dev/null
 +++ b/packages/inbox/cloudProjectPicker.test.tsx
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,105 @@
 +/**
 + * Settings → Cloud agents: the project picker on a paired agent's card (GRO-324). The agent owns the project picked
 + * there and its replies in that project's threads wake it; None means no project's replies do. What
@@ -583,21 +580,20 @@ index 0000000000..f39b74e761
 +import { act } from 'react';
 +import { createRoot, type Root } from 'react-dom/client';
 +import type { InboxCloudAgentView } from '@plannotator/core/inbox-cloud';
-+import { InboxApiError } from './api';
-+import { cloudProjectApi, type CloudAgentsWithProjects as CloudAgentsModel } from './data/cloudProject';
++import { inboxApi, InboxApiError, type CloudAgentsModel } from './api';
 +
 +const hasDom = typeof document !== 'undefined';
 +const { CloudAgentCard } = (hasDom ? await import('./cloud/CloudAgentCard') : {}) as typeof import('./cloud/CloudAgentCard');
 +
 +let root: Root | null = null;
 +let host: HTMLElement | null = null;
-+const original = cloudProjectApi.set;
++const original = inboxApi.setCloudProject;
 +afterEach(() => {
 +  act(() => root?.unmount());
 +  host?.remove();
 +  root = null;
 +  host = null;
-+  cloudProjectApi.set = original;
++  inboxApi.setCloudProject = original;
 +});
 +
 +const PROJECTS = [
@@ -633,7 +629,7 @@ index 0000000000..f39b74e761
 +test.skipIf(!hasDom)('the picker lists the Inbox projects and None, and a pick reaches the route', async () => {
 +  const calls: { session: string; projectId: string | null }[] = [];
 +  const models: CloudAgentsModel[] = [];
-+  cloudProjectApi.set = async (session, projectId) => {
++  inboxApi.setCloudProject = async (session, projectId) => {
 +    calls.push({ session, projectId });
 +    const model = { agents: [agent(projectId ? { id: projectId, name: 'saddle' } : null)], projects: PROJECTS };
 +    models.push(model);
@@ -663,7 +659,7 @@ index 0000000000..f39b74e761
 +});
 +
 +test.skipIf(!hasDom)("another agent's project is refused, and the card says so", async () => {
-+  cloudProjectApi.set = async () => {
++  inboxApi.setCloudProject = async () => {
 +    throw new InboxApiError(409, 'project_owned', "creatordex is creatordex's project already: a project has one cloud agent.");
 +  };
 +  const { el } = await mount(agent({ id: 'prj_saddle', name: 'saddle' }), () => {});
@@ -676,42 +672,6 @@ index 0000000000..f39b74e761
 +  // Nothing was saved: the picker shows the project it had.
 +  expect(el.querySelector<HTMLSelectElement>('[data-cloud-project]')!.value).toBe('prj_saddle');
 +});
-diff --git a/packages/inbox/data/cloudProject.ts b/packages/inbox/data/cloudProject.ts
-new file mode 100644
-index 0000000000..fd2384c16a
---- /dev/null
-+++ b/packages/inbox/data/cloudProject.ts
-@@ -0,0 +1,13 @@
-+import type { InboxCloudAgentView } from '@plannotator/core/inbox-cloud';
-+import { apiPost, type CloudAgentsModel } from '../api';
-+import { inboxUrl } from '../inboxUrl';
-+
-+/** The cloud agents with the projects one can be set to (its one owned project, GRO-324), as Settings lists them. */
-+export type CloudAgentsWithProjects = CloudAgentsModel & { projects?: { id: string; name: string }[] };
-+
-+/** An object, so a test can swap `set` as it swaps `inboxApi`'s calls. */
-+export const cloudProjectApi = {
-+  /** The one project its replies wake it for; null for none. `409 project_owned` when another agent has it. */
-+  set: (session: string, projectId: string | null) =>
-+    apiPost<CloudAgentsWithProjects & { agent: InboxCloudAgentView }>(inboxUrl(`/cloud-agents/${encodeURIComponent(session)}/project`), { project_id: projectId }),
-+};
-diff --git a/packages/server/inbox-agent-door-whole.test.ts b/packages/server/inbox-agent-door-whole.test.ts
-index bf94ef97cd..fbf56c1c87 100644
---- a/packages/server/inbox-agent-door-whole.test.ts
-+++ b/packages/server/inbox-agent-door-whole.test.ts
-@@ -76,8 +76,10 @@ describe("a cloud agent uses the whole Inbox", () => {
-     const second = await w.pair("other", "Nightly fixer");
- 
-     const who = await w.door(first.pairing.token, "whoami");
--    expect(who.result!.structuredContent).toMatchObject({ name: "Nightly fixer", project: "Nightly fixer" });
--    expect(who.result!.structuredContent!.projects).toEqual(expect.arrayContaining(["ledger", "books"]));
-+    // Pairing makes its place project at once, so a second agent of the same name gives both places a told-apart name.
-+    expect(who.result!.structuredContent).toMatchObject({ name: "Nightly fixer" });
-+    expect(String(who.result!.structuredContent!.project)).toStartWith("Nightly fixer");
-+    expect(who.result!.structuredContent!.projects).toEqual(expect.arrayContaining(["ledger", "books", who.result!.structuredContent!.project]));
- 
-     const named = await w.door(first.pairing.token, "send_message", { project: "Books", subject: "Close", body: "The quarter closes Friday." });
-     const namedThread = named.result!.structuredContent!.thread_id as string;
 diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
 index bc291c454f..1221ec460e 100644
 --- a/packages/server/inbox-cloud-agents.ts

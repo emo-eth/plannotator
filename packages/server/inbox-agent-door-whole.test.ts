@@ -76,10 +76,8 @@ describe("a cloud agent uses the whole Inbox", () => {
     const second = await w.pair("other", "Nightly fixer");
 
     const who = await w.door(first.pairing.token, "whoami");
-    // Pairing makes its place project at once, so a second agent of the same name gives both places a told-apart name.
-    expect(who.result!.structuredContent).toMatchObject({ name: "Nightly fixer" });
-    expect(String(who.result!.structuredContent!.project)).toStartWith("Nightly fixer");
-    expect(who.result!.structuredContent!.projects).toEqual(expect.arrayContaining(["ledger", "books", who.result!.structuredContent!.project]));
+    expect(who.result!.structuredContent).toMatchObject({ name: "Nightly fixer", project: "Nightly fixer" });
+    expect(who.result!.structuredContent!.projects).toEqual(expect.arrayContaining(["ledger", "books"]));
 
     const named = await w.door(first.pairing.token, "send_message", { project: "Books", subject: "Close", body: "The quarter closes Friday." });
     const namedThread = named.result!.structuredContent!.thread_id as string;
