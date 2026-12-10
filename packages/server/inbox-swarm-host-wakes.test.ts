@@ -101,7 +101,7 @@ test("cloud: every cloud member is woken once with the notice first; the author 
   const list = [agent("cloud.0000000000a1", "Nightly fixer"), agent("cloud.0000000000b2", "Load tester"), agent("cloud.0000000000c3", "Writer")];
   // The writer is the author: a cloud member that says something is never woken for it.
   for (const a of list) joinSwarm(store, thread, { session: a.session, host: "cloud", name: a.name });
-  const agents = { list: () => list, agent: (s: string) => list.find((a) => a.session === s) ?? null, markKeyRejected: () => {}, homeRoot: () => null, ownedProjectId: () => null } as unknown as InboxCloudAgents;
+  const agents = { list: () => list, agent: (s: string) => list.find((a) => a.session === s) ?? null, markKeyRejected: () => {}, homeRoot: () => null } as unknown as InboxCloudAgents;
   const posts: { url: string; body: { text?: string } }[] = [];
   const fetch = (async (url: string, init: RequestInit) => {
     posts.push({ url, body: JSON.parse(String(init.body)) });
@@ -129,7 +129,7 @@ test("cloud: each member keeps its own wake state; one that must retry keeps its
   const up = agent("cloud.0000000000b2", "Up");
   const list = [down, up];
   for (const a of list) joinSwarm(store, thread, { session: a.session, host: "cloud", name: a.name });
-  const agents = { list: () => list, agent: (s: string) => list.find((a) => a.session === s) ?? null, markKeyRejected: () => {}, homeRoot: () => null, ownedProjectId: () => null } as unknown as InboxCloudAgents;
+  const agents = { list: () => list, agent: (s: string) => list.find((a) => a.session === s) ?? null, markKeyRejected: () => {}, homeRoot: () => null } as unknown as InboxCloudAgents;
   const posts: string[] = [];
   const fetch = (async (url: string) => {
     posts.push(url);

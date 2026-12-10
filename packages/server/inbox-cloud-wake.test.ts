@@ -185,6 +185,25 @@ describe("the cloud wake", () => {
     await until(async () => (await w.wakeOf(message.thread_id, message.id))?.state === "started");
   });
 
+  test("a reply in a project thread the cloud agent opened wakes it though its pairing has project_id null (legacy agents file)", async () => {
+    const hook = stubRoutine();
+    const w = await world({ gapMs: 50 });
+    const agent = await w.pair(hook.url);
+    const stored = JSON.parse(readFileSync(cloudAgentsPath(w.dataDir), "utf8")) as { agents: { session: string; project_id: string | null }[] };
+    expect(stored.agents.find((a) => a.session === agent.session)!.project_id).toBeNull();
+
+    const project = w.server.store.listProjects()[0]!;
+    const asked = w.server.store.sendMessage({ project_id: project.id, author: { kind: "agent", host: "cloud-claude", session: agent.session, name: "Nightly fixer" }, subject: "Retry policy", body: "Retry failed charges?" }).message;
+    expect(w.server.store.message(asked.thread_id)!.project_id).toBe(project.id);
+
+    const answered = await w.reply(asked.id, "Yes, three tries.", "r1");
+    await until(() => hook.seen.length === 1);
+    const text = hook.seen[0]!.body.text as string;
+    expect(text).toContain("Yes, three tries.");
+    expect(text).toContain(`Thread id: ${asked.thread_id}`);
+    await until(async () => (await w.wakeOf(asked.thread_id, answered))?.state === "started");
+  });
+
   test("no answer in time is uncertain and never sent again, after a restart of the sweep too", async () => {
     const hook = stubRoutine();
     hook.replies.push({ status: 200, delayMs: 600 });
