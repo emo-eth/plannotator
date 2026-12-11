@@ -289,6 +289,15 @@ export const SLICE_RULES: SliceRule[] = [
     ],
   },
 
+  {
+    // Fork (GRO-498): the layout invariants of the fork's dialogs and menus with 24 projects. Any change to the Inbox's
+    // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
+    name: 'Inbox: fork layout (dialogs, menus, CSS)',
+    paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
+    specs: ['inbox-fork-layout.spec.ts'],
+    smoke: ['inbox'],
+  },
+
   // --- Shared code: the smoke sets, for a path no rule above matched ---
   {
     name: 'Inbox (no closer rule)',

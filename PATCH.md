@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.27` (`be2d854f5494a7360dc1f5b75b02e3bf00a4269e`), merged with a normal merge commit (`76ed8c8`) by the GRO-283 v0.29.27 pull request (https://linear.app/emo-eth/issue/GRO-283; deploy for https://linear.app/emo-eth/issue/GRO-450), on top of the earlier `v0.29.17` through `v0.29.23` merges and `v0.29.24` (`6cc36e5`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, then `gro-377-merge-into`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, then `gro-498-fork-layout-guard`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -107,3 +107,18 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: regenerate `.patches/gro-377-merge-into.patch` after the GRO-324 revert, then apply it after `gro-376-move-thread`.
 - verify: `u2-scratch bun test packages/server/inbox-project-combine-keeps.test.ts`; `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/projectMenuMerge.test.tsx packages/inbox/projectMenu.test.tsx`; compiled binary: `tests/e2e/inbox-project-merge.spec.ts`, `tests/e2e/inbox-project-combine.spec.ts`.
 - retire-if: upstream adds Merge into on the project menu that uses its own combine, with the same undo.
+
+## gro-498-fork-layout-guard: fork dialogs keep their rows whole, and a browser layout check guards them
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-498
+- intent: The fork's dialogs and menus (Move to project, Merge into, Priority) show every row whole with real data (20+ projects, long names and paths), and a PR that squashes, clips or overlaps their rows fails CI.
+- rationale: With many projects, Move to project drew every row cut in half. `.ib-tmv-opt` set `min-height: 36px` inside `.ib-tmv-list`, a `max-height` flex column. An explicit `min-height` replaces a flex item's automatic minimum (its content height, CSS Flexbox 4.5), so the default `flex-shrink: 1` shrank all rows to 36px and their two lines (name and path, about 51px) overflowed into the next row. Merge into had no list height, so with 20+ projects the whole dialog scrolled and Cancel was off screen; on a phone a long name ran out of its button. happy-dom computes no layout, so the DOM tests could not see either.
+- behaviour:
+  - `.ib-tmv-opt` gets `flex: none`: a row keeps its content height and the list scrolls.
+  - Merge into's list (`.ib-pmg-list`) scrolls inside the dialog (`max-height: min(320px, 40vh)`), its rows do not shrink, a long name ends in an ellipsis, and a touch row is at least 44px.
+  - `tests/e2e/layout-invariants.ts` (`layoutProblems`, `expectSoundLayout`) reads the laid-out boxes in the browser and lists each row lower than a minimum, each element that clips its content (`overflow` other than visible and `scrollHeight > clientHeight`, or a wide cut with no ellipsis), each child outside its row, each pair of overlapping rows, a scope or button off screen, and a list taller than its box that does not scroll.
+  - `tests/e2e/inbox-fork-layout.spec.ts` uses it on the compiled binary with 24 projects: Move to project and Merge into at 1440x900 and 390x844 (phone), the Priority group's rows with level chips, and the Priority level menu. About 12 s.
+  - CI: the Browser slice (`e2e-slice.yml`, every non-draft PR) runs it for any change to `packages/inbox/inbox.css`, `packages/inbox/components/**`, `packages/inbox/thread/**` or `packages/inbox/priority*` (rule "Inbox: fork layout" in `tests/e2e/slice-rules.ts`, which also keeps the Inbox smoke set). The full suite on main runs it too. `bun run test:e2e:layout` runs it locally after the binary build.
+- scope: `packages/inbox/inbox.css`, `packages/inbox/components/ProjectMergeDialog.tsx`, `tests/e2e/layout-invariants.ts`, `tests/e2e/inbox-fork-layout.spec.ts`, `tests/e2e/slice-rules.ts`, `tests/e2e/shard-times.json`, `package.json` (script).
+- reconstruct: apply after `gro-377-merge-into`: add `flex: none` to `.ib-tmv-opt`; add the `.ib-pmg-list` rules after the Move to project block and the class to Merge into's listbox; copy the two test files; add the slice rule before the fallback rules and the shard time.
+- verify: build the binary (see `tests/e2e/inbox.spec.ts`), then `bun run test:e2e:layout` (6 pass). Against a binary built without the CSS fix, the four Move to project and Merge into tests fail with `clipped:` / `offscreen:` / `spill:` lines. `u2-scratch bun test scripts/e2e-slice.test.ts scripts/ci-e2e-shard.test.ts`.
+- retire-if: upstream drops these dialogs' CSS or adds its own browser layout check for them; keep the helper while any fork surface uses it.
