@@ -90,6 +90,8 @@ import {
   type InboxReplyDraft,
   type InboxPin,
   type InboxPriorityBefore,
+  type InboxPriorityEntry,
+  INBOX_PRIORITY_DEFAULT_LEVEL,
   type InboxSupersededBy,
   type InboxListRow,
   type InboxListRowSuper,
@@ -200,7 +202,7 @@ import { checkInboxPinOrder, checkInboxPinRestore, readInboxPins, writeInboxPins
 import { isInboxArtifactKey, readInboxArtifactPins, writeInboxArtifactPins } from "./artifact-pins";
 import { inboxThreadArtifactRefs, type InboxArtifactPin, type InboxArtifactRef } from "@plannotator/core/inbox-artifact-pins";
 import { readInboxSnoozes, refuseInboxSnoozeUntil, writeInboxSnoozes } from "./snoozes";
-import { checkInboxPriorityRestore, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
+import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, movePriorityEntry, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
 import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
 import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
 import { INBOX_CARD_PR_HINT } from "./cards";
@@ -1927,83 +1929,145 @@ export class InboxStore {
     }
   }
 
-  /** Read priority.json and keep the entries of threads that exist (the same load-time pruning as `loadPins`). */
+  /**
+   * Read priority.json and keep the entries of threads that exist (the same load-time pruning as `loadPins`). A v1
+   * file (before levels) keeps every add, at the default level, in the order the list drew them: newest activity first.
+   */
   private loadPriority(): void {
     const before = this.priorityState;
     const read = readInboxPriority(this.dir);
-    const kept: InboxPriorityState = { threads: read.threads.filter((e) => this.isThreadRoot(e.thread_id)), off: read.off.filter((e) => this.isThreadRoot(e.thread_id)) };
+    const exists = read.threads.filter((e) => this.isThreadRoot(e.thread_id));
+    const lastAt = (threadId: string) => this.threadSummary(threadId)?.last_at ?? "";
+    const threads = read.v1 ? [...exists].sort((a, b) => lastAt(b.thread_id).localeCompare(lastAt(a.thread_id)) || a.thread_id.localeCompare(b.thread_id)) : exists;
+    const kept: InboxPriorityState = { threads, off: read.off.filter((e) => this.isThreadRoot(e.thread_id)) };
     this.priorityState = kept;
-    if (kept.threads.length !== read.threads.length || kept.off.length !== read.off.length) {
+    if (read.v1 || kept.threads.length !== read.threads.length || kept.off.length !== read.off.length) {
       try {
         writeInboxPriority(this.dir, kept);
       } catch {
-        // Best effort: the next load prunes it again.
+        // Best effort: the next load prunes (and orders) it again.
       }
     }
     const gone = (list: readonly { thread_id: string }[], now: readonly { thread_id: string }[]) => list.some((e) => !now.some((k) => k.thread_id === e.thread_id));
     if (gone(before.threads, kept.threads) || gone(before.off, kept.off)) this.priorityChanged();
   }
 
-  /** The person's adds (`threads`) and the asks they took out (`off`). */
+  /** The person's adds (`threads`, in their order: by level, then as they put them) and the asks they took out (`off`). */
   priorities(): Readonly<InboxPriorityState> {
     return this.priorityState;
   }
 
-  private priorityBefore(threadId: string): InboxPriorityBefore {
+  private priorityBefore(threadId: string): Required<InboxPriorityBefore> {
+    const entry = this.priorityState.threads.find((e) => e.thread_id === threadId);
     return {
-      at: this.priorityState.threads.find((e) => e.thread_id === threadId)?.at ?? null,
+      at: entry?.at ?? null,
       off_at: this.priorityState.off.find((e) => e.thread_id === threadId)?.at ?? null,
+      level: entry?.level ?? null,
+      rank: priorityRank(this.priorityState.threads, threadId),
     };
   }
 
-  /** Write one thread's entries as `next` says (null: none); nothing when they are already so. */
-  private commitPriority(threadId: string, next: InboxPriorityBefore): void {
-    const was = this.priorityBefore(threadId);
-    if (was.at === next.at && was.off_at === next.off_at) return;
-    const put = (list: InboxPriorityState["threads"], at: string | null) => [...list.filter((e) => e.thread_id !== threadId), ...(at === null ? [] : [{ thread_id: threadId, at }])];
-    const state: InboxPriorityState = { threads: put(this.priorityState.threads, next.at), off: put(this.priorityState.off, next.off_at) };
+  /** Write the adds as `threads` and the thread's `off` as `offAt` (null: none); nothing when nothing changes. */
+  private commitPriority(threadId: string, threads: InboxPriorityEntry[], offAt: string | null): void {
+    const off = [...this.priorityState.off.filter((e) => e.thread_id !== threadId), ...(offAt === null ? [] : [{ thread_id: threadId, at: offAt }])];
+    const same = (a: readonly InboxPriorityEntry[], b: readonly InboxPriorityEntry[]) => a.length === b.length && a.every((e, i) => e.thread_id === b[i]!.thread_id && e.at === b[i]!.at && e.level === b[i]!.level);
+    if (same(threads, this.priorityState.threads) && this.priorityBefore(threadId).off_at === offAt) return;
+    const state: InboxPriorityState = { threads, off };
     writeInboxPriority(this.dir, state);
     this.priorityState = state;
     this.priorityChanged();
   }
 
-  /**
-   * The person's Add to Priority (`on`) or Remove from Priority. Add writes
-   * their entry (adding an added thread keeps its first time) and drops any
-   * `off`; an archived thread refuses, since the list does not draw it. Remove
-   * drops the entry. Answers the state before, for the Undo. Writes no store line.
-   */
-  setPriority(threadId: string, on: boolean): InboxPriorityBefore {
+  /** The thread's root, or `thread_not_found`. */
+  private priorityRoot(threadId: string): InboxMessage {
     const root = this.messages.get(threadId);
     if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    return root;
+  }
+
+  /** An archived thread takes no add: the list does not draw it. */
+  private refuseArchivedPriority(root: InboxMessage): void {
+    if (root.resolved_at !== null && !this.agentAfterArchive(root.id)) throw new InboxError("thread_resolved", "This thread is archived; unarchive it first.");
+  }
+
+  /**
+   * The person's Add to Priority (`on`) or Remove from Priority. Add writes
+   * their entry at the default level, last in it (adding an added thread keeps
+   * its first time, its level and its place) and drops any `off`; an archived
+   * thread refuses, since the list does not draw it. Remove drops the entry.
+   * Answers the state before, for the Undo. Writes no store line.
+   */
+  setPriority(threadId: string, on: boolean): InboxPriorityBefore {
+    const root = this.priorityRoot(threadId);
     const before = this.priorityBefore(threadId);
+    const threads = this.priorityState.threads;
     if (on) {
-      if (root.resolved_at !== null && !this.agentAfterArchive(threadId)) throw new InboxError("thread_resolved", "This thread is archived; unarchive it first.");
-      this.commitPriority(threadId, { at: before.at ?? this.now().toISOString(), off_at: null });
+      this.refuseArchivedPriority(root);
+      const next = before.at !== null ? threads : putPriority(threads, { thread_id: threadId, at: this.now().toISOString(), level: INBOX_PRIORITY_DEFAULT_LEVEL }, null);
+      this.commitPriority(threadId, next, null);
     } else {
-      this.commitPriority(threadId, { at: null, off_at: before.off_at });
+      this.commitPriority(threadId, threads.filter((e) => e.thread_id !== threadId), before.off_at);
     }
     return before;
   }
 
-  /** Undo: one thread's entries exactly as `value` (a `before`) says. Answers the state it replaced. */
+  /**
+   * The person sets the thread's level: a thread in Priority moves to the end of that level (or stays where it is when
+   * it has that level already); one not in it is added there, as Add to Priority adds it. Answers the state before.
+   */
+  setPriorityLevel(threadId: string, value: unknown): InboxPriorityBefore {
+    const level = checkInboxPriorityLevel(value);
+    const root = this.priorityRoot(threadId);
+    const before = this.priorityBefore(threadId);
+    if (before.level === level) return before;
+    if (before.at === null) this.refuseArchivedPriority(root);
+    this.commitPriority(threadId, putPriority(this.priorityState.threads, { thread_id: threadId, at: before.at ?? this.now().toISOString(), level }, null), before.at === null ? null : before.off_at);
+    return before;
+  }
+
+  /**
+   * The person moves the thread in their order: just before or just after another thread in Priority, taking its
+   * level (`place`). The thread is added when it is not in Priority yet. A place beside a thread not in Priority (it
+   * left meanwhile, in another window) refuses with `priority_place_gone`. Answers the state before.
+   */
+  placePriority(threadId: string, value: unknown): InboxPriorityBefore {
+    const place = checkInboxPriorityPlace(value);
+    const root = this.priorityRoot(threadId);
+    const before = this.priorityBefore(threadId);
+    if (before.at === null) this.refuseArchivedPriority(root);
+    const threads = movePriorityEntry(this.priorityState.threads, { thread_id: threadId, at: before.at ?? this.now().toISOString() }, place);
+    if (!threads) throw new InboxError("priority_place_gone", "That thread is no longer in Priority.", { field: "place" });
+    this.commitPriority(threadId, threads, before.at === null ? null : before.off_at);
+    return before;
+  }
+
+  /**
+   * Undo: one thread's entries exactly as `value` (a `before`) says: its add with its time, at its level and place
+   * there (an Undo with no level, from an older window or the phone: the thread's own level and place when it is in
+   * Priority, else the default level, last). Answers the state it replaced.
+   */
   restorePriority(threadId: string, value: unknown): InboxPriorityBefore {
     const restore = checkInboxPriorityRestore(value);
     if (!this.isThreadRoot(threadId)) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
     const before = this.priorityBefore(threadId);
-    this.commitPriority(threadId, { at: restore.at === null ? null : new Date(restore.at).toISOString(), off_at: restore.off_at === null ? null : new Date(restore.off_at).toISOString() });
+    const iso = (time: string | null) => (time === null ? null : new Date(time).toISOString());
+    const at = iso(restore.at);
+    const rest = this.priorityState.threads.filter((e) => e.thread_id !== threadId);
+    const level = restore.level ?? before.level ?? INBOX_PRIORITY_DEFAULT_LEVEL;
+    const rank = restore.level != null ? (restore.rank ?? null) : before.rank;
+    this.commitPriority(threadId, at === null ? rest : putPriority(this.priorityState.threads, { thread_id: threadId, at, level }, rank), iso(restore.off_at));
     return before;
   }
 
   /**
    * An archive ends the person's add (Archive's Undo in the window writes it
-   * back with its first time). The archive already stands, so a file that
-   * cannot be written never fails it.
+   * back with its first time, level and place). The archive already stands, so
+   * a file that cannot be written never fails it.
    */
   private endPriority(threadId: string): void {
     if (!this.priorityState.threads.some((e) => e.thread_id === threadId)) return;
     try {
-      this.commitPriority(threadId, { at: null, off_at: this.priorityBefore(threadId).off_at });
+      this.commitPriority(threadId, this.priorityState.threads.filter((e) => e.thread_id !== threadId), this.priorityBefore(threadId).off_at);
     } catch {
       // See above.
     }

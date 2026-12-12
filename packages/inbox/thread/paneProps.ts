@@ -10,6 +10,7 @@ import type { ReuseSource } from '../reuse';
 import type { ActionMark } from '../components/ActionChecklist';
 import type { OpenQuestionsDecide } from '../components/OpenQuestions';
 import type { StepsSubscribe } from '../steps/useThreadSteps';
+import type { ThreadPriorityItems } from '../priority';
 import type { TagOption } from '../tags';
 import type { Signal } from '../signal';
 import type { ThreadPullReview } from '../threadPulls/ThreadPulls';
@@ -71,7 +72,7 @@ export interface ThreadPaneProps {
   onArchive?: (archived: boolean) => void;
   pinned?: boolean;
   onPin?: (pinned: boolean) => void | Promise<unknown>;
-  priority?: { on: boolean; onToggle: () => void };
+  priority?: ThreadPriorityItems;
   onSnooze?: (until: string) => void;
   snoozeBlocked?: { name: string; onPress: () => void };
   onUnsnooze?: () => void;

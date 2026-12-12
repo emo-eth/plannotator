@@ -14,6 +14,8 @@
  *  - A row held 500 ms over its middle (60%) opens today's Combine dialog with the carried threads and that one picked
  *    (useListPicks.ts `combineWith`); it never combines by itself. Passing over rows on the way to an edge never arms it,
  *    nor does a row in the list's scroll band.
+ *  - A single Priority row may be reordered on the top or bottom 20% of another Priority row on the same machine.
+ *    The middle 60% stays reserved for Combine; an insertion line marks the resulting place.
  *
  * Several picked rows move together: the picks' own actions (PickBar.tsx `runBulk`), one toast and one Undo. A place
  * that takes none of the carried threads still shows, greyed, its second line saying why, and a drop there changes
@@ -21,11 +23,11 @@
  */
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { inboxRowArchived, type InboxListGroupId, type InboxListRow } from '@plannotator/core/inbox-types';
+import { inboxRowArchived, type InboxListGroupId, type InboxListRow, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
 import { formatCount } from '@plannotator/core/inbox-format';
 import { Icon, type IconName } from '../icons';
 import { offersRowMarkRead, setAsideCount } from '../markRead';
-import { priorityAction } from '../priority';
+import { priorityAction, type PriorityOrder } from '../priority';
 import type { RowMenuAction } from '../rowMenu';
 import { refreshThreadDrag, registerThreadDropTarget, sayThreadDrag, scrollStep, threadDragging, threadDragHit, THREAD_DROP_LAYER, type DropAnswer } from '../threadDrag';
 import { runBulk } from './PickBar';
@@ -48,6 +50,9 @@ export interface DropRules {
   canMarkRead: boolean;
   /** Its machine takes Priority from this one. */
   prioritizes: (row: InboxListRow) => boolean;
+  /** The row is in the drawn Priority group and a drag there reorders it (`PriorityOrder`): the top edge stays away,
+   *  so it does not cover the group's first row. Absent: never. */
+  reorders?: (row: InboxListRow) => boolean;
 }
 
 /** What each edge place answers for the carried rows: the row menu's rules (rowMenu.ts) and the picks' (rowPicks.ts). */
@@ -62,11 +67,13 @@ export function edgePlaces(rows: readonly InboxListRow[], rules: DropRules): Rec
   return {
     priority: priority.length
       ? { answer: 'take', sub: '', rows: priority }
-      : {
-          answer: rows.length ? 'refuse' : null,
-          sub: !first ? '' : first.priority ? 'Already in Priority' : inboxRowArchived(first) ? (many ? 'Unarchive them first' : 'Unarchive it first') : 'Its Inbox keeps no Priority',
-          rows: [],
-        },
+      : !many && first && rules.reorders?.(first)
+        ? { answer: null, sub: '', rows: [] }
+        : {
+            answer: rows.length ? 'refuse' : null,
+            sub: !first ? '' : first.priority ? 'Already in Priority' : inboxRowArchived(first) ? (many ? 'Unarchive them first' : 'Unarchive it first') : 'Its Inbox keeps no Priority',
+            rows: [],
+          },
     quiet: !rules.canMarkRead
       ? { answer: null, sub: '', rows: [] }
       : read.length
@@ -140,6 +147,8 @@ export interface ListDropsProps {
   sectionOf?: (threadId: string) => InboxListGroupId | null;
   canMarkRead: boolean;
   prioritizesOf?: (row: InboxListRow) => boolean;
+  /** Priority's drawn order and its place write: a row in Priority dragged over another one there moves next to it. */
+  priorityOrder?: PriorityOrder;
   /** The row menu's actions (App.tsx `rowAction`): one row's drop runs exactly what its menu item runs. Mark read
    *  resolves false when its set-aside warning was cancelled. */
   onAction: (row: InboxListRow, action: RowMenuAction) => unknown;
@@ -177,7 +186,13 @@ export function ListDrops(props: ListDropsProps) {
     if (props.off) return;
     const rules = (): DropRules => {
       const { sectionOf, canMarkRead, prioritizesOf } = live.current;
-      return { drawn: (row) => sectionOf?.(row.thread_id) ?? null, canMarkRead, prioritizes: (row) => prioritizesOf?.(row) ?? true };
+      const order = live.current.priorityOrder;
+      return {
+        drawn: (row) => sectionOf?.(row.thread_id) ?? null,
+        canMarkRead,
+        prioritizes: (row) => prioritizesOf?.(row) ?? true,
+        reorders: (row) => !!order && order.rows.length > 1 && order.takes(row) && order.rows.some((r) => r.thread_id === row.thread_id),
+      };
     };
     const rowsOf = (ids: readonly string[]) => ids.flatMap((id) => live.current.rowOf(id) ?? []);
     // One answer per drag: the carried ids are the same array from pick-up to drop.
@@ -234,7 +249,7 @@ export function ListDrops(props: ListDropsProps) {
   if (props.off) return null;
   const help = (
     <span id={THREAD_DRAG_HELP_ID} className="ib-sr">
-      {dragHelp(props.canMarkRead, props.picks?.combineWith !== undefined)}
+      {dragHelp(props.canMarkRead, props.picks?.combineWith !== undefined)}{props.priorityOrder && props.priorityOrder.rows.length > 0 ? ' In Priority, drag a thread to reorder it.' : ''}
     </span>
   );
   if (!shown) return help;
@@ -309,6 +324,36 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
   /** The row a drop at the pointer lands on (`takesAt`'s answer), kept past the drag's end: the engine ends it (`over`
    * null, `show` null) before it hands over the drop. */
   let landed: string | null = null;
+  let insertion: HTMLElement | null = null;
+  let place: InboxPriorityPlace | null = null;
+  let landedMove: { row: InboxListRow; place: InboxPriorityPlace } | null = null;
+  const clearInsertion = () => {
+    insertion?.removeAttribute('data-priority-insert');
+    insertion = null;
+    place = null;
+  };
+  const reorder = (point: { x: number; y: number }) => {
+    const list = live.current.body.current;
+    const config = live.current.priorityOrder;
+    if (!list || !config || carried?.length !== 1) return null;
+    const source = config.rows.find((r) => r.thread_id === carried![0]);
+    const sourceEl = list.querySelector<HTMLElement>(`[data-thread-id="${CSS.escape(carried[0])}"]`);
+    const el = rowAt(list, threadDragHit(point.x, point.y));
+    const id = el?.getAttribute('data-thread-id');
+    const target = config.rows.find((r) => r.thread_id === id);
+    if (!source || !target || !el || source === target || !config.takes(source) || !config.takes(target) || (source.machine ?? null) !== (target.machine ?? null)) return null;
+    if (sourceEl?.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority' || el.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority') return null;
+    const box = el.getBoundingClientRect();
+    if (!box.height) return null;
+    const fraction = (point.y - box.top) / box.height;
+    const side = fraction <= COMBINE_MIDDLE ? 'before' : fraction >= 1 - COMBINE_MIDDLE ? 'after' : null;
+    if (!side || fraction < 0 || fraction > 1) return null;
+    const same = config.rows.filter((r) => (r.machine ?? null) === (source.machine ?? null));
+    const from = same.findIndex((r) => r.thread_id === source.thread_id);
+    const to = same.findIndex((r) => r.thread_id === target.thread_id);
+    if ((side === 'before' && from === to - 1) || (side === 'after' && from === to + 1)) return null;
+    return { el, source, target, side, place: side === 'before' ? { before: target.thread_id } : { after: target.thread_id } } as const;
+  };
   const clear = () => {
     if (timer) clearTimeout(timer);
     timer = null;
@@ -362,15 +407,34 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
   return registerThreadDropTarget({
     element: () => live.current.body.current,
     layer: THREAD_DROP_LAYER.list,
-    what: 'Combine',
-    accepts: (ids) => (live.current.picks?.combineWith && ids.every(combinable) ? 'take' : null),
+    get what() { return place && insertion ? `Move ${'before' in place ? 'before' : 'after'} ${(insertion.querySelector('.ib-title') ?? insertion.querySelector('.ib-subj'))?.textContent?.trim() || 'this thread'}` : 'Combine'; },
+    accepts: (ids) => {
+      const source = ids.length === 1 ? live.current.rowOf(ids[0]) : null;
+      return (live.current.picks?.combineWith && ids.every(combinable)) || (source && live.current.priorityOrder?.takes(source)) ? 'take' : null;
+    },
     show: (answer, ids) => {
       if (answer) landed = null;
+      if (answer) landedMove = null;
+      clearInsertion();
       clear();
       carried = answer ? ids : null;
     },
     over: (point) => {
       last = point;
+      const move = point ? reorder(point) : null;
+      if (move) {
+        clear();
+        if (insertion !== move.el || !place || ('before' in place) !== (move.side === 'before')) {
+          clearInsertion();
+          insertion = move.el;
+          place = move.place;
+          insertion.setAttribute('data-priority-insert', move.side);
+          const title = (insertion.querySelector('.ib-title') ?? insertion.querySelector('.ib-subj'))?.textContent?.trim() || 'this thread';
+          sayThreadDrag(`Let go to move ${move.side} ${title}.`);
+        }
+        return;
+      }
+      clearInsertion();
       const next = point ? candidate(point) : null;
       if (next === row) return;
       clear();
@@ -391,10 +455,19 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
       }, COMBINE_DWELL_MS);
     },
     takesAt: (point) => {
+      const move = reorder(point);
+      landedMove = move ? { row: move.source, place: move.place } : null;
+      if (landedMove) return true;
       landed = armed && row && candidate(point) === row ? row.getAttribute('data-thread-id') : null;
       return landed !== null;
     },
     drop: (ids) => {
+      if (landedMove) {
+        const move = landedMove;
+        landedMove = null;
+        live.current.priorityOrder?.move(move.row, move.place);
+        return;
+      }
       const onto = landed;
       landed = null;
       const combine = live.current.picks?.combineWith;

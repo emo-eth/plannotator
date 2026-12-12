@@ -13417,6 +13417,9 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
 }
 .ib-tcomb { position: absolute; z-index: 15; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--primary); font-size: var(--ib-fs-12-5, 12.5px); font-weight: 550; white-space: nowrap; overflow: hidden; }
 .ib-tcomb[data-end] { justify-content: flex-end; }
+/* The insertion mark sits on the row edge without moving anything under the pointer. */
+.ib-lbody [data-priority-insert] { box-shadow: inset 0 2px var(--primary); }
+.ib-lbody [data-priority-insert="after"] { box-shadow: inset 0 -2px var(--primary); }
 /* The empty thread panel while a row is carried (EmptyThreadPanel.tsx): the pane drop zone's tint, stronger under the
    pointer, and "Open here" in the reply box's drop label. */
 .ib-pempty[data-thread-drop="target"] { background-image: linear-gradient(color-mix(in oklch, var(--primary) 6%, transparent), color-mix(in oklch, var(--primary) 6%, transparent)); }
@@ -13503,3 +13506,13 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
 .ib-apv-err { flex-shrink: 1; min-width: 0; color: var(--destructive); font-size: var(--ib-fs-12, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pn-inbox .ib-apv-phone { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--success); color: var(--success-foreground, #fff); font-size: var(--ib-fs-15, 15px); font-weight: 500; }
 .pn-inbox .ib-apv-phone:disabled { opacity: 0.6; }
+/* Priority levels: a row in Priority leads its title with its level ("P1"), the menus' level items carry
+   the same chip. P0 in the destructive hue, P1 in the warning hue, P2 and P3 quiet, so the most urgent stand out. */
+.ib-plevel { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ib-fs-10-5, 10.5px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.02em; color: var(--muted-foreground); background: var(--ib-fill); }
+.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklch, var(--destructive) 16%, transparent); }
+.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklch, var(--warning) 18%, transparent); }
+.ib-plevel[data-priority-level="3"] { opacity: 0.75; }
+.ib-lm-tt[data-take="level"] { gap: 6px; }
+.ib-mrow .ib-lm-tt[data-take="level"] > .ib-plevel, .ib-nrow .ib-l2 > .ib-lm-tt[data-take="level"] > .ib-plevel { margin-top: 1px; }
+.ib-pmi > .ib-plevel { margin-right: 2px; }
+.ib-zsub > .ib-plevel { margin-right: 4px; }

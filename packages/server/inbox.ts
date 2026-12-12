@@ -117,6 +117,7 @@ import {
   type InboxLine,
   type InboxAgentsGroup,
   type InboxListRow,
+  type InboxPriorityLevel,
   type InboxMessage,
   type InboxSentFrom,
   type InboxProject,
@@ -1072,8 +1073,9 @@ const ERROR_STATUS: Record<string, number> = {
   // Snoozes (packages/shared/inbox/snoozes.ts): a time gone by, and a file from a newer Plannotator.
   snooze_past: 409,
   snoozes_newer: 409,
-  // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts).
+  // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts), and a move beside a thread that left Priority.
   priority_newer: 409,
+  priority_place_gone: 409,
   // Attachments and annotations (step 2).
   attachment_not_found: 404,
   attachment_missing: 404,
@@ -2467,11 +2469,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     // One pass over the store feeds both the folders' counts and the sections.
     // `pinned_at`, `snoozed` and `priority` (additive) on the window's and the phone's rows only: never on anything an agent reads.
     const pinnedAt = new Map(store.pins().map((pin) => [pin.thread_id, pin.pinned_at]));
-    const addedAt = new Map(store.priorities().threads.map((entry) => [entry.thread_id, entry.at]));
+    // Each add with its level and its place in that level (the person's order: shared/inbox/priority.ts).
+    const added = new Map<string, { at: string; level: InboxPriorityLevel; rank: number }>();
+    const levelCounts = [0, 0, 0, 0];
+    for (const entry of store.priorities().threads) added.set(entry.thread_id, { at: entry.at, level: entry.level, rank: levelCounts[entry.level]!++ });
     // Every row of this Inbox carries the key: it is how a window knows this Inbox keeps priority.
     const withPriority = (row: InboxListRow): InboxListRow => {
-      const at = addedAt.get(row.thread_id);
-      return { ...row, priority: at !== undefined && !inboxRowArchived(row) ? { person: true, at, ask: null } : null };
+      const add = added.get(row.thread_id);
+      return { ...row, priority: add !== undefined && !inboxRowArchived(row) ? { person: true, at: add.at, ask: null, level: add.level, rank: add.rank } : null };
     };
     // Launched threads (only while launch is on): "Starting" / "Working", and a session blocked on a prompt in Stopped on you.
     // Resolved once per list: off, it is the identity and no row costs anything. Only this Inbox's own rows: a linked

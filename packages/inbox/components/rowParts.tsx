@@ -22,7 +22,8 @@ import { ListAgentFacesScope } from '../agents/listFaces';
 import { ListOhMyPiScope } from '../agents/ohMyPiMark';
 import { AuthorMark, Icon } from '../icons';
 import { canMarkUnread, offersRowMarkRead } from '../markRead';
-import { inboxHasUnsent, inboxRowArchived } from '@plannotator/core/inbox-types';
+import { inboxHasUnsent, inboxRowArchived, inboxRowInPriority } from '@plannotator/core/inbox-types';
+import { PriorityLevelChip } from './PriorityLevelMenu';
 import { rowLabel, ScheduledBadge } from '../scheduled/rowLook';
 import { DraftLabel, rowUnsent, unsentWords } from './DraftLabel';
 import { rowTimeIso, rowWait } from '../rowDelivery';
@@ -212,7 +213,8 @@ export function titleOf(row: InboxListRow): string {
  * "inbox-list-options") in the thread chip's pill (`.ib-key`, the open thread's pill), at the title's own size and
  * cut to one line. `className` is the shape's title class (`ib-title`, `ib-m2`). `tip`: a title that can be cut
  * (a wide row's, one in its pill, or one on a compact row's line 1) shows its whole text in a tooltip while it is
- * cut (`ClipText`).
+ * cut (`ClipText`). A row drawn in Priority with a level leads with it ("P1"), in the wrapper a letter mark
+ * takes (`.ib-lm-tt`), so each row shape lays it out as it does a title with a mark.
  */
 export function RowTitle({ row, className, pill, tip = false }: { row: InboxListRow; className: string; pill: boolean; tip?: boolean }) {
   const cls = pill ? `ib-keyt ${className}` : className;
@@ -223,8 +225,15 @@ export function RowTitle({ row, className, pill, tip = false }: { row: InboxList
       {titleOf(row)}
     </span>
   );
-  const out = pill ? <span className="ib-key ib-rowkey">{title}</span> : title;
-  return <TitleMark row={row}>{out}</TitleMark>;
+  const out = <TitleMark row={row}>{pill ? <span className="ib-key ib-rowkey">{title}</span> : title}</TitleMark>;
+  const level = inboxRowInPriority(row) ? row.priority?.level : undefined;
+  if (level === undefined) return out;
+  return (
+    <span className="ib-lm-tt" data-take="level">
+      <PriorityLevelChip level={level} />
+      {out}
+    </span>
+  );
 }
 
 /** Letter marks (letterMarks.tsx), style "Inline": a 20 px tile before the title; style "Dot": the thread's hue alone. */

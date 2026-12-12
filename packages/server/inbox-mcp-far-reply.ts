@@ -51,6 +51,8 @@ export interface FarReplyDeps {
   /** Whether that computer's list says it takes an agent's answer (mark `tag-across`); null while this Inbox holds no list of it. */
   takes: (machine: string) => boolean | null;
   answersInReply?: (machine: string) => boolean;
+  /** Whether that computer's send_message takes a Priority level (mark `priority-levels`); an older one takes a boolean only. */
+  priorityLevels?: (machine: string) => boolean;
   holdWrite: (machine: string, route: string, body: Record<string, unknown>, thread: string | null, waitMs: number, own?: { notify?: boolean; files?: readonly OutboxFile[] }) => Promise<OutboxEntry | null> | null;
   /** A held write of this Inbox's own, by its key (null: never held). */
   heldWrite: (key: string) => OutboxEntry | null;
@@ -113,6 +115,7 @@ export function farReplyDeps(machines: FarReplyMachines, wakes: { placeOf: (id: 
       return link.list ? link.list.marks.includes(TAG_ACROSS_MARK) : null;
     },
     answersInReply: (machine) => peer(machine)?.list?.marks.includes(ANSWERED_IN_REPLY_MARK) ?? false,
+    priorityLevels: (machine) => peer(machine)?.list?.marks.includes("priority-levels") ?? false,
     holdWrite: machines.holdWrite,
     heldWrite: machines.heldWrite,
     dismissHeld: machines.dismissHeld,
@@ -203,6 +206,8 @@ export async function farAgentReply(
     const { answered_in_reply: _answered, ...without } = input;
     input = without as typeof input;
   }
+  // An agent's first level for a computer whose send_message takes a boolean only: sent as `true`, so the send lands.
+  if (typeof input.priority === "number" && !(was ? typeof was.priority === "number" : deps.priorityLevels?.(place.machine))) input = { ...input, priority: true };
   if (before && !sameInboxSend(farCall(was ?? {}), farCall({ ...input, body: pictures.body, reply_to: replyTo }))) {
     throw new InboxError("idempotency_key_reused", "This idempotency_key was already used for a different message.");
   }

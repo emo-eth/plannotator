@@ -2766,21 +2766,79 @@ export interface InboxRowPriority {
   /** When the person added it. */
   at: string;
   ask: null;
+  /** Its level (`INBOX_PRIORITY_LEVELS`). Absent from an older Inbox, which keeps one level: read it as the default. */
+  level?: InboxPriorityLevel;
+  /**
+   * Its place within its level, 0 first: the person's order. The Priority group draws by `level`, then `rank`. Absent
+   * from an older Inbox, whose rows draw after the ranked ones of their level, newest activity first.
+   */
+  rank?: number;
 }
 
-/** The person's adds to Priority, one per thread, kept in `inbox/priority.json` outside the event log. */
+/** A Priority level: 0 is the most urgent. */
+export type InboxPriorityLevel = 0 | 1 | 2 | 3;
+
+/** The levels, most urgent first: the short name a row shows and the word the menus add. */
+export const INBOX_PRIORITY_LEVELS: readonly { level: InboxPriorityLevel; short: string; name: string }[] = [
+  { level: 0, short: "P0", name: "Urgent" },
+  { level: 1, short: "P1", name: "High" },
+  { level: 2, short: "P2", name: "Normal" },
+  { level: 3, short: "P3", name: "Low" },
+];
+
+/** The level a plain Add to Priority gives (the menu's item, a drop on Priority, an agent's `priority: true`), and a thread kept before levels. */
+export const INBOX_PRIORITY_DEFAULT_LEVEL: InboxPriorityLevel = 1;
+
+export function isInboxPriorityLevel(value: unknown): value is InboxPriorityLevel {
+  return value === 0 || value === 1 || value === 2 || value === 3;
+}
+
+/**
+ * The person's adds to Priority, one per thread, kept in `inbox/priority.json` outside the event log. The list is the
+ * person's order: sorted by `level`, and within a level in the order the person put them (shared/inbox/priority.ts).
+ */
 export interface InboxPriorityEntry {
+  thread_id: string;
+  at: string;
+  level: InboxPriorityLevel;
+}
+
+/** A thread where the person took an agent's ask out of Priority, and when. */
+export interface InboxPriorityOff {
   thread_id: string;
   at: string;
 }
 
 /**
  * What the priority route answers, and what its Undo writes back: the person's add (`at`) and the time they took an
- * agent's ask out (`off_at`) as they were before the write, null meaning none.
+ * agent's ask out (`off_at`) as they were before the write, null meaning none; with the add, its `level` and `rank`.
+ * An Undo that sends no level or rank (an older window, the phone) keeps the thread's own, or puts it back at the
+ * default level, last in it.
  */
 export interface InboxPriorityBefore {
   at: string | null;
   off_at: string | null;
+  level?: InboxPriorityLevel | null;
+  rank?: number | null;
+}
+
+/**
+ * Where a write puts a thread in the person's order: just before or just after another thread in their Priority,
+ * taking that thread's level. Move up and Move down are each one of these (the window picks the row drawn next to it),
+ * so the same write sent twice (a linked machine's held forward) lands once.
+ */
+export type InboxPriorityPlace = { before: string } | { after: string };
+
+/**
+ * The Priority group's order: the more urgent level first, then the person's order within it (`rank`; a row from an
+ * older Inbox, with none, after the ranked ones, newest activity first), then the thread id. A row from an older
+ * Inbox reads as the default level. A total order: two rows never tie.
+ */
+export function inboxPriorityOrder(left: Pick<InboxListRow, "priority" | "last_at" | "thread_id">, right: Pick<InboxListRow, "priority" | "last_at" | "thread_id">): number {
+  const level = (row: Pick<InboxListRow, "priority">) => row.priority?.level ?? INBOX_PRIORITY_DEFAULT_LEVEL;
+  const rank = (row: Pick<InboxListRow, "priority">) => row.priority?.rank ?? Number.MAX_SAFE_INTEGER;
+  const unranked = left.priority?.rank === undefined && right.priority?.rank === undefined;
+  return level(left) - level(right) || rank(left) - rank(right) || (unranked ? right.last_at.localeCompare(left.last_at) : 0) || left.thread_id.localeCompare(right.thread_id);
 }
 
 export const INBOX_PRIORITY_GROUP = { id: "priority", label: "Priority" } as const;
@@ -4092,10 +4150,13 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * the entry on the real Pi at 19,281 bytes (5.3% over 18,316). The Board entry is not measured (it needs a live
  * Inbox): the same +965 on 20,291, 21,256. Tokens scaled at each entry's own bytes per token as before (3.72, 3.66),
  * rounded to the nearest 10: 5,180 and 5,810.
+ * send_message's `priority` taking a level (0 to 3) as well as true/false: +182 bytes, re-measured on the entry as the
+ * tool builds it from the bundled default list (Pi's request shape): 19,281 → 19,463, Board on 21,256 → 21,438.
+ * Tokens scaled at each entry's own bytes per token as before, rounded to the nearest 10: 5,230 and 5,860.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 19281, tokens: 5180 };
+const INBOX_TOOL_COST_NOW = { bytes: 19463, tokens: 5230 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 21256, tokens: 5810 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 21438, tokens: 5860 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,
@@ -4337,6 +4398,9 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `unread-ends-read`: its `threads/:id/mark-unread` ends a Mark read too (the owner, 2026-12-01) and takes `undo` and
  * `look_only`. To a machine without it a window sends `unread` first, then `mark-unread`, and undoes with a look and
  * a Mark read (packages/inbox/undoMarkUnread.ts).
+ * `priority-levels`: its `threads/:id/priority` takes `level` and `place` (P0 to P3 and the person's order, shared
+ * inbox/priority.ts), and its rows carry `priority.level` and `priority.rank`. A window offers Priority level and Move
+ * up/down on its threads only with it; a machine without it keeps one level.
  * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
  * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
  * `cards-move`: its door takes `cards/move`, select mode's bulk move (every one or none). To a machine without it the
@@ -4344,7 +4408,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `plan-decisions`: its reply route takes a plan card's switched key decisions (`plan.decisions`). A press carrying a
  * switch to a machine without it is refused here, nothing sent (server inbox-plan-decisions-far.ts).
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "agent-rename", "cards-move", "plan-decisions"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";

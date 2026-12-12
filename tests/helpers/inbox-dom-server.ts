@@ -17,6 +17,9 @@
  * you looked"), oldest first in `news`. A JSON line on stdin,
  * `{ "send": { project, session, body, reply_to? } }`, is an agent writing
  * while a test runs; the server answers `{ "sent": <message id> }` on stdout.
+ * `{ "mcpSend": { reply_to, session, body, priority? } }` is that agent calling
+ * send_message through the Inbox's own MCP; the server answers `{ "mcpSent":
+ * <its structured result> }`.
  * `{ "deliver": { session } }` is that session's connection delivering every
  * reply waiting for it (the bridge's `delivered`); the server answers
  * `{ "delivered": [<reply id>] }`. `{ "read": { thread, session } }` is that
@@ -797,6 +800,7 @@ void (async () => {
       send?: { project: string; session: string; body: string; reply_to?: string; supersedes?: string[]; host?: string };
       deliver?: { session: string };
       read?: { thread: string; session: string };
+      mcpSend?: { reply_to: string; session: string; body: string; priority?: boolean | number };
       poll?: { session: string; body: Record<string, unknown> };
       first?: { root: string; session: string; body: string };
       card?: { project: string; session: string; title: string; say?: string; thread?: string };
@@ -830,6 +834,16 @@ void (async () => {
         threads: command.card.thread ? [command.card.thread] : [],
       });
       process.stdout.write(`${JSON.stringify({ carded: made.card.id })}\n`);
+      continue;
+    }
+    if (command.mcpSend) {
+      // An agent's send_message through the Inbox's own MCP (a real MCP client), with its send_message fields.
+      const client = new Client({ name: "inbox-dom-server", version: "1.0.0" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
+      const { session, ...fields } = command.mcpSend;
+      const result = (await client.callTool({ name: "send_message", arguments: { ...fields, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code" } })) as { structuredContent?: unknown };
+      await client.close();
+      process.stdout.write(`${JSON.stringify({ mcpSent: result.structuredContent ?? null })}\n`);
       continue;
     }
     if (command.read) {
