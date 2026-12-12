@@ -91,7 +91,7 @@ for (const scheme of ['light', 'dark'] as const)
 
     await toast(page).locator('[data-toast-undo]').click();
     await expect(group(page, 'priority')).toHaveCount(0);
-    await expect(group(page, 'waiting').locator(`[data-thread-id="${world.ask}"]`)).toBeVisible();
+    await expect(group(page, 'needs').locator(`[data-thread-id="${world.ask}"]`)).toBeVisible();
     expect(await priorityOnServer(page, world.ask)).toBeNull();
 
     // Add again, then Remove: the toast names where the row went back to; Undo keeps the add's first time.
@@ -103,8 +103,8 @@ for (const scheme of ['light', 'dark'] as const)
     await expect(menu(page).getByRole('menuitem', { name: 'Remove from Priority' })).toBeVisible();
     await menu(page).locator('[data-row-action="priority-remove"]').click();
     await expect(toast(page)).toContainText('Removed from Priority');
-    await expect(toast(page)).toContainText('Back in Waiting on you');
-    await expect(group(page, 'waiting').locator(`[data-thread-id="${world.ask}"]`)).toBeVisible();
+    await expect(toast(page)).toContainText('Back in Needs you');
+    await expect(group(page, 'needs').locator(`[data-thread-id="${world.ask}"]`)).toBeVisible();
     await page.screenshot({ path: join(shots, `desktop-${scheme}-removed.png`) });
     await toast(page).locator('[data-toast-undo]').click();
     await expect(group(page, 'priority').locator(`[data-thread-id="${world.ask}"]`)).toBeVisible();
@@ -122,6 +122,11 @@ test('desktop: drag within Priority, Undo, and keep the order across reload', as
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.goto(world.url);
+  // Headless Chromium's "blocks notifications" line arrives late and pushes every row down: hide it before any row is measured.
+  const ask = page.locator('[data-notification-ask]');
+  await expect(ask).toBeVisible();
+  await ask.getByRole('button', { name: 'Hide' }).click();
+  await expect(ask).toHaveCount(0);
   for (const id of [world.ask, world.news[0]]) {
     await expect(row(page, id)).toBeVisible();
     await row(page, id).click({ button: 'right' });

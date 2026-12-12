@@ -28,6 +28,7 @@ const { ListFilterEmpty, RecentViewEmpty, clearedFrom } = (hasDom ? await import
 const { SidebarProvider } = (hasDom ? await import('./shell/sidebar') : {}) as typeof import('./shell/sidebar');
 const { listGroups } = await import('./held');
 const { resetListFilterForTests } = await import('./listFilter');
+const { LIFECYCLE_TAB_COOKIE } = await import('./lifecycleView');
 const { resetRecentViewForTests } = await import('./listRecentView');
 const { resetSentViewForTests, showSentView, leaveSentView } = await import('./listSentView');
 const { ROWS_COOKIE, resetListLookForTests } = await import('./listLook');
@@ -92,6 +93,7 @@ let latest: ListModel = SENT;
 beforeEach(() => {
   setSystemTime(NOW);
   stored.clear();
+  stored.set(LIFECYCLE_TAB_COOKIE, 'all'); // the state tabs (lifecycleView.ts): these rows have nothing waiting on the person, so Needs you would hide them
   setStorageBackend({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v), removeItem: (k) => void stored.delete(k) });
   resetListFilterForTests();
   resetRecentViewForTests();
@@ -252,7 +254,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
 
   test('one list, newest send first, only threads the person sent in; each row shows their last message and when they sent it', async () => {
     draw();
-    expect(bands()).toEqual(['waiting', 'sent']);
+    expect(bands()).toEqual(['needs', 'sent']);
     expect(previewIn('t-harbor')).toBe('Agent words in t-harbor');
     await turnOn();
     expect(bands()).toEqual([]);
@@ -283,7 +285,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
     await turnOn();
     await act(async () => done().click());
     expect(sentBar()).toBeNull();
-    expect(bands()).toEqual(['waiting', 'sent']);
+    expect(bands()).toEqual(['needs', 'sent']);
     expect(rowIds()).toEqual(['t-harbor', 't-fern', 't-ledger', 't-quill']);
     expect(previewIn('t-harbor')).toBe('Agent words in t-harbor');
     expectFocusOn(funnel(), 'the funnel');
@@ -366,7 +368,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
       draw(route);
       await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
       expect(sentBar()).toBeNull();
-      expect(bands()).toEqual(['waiting', 'sent']);
+      expect(bands()).toEqual(['needs', 'sent']);
     } finally {
       window.removeEventListener('keydown', rung);
     }

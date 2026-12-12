@@ -1,6 +1,6 @@
 /**
- * Re-ask all on the window's own InboxList (markAllRead.ts `bandMenuOf`): a band of open questions (Holding up work,
- * Waiting on you, Stopped on you) has "Re-ask all" in its menu, after Mark all as read and Archive all, and it hands
+ * Re-ask all on the window's own InboxList (markAllRead.ts `bandMenuOf`): a band of open questions (Needs you: Stopped on you,
+ * Holding up work, Waiting on you) has "Re-ask all" in its menu, after Mark all as read and Archive all, and it hands
  * bulkWrites.ts `reaskAll` only that band's rows with a question open that were not asked again already; any other
  * band has no such item. On a phone the held band's sheet has it too.
  *
@@ -62,8 +62,7 @@ function row(id: string, section: InboxListRow['section'], over: Partial<InboxLi
 }
 
 const SECTIONS: InboxListSection[] = [
-  { id: 'holding', label: 'Holding up work', threads: [row('h1', 'holding'), row('h2', 'holding', { reask_pending: true })] },
-  { id: 'waiting', label: 'Waiting on you', threads: [row('w1', 'waiting')] },
+  { id: 'needs', label: 'Needs you', threads: [row('h1', 'holding'), row('h2', 'holding', { reask_pending: true }), row('w1', 'waiting')] },
   { id: 'new', label: 'New since you looked', threads: [row('n1', 'new', { questions: qs(0), unseen: 1 })] },
 ];
 
@@ -98,23 +97,16 @@ async function rightClick(el: Element) {
   act(() => void el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 200, clientY: 20 })));
   await settle();
 }
-async function closeMenu() {
-  act(() => void (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-  await settle();
-}
 
 test.skipIf(!hasDom)('a band of open questions has Re-ask all, last; it takes only the rows with a question open not asked again; another band has none', async () => {
   if (!hasDom) return;
   calls.length = 0;
   draw();
-  await rightClick(band('holding'));
+  await rightClick(band('needs'));
   expect(bandItems().at(-1)).toBe('Re-ask all');
   act(() => bandMenu()!.querySelector<HTMLElement>('[data-band-action="reask"]')!.click());
   await settle();
-  expect(calls).toEqual([['h1']]);
-  await rightClick(band('waiting'));
-  expect(bandItems()).toContain('Re-ask all');
-  await closeMenu();
+  expect(calls).toEqual([['h1', 'w1']]);
   await rightClick(band('new'));
   expect(bandItems()).not.toContain('Re-ask all');
 });
@@ -122,7 +114,7 @@ test.skipIf(!hasDom)('a band of open questions has Re-ask all, last; it takes on
 test.skipIf(!hasDom)('a finger held on a band of open questions: its sheet has Re-ask all', async () => {
   if (!hasDom) return;
   draw(true);
-  const target = band('waiting');
+  const target = band('needs');
   const point = { identifier: 1, clientX: 40, clientY: 20, pageX: 40, pageY: 20, target };
   const start = new Event('touchstart', { bubbles: true, cancelable: true });
   Object.defineProperty(start, 'touches', { value: [point] });

@@ -654,7 +654,7 @@ describe("a cloud agent names projects the Inbox has, and checks no address on t
     expect(seen).toEqual([]);
     const on = contentWorld({}, answer, true);
     expect(on.error(await on.call("route", swarm))).toBeNull();
-    expect(on.error(await on.call("route", { method: "GET", path: "/api/inbox/nowhere" }))).toContain("canvas, swarm and export-decisions");
+    expect(on.error(await on.call("route", { method: "GET", path: "/api/inbox/nowhere" }))).toContain("canvas, swarm, state and export-decisions");
     expect(seen).toEqual(["POST /api/inbox/swarm"]);
   });
 });
@@ -680,6 +680,7 @@ const DOOR_ACTIONS: Record<string, { paths: boolean; localhost: boolean; exec: b
   snooze_thread: { paths: false, localhost: false, exec: false, places: [] },
   rename_thread: { paths: false, localhost: false, exec: false, places: [] },
   move_thread: { paths: false, localhost: false, exec: false, places: [] },
+  thread_state: { paths: false, localhost: false, exec: false, places: [] },
   thread_pulls: { paths: false, localhost: false, exec: false, places: ["project_path"] },
   get_guide_brief: { paths: false, localhost: false, exec: false, places: [] },
   search: { paths: false, localhost: false, exec: false, places: ["project_path"] },
@@ -702,6 +703,9 @@ const DOOR_ROUTES = [
   "GET ^\\/api\\/inbox\\/capability$",
   "POST ^\\/api\\/inbox\\/canvas\\/agent$",
   "POST ^\\/api\\/inbox\\/swarm$",
+  "GET ^/api/inbox/threads/[A-Za-z0-9_-]{1,80}/lifecycle$",
+  "POST ^/api/inbox/threads/[A-Za-z0-9_-]{1,80}/lifecycle$",
+  "GET ^\\/api\\/inbox\\/lifecycle(\\?[A-Za-z0-9_=&%.,+/-]*)?$",
 ];
 const PLACE = /path|folder|file|attach|dir|cwd|root|url|cmd|command/i;
 

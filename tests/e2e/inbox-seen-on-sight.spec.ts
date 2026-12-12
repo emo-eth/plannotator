@@ -334,7 +334,7 @@ test('desktop, closed before seeing it: the row settles unread in Waiting; close
     expect(await noticeText(page)).not.toContain('billing-unseen');
     await page.keyboard.press('Escape');
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe('waiting');
+    await expect.poll(() => sectionOf(page, unseen)).toBe('needs');
     expect(await isBold(page, unseen)).toBe(true);
     expect((await storeRow(unseen)).unseen).toBe(1);
     expect(await noticeText(page)).not.toContain('billing-unseen');
@@ -387,7 +387,7 @@ test('phone (WebKit, iPhone 15): seen on sight with the same rule; Back shows it
     await expect(page.locator('[data-new-pill]')).toHaveText('1 new');
     await page.locator('section.ib-pane [data-phone-back]').click();
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe('waiting');
+    await expect.poll(() => sectionOf(page, unseen)).toBe('needs');
     expect(await isBold(page, unseen)).toBe(true);
     await shot(page, '09-phone-back-unseen-waiting');
   } finally {

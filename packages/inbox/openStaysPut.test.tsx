@@ -31,6 +31,7 @@ import { rowInSlot, SETTLE_AFTER_SIDEBAR_MS, SETTLE_BEAT_MS, SHOW_LIT_AFTER_SLID
 import { resetListGroupsForTests } from './listGroups';
 import { hover } from './testing/tooltip';
 import { expectFocusOn } from '../../tests/helpers/focus';
+import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
@@ -570,7 +571,7 @@ test.skipIf(!hasDom)('Mark read inside an open thread: the toast says the row wi
   expect(document.querySelector('[data-inbox-toast]')!.textContent).toContain('Moves to Quiet');
   // Unlike a seen update held in New (below), this one is written: its question closes on the server.
   expect(posted).toContain(`/api/inbox/threads/${asked}/read`);
-  expect(sectionOfRow(el, asked)).toBe('waiting');
+  expect(sectionOfRow(el, asked)).toBe('needs');
   closeThread();
   await wait(SETTLE_BEAT_MS + 60);
   await until(() => rowOf(el, asked) === null, 'the settle');

@@ -420,7 +420,7 @@ for (const layout of [
       await expect.poll(() => serverRow(first)).toEqual({ section: 'holding', unseen: 0 });
       await back(page);
       // Where its open questions put it: Holding up work, as the server says; not folded away in Quiet.
-      expect(await sectionOf(page, first)).toBe('holding');
+      expect(await sectionOf(page, first)).toBe('needs');
       // The stacked window's mouse Back hands focus to the row (#1866), which keeps it as the row moves; a phone's tap hands none.
       if (layout.key === 'stackedAsks') expect(await focused(page)).toBe(first);
       else expect(await focused(page)).not.toBe(first);
@@ -487,7 +487,7 @@ test('stacked window (Chromium, 900 px): questions that arrive while the thread 
     await page.waitForTimeout(BEAT_MS + 300);
     // Where its open questions put it, as the server says; not left drawn in Quiet. Focus moved with the row
     // (redrawn in Holding up work), never dropped to the page.
-    expect(await sectionOf(page, first)).toBe('holding');
+    expect(await sectionOf(page, first)).toBe('needs');
     expect(await focused(page)).toBe(first);
     await shot(page, '09-stackedSeen-arrival-while-open-after-back');
   } finally {
@@ -523,7 +523,7 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
     await page.locator('section.ib-pane [data-stack-back]').click();
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
     await page.waitForTimeout(BEAT_MS + 300);
-    expect(await sectionOf(page, first)).toBe('holding');
+    expect(await sectionOf(page, first)).toBe('needs');
     // A mouse Back in a stacked window hands focus to the row (#1866); redrawn in Holding up work, it keeps it.
     expect(await focused(page)).toBe(first);
     await shot(page, '10-resized-after-back');

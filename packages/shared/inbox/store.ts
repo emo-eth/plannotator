@@ -198,6 +198,8 @@ import { checkInboxPinOrder, checkInboxPinRestore, readInboxPins, writeInboxPins
 import { isInboxArtifactKey, readInboxArtifactPins, writeInboxArtifactPins } from "./artifact-pins";
 import { inboxThreadArtifactRefs, type InboxArtifactPin, type InboxArtifactRef } from "@plannotator/core/inbox-artifact-pins";
 import { readInboxSnoozes, refuseInboxSnoozeUntil, writeInboxSnoozes } from "./snoozes";
+import { inboxLifecycleOf, type InboxLifecycleEntry, type InboxLifecycleMark, type InboxLifecycleWrite } from "@plannotator/core/inbox-lifecycle";
+import { checkInboxLifecycleRestore, lifecycleNote, readInboxLifecycle, writeInboxLifecycle } from "./lifecycle";
 import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, movePriorityEntry, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
 import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
 import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
@@ -1062,6 +1064,13 @@ export class InboxStore {
   private priorityState: InboxPriorityState = { threads: [], off: [] };
   /** Told when the person's Priority changes (no store line is written for it). */
   private readonly priorityListeners = new Set<() => void>();
+  /**
+   * The lifecycle marks (lifecycle.ts): a file outside the event log, read at load. Read by nothing that routes or
+   * answers an agent; only `listRows` reads them, into each row's `lifecycle`.
+   */
+  private lifecycleEntries = new Map<string, Omit<InboxLifecycleEntry, "thread_id">>();
+  /** Told when a lifecycle mark changes (no store line is written for it). */
+  private readonly lifecycleListeners = new Set<() => void>();
   private readonly deletionListeners = new Set<() => void>();
   /** The Board's cards, by id (approval "inbox-board"). Read by nothing that routes or lists threads. */
   private readonly cards = new Map<string, InboxCard>();
@@ -1254,6 +1263,7 @@ export class InboxStore {
     this.loadArtifactPins();
     this.loadSnoozes();
     this.loadPriority();
+    this.loadLifecycle();
     this.loadThreadTags();
   }
 
@@ -2085,6 +2095,124 @@ export class InboxStore {
     } catch {
       // See above.
     }
+  }
+
+  // ─────────────────────────── lifecycle ───────────────────────────
+
+  /** A lifecycle mark changed (a set, a clear, an Undo, the archive's hygiene, or a deleted thread left): no store line is written. */
+  onLifecycleChange(listener: () => void): () => void {
+    this.lifecycleListeners.add(listener);
+    return () => this.lifecycleListeners.delete(listener);
+  }
+
+  private lifecycleChanged(): void {
+    this.changes += 1;
+    for (const listener of this.lifecycleListeners) {
+      try {
+        listener();
+      } catch {
+        // A listener's failure never fails the write.
+      }
+    }
+  }
+
+  /** Read lifecycle.json and keep the marks of threads that exist (the same load-time pruning as `loadPriority`). No file: no marks, and nothing is written. */
+  private loadLifecycle(): void {
+    const before = this.lifecycleEntries;
+    const read = readInboxLifecycle(this.dir);
+    const kept = read.filter((e) => this.isThreadRoot(e.thread_id));
+    this.lifecycleEntries = new Map(kept.map(({ thread_id, ...mark }) => [thread_id, mark]));
+    if (kept.length !== read.length) {
+      try {
+        writeInboxLifecycle(this.dir, kept);
+      } catch {
+        // Best effort: the next load prunes it again.
+      }
+    }
+    for (const threadId of before.keys()) {
+      if (!this.lifecycleEntries.has(threadId)) {
+        this.lifecycleChanged();
+        break;
+      }
+    }
+  }
+
+  /** Every mark that stands, by thread. */
+  lifecycleMarks(): ReadonlyMap<string, Omit<InboxLifecycleEntry, "thread_id">> {
+    return this.lifecycleEntries;
+  }
+
+  /** The mark on a thread, or null. */
+  lifecycleMark(threadId: string): Omit<InboxLifecycleEntry, "thread_id"> | null {
+    return this.lifecycleEntries.get(threadId) ?? null;
+  }
+
+  /** The thread (a message id in it resolves to it), or `thread_not_found`. A swarm's ghost thread has no state of its own. */
+  private lifecycleRoot(threadId: string): InboxMessage {
+    const root = this.messages.get(this.messages.get(threadId)?.thread_id ?? "");
+    if (!root || this.ghostParents.has(root.id)) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+    return root;
+  }
+
+  private lifecycleBefore(root: InboxMessage): InboxLifecycleWrite["before"] {
+    const mark = this.lifecycleEntries.get(root.id);
+    return { mark: mark ? { ...mark } : null, archived: root.resolved_at !== null };
+  }
+
+  /** Write the thread's mark as `mark` (null: none); nothing when it already stands so. */
+  private commitLifecycle(threadId: string, mark: Omit<InboxLifecycleEntry, "thread_id"> | null): void {
+    const was = this.lifecycleEntries.get(threadId) ?? null;
+    if (was === mark || (was && mark && was.state === mark.state && was.at === mark.at && was.by === mark.by && was.note === mark.note)) return;
+    const next = new Map(this.lifecycleEntries);
+    if (mark) next.set(threadId, mark);
+    else next.delete(threadId);
+    writeInboxLifecycle(this.dir, [...next].map(([thread_id, entry]) => ({ thread_id, ...entry })));
+    this.lifecycleEntries = next;
+    this.lifecycleChanged();
+  }
+
+  /**
+   * An archive or an Unarchive ends the marks that no longer hold: archiving drops working and stalled, unarchiving
+   * drops finished and rejected. The archive already stands, so a file that cannot be written never fails it.
+   */
+  private endLifecycle(threadId: string, states: readonly InboxLifecycleMark[]): void {
+    const mark = this.lifecycleEntries.get(threadId);
+    if (!mark || !states.includes(mark.state)) return;
+    try {
+      this.commitLifecycle(threadId, null);
+    } catch {
+      // See above.
+    }
+  }
+
+  /**
+   * Set a thread's lifecycle mark, or clear it (`state` null). Finished and rejected archive the thread (when it is
+   * not archived); working and stalled unarchive it. Clearing removes the mark only. The mark is written first, so a
+   * file a newer Plannotator keeps (`lifecycle_newer`) refuses before anything is archived. Answers the state before,
+   * for the Undo.
+   */
+  setLifecycle(threadId: string, state: InboxLifecycleMark | null, by: "person" | "agent", note?: string): { before: InboxLifecycleWrite["before"] } {
+    const root = this.lifecycleRoot(threadId);
+    const before = this.lifecycleBefore(root);
+    if (state === null) {
+      this.commitLifecycle(root.id, null);
+      return { before };
+    }
+    const kept = lifecycleNote(note);
+    this.commitLifecycle(root.id, { state, at: this.now().toISOString(), by, ...(kept === undefined ? {} : { note: kept }) });
+    const archive = state === "finished" || state === "rejected";
+    if (archive !== before.archived) this.resolveThread(root.id, archive, by);
+    return { before };
+  }
+
+  /** Undo: the thread's mark and whether it is archived put back as `value` (a `before`) says. Answers the state it replaced. */
+  restoreLifecycle(threadId: string, value: unknown): { before: InboxLifecycleWrite["before"] } {
+    const restore = checkInboxLifecycleRestore(value);
+    const root = this.lifecycleRoot(threadId);
+    const before = this.lifecycleBefore(root);
+    this.commitLifecycle(root.id, restore.mark ? { ...restore.mark } : null);
+    if (restore.archived !== before.archived) this.resolveThread(root.id, restore.archived, "person");
+    return { before };
   }
 
   /** A thread's reply draft was saved or deleted: its row's `unsent` (and section) changed with no store line. */
@@ -3237,7 +3365,15 @@ export class InboxStore {
           break;
         }
       }
-      if (same) return memo.rows.slice();
+      if (same) {
+        // The memo holds each lifecycle as it was built, and the stall clock runs between reads: work it out again
+        // (a row is copied only when its state changed).
+        const now = this.now().getTime();
+        return memo.rows.map((row) => {
+          const fresh = inboxLifecycleOf(row, this.lifecycleEntries.get(row.thread_id) ?? null, now);
+          return row.lifecycle?.state === fresh.state && row.lifecycle.moved_at === fresh.moved_at ? row : { ...row, lifecycle: fresh };
+        });
+      }
     }
     const presence = this.deliveryPresence;
     const calls = new Map<string, { ask: () => unknown; answer: string }>();
@@ -3260,6 +3396,7 @@ export class InboxStore {
   /** `listRows` built from the store, every row worked out again. */
   private buildRows(filter: { projectId?: string | null; session?: string | null }): InboxListRow[] {
     const out: InboxListRow[] = [];
+    const now = this.now().getTime();
     for (const [threadId, members] of this.threadMembers) {
       const root = this.messages.get(threadId);
       if (!root || root.thread_id !== threadId) continue;
@@ -3273,7 +3410,7 @@ export class InboxStore {
         if (!took) continue;
       }
       const row = this.listRow(threadId);
-      if (row) out.push(row);
+      if (row) out.push({ ...row, lifecycle: inboxLifecycleOf(row, this.lifecycleEntries.get(threadId) ?? null, now) });
     }
     return out.sort((a, b) => b.last_at.localeCompare(a.last_at) || b.thread_id.localeCompare(a.thread_id));
   }
@@ -6858,8 +6995,14 @@ export class InboxStore {
       if (!resolved) this.withdrawMovedNotes(root.id, null);
     }
     if (resolved && by === "person") this.endSnooze(root.id);
-    if (resolved && !isResolved) this.endPriority(root.id);
-    if (!resolved && isResolved) this.endLapsedSnooze(root.id);
+    if (resolved && !isResolved) {
+      this.endPriority(root.id);
+      this.endLifecycle(root.id, ["working", "stalled"]);
+    }
+    if (!resolved && isResolved) {
+      this.endLapsedSnooze(root.id);
+      this.endLifecycle(root.id, ["finished", "rejected"]);
+    }
     return this.threadSummary(root.id)!;
   }
 

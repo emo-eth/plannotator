@@ -390,6 +390,45 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
     }
   },
   {
+    "name": "thread_state",
+    "description": "Read or set a thread's state (finished, rejected, working, stalled), or list threads by state.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "thread_id": {
+          "description": "Thread or message id: alone, read its state; with `state`, set it.",
+          "type": "string"
+        },
+        "state": {
+          "description": "finished or rejected (archives the thread), working or stalled (unarchives it), or clear (removes the mark).",
+          "type": "string"
+        },
+        "note": {
+          "description": "Why (with state; up to 500 characters).",
+          "type": "string"
+        },
+        "list": {
+          "description": "List threads in this state: action, working, stalled, finished, rejected.",
+          "type": "string"
+        },
+        "project_id": {
+          "description": "With list: only this project (`prj_…`).",
+          "type": "string"
+        },
+        "agent_session": {
+          "description": "Session id (filled by the connection).",
+          "type": "string"
+        },
+        "agent_host": {
+          "description": "Agent host (filled by the connection).",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "thread_pulls",
     "description": "A thread's pull/merge requests: `add`, `remove`, or neither to list them with live state and who added each. The thread's agent owns the list; the person can change it too.",
     "inputSchema": {

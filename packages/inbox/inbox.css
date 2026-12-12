@@ -13471,3 +13471,20 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
 @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
   .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
 }
+
+/* The list's state tabs (GRO-509): one row above the rows, the view switch's buttons; they scroll sideways when the
+   list is narrower than the six of them, and are 44 px tall on a phone. */
+.ib-lct { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin: 0 10px 4px; padding: 4px; border-bottom: 1px solid var(--ib-line); }
+.ib-lct::-webkit-scrollbar { display: none; }
+.ib-lct-b { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--ib-rl-sm-s, 7px); background: none; color: var(--muted-foreground); font: inherit; font-size: var(--ib-fs-13, 13px); white-space: nowrap; cursor: pointer; }
+@media (hover: hover) {
+  .ib-lct-b:hover:not([aria-selected="true"]) { background: color-mix(in oklch, var(--foreground) 6%, transparent); color: var(--foreground); }
+}
+.ib-lct-b[aria-selected="true"] { background: var(--ib-cur-bg); color: var(--ib-cur-fg); font-weight: 550; box-shadow: var(--ib-cur-shadow); }
+.ib-lct-b:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.ib-lct-b .ib-n { font-size: var(--ib-fs-12, 12px); font-weight: 400; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.ib-lct-b[aria-selected="true"] .ib-n { color: var(--ib-cur-fg); }
+@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+  .ib-lct { margin: 0 12px 4px; }
+  .ib-lct-b { min-height: 44px; padding: 0 12px; gap: 6px; font-size: var(--ib-fs-15, 15px); border-radius: 10px; }
+}

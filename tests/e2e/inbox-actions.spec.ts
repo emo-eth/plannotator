@@ -197,10 +197,10 @@ test.afterAll(async () => {
   }
 });
 
-test('the list: no new section; the action item sits in Stopped on you and its row counts it in the box pill', async () => {
+test('the list: no new section; the action item sits in Needs you and its row counts it in the box pill', async () => {
   const { page, threads } = world;
   await page.goto(world.url);
-  const stopped = page.locator('section[aria-label="Stopped on you"], .ib-group').filter({ hasText: 'Stopped on you' }).first();
+  const stopped = page.locator('.ib-group[data-section-id="needs"]');
   // The row's grey line is the message's first words (approval "inbox-row-latest-preview"); the action item is in its pill.
   await expect(row(page, threads.vercel)).toContainText('Release 4.2 is built and every check passed.');
   await expect(stopped.locator(`[data-thread-id="${threads.vercel}"]`)).toHaveCount(1);
@@ -303,7 +303,7 @@ test('Done goes into the reply draft: struck, its note, "in your draft", no toas
   await note.blur();
   await page.waitForTimeout(800);
   // Q2: the thread stays where the item put it.
-  const holding = page.locator('.ib-group').filter({ hasText: 'Holding up work' }).first();
+  const holding = page.locator('.ib-group[data-section-id="needs"]');
   await expect(holding.locator(`[data-thread-id="${threads.npm}"]`)).toBeVisible();
   await shot(page, '04-done-in-draft');
   // A reload keeps the Done and its note in the draft.
@@ -386,8 +386,8 @@ test("Can't do it: the reason, with the Send, word for word", async () => {
   await card.locator('[data-action-cant-send]').click();
   await expect(card.locator('[data-action-draft-line]')).toContainText("Can't do it");
   await expect(pane.locator('[data-foot-status] [data-draft-foot]')).toContainText("1 can't do");
-  // Q2: a Stopped item's mark waiting in the draft keeps the thread in Stopped on you.
-  const stopped = page.locator('.ib-group').filter({ hasText: 'Stopped on you' }).first();
+  // Q2: a Stopped item's mark waiting in the draft keeps the thread in Needs you.
+  const stopped = page.locator('.ib-group[data-section-id="needs"]');
   await expect(stopped.locator(`[data-thread-id="${threads.vercel}"]`)).toBeVisible();
   await shot(page, '08b-cant-in-draft');
   expect(await personMessages(threads.vercel)).toBe(0);

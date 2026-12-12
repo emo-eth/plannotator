@@ -42,7 +42,7 @@ const ids = (rows: readonly InboxListRow[]) => rows.map((r) => r.thread_id);
 const SNOOZED = { until: '2099-01-01T00:00:00.000Z', at: '2026-11-20T06:00:00.000Z' } as InboxListRow['snoozed'];
 
 const SECTIONS: InboxListSection[] = [
-  { id: 'waiting', label: 'Waiting on you', threads: [waiting('w1'), waiting('w2', { snoozed: SNOOZED })] },
+  { id: 'needs', label: 'Needs you', threads: [waiting('w1'), waiting('w2', { snoozed: SNOOZED })] },
   { id: 'new', label: 'New since you looked', threads: [row('n1'), row('n2', { snoozed: SNOOZED }), row('n3')] },
   { id: 'sent', label: 'Sent', threads: [row('s1', { section: 'sent', unseen: 0, unread: false, waiting_on_person: false })] },
   { id: 'quiet', label: 'Quiet', threads: [row('q1', { section: 'quiet', unseen: 0, unread: false, waiting_on_person: false })] },
@@ -66,7 +66,7 @@ describe('the list ⋮: every row the list shows that takes Mark read', () => {
     const twice = waiting('p1', { priority: { at: '2026-11-20T06:00:00.000Z' } } as Partial<InboxListRow>);
     const sections: InboxListSection[] = [
       { id: 'priority', label: 'Priority', threads: [twice] },
-      { id: 'waiting', label: 'Waiting on you', threads: [twice, waiting('a1', { resolved_at: '2026-11-20T06:30:00.000Z' })] },
+      { id: 'needs', label: 'Needs you', threads: [twice, waiting('a1', { resolved_at: '2026-11-20T06:30:00.000Z' })] },
     ];
     expect(ids(listMarkAllRows(sections))).toEqual(['p1']);
   });
@@ -82,7 +82,7 @@ const band = (id: InboxListSection['id']) => SECTIONS.find((s) => s.id === id)!;
 describe('a band’s menu: only that band’s rows', () => {
   test('Mark all as read: the band’s rows, never another group’s, never a snoozed one', () => {
     expect(ids(bandMarkAllRows(band('new')))).toEqual(['n1', 'n3']);
-    expect(ids(bandMarkAllRows(band('waiting')))).toEqual(['w1']);
+    expect(ids(bandMarkAllRows(band('needs')))).toEqual(['w1']);
   });
 
   test('a seen update the list still holds in New is taken there (its Mark read is still offered)', () => {
@@ -101,7 +101,7 @@ describe('a band’s menu: only that band’s rows', () => {
 
   test('the items each band offers: Quiet and Sent only Archive all; Snoozed nothing, so no menu; Re-ask all only on a band of open questions', () => {
     expect(bandMenuActions(band('new'))).toEqual(['read', 'archive']);
-    expect(bandMenuActions(band('waiting'))).toEqual(['read', 'archive', 'reask']);
+    expect(bandMenuActions(band('needs'))).toEqual(['read', 'archive', 'reask']);
     expect(bandMenuActions(band('quiet'))).toEqual(['archive']);
     expect(bandMenuActions(band('sent'))).toEqual(['archive']);
     expect(bandMenuActions(band('snoozed'))).toEqual([]);

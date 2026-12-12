@@ -230,7 +230,7 @@ test.skipIf(!hasDom)('Add to Priority moves the row into a Priority group drawn 
   await until(() => live().includes(`Added “${subject}” to Priority.`), 'the live line');
 
   await undo();
-  await until(() => drawnIn(ids.waiting) === 'waiting', 'the row back in Waiting');
+  await until(() => drawnIn(ids.waiting) === 'needs', 'the row back in Needs you');
   expect(groups()).not.toContain('priority');
   expect((await serverRow(ids.waiting))!.priority).toBeNull();
   await until(() => live().includes('Removed from Priority again.'), 'the live line');
@@ -246,10 +246,10 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its 
   expect(items().slice(0, 4)).toEqual(['Open in its own tab', 'Select', 'Star thread', 'Remove from Priority']);
   await choose('priority-remove');
 
-  await until(() => drawnIn(ids.waiting) === 'waiting', 'the row back in Waiting');
+  await until(() => drawnIn(ids.waiting) === 'needs', 'the row back in Needs you');
   await until(() => toast()?.textContent?.includes('Removed from Priority') === true, 'the toast');
-  expect(toast()!.textContent).toContain('Back in Waiting on you');
-  await until(() => live().includes(`Removed “${subject}” from Priority. Back in Waiting on you.`), 'the live line');
+  expect(toast()!.textContent).toContain('Back in Needs you');
+  await until(() => live().includes(`Removed “${subject}” from Priority. Back in Needs you.`), 'the live line');
   expect((await serverRow(ids.waiting))!.priority).toBeNull();
 
   await undo();
@@ -278,7 +278,7 @@ test.skipIf(!hasDom)('an older Inbox (no `priority` key on rows): no item and no
   older = true;
   await renderApp();
   expect(groups()).not.toContain('priority');
-  expect(drawnIn(ids.waiting)).toBe('waiting');
+  expect(drawnIn(ids.waiting)).toBe('needs');
   await openMenu(ids.waiting);
   expect(items()).not.toContain('Add to Priority');
   expect(items()).not.toContain('Remove from Priority');
@@ -291,9 +291,9 @@ test.skipIf(!hasDom)('a Stopped thread in Priority is drawn once with its marks;
     const mark = rowButton(id)!.closest('[data-row]')!.querySelector('[data-wait-step]');
     return [mark?.getAttribute('data-wait-step'), mark?.getAttribute('data-open-count')];
   };
-  const stoppedCount = () => header('stopped')?.querySelector('.ib-n')?.textContent ?? null;
+  const stoppedCount = () => header('needs')?.querySelector('.ib-n')?.textContent ?? null;
   const sidebar = () => document.querySelector('[data-inbox-nav] .ib-n')?.textContent ?? null;
-  expect(drawnIn(ids.stopped)).toBe('stopped');
+  expect(drawnIn(ids.stopped)).toBe('needs');
   const before = { marks: marks(ids.stopped), stopped: Number(stoppedCount()), sidebar: sidebar() };
   expect(before.marks[0]).not.toBeNull();
 

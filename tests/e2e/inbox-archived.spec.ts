@@ -245,7 +245,7 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await page.locator('[data-settings-back]').click();
   const row = page.locator(`.ib-lbody [data-row="${threads.build}"]`);
   await expect(row).toBeVisible();
-  await expect(page.locator(`[data-section-id="waiting"] [data-row="${threads.build}"]`)).toBeVisible();
+  await expect(page.locator(`[data-section-id="needs"] [data-row="${threads.build}"]`)).toBeVisible();
   await shot('07-agent-reply-back');
   await page.locator(`.ib-lbody [data-thread-id="${threads.build}"]`).click();
   const pane = page.locator('section.ib-pane');

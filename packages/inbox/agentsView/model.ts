@@ -38,7 +38,7 @@ import type { ListSort } from '../listView';
 import { rowTimeIso } from '../rowDelivery';
 
 /** The list's urgency order: a row's group, most urgent first; anything else after. It orders the agents, never the rows under one. */
-export const AGENT_ROW_ORDER: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'sent', 'quiet']);
+export const AGENT_ROW_ORDER: readonly InboxListGroupId[] = inboxEverySection(['priority', 'needs', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'sent', 'quiet']);
 /** Up to here a row is for the person: its agent comes first and starts open. */
 export const FOR_YOU = AGENT_ROW_ORDER.indexOf('new');
 const rankOf = (group: InboxListGroupId): number => {
@@ -46,8 +46,8 @@ const rankOf = (group: InboxListGroupId): number => {
   return at < 0 ? AGENT_ROW_ORDER.length : at;
 };
 /**
- * A row in this group waits on the person (Priority, and core's `inboxSectionWaitsOnPerson`: Stopped, Holding up work,
- * Waiting on you, Tagged you): it opens a folded agent.
+ * A row in this group waits on the person (Priority, and core's `inboxGroupWaitsOnPerson`: Needs you, Tagged you): it
+ * opens a folded agent.
  */
 export const rowWaits = (group: InboxListGroupId): boolean => group === INBOX_PRIORITY_GROUP.id || inboxGroupWaitsOnPerson(group);
 

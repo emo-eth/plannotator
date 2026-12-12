@@ -1,6 +1,6 @@
 /**
  * The window routes a paired cloud agent's commands reach through the agent door (`route`, inbox-agent-door.ts), so
- * `plannotator inbox rows`, `inbox projects`, `inbox icon`, `inbox capability`, `inbox canvas`, `inbox swarm` and `inbox export-decisions` work over a pairing exactly as
+ * `plannotator inbox rows`, `inbox projects`, `inbox icon`, `inbox capability`, `inbox canvas`, `inbox swarm`, `inbox state` and `inbox export-decisions` work over a pairing exactly as
  * they do on the person's computer: each command is a thin client over these same routes on the local listener, and
  * through the door its request is answered by the Inbox's own handler, in this process. Only the routes those commands
  * use are carried; a rows change is said to be the pairing's agent's, as a local agent's names its own session.
@@ -30,12 +30,16 @@ export const ROUTES: readonly { method: "GET" | "POST"; path: RegExp }[] = [
   { method: "POST", path: /^\/api\/inbox\/canvas\/agent$/ },
   // `plannotator inbox swarm` (inbox-swarm-route.ts): one route for every subcommand.
   { method: "POST", path: /^\/api\/inbox\/swarm$/ },
+  // `plannotator inbox state` (inbox-lifecycle.ts): a thread's state, its change, and the list by state.
+  { method: "GET", path: new RegExp(`^/api/inbox/threads/${ID}/lifecycle$`) },
+  { method: "POST", path: new RegExp(`^/api/inbox/threads/${ID}/lifecycle$`) },
+  { method: "GET", path: /^\/api\/inbox\/lifecycle(\?[A-Za-z0-9_=&%.,+/-]*)?$/ },
 ];
 
 const SWARM_ROUTE = "/api/inbox/swarm";
 
 /** The commands whose requests the door carries, as its refusal names them; `swarm` only while Swarm (hidden) is on. */
-const COMMANDS = ["rows", "projects", "icon", "capability", "canvas", "swarm", "export-decisions"];
+const COMMANDS = ["rows", "projects", "icon", "capability", "canvas", "swarm", "state", "export-decisions"];
 
 function commandsWords(swarm: boolean): string {
   const shown = swarm ? COMMANDS : COMMANDS.filter((command) => command !== "swarm");

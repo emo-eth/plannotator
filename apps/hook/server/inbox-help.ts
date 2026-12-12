@@ -198,6 +198,14 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
       "Move one thread to another project: `thread_id` (a thread here, or a message id in it) and `project_id` (the other project's `prj_…`, from `plannotator inbox projects --json`). Its messages, questions, annotations, PRs and the cards that link only moved threads go with it; Priority, reply drafts, pins and snoozes stay. Nothing is sent. The answer says `from`: move it back there to undo. A linked machine's thread works by its thread id; one too old answers `machine_needs_update`.",
     ],
   },
+  thread_state: {
+    args: ["thread_id", "state", "note", "list", "project_id"],
+    lines: [
+      "Read or set a thread's state. `thread_id` alone reads it: `action` (waits on the person), `working`, `stalled` (nothing moved for 48 hours, or you marked it stalled and nothing moved since), `finished` or `rejected` (archived; every thread archived before states reads as finished). With `state`: `finished` or `rejected` archive the thread, `working` or `stalled` unarchive it, `clear` removes the mark. `note`: why, up to 500 characters. Nothing is sent.",
+      "- `list`: one of those states lists this computer's threads in it, with `counts` for every state (`project_id` limits it to one project). Stalled lists the longest stalled first.",
+      "- Mark a thread finished when its work is done and nothing is left for the person, rejected when it was dropped or declined. The answer's `before` says what it was.",
+    ],
+  },
   // A thread's PRs (approval "inbox-pr-binding"): always on.
   thread_pulls: {
     args: ["thread_id", "add", "remove", "ship"],

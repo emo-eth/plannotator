@@ -134,7 +134,7 @@ test('a minute in, back on the grouped list after reading a thread: the choice, 
     await settled(page);
     await settled(phone);
     // Grouped, as every browser starts.
-    await expect(page.locator('.ib-listcol .ib-lbody [data-section-id="waiting"]')).toBeVisible();
+    await expect(page.locator('.ib-listcol .ib-lbody [data-section-id="needs"]')).toBeVisible();
     // Never at load: a minute passes with nothing.
     await page.waitForTimeout(61_000);
     await expect(dialog(page)).toHaveCount(0);
@@ -164,7 +164,7 @@ test('a minute in, back on the grouped list after reading a thread: the choice, 
     await page.locator('[data-list-view-choice="simple"]').click({ timeout: 10_000 });
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.locator('.ib-listcol .ib-lbody [data-flat-list]')).toBeVisible();
-    await expect(page.locator('.ib-listcol .ib-lbody [data-section-id="waiting"]')).toHaveCount(0);
+    await expect(page.locator('.ib-listcol .ib-lbody [data-section-id="needs"]')).toHaveCount(0);
     expect((await desk.cookies()).find((c) => c.name === 'plannotator-inbox-list-view')?.value).toBe('list');
     expect((await desk.cookies()).some((c) => c.name === 'plannotator-inbox-list-view-intro')).toBe(true);
     await page.mouse.move(1200, 780);
@@ -173,7 +173,7 @@ test('a minute in, back on the grouped list after reading a thread: the choice, 
     // Keep Smart groups: the groups stay, and the choice is not written.
     await phone.locator('[data-list-view-choice="smart"]').tap({ timeout: 10_000 });
     await expect(dialog(phone)).toHaveCount(0);
-    await expect(phone.locator('.ib-listcol .ib-lbody [data-section-id="waiting"]')).toBeVisible();
+    await expect(phone.locator('.ib-listcol .ib-lbody [data-section-id="needs"]')).toBeVisible();
     expect((await phoneContext.cookies()).some((c) => c.name === 'plannotator-inbox-list-view')).toBe(false);
     // Once: a reload and the same moment again show nothing.
     await phone.reload();

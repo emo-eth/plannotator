@@ -36,6 +36,7 @@ const { drawnSidebarItems } = await import('./sidebarItems');
 const { openSidebarCustomizer, resetSidebarLayoutForTests } = await import('./sidebarLayout');
 const { listGroups } = await import('./held');
 const { LIST_FILTER_COOKIE, NO_LIST_FILTER, resetListFilterForTests } = await import('./listFilter');
+const { LIFECYCLE_TAB_COOKIE } = await import('./lifecycleView');
 const { resetRecentViewForTests } = await import('./listRecentView');
 const { resetActedHereForTests } = await import('./listFilterRecent');
 const { resetRecentActsForTests } = await import('./recentActs');
@@ -97,6 +98,7 @@ let sortEpoch = 1;
 beforeEach(() => {
   setSystemTime(NOW);
   stored.clear();
+  stored.set(LIFECYCLE_TAB_COOKIE, 'all'); // the state tabs (lifecycleView.ts): these rows have nothing waiting on the person, so Needs you would hide them
   setStorageBackend({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v), removeItem: (k) => void stored.delete(k) });
   resetListFilterForTests();
   resetRecentViewForTests();
@@ -266,7 +268,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     expectFocusOn(funnel(), 'the filter funnel');
     expect(funnel().hasAttribute('data-set')).toBe(false);
-    expect(bands()).toEqual(['waiting', 'quiet', 'snoozed']);
+    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
     expect(rowIds()).toEqual(['t-fern', 't-harbor']);
     expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
     await press(funnel());
@@ -294,7 +296,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     expectFocusOn(funnel(), 'the filter funnel');
     // The list as it was: its groups, every thread.
-    expect(bands()).toEqual(['waiting', 'quiet', 'snoozed']);
+    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
     expect(rowIds()).toEqual(['t-fern', 't-harbor']);
     expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
   });
@@ -304,7 +306,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     draw();
     expect(bar()).toBeNull();
     expect(badge()).toBeNull();
-    expect(bands()).toEqual(['waiting', 'quiet', 'snoozed']);
+    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
     expect(rowIds()).toEqual(['t-fern', 't-harbor']);
   });
 
@@ -330,7 +332,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     draw(INBOX);
     expect(bar()).toBeNull();
-    expect(bands()).toEqual(['waiting', 'quiet', 'snoozed']);
+    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
     // Another page (Artifacts), then back.
     await turnOn();
     draw({ page: 'artifacts', project: null, thread: null } as Route);

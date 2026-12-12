@@ -28,7 +28,7 @@ const tag = (id: string, name: string, by: 'person' | 'agent' = 'person'): Inbox
 const RELEASE = tag('ini_release', 'Release');
 const WINDOWS = tag('ini_windows', 'Windows');
 const row = (id: string, tags: string[] = [], extra: Partial<InboxListRow> = {}) =>
-  ({ thread_id: id, subject: id, section: 'new', unseen: 0, answered_not_sent: false, resolved_at: null, read_at: null, project: { id: `prj_${id}`, name: id }, tags, ...extra }) as unknown as InboxListRow;
+  ({ thread_id: id, subject: id, section: 'new', unseen: 0, answered_not_sent: false, resolved_at: null, read_at: null, questions: { open: 0 }, last_at: '2026-10-20T00:00:00Z', project: { id: `prj_${id}`, name: id }, tags, ...extra }) as unknown as InboxListRow;
 
 let root: Root | null = null;
 let host: HTMLElement | null = null;
