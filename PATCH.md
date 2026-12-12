@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.27` (`be2d854f5494a7360dc1f5b75b02e3bf00a4269e`), merged with a normal merge commit (`76ed8c8`) by the GRO-283 v0.29.27 pull request (https://linear.app/emo-eth/issue/GRO-283; deploy for https://linear.app/emo-eth/issue/GRO-450), on top of the earlier `v0.29.17` through `v0.29.23` merges and `v0.29.24` (`6cc36e5`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, then `gro-498-fork-layout-guard`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, then `gro-498-fork-layout-guard`, then `gro-512-canonical-projects`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -122,3 +122,15 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: apply after `gro-377-merge-into`: add `flex: none` to `.ib-tmv-opt`; add the `.ib-pmg-list` rules after the Move to project block and the class to Merge into's listbox; copy the two test files; add the slice rule before the fallback rules and the shard time.
 - verify: build the binary (see `tests/e2e/inbox.spec.ts`), then `bun run test:e2e:layout` (6 pass). Against a binary built without the CSS fix, the four Move to project and Merge into tests fail with `clipped:` / `offscreen:` / `spill:` lines. `u2-scratch bun test scripts/e2e-slice.test.ts scripts/ci-e2e-shard.test.ts`.
 - retire-if: upstream drops these dialogs' CSS or adds its own browser layout check for them; keep the helper while any fork surface uses it.
+
+## gro-512-canonical-projects: agents file only into registered projects (opt-in), and `inbox projects add`
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-512
+- intent: An agent working in a worktree, a subfolder, a symlinked folder or a scratch folder inside a known project files into that project. With the switch on, an agent in an unknown folder is refused instead of making a new project.
+- rationale: Agents made many stray projects (scratch folders, cloud-agent homes, worktree containers). James, 2026-12-11: "i don't like that random pi agents are creating work in random new projects when they clearly belong to existing projects". Upstream already folds realpath, the git toplevel and linked worktrees (`inbox-project-root.ts`); it does not fold a plain folder inside a project, and it makes a project for any folder.
+- behaviour:
+  - Config `inboxCanonicalProjectsOnly` (default off, upstream behaviour). The allowlist is the store's registered projects: no separate list to maintain.
+  - When it is on, the agent's project (`send_message`/new thread, `read_thread`/search scope through `threadReadScope`, `plannotator inbox capability`) is: the project at the normalized root; else the project an older Inbox kept for the linked worktree; else the nearest non-hidden registered project whose root holds the folder (never the home folder or `/`). Else `project_not_registered` (HTTP 404), naming each registered project as `name (root)` (40 in text, all in `details.projects`), and nothing is written.
+  - `POST /api/inbox/projects {path}` and `plannotator inbox projects add <folder>` make a project on purpose (answers `created`). Window starts (compose, launch, live review, routines, Super) keep `resolveProject` and still make projects.
+- scope: `packages/server/inbox-canonical-projects.ts` (new), `packages/server/inbox.ts`, `packages/shared/config.ts`, `apps/hook/server/inbox-projects-command.ts`, `apps/hook/server/cli.ts`, tests `packages/server/inbox-canonical-projects.test.ts`, `apps/hook/server/inbox-projects-command.test.ts`.
+- verify: `bun run typecheck`; `u2-scratch bun test packages/server/inbox-canonical-projects.test.ts apps/hook/server/inbox-projects-command.test.ts packages/server/inbox-worktree-projects.test.ts packages/server/inbox-project-root.test.ts`.
+- retire-if: upstream adds a project allowlist or stops making projects from agent paths.
