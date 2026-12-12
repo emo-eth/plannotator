@@ -22,6 +22,7 @@ import { inboxEnsureFailedWords, type InboxRegistryEntry } from "@plannotator/sh
 import { hasHelpFlag, INBOX_PROJECTS_USAGE } from "./cli";
 import { localRouteFetch, type InboxRouteFetch } from "./inbox-route-fetch";
 import { writeWholeToStdout } from "./write-whole-stdout";
+import { resolve } from "node:path";
 
 /** One request never waits longer: a wedged Inbox must not hang the agent. */
 const REQUEST_TIMEOUT_MS = 90_000;
@@ -34,11 +35,17 @@ export type ParsedProjectsCommand =
   | { ok: true; op: "combine"; project: string; into: string }
   | { ok: true; op: "move"; thread: string; to: string }
   | { ok: true; op: "undo"; project: string }
+  | { ok: true; op: "add"; path: string }
   | { ok: false; error: string };
 
 export function parseProjectsCommand(argv: readonly string[]): ParsedProjectsCommand {
   const [op, ...rest] = argv;
   if (op === undefined) return { ok: true, op: "list" };
+  if (op === "add") {
+    const [path, ...more] = rest;
+    if (path === undefined || path.startsWith("--") || more.length > 0) return { ok: false, error: "inbox projects add takes one folder." };
+    return { ok: true, op, path: resolve(path) };
+  }
   if (op === "undo") {
     const [project, ...more] = rest;
     if (project === undefined || project.startsWith("--") || more.length > 0) return { ok: false, error: "inbox projects undo takes one project id." };
@@ -172,6 +179,18 @@ export async function runInboxProjectsCommand(argv: readonly string[], deps: Pro
     }
   };
   try {
+    if (parsed.op === "add") {
+      const answer = await request("/api/inbox/projects", { path: parsed.path });
+      const added = answer.body as { project?: Member; created?: boolean } | null;
+      if (answer.status !== 200 || !added?.project) {
+        const code = answer.body?.code;
+        if (typeof code !== "string" || code === "not_found") return refused("not_supported", "This Plannotator Inbox is older than this command and cannot add a project. Tell the person to update it.");
+        return refused(code, String(answer.body?.error ?? "No project was added."));
+      }
+      const { name, id, root } = added.project;
+      await print(added, added.created ? `Added project ${name}  ${id}\n  ${root}\n` : `${parsed.path} is already in project ${name}  ${id}\n  ${root}\n`);
+      return 0;
+    }
     const listed = await request("/api/inbox/projects");
     const folders = listed.body?.projects as Folder[] | undefined;
     if (listed.status !== 200 || !folders) {

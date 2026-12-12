@@ -264,6 +264,7 @@ import { createLinearCards, linearRefsRoute, withLinearCards } from "./inbox-lin
 import { createLinearKey } from "./inbox-linear-key";
 import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
 import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, type InboxGitRunner } from "./inbox-project-root";
+import { resolveCanonicalProject } from "./inbox-canonical-projects";
 import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
 import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
 import { createInboxAttachmentRoutes } from "./inbox-attachments";
@@ -827,6 +828,8 @@ export interface InboxServerOptions {
   projectRootGit?: InboxGitRunner;
   /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
   projectRootHome?: string | null;
+  /** Tests: agents may file only into registered projects (inbox-canonical-projects.ts); default config `inboxCanonicalProjectsOnly`. */
+  canonicalProjectsOnly?: boolean;
   /**
    * How long after a Mark read the asking agents are told what it closed (the
    * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
@@ -977,6 +980,7 @@ const ERROR_STATUS: Record<string, number> = {
   message_not_found: 404,
   thread_not_found: 404,
   project_not_found: 404,
+  project_not_registered: 404,
   already_combined: 409,
   question_not_found: 404,
   question_revision_conflict: 409,
@@ -2073,6 +2077,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     }
     return pending;
   };
+  /**
+   * An agent's project (MCP sends and reads, a linked computer's agents): while the person has canonical projects
+   * on, only a registered one, never a new one (inbox-canonical-projects.ts); otherwise `resolveProject`.
+   */
+  const agentResolveProject = (path: string): Promise<InboxProject> =>
+    (options.canonicalProjectsOnly ?? loadConfig().inboxCanonicalProjectsOnly === true)
+      ? resolveCanonicalProject(store, (p) => projectRoots.resolve(p), path, projectRoots.home)
+      : resolveProject(path);
+  // `POST /api/inbox/projects` (`plannotator inbox projects add <path>`): the person makes a project on purpose.
+  const addProject = async (path: string): Promise<{ project: InboxProject; created: boolean }> => {
+    const { root } = await projectRoots.resolve(path);
+    const before = store.projectByRoot(root);
+    if (before) return { project: before, created: false };
+    return { project: await resolveProject(path), created: true };
+  };
 
   /**
    * The projects a path names, never making one (the agents' search writes
@@ -2102,7 +2121,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const mcpContext: InboxMcpContext = {
     store,
     baseUrl: agentBaseUrl,
-    resolveProject,
+    resolveProject: agentResolveProject,
     projectRootOf: (path) => projectRoots.resolve(path),
     recordAttachments: (paths, project, base) =>
       recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
@@ -2207,7 +2226,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
   // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
   const capabilityAgent: InboxCapabilityContext = {
-    resolveProject,
+    resolveProject: agentResolveProject,
     here: () => inboxCapabilitySwitchesOf(settingsModel("local", false, null, false)),
     set: async (key, on) => {
       // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
@@ -7609,6 +7628,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         return json({ serverSession, cursor: store.cursor(), decisions: mergeDecisions(decisions, far, (id) => !!store.thread(id), projectFilterOf(url)) });
       }
       if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });
+      // Add a project on purpose (GRO-512, `plannotator inbox projects add <path>`): the way a new project is made
+      // while agents may file only into registered ones. `{ path }`, an absolute folder; answers it and `created`.
+      if (path === "/api/inbox/projects" && req.method === "POST") {
+        const body = await readBody(req);
+        if (checkServerSession(body, serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
+        if (typeof body.path !== "string" || !body.path.trim()) throw new InboxError("validation_error", "path: the project's folder, an absolute path.", { field: "path" });
+        const added = await addProject(body.path.trim());
+        return json({ project: { id: added.project.id, name: added.project.name, root: added.project.root }, created: added.created });
+      }
       // Settings → Activity: each thread's messages by hour over `from`..`to` (ISO times; the window sends its local
       // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
       // Thread names go only into this answer: nothing is written or logged.
