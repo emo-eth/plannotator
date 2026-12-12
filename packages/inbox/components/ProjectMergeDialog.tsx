@@ -94,7 +94,7 @@ export function ProjectMergeDialog(props: {
             {heads.length === 0 ? 'No other project on this computer.' : 'Pick the project this one goes into.'}
           </p>
           {heads.length > 0 && (
-            <div className="ib-notes" role="listbox" aria-label="Projects" data-project-merge-list="">
+            <div className="ib-notes ib-pmg-list" role="listbox" aria-label="Projects" data-project-merge-list="">
               {heads.map((project) => (
                 <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
                   <Icon name="folder" size={15} />

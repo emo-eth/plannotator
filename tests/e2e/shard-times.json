@@ -93,6 +93,7 @@
   "inbox-filter-section-fields.spec.ts": 9,
   "inbox-first-run.spec.ts": 25,
   "inbox-fit-counts.spec.ts": 65,
+  "inbox-fork-layout.spec.ts": 20,
   "inbox-floating-comments.spec.ts": 22,
   "inbox-full-view.spec.ts": 60,
   "inbox-fullscreen-close.spec.ts": 10,

@@ -13449,7 +13449,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
 dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
 dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
 .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
-.ib-tmv-opt { display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
+/* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
+   name and path are cut (GRO-498). A row keeps its content's height; the list scrolls. */
+.ib-tmv-opt { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
 .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
 :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
 .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
@@ -13459,4 +13461,13 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
 @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
   .ib-tmv-opt { min-height: 44px; }
   .ib-tmv-acts .ib-btn { min-height: 44px; }
+}
+
+/* Merge into (GRO-377): the picker scrolls inside the dialog, so the title and Cancel stay on screen with many
+   projects (GRO-498). Rows keep their height (`flex: none`) and a long name ends in an ellipsis. */
+.ib-pmg-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; }
+.pn-inbox .ib-pmg-list > .ib-btn { flex: none; justify-content: flex-start; max-width: 100%; }
+.ib-pmg-list > .ib-btn > .ib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+  .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
 }
