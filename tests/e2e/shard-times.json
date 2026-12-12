@@ -197,6 +197,7 @@
   "inbox-project-combine.spec.ts": 21,
   "inbox-project-labels.spec.ts": 1,
   "inbox-project-menu.spec.ts": 5,
+  "inbox-project-merge.spec.ts": 2,
   "inbox-project-rename.spec.ts": 11,
   "inbox-project-tags.spec.ts": 2,
   "inbox-projects-sort.spec.ts": 9,

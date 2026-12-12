@@ -13503,3 +13503,12 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
 .ib-apv-err { flex-shrink: 1; min-width: 0; color: var(--destructive); font-size: var(--ib-fs-12, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pn-inbox .ib-apv-phone { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--success); color: var(--success-foreground, #fff); font-size: var(--ib-fs-15, 15px); font-weight: 500; }
 .pn-inbox .ib-apv-phone:disabled { opacity: 0.6; }
+
+/* Merge into…: the picker scrolls inside the dialog, so the title and Cancel stay on screen with many projects. Rows
+   keep their height (`flex: none`) and a long name ends in an ellipsis. */
+.ib-pmg-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; }
+.pn-inbox .ib-pmg-list > .ib-btn { flex: none; justify-content: flex-start; max-width: 100%; }
+.ib-pmg-list > .ib-btn > .ib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+  .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
+}
