@@ -7,6 +7,7 @@ import { pictureFromFile, type ProjectIconPick } from './projectPictures';
 import { errorToast } from './toastError';
 import type { InboxToastModel } from './components/Toast';
 import type { ListModel } from './api';
+import { setMoveWindowHost } from './thread/threadMove';
 
 interface ProjectWritesHost {
   showToast: (toast: Omit<InboxToastModel, 'id'>) => void;
@@ -17,6 +18,7 @@ interface ProjectWritesHost {
 }
 
 export function projectWrites({ showToast, dismissToast, refreshList, say, latestRef }: ProjectWritesHost) {
+  setMoveWindowHost({ showToast, dismissToast, refreshList, say, latestRef });
   const renameProject = async (projectId: string, name: string | null): Promise<boolean> => {
     try {
       await inboxApi.renameProject(projectId, name);

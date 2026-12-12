@@ -31,11 +31,31 @@ export interface InboxLogUsage {
   lines: { line: InboxLine; bytes: number }[];
 }
 
+/**
+ * One thread's move between projects, as the store hands it to the log: the thread and its ghost threads
+ * (`threadIds`), every message id of them (`messageIds`), the cards whose links are all moved threads (`cardIds`),
+ * and the projects the records go from and to (their roots too: a message's `base_path` follows them).
+ */
+export interface InboxThreadMovePlan {
+  threadIds: readonly string[];
+  messageIds: ReadonlySet<string>;
+  cardIds: readonly string[];
+  from: InboxProject;
+  to: InboxProject;
+}
+
 export interface InboxLog {
   /** Everything stored, read whole at start and after a deletion. */
   read(): InboxLogContents;
   /** Persist one line. `project` is the record's project (null for an initiative, which crosses projects). Throws when not written. */
   append(line: InboxLine, project: InboxProject | null): void;
+  /**
+   * Move one thread's lines to another project's folder: its messages, questions, annotations, steps, PRs and swarm,
+   * and its ghost threads' (all in `plan`), and every line of the cards named there. Each line keeps its `seq` and
+   * `at`; only the record's `project_id` is rewritten, and a message's `base_path` follows the folders. A crash
+   * partway is finished by the next `read()`, idempotently. The caller reads the log again afterwards.
+   */
+  moveThread(plan: InboxThreadMovePlan): void;
   /** Whether a new project may not take this folder key: something is already stored under it. */
   keyTaken(key: string): boolean;
   /** A new project: its first line, written whole. */

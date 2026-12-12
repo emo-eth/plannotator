@@ -277,9 +277,9 @@ describe("plannotator inbox projects", () => {
   test("every projects command the agents' guide names is one the parser takes", () => {
     const guide = formatInboxHelp({ command: ["plannotator"], dataDir: "/data", board: false });
     // Command lines only: the usage's description column follows two spaces.
-    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").trim());
+    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").trim());
     const named = new Set(lines.map((line) => parseProjectsCommand(line === "" ? [] : line.split(/\s+/))).map((parsed) => (parsed.ok ? parsed.op : parsed.error)));
-    expect([...named].sort()).toEqual(["combine", "list", "undo"]);
+    expect([...named].sort()).toEqual(["combine", "list", "move", "undo"]);
   });
 
   const FROM = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";

@@ -13503,3 +13503,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
 .ib-apv-err { flex-shrink: 1; min-width: 0; color: var(--destructive); font-size: var(--ib-fs-12, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pn-inbox .ib-apv-phone { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--success); color: var(--success-foreground, #fff); font-size: var(--ib-fs-15, 15px); font-weight: 500; }
 .pn-inbox .ib-apv-phone:disabled { opacity: 0.6; }
+
+/* Move to project: the dialog's filter and the projects of the thread's machine. */
+dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
+.ib-tmv-body { display: flex; flex-direction: column; gap: 8px; }
+.ib-tmv-body > h2 { margin: 0; font-size: var(--ib-fs-16, 16px); font-weight: 650; letter-spacing: -0.01em; }
+dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
+dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
+.ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
+/* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
+   two lines (name and path) are cut. A row keeps its content height and the list scrolls. */
+.ib-tmv-opt { display: flex; flex: none; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
+.ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
+:root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
+.ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+.ib-tmv-root { color: var(--muted-foreground); font-size: var(--ib-fs-12, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+.ib-tmv-empty { margin: 8px; color: var(--muted-foreground); font-size: var(--ib-fs-13, 13px); }
+.ib-tmv-acts { display: flex; justify-content: flex-end; }
+@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+  .ib-tmv-opt { min-height: 44px; }
+  .ib-tmv-acts .ib-btn { min-height: 44px; }
+}

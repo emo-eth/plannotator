@@ -23,6 +23,7 @@ import type { BandMenuAction } from '../markAllRead';
 import { ListDrops, RowDragHelp, THREAD_DRAG_HELP_ID, useRowsDraggable } from './listDrops';
 import { canRenameThread } from '../data/actions/renameThread';
 import { startThreadRename } from '../thread/threadRename';
+import { MoveProjectItem, ThreadMoveHost } from './MoveProjectDialog';
 export { useRowDragA11y } from './listDrops';
 
 export interface ThreadRowMenuProps {
@@ -461,8 +462,9 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                 {(pinning.length > 0 || (target && !tags?.unused && tags?.can(target.thread_id))) && <Menu.Separator className="ib-pm-sep" />}
                 {/* Mention in reply (approval "inbox-drag-threads"): first in the group on a phone's sheet, last on a computer. */}
                 {props.phone && target && <MentionMenuItem rows={[target]} phone />}
-                {/* Rename… leads the copies, as in the thread's ⋯ (CopyMenus.tsx), where the thread's machine takes it. */}
+                {/* Rename… leads the copies, as in the thread's ⋯ (CopyMenus.tsx). Move to project… follows it, when the machine takes it. */}
                 {target && canRenameThread(target.thread_id) && item('rename')}
+                {target && target.project?.id ? <MoveProjectItem threadId={target.thread_id} projectId={target.project.id} /> : null}
                 {copies.map(item)}
                 {!props.phone && target && <MentionMenuItem rows={[target]} phone={false} />}
                 {writes.length > 0 && <Menu.Separator className="ib-pm-sep" />}
@@ -472,6 +474,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>
+      <ThreadMoveHost />
     </ContextMenu.Root>
   );
 });
