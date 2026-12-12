@@ -7,6 +7,7 @@
  * reports:
  *  - clipped: an element that clips (`overflow` other than visible) whose content is taller than its box, or wider
  *    than its box without `text-overflow: ellipsis` (an ellipsis is a cut on purpose; a cut line of text is not);
+ *    a screen-reader-only element (clipped to nothing) is skipped;
  *  - spill: a descendant drawn outside its row (the row is too small for what it holds);
  *  - short: a row lower than `minRowHeight` (a squashed touch target);
  *  - overlap: two rows whose boxes cross;
@@ -66,7 +67,8 @@ export async function layoutProblems(scope: Locator, options: LayoutOptions): Pr
       if (box.height < (opts.minRowHeight ?? 0) - slack) out.push(`short: ${name(row)} is ${px(box.height)}px high, at least ${opts.minRowHeight} expected`);
       for (const el of [row, ...row.querySelectorAll('*')]) {
         const style = getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden') continue;
+        // Not drawn, or drawn for screen readers only (`.ib-sr`: a 1 px box clipped to nothing), so nothing shows to clip.
+        if (style.display === 'none' || style.visibility === 'hidden' || style.clip === 'rect(0px, 0px, 0px, 0px)') continue;
         const html = el as HTMLElement;
         const clipsY = style.overflowY !== 'visible';
         const clipsX = style.overflowX !== 'visible';

@@ -46,13 +46,13 @@ test("a paired cloud agent's `route`: off, the swarm request is refused like any
   const by = { host: "claude-cloud", session: "s1" };
   const swarm = { method: "POST", path: "/api/inbox/swarm", body: { action: "status" } };
   const wrong = { method: "GET", path: "/api/inbox/nowhere" };
-  const offWords = "validation_error: method, path: one of the requests plannotator inbox rows, projects, icon, capability, canvas and export-decisions make.";
+  const offWords = "validation_error: method, path: one of the requests plannotator inbox rows, projects, icon, capability, canvas, state and export-decisions make.";
   const refusal = (call: Promise<unknown>) => call.then(() => "answered", (error: InboxError) => `${error.code}: ${error.message}`);
   for (const args of [swarm, wrong]) expect(await refusal(inboxAgentRouteAction(handle, by, INBOX_AGENT_ROUTE, args))).toBe(offWords);
   for (const args of [swarm, wrong]) expect(await refusal(inboxAgentRouteAction(handle, by, INBOX_AGENT_ROUTE, args, false))).toBe(offWords);
   expect(asked).toEqual([]);
   expect(await refusal(inboxAgentRouteAction(handle, by, INBOX_AGENT_ROUTE, wrong, true))).toBe(
-    "validation_error: method, path: one of the requests plannotator inbox rows, projects, icon, capability, canvas, swarm and export-decisions make.",
+    "validation_error: method, path: one of the requests plannotator inbox rows, projects, icon, capability, canvas, swarm, state and export-decisions make.",
   );
   expect(await refusal(inboxAgentRouteAction(handle, by, INBOX_AGENT_ROUTE, swarm, true))).toBe("answered");
   expect(asked).toEqual(["/api/inbox/swarm"]);

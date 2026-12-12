@@ -86,9 +86,10 @@ async function edges(page: Page) {
       leftInk = Math.min(leftInk, shape.getBoundingClientRect().left - half);
     }
     let band = NaN;
-    const walk = document.createTreeWalker(col, NodeFilter.SHOW_TEXT);
+    // The group's band, not the state tab of the same name above the list.
+    const walk = document.createTreeWalker(col.querySelector('.ib-group[data-section-id="needs"] .ib-band')!, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-      if (!node.textContent!.includes('Waiting on you')) continue;
+      if (!node.textContent!.includes('Needs you')) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       band = range.getClientRects()[0]!.left;

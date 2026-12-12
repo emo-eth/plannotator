@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { PHONE_QUERY } from './phone';
 import { PULL_LOST_MS, PULL_READY_PX, dampPull } from './pullRefresh';
+import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');

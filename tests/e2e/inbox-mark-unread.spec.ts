@@ -176,7 +176,7 @@ test('a thread read by opening it: the header’s Mark unread closes it, and the
   await expect(row(page, threads.deploy)).toHaveClass(/\bib-u\b/);
   expect(await messageCount(threads.deploy)).toBe(1);
   // The question thread is untouched.
-  expect(await sectionOf(page, threads.search)).toBe('waiting');
+  expect(await sectionOf(page, threads.search)).toBe('needs');
   expect(world.errors).toEqual([]);
 });
 
@@ -300,7 +300,7 @@ test('the owner’s ask (2026-11-25): an opened thread whose question waits offe
   };
   await page.goto(world.url);
   await expect(row(page, id)).toBeVisible();
-  expect(await sectionOf(page, id)).toBe('waiting');
+  expect(await sectionOf(page, id)).toBe('needs');
   // Not opened yet: bold, Mark read.
   await expect(row(page, id)).toHaveClass(/\bib-u\b/);
   await row(page, id).hover();
@@ -315,7 +315,7 @@ test('the owner’s ask (2026-11-25): an opened thread whose question waits offe
   await expect(action('unread')).toBeVisible();
   await expect(action('unread')).toHaveAccessibleName(/^Mark unread: /);
   await expect(action('read')).toHaveCount(0);
-  expect(await sectionOf(page, id)).toBe('waiting');
+  expect(await sectionOf(page, id)).toBe('needs');
   // The header's ⋯ agrees, with Mark read (set the question aside) still beside it.
   await pane.locator('[data-thread-more]').click();
   await expect(page.locator('[data-thread-menu] [data-thread-unread-item]')).toBeVisible();
@@ -330,12 +330,12 @@ test('the owner’s ask (2026-11-25): an opened thread whose question waits offe
   await expect(page.locator('[data-inbox-toast]')).not.toContainText('back in New');
   await expect.poll(() => serverSection(id)).toBe('waiting');
   await expect(row(page, id)).toHaveClass(/\bib-u\b/);
-  expect(await sectionOf(page, id)).toBe('waiting');
+  expect(await sectionOf(page, id)).toBe('needs');
   expect(await questionStates()).toEqual(['open']);
   expect(await messageCount(id)).toBe(1);
   await page.reload();
   await expect(row(page, id)).toBeVisible();
-  expect(await sectionOf(page, id)).toBe('waiting');
+  expect(await sectionOf(page, id)).toBe('needs');
   await expect(row(page, id)).toHaveClass(/\bib-u\b/);
   await row(page, id).hover();
   await expect(action('read')).toBeVisible();

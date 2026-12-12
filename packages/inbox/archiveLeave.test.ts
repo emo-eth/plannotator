@@ -21,7 +21,7 @@ const row = (id: string, section: InboxListRow['section'], minute: number) =>
 
 /** Waiting: w1, w2, w3 (held out of time order: w3 is the newest); Quiet: q1. */
 const list = (): InboxListSection[] => [
-  { id: 'waiting', label: 'Waiting on you', threads: [row('w1', 'waiting', 5), row('w2', 'waiting', 4), row('w3', 'waiting', 9)] },
+  { id: 'needs', label: 'Needs you', threads: [row('w1', 'waiting', 5), row('w2', 'waiting', 4), row('w3', 'waiting', 9)] },
   { id: 'quiet', label: 'Quiet', threads: [row('q1', 'quiet', 1)] },
 ];
 const order = (sections: readonly InboxListSection[] | null) => (sections ?? []).map((s) => `${s.id}:${s.threads.map((r) => r.thread_id).join(',')}`);
@@ -57,7 +57,7 @@ describe('the rows leave at once', () => {
   test('only the archived row goes, with the slide; every other row keeps its order', () => {
     const s = screen(list());
     const before = s.leave.leave(['w2']);
-    expect(order(s.ref.current)).toEqual(['waiting:w1,w3', 'quiet:q1']);
+    expect(order(s.ref.current)).toEqual(['needs:w1,w3', 'quiet:q1']);
     expect(order(before)).toEqual(order(list()));
     expect(s.slides()).toBe(1);
   });
@@ -68,7 +68,7 @@ describe('the rows leave at once', () => {
     const s = screen(list());
     s.leave.leave(['w2']);
     s.setShown((current) => settleOwn(current!, list()));
-    expect(order(s.ref.current)).toEqual(['waiting:w3,w1', 'quiet:q1']);
+    expect(order(s.ref.current)).toEqual(['needs:w3,w1', 'quiet:q1']);
     s.leave.done(['w2']);
     s.setShown(list());
     expect(order(s.ref.current)).toEqual(order(list()));
@@ -78,10 +78,10 @@ describe('the rows leave at once', () => {
     const s = screen(list());
     const before = s.leave.leave(['w2']);
     // The list settled meanwhile (another close): w3 went to the top by its time.
-    s.setShown([{ id: 'waiting', label: 'Waiting on you', threads: [row('w3', 'waiting', 9), row('w1', 'waiting', 5)] }, list()[1]!]);
+    s.setShown([{ id: 'needs', label: 'Needs you', threads: [row('w3', 'waiting', 9), row('w1', 'waiting', 5)] }, list()[1]!]);
     s.leave.back(before, ['w2']);
     // When it left, w3 followed it: it goes back in just before w3. Nothing else moves.
-    expect(order(s.ref.current)).toEqual(['waiting:w2,w3,w1', 'quiet:q1']);
+    expect(order(s.ref.current)).toEqual(['needs:w2,w3,w1', 'quiet:q1']);
     // Undo with the list as it was: exactly the old order.
     const t = screen(list());
     const was = t.leave.leave(['w1', 'w3']);
@@ -119,7 +119,7 @@ describe('Back where the thread covers the list (a phone, a narrow window)', () 
   test('a thread the list no longer has: its row leaves, nothing else moves', () => {
     const shown = list();
     const latest = [{ ...shown[0]!, threads: [shown[0]!.threads[0]!, shown[0]!.threads[2]!] }, shown[1]!];
-    expect(order(leftOnBack(shown, latest, 'w2'))).toEqual(['waiting:w1,w3', 'quiet:q1']);
+    expect(order(leftOnBack(shown, latest, 'w2'))).toEqual(['needs:w1,w3', 'quiet:q1']);
     expect(leftOnBack(shown, shown, 'w2')).toBeNull();
     expect(leftOnBack(shown, latest, 'elsewhere')).toBeNull();
   });
@@ -141,7 +141,7 @@ describe('"N new · Show" while the rows leave (app/useListView.ts reads the lat
     // The latest list has not caught up: read as it is, that would be one new thread.
     expect(heldNotice(s.ref.current!, agents(), new Set()).count).toBe(1);
     expect(bar(s.ref.current, agents(), s.leaving)).toEqual({ count: 0, lands: [] });
-    expect(order(s.ref.current)).toEqual(['waiting:w1,w3', 'quiet:q1']);
+    expect(order(s.ref.current)).toEqual(['needs:w1,w3', 'quiet:q1']);
     // The read lands without it: still no bar once the rows are no longer leaving.
     s.leave.done(['w2']);
     const caughtUp = agents().map((sec) => ({ ...sec, threads: sec.threads.filter((r) => r.thread_id !== 'w2') }));
@@ -176,7 +176,7 @@ describe('"N new · Show" while the rows leave (app/useListView.ts reads the lat
       async () => {
         const going = bulkWrites(host).archiveAll(agents()[0]!.threads);
         await flush();
-        expect(order(s.ref.current)).toEqual(['waiting:', 'quiet:q1']);
+        expect(order(s.ref.current)).toEqual(['needs:', 'quiet:q1']);
         expect(bar(s.ref.current, agents(), s.leaving)).toEqual({ count: 0, lands: [] });
         for (const land of lands) land();
         await going;
@@ -237,7 +237,7 @@ describe('Archive, one thread (the thread’s ⋯ and foot, a row’s menu and s
       },
       async () => {
         const going = w.archive('w2', 'w2', true);
-        expect(order(w.s.ref.current)).toEqual(['waiting:w1,w3', 'quiet:q1']);
+        expect(order(w.s.ref.current)).toEqual(['needs:w1,w3', 'quiet:q1']);
         expect(w.s.closes()).toBe(0);
         land();
         expect(await going).toBe(true);
@@ -263,7 +263,7 @@ describe('Archive, one thread (the thread’s ⋯ and foot, a row’s menu and s
     const w = single({ thread: 'w1' });
     await withResolve(async () => ({}), async () => {
       await w.archive('w3', 'w3', true);
-      expect(order(w.s.ref.current)).toEqual(['waiting:w1,w2', 'quiet:q1']);
+      expect(order(w.s.ref.current)).toEqual(['needs:w1,w2', 'quiet:q1']);
       expect(w.s.closes()).toBe(0);
       expect(w.toasts[0]!.detail).toBe('“Subject w3”');
     });
@@ -314,9 +314,9 @@ describe('Archive on the picks (and a band’s Archive all, a drop on the Archiv
       async () => {
         const rows = list()[0]!.threads;
         const going = bulkWrites(host).archive(rows);
-        expect(order(s.ref.current)).toEqual(['waiting:', 'quiet:q1']);
+        expect(order(s.ref.current)).toEqual(['needs:', 'quiet:q1']);
         await going;
-        expect(order(s.ref.current)).toEqual(['waiting:w2', 'quiet:q1']);
+        expect(order(s.ref.current)).toEqual(['needs:w2', 'quiet:q1']);
         expect(s.closes()).toBe(1);
         toasts[0]!.onUndo!();
         await flush();

@@ -198,13 +198,13 @@ async function chooseRead(page: Page, which: 'read' | 'unread' = 'read'): Promis
   await page.locator(which === 'read' ? '[data-thread-menu] [data-thread-read-item]' : '[data-thread-menu] [data-thread-unread-item]').click();
 }
 
-test('the list before: Stopped, Waiting, then New', async () => {
+test('the list before: Needs you, then New', async () => {
   const { page, threads } = world;
   await page.goto(world.url);
   await expect(page.locator(`.ib-lbody [data-row="${threads.invoices}"]`)).toBeVisible();
   const order = (await sections(page)).filter((s) => s.rows.length > 0).map((s) => s.id);
-  expect(order).toEqual(['stopped', 'waiting', 'new']);
-  expect(await sectionOf(page, threads.invoices)).toBe('waiting');
+  expect(order).toEqual(['needs', 'new']);
+  expect(await sectionOf(page, threads.invoices)).toBe('needs');
   await shot('01-list-before', ['light', 'dark']);
 });
 
@@ -228,9 +228,9 @@ test('a words-only reply keeps the questions open by default; after Skip them, i
   await expect(pane.getByText(/^Skipped · \d{1,2}:\d{2} [AP]M$/).first()).toBeVisible();
   // Not on top any more, but the visible list does not move while the person is in the thread.
   await expect(page.locator(`.ib-lbody [data-thread-id="${threads.invoices}"]`)).toHaveAttribute('data-section', 'sent');
-  expect(await sectionOf(page, threads.invoices)).toBe('waiting');
+  expect(await sectionOf(page, threads.invoices)).toBe('needs');
   await page.waitForTimeout(800);
-  expect(await sectionOf(page, threads.invoices)).toBe('waiting');
+  expect(await sectionOf(page, threads.invoices)).toBe('needs');
   await shot('03-after-reply-held');
   // Leaving the thread: the row is in Sent, below New since you looked.
   await page.keyboard.press('Escape');
@@ -238,7 +238,7 @@ test('a words-only reply keeps the questions open by default; after Skip them, i
   await expect.poll(() => sectionOf(page, threads.invoices)).toBe('sent');
   const order = (await sections(page)).filter((s) => s.rows.length > 0).map((s) => s.id);
   expect(order.indexOf('sent')).toBeGreaterThan(order.indexOf('new'));
-  expect(order[0]).toBe('stopped');
+  expect(order[0]).toBe('needs');
   await shot('04-list-after-reply', ['light', 'dark']);
 });
 
@@ -362,7 +362,7 @@ test('Mark read moves the thread to Quiet ("Read"); a new agent message brings i
   await world.agents.codex.send({ project_path: world.project, reply_to: world.searchMessage, body: ['One more:', '', ':::question', 'Index the API reference too?', '', '- [ ] Yes', '- [ ] No', ':::'].join('\n') });
   await expect(page.locator('[data-inbox-notice]')).toContainText(/^Codex (asked|replied) in “/);
   await page.locator('[data-inbox-notice]').click();
-  await expect.poll(() => sectionOf(page, threads.search)).toBe('waiting');
+  await expect.poll(() => sectionOf(page, threads.search)).toBe('needs');
 });
 
 test('Mark read on a thread an agent is stopped on warns with Reply; Z undoes it', async () => {
@@ -391,7 +391,7 @@ test('Mark read on a thread an agent is stopped on warns with Reply; Z undoes it
   await expect(toast).toHaveCount(0);
   expect(await readAction(page)).toBe('Mark read');
   await page.keyboard.press('Escape');
-  await expect.poll(() => sectionOf(page, threads.worker)).toBe('stopped');
+  await expect.poll(() => sectionOf(page, threads.worker)).toBe('needs');
 });
 
 test('the toast closes early: the × (focus back, Z no longer undoes), a mouse swipe past 40%; a short drag springs back; long one-line toasts keep one line', async () => {
@@ -588,7 +588,7 @@ test('the toast closes early: the × (focus back, Z no longer undoes), a mouse s
   // Put it back for the tests after this one: ⋯ Mark unread ends the read (its questions reopen) and closes the thread.
   await chooseRead(page, 'unread');
   await expect(page.locator('section.ib-pane')).toHaveCount(0);
-  await expect.poll(() => sectionOf(page, threads.worker)).toBe('stopped');
+  await expect.poll(() => sectionOf(page, threads.worker)).toBe('needs');
 });
 
 test('the row hover action marks read without opening the thread, in place; its Undo makes it bold again; no page errors', async () => {

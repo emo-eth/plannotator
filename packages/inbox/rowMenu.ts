@@ -7,9 +7,13 @@
 import { inboxRowArchived, type InboxListGroupId, type InboxListRow } from '@plannotator/core/inbox-types';
 import { canMarkUnread, offersRowMarkRead } from './markRead';
 import { priorityAction } from './priority';
+import type { LifecycleAct } from './lifecycleMenu';
 
-/** `rename` is not one of `rowMenuActions`: RowMenu.tsx offers Rename… where the thread's machine takes it. */
-export type RowMenuAction = 'pin' | 'unpin' | 'priority-add' | 'priority-remove' | 'rename' | 'copy-thread' | 'copy-link' | 'copy-id' | 'snooze' | 'unsnooze' | 'read' | 'mark-unread' | 'hide-pulls' | 'archive' | 'unarchive';
+/**
+ * `rename` is not one of `rowMenuActions`: RowMenu.tsx offers Rename… where the thread's machine takes it. Nor are the
+ * lifecycle items (Mark finished … Clear state, lifecycleMenu.ts `lifecycleActs`): they follow Archive in the menu.
+ */
+export type RowMenuAction = 'pin' | 'unpin' | 'priority-add' | 'priority-remove' | 'rename' | 'copy-thread' | 'copy-link' | 'copy-id' | 'snooze' | 'unsnooze' | 'read' | 'mark-unread' | 'hide-pulls' | 'archive' | 'unarchive' | LifecycleAct;
 
 /**
  * The thread's address: the Inbox's one address on this computer

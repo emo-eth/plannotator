@@ -28,7 +28,7 @@ export interface InboxEventWindow {
   origin: string;
 }
 
-export const INBOX_EVENT_FRAMES = ['hello', 'record', 'status', 'reach', 'deliveries', 'drafts', 'ask', 'pins', 'pulls-hidden', 'priority', 'artifact-pins', 'tags', 'show', 'snoozes', 'thread-pulls', 'runs', 'ships', 'coordinators', 'rows', 'sound', 'sidebar', 'show-archived', 'agent-faces', 'reactions', 'capabilities', 'tailscale', 'machine', 'machines', 'cards', 'outbox', 'grid-seen', 'canvas', 'canvas-job', 'heartbeat'] as const;
+export const INBOX_EVENT_FRAMES = ['hello', 'record', 'status', 'reach', 'deliveries', 'drafts', 'ask', 'pins', 'pulls-hidden', 'priority', 'lifecycle', 'artifact-pins', 'tags', 'show', 'snoozes', 'thread-pulls', 'runs', 'ships', 'coordinators', 'rows', 'sound', 'sidebar', 'show-archived', 'agent-faces', 'reactions', 'capabilities', 'tailscale', 'machine', 'machines', 'cards', 'outbox', 'grid-seen', 'canvas', 'canvas-job', 'heartbeat'] as const;
 export type InboxEventFrameName = (typeof INBOX_EVENT_FRAMES)[number];
 export interface InboxEventFrame {
   name: InboxEventFrameName;
@@ -48,6 +48,8 @@ export interface InboxEventHandlers {
   /** Hidden PRs changed (the server's inbox-pull-hidden.ts): the list, Reviews and the board read again. */
   onPullsHidden?: () => void;
   onPriority?: () => void;
+  /** A thread's state mark changed (another window, the CLI, an agent): the list is read again. */
+  onLifecycle?: () => void;
   onArtifactPins?: () => void;
   onTags?: () => void;
   onCards?: () => void;
@@ -129,6 +131,9 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
       return;
     case 'priority':
       handlers.onPriority?.();
+      return;
+    case 'lifecycle':
+      handlers.onLifecycle?.();
       return;
     // Grid's looks changed (a phone's, another window's, a linked computer's): the list's `grid_seen` is read again.
     case 'grid-seen':

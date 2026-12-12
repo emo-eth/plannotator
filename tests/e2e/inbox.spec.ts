@@ -308,18 +308,22 @@ test('agents write three threads in two projects; the rows land in the six secti
   const notice = page.locator('[data-inbox-notice]');
   await expect.poll(async () => (await notice.count()) > 0 || (await page.locator('.ib-lbody [data-thread-id]').count()) === 3).toBe(true);
   if (await notice.count()) await notice.click();
-  const stoppedRow = page.locator(`[data-section-id="stopped"] [data-thread-id="${stopped.thread_id}"]`);
+  const stoppedRow = page.locator(`[data-section-id="needs"] [data-thread-id="${stopped.thread_id}"]`);
   await expect(stoppedRow).toBeVisible();
   // One question mark, filled in the Stopped tint (approval "inbox-question-mark").
   await expect(stoppedRow.locator('.ib-qn[data-wait-step="stop"] .ib-sr')).toHaveText('Stopped on you: 2 questions');
   await expect(stoppedRow).toContainText('2 questions');
   await expect(stoppedRow).toContainText('billing-svc');
-  const holdingRow = page.locator(`[data-section-id="holding"] [data-thread-id="${holding.thread_id}"]`);
+  const holdingRow = page.locator(`[data-section-id="needs"] [data-thread-id="${holding.thread_id}"]`);
   await expect(holdingRow.locator('.ib-qn[data-wait-step="hold"]')).toHaveCount(1);
-  const namedRow = page.locator(`[data-section-id="waiting"] [data-thread-id="${named.thread_id}"]`);
+  const namedRow = page.locator(`[data-section-id="needs"] [data-thread-id="${named.thread_id}"]`);
   // The thread's name is the row's title (approval "list-rows-mail-icons").
   await expect(namedRow.locator('.ib-title')).toHaveText('refund-webhooks');
-  await expect(page.locator('.ib-band')).toHaveText([/^Stopped on you\s*1$/, /^Holding up work\s*1$/, /^Waiting on you\s*1$/]);
+  // The window draws the three server sections as one group, each row keeping its own section and badge.
+  await expect(page.locator('.ib-band')).toHaveText([/^Needs you\s*3$/]);
+  await expect(stoppedRow).toHaveAttribute('data-section', 'stopped');
+  await expect(holdingRow).toHaveAttribute('data-section', 'holding');
+  await expect(namedRow).toHaveAttribute('data-section', 'waiting');
   await expect(side(page).getByRole('button', { name: /^Inbox/ })).toContainText('3');
   await expect(side(page).getByRole('button', { name: /^billing-svc(?: \d+)?$/ })).toContainText('2');
   await expect(side(page).getByRole('button', { name: /^docs-site(?: \d+)?$/ })).toContainText('1');
@@ -355,11 +359,11 @@ test('a project folder filters the list and the sections still apply', async () 
   await expect(page.locator('[data-project-tip] .ib-tip-path')).toHaveText(/docs-site$/);
   await page.mouse.move(5, 5);
   await expect(page.locator('.ib-lbody [data-thread-id]')).toHaveCount(1);
-  await expect(page.locator('.ib-band')).toHaveText([/^Holding up work\s*1$/]);
+  await expect(page.locator('.ib-band')).toHaveText([/^Needs you\s*1$/]);
 
   await side(page).getByRole('button', { name: /^billing-svc(?: \d+)?$/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'billing-svc' })).toBeVisible();
-  await expect(page.locator('.ib-band')).toHaveText([/^Stopped on you\s*1$/, /^Waiting on you\s*1$/]);
+  await expect(page.locator('.ib-band')).toHaveText([/^Needs you\s*2$/]);
   // One project: no project label. The agents' marks start the row as they do
   // in every project's list (approval "list-rows-mail-icons"), and the title follows each
   // row's own marks 6px later, the Inbox rows' gap, no blank column before it (the owner,

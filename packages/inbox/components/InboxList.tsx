@@ -61,6 +61,9 @@ import { AgentsList } from '../agentsView/AgentsList';
 import { LineRow } from '../agentsView/LineRow';
 import { useListPreview, rowAgent, slotSession, cardOf, SnoozedUntil, RowTime, ListRows, BadgeWords, subjectOf, sentWordsOf, titleOf, RowTitle, countWords, liveCount, CountWords, EndedMark, LineCount, openCountsKey, OpenCounts, ClipText, RowWithAction } from './rowParts';
 import { ArchivedGroup } from './ArchivedGroup';
+import { LifecycleTabs } from './LifecycleTabs';
+import { LifecycleArchived } from './LifecycleArchived';
+import { LIFECYCLE_EMPTY, isArchivedTab, isLiveStateTab, useLifecycleTab, type LifecycleCounts } from '../lifecycleView';
 import type { ArchivedGroupHost } from '../data/actions/archivedGroup';
 import { useShowArchived } from '../showArchived';
 import { revealListRows, usePhoneRowMount } from './phoneRowMount';
@@ -227,6 +230,8 @@ export interface InboxListProps {
   onCustomizeRows?: () => void;
   /** The Archived group under the list and its ⋮ switch (approval "inbox-archived-group"). Absent (the tour): neither. */
   archived?: ArchivedGroupHost;
+  /** The state tabs' counts (lifecycleView.ts): the live rows the list holds per tab before the tab narrows them. Absent (the tour): no tabs. */
+  lifecycleCounts?: LifecycleCounts;
   /** Tag row colours (parts/RowTint.tsx) and "Show tag colors" in the ⋮. Absent (an older Inbox, the tour): neither. */
   tagColours?: ListTagColours;
 }
@@ -709,6 +714,11 @@ export function InboxList(props: InboxListProps) {
   const [starredAbove, setStarredAbove] = useStarredAbove(props.rememberLook !== false);
   const showArchived = useShowArchived();
   const [archivedRows, setArchivedRows] = useState<readonly InboxListRow[]>([]);
+  // The state tabs (lifecycleView.ts): App narrows `sections` by the tab; Finished and Rejected draw archived rows instead of the groups.
+  const [lifecycleTab, setLifecycleTab] = useLifecycleTab(props.rememberLook !== false);
+  const tabs = props.lifecycleCounts !== undefined && props.rememberLook !== false;
+  const lifeArchived = tabs && isArchivedTab(lifecycleTab) ? lifecycleTab : null;
+  const [archivedTotal, setArchivedTotal] = useState<number | null>(null);
   // Settings → Rows' "Project" off: every row drawn as one project's list draws it (no project, its columns).
   const noProject = props.filtered || look.hideProject;
   // Another project on a phone: the list starts at its top. The list itself stays mounted (its Quiet fold and,
@@ -716,7 +726,7 @@ export function InboxList(props: InboxListProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
   // Filter by typing (TitleFilter.tsx): the rows narrowed by the typed words, the menu's picks already applied (App).
   // Typing redraws this list, never the window; the field sits under the header, "No threads match" in the body.
-  const { sections, archived, field: titleField, empty: titleEmpty, query: titleQuery } = useTitleFilterList(props.sections, props.archived, props.listFilter !== undefined, props.listFilter?.place ?? '', showArchived ? archivedRows.length : 0);
+  const { sections, archived, field: titleField, empty: titleEmpty, query: titleQuery } = useTitleFilterList(props.sections, props.archived, props.listFilter !== undefined, props.listFilter?.place ?? '', (showArchived && (!tabs || lifecycleTab === 'all')) || lifeArchived ? archivedRows.length : 0);
   const pick = useListPicks({ sections: sections, isOpen: (id) => (asList && id !== 'snoozed') || ((!asAgents || id === 'snoozed') && groups.state(id).open), drawn: asAgents ? agentRows : null, body: bodyRef, bulk: props.bulk, phone: props.phone === true, narrow: props.narrow === true, scope: props.scope ?? null, machines: props.machines, pinned: props.pinned, snoozes: props.onSnooze !== undefined, snoozesOf: props.snoozesOf, sectionOf: (id) => sections.find((section) => section.threads.some((r) => r.thread_id === id))?.id ?? null, archived: archivedRows });
   const mount = usePhoneRowMount({ body: bodyRef, on: props.phone === true, open: props.selectedThreadId, paused: props.covered === true, scope: props.scope ?? null, view: asList ? 'list' : asAgents ? 'agents' : 'groups', filter: titleQuery, picks: props.listFilter?.filter }); // A phone draws rows as they are scrolled to; a computer every row.
   // ↑ ↓ Home End move focus between the rows (listKeys.ts), only while a row or the Quiet band has it.
@@ -1109,7 +1119,9 @@ export function InboxList(props: InboxListProps) {
           />
         )}
       </div>
-      {props.listFilter && <ViewSwitchBar source={props.listFilter} picking={pick.on} />}{titleField}{props.listFilter && <ListViewSaid source={props.listFilter} />}
+      {props.listFilter && <ViewSwitchBar source={props.listFilter} picking={pick.on} />}
+      {tabs && props.lifecycleCounts && <LifecycleTabs tab={lifecycleTab} counts={props.lifecycleCounts} archivedTotal={archivedTotal} onChange={setLifecycleTab} />}
+      {titleField}{props.listFilter && <ListViewSaid source={props.listFilter} />}
       {starredAbove && props.starred && (
         <StarredPills
           rows={props.starred.rows}
@@ -1168,18 +1180,23 @@ export function InboxList(props: InboxListProps) {
           </HoldViewOnBar>
           {/* The band alone is an empty list with a band under it: nothing else says the list is clear. */}
           {/* So is a list whose rows are all drawn archived (an archive made here takes its rows away at once). */}
-          {visible.every((section) => section.id === 'snoozed' || section.threads.every(inboxRowArchived)) && (titleEmpty === undefined ? props.empty : titleEmpty)}
+          {!lifeArchived && visible.every((section) => section.id === 'snoozed' || section.threads.every(inboxRowArchived)) &&
+            (tabs && isLiveStateTab(lifecycleTab) && titleEmpty === undefined && !(props.empty && props.lifecycleCounts?.all === 0) ? (
+              <p className="ib-arcg-line" data-lifecycle-empty="">
+                {LIFECYCLE_EMPTY[lifecycleTab]}
+              </p>
+            ) : titleEmpty === undefined ? props.empty : titleEmpty)}
           {/* The rows' tooltips mount on first use (RowTip.tsx): drawing every row's at once is most of a redraw. Recent activity's times (`sort.by`). */}
           <ListRows timeBy={props.sort?.by}>
-          {flat && flat.rows.length > 0 && (
+          {!lifeArchived && flat && flat.rows.length > 0 && (
             // List: one run of rows, newest first, no bands; each row keeps the group it is drawn in for its actions.
             <div className="ib-group" data-section-id="list" data-flat-list="">
               {mount.rows('list', flat.rows, (item) => item.row.thread_id, ({ row, drawn }) => renderRow(row, drawn))}
             </div>
           )}
-          {asAgents && <AgentsList sections={sections} sort={props.sort} machines={props.machines} selectedThreadId={props.selectedThreadId} phone={props.phone === true} remember={props.rememberLook !== false} renderRow={renderRow} shows={shows} onDrawn={setAgentRows} />}
+          {!lifeArchived && asAgents && <AgentsList sections={sections} sort={props.sort} machines={props.machines} selectedThreadId={props.selectedThreadId} phone={props.phone === true} remember={props.rememberLook !== false} renderRow={renderRow} shows={shows} onDrawn={setAgentRows} />}
           {/* List and Agents draw only the Snoozed band, folded under the rows as the groups draw it. */}
-          {(asList || asAgents ? (listBand ? [listBand] : []) : visible).map((section) => {
+          {(lifeArchived ? [] : asList || asAgents ? (listBand ? [listBand] : []) : visible).map((section) => {
             const state = groups.state(section.id);
             const open = state.open;
             // Closed, with something new inside since: the count goes bold. The group never opens by itself.
@@ -1213,7 +1230,8 @@ export function InboxList(props: InboxListProps) {
               </div>
             );
           })}
-          {archived && showArchived && <ArchivedGroup host={archived} renderRow={renderRow} onRows={setArchivedRows} phone={props.phone === true} onSearch={props.onSearch} />}
+          {archived && lifeArchived && <LifecycleArchived lifecycle={lifeArchived} host={archived} renderRow={renderRow} onRows={setArchivedRows} onTotal={setArchivedTotal} phone={props.phone === true} onSearch={props.onSearch} />}
+          {archived && showArchived && (!tabs || lifecycleTab === 'all') && <ArchivedGroup host={archived} renderRow={renderRow} onRows={setArchivedRows} phone={props.phone === true} onSearch={props.onSearch} />}
           </ListRows>
         </ThreadRowMenu>
       {pick.sheet}

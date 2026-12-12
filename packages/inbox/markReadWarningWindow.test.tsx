@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 import type { InboxQuestion } from '@plannotator/core/inbox-types';
 import { resetListGroupsForTests } from './listGroups';
 import { hover } from './testing/tooltip';
+import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');

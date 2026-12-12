@@ -222,6 +222,7 @@ export function formatTopLevelHelp(options: { board?: boolean; scheduled?: boole
     "  plannotator inbox mcp [--t3]",
     "  plannotator inbox status [--json] | stop | restart",
     "  plannotator inbox projects [combine <project id> --into <project id> | move <thread id> --to <project id> | undo <project id>] [--json]",
+    "  plannotator inbox state <thread id> [finished | rejected | working | stalled | clear] [--note <text>] | --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
     "  plannotator inbox call [--session <id>] <action> [<json> | -]",
   "  plannotator inbox connection --host <host> [--plugin-version <v>] [--no-wake]",
     "  plannotator t3 login | logout --url <T3 MCP URL>",
@@ -724,6 +725,21 @@ export const INBOX_PROJECTS_USAGE = [
   "Run 'plannotator inbox --help' for when to use it.",
 ].join("\n");
 
+/** `plannotator inbox state …` (inbox-state-command.ts): read, set and list a thread's lifecycle state. */
+export const INBOX_STATE_USAGE = [
+  "Usage:",
+  "  plannotator inbox state <thread id> [--json]",
+  "  plannotator inbox state <thread id> finished | rejected | working | stalled | clear [--note <text>] [--json]",
+  "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
+  "",
+  "A thread is in one state: action (something waits on the person), working, stalled (nothing waits and nothing moved for 48 hours),",
+  "finished or rejected (both archived). The first form prints it. The second sets a mark and prints '<thread id>: <old> -> <new>' with the",
+  "command that undoes it: finished and rejected archive the thread, working and stalled open it again, clear removes the mark only.",
+  "--note keeps up to 500 characters with the mark. The third form lists threads, newest movement first (oldest first for 'stalled' alone),",
+  "one line each: state, thread id, last movement, project, subject. States are separated by commas or spaces; none lists every thread.",
+  "Run 'plannotator inbox --help' for when to use it.",
+].join("\n");
+
 /** What `plannotator inbox call` runs: the Inbox tool's actions. */
 export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
 
@@ -819,6 +835,8 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox projects combine <project id> --into <project id> [--json]",
   "  plannotator inbox projects move <thread id> --to <project id> [--json]",
   "  plannotator inbox projects undo <project id> [--json]",
+  "  plannotator inbox state <thread id> [finished | rejected | working | stalled | clear] [--note <text>] [--json]",
+  "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
   INBOX_ROWS_USAGE_LINE,
   "  plannotator inbox icon set <file> --request <id> [--json]",
   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
@@ -1278,8 +1296,8 @@ export function isSubcommandHelpInvocation(args: string[]): string | null {
   if (!sub) return null;
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
   if (!(canonical in SUBCOMMAND_HELP)) return null;
-  // `inbox projects --help` (and rows, export, icon) is that command's own usage, not the whole guide.
-  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "rows" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
+  // `inbox projects --help` (and rows, state, export, icon) is that command's own usage, not the whole guide.
+  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "rows" || args[1] === "state" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
   return hasHelpFlag(args.slice(1)) ? canonical : null;
 }
 

@@ -9,7 +9,7 @@
  * open; the choice is this browser's (storage) and survives a remount, while
  * the tour's list ignores it; something new inside a closed group bolds its
  * count without opening it, and opening then closing again clears that;
- * closed Stopped and Holding up work keep the warning triangle; focus in a row
+ * closed Needs you (Stopped, Holding up work and Waiting on you drawn as one) keeps the warning triangle; focus in a row
  * of the group that closes goes to its header; with cookies that are not kept,
  * a header still toggles its group. A closed header looks exactly as an open
  * one (owner's correction): same fill, words and weight, no outline; only a
@@ -86,10 +86,8 @@ function row(id: string, section: InboxSectionId, extra: Partial<InboxListRow> =
 }
 
 // This Inbox's own groups: Tagged you comes only from a Spaces server (listTaggedSection.test.tsx).
-const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged'>, string> = {
-  stopped: 'Stopped on you',
-  holding: 'Holding up work',
-  waiting: 'Waiting on you',
+const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'stopped' | 'holding' | 'waiting'>, string> = {
+  needs: 'Needs you',
   new: 'New since you looked',
   sent: 'Sent',
   quiet: 'Quiet',
@@ -97,9 +95,14 @@ const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged
 };
 const GROUPS = Object.keys(LABELS) as (keyof typeof LABELS)[];
 const section = (id: keyof typeof LABELS, threads: InboxListRow[]): InboxListSection => ({ id, label: LABELS[id], threads });
-/** One row in every group (the Snoozed band's a snoozed Stopped row), plus `more` rows by group. */
+/**
+ * One row in every group (Needs you: one each of Stopped, Holding and Waiting, as listGroups draws them; the Snoozed
+ * band's a snoozed Stopped row), plus `more` rows by group.
+ */
 function sections(more: Partial<Record<InboxListGroupId, InboxListRow[]>> = {}): InboxListSection[] {
-  return GROUPS.map((id) => section(id, [row(`t_${id}`, id === 'snoozed' ? 'stopped' : id), ...(more[id] ?? [])]));
+  return GROUPS.map((id) =>
+    section(id, id === 'needs' ? [row('t_stopped', 'stopped'), row('t_holding', 'holding'), row('t_waiting', 'waiting'), ...(more.needs ?? [])] : [row(`t_${id}`, id === 'snoozed' ? 'stopped' : (id as InboxSectionId)), ...(more[id] ?? [])]),
+  );
 }
 
 function draw(list: InboxListSection[], opts: { remember?: boolean } = {}): void {
@@ -161,17 +164,18 @@ test.skipIf(!hasDom)('every header is a button that closes and opens its group; 
     expect(chevs[0]!.getAttribute('aria-hidden')).toBe('true');
   }
   // Someone who never closed a group: Quiet and the Snoozed band closed, everything else open.
-  expect(GROUPS.filter(isOpen)).toEqual(['stopped', 'holding', 'waiting', 'new', 'sent']);
+  expect(GROUPS.filter(isOpen)).toEqual(['needs', 'new', 'sent']);
   for (const id of GROUPS) {
     const was = isOpen(id);
-    expect(rowsIn(id)).toBe(was ? 1 : 0);
+    const rows = id === 'needs' ? 3 : 1;
+    expect(rowsIn(id)).toBe(was ? rows : 0);
     click(header(id));
     expect(isOpen(id)).toBe(!was);
-    expect(rowsIn(id)).toBe(was ? 0 : 1);
+    expect(rowsIn(id)).toBe(was ? 0 : rows);
     expect(otherIcons(id)).toHaveLength(0);
     click(header(id));
     expect(isOpen(id)).toBe(was);
-    expect(rowsIn(id)).toBe(was ? 1 : 0);
+    expect(rowsIn(id)).toBe(was ? rows : 0);
   }
 });
 
@@ -192,15 +196,15 @@ test.skipIf(!hasDom)('a header shows its chevron at once while the pointer is on
     const cascade = loadCascade(CSS);
     const chev = (id: InboxListGroupId) => header(id).querySelector('svg.ib-band-chev')!;
     // The pointer on the header: shown with no wait, and drawn (opacity 1), open or closed; gone on leave.
-    pointer(header('waiting'), 'pointerover');
-    expect(chevShown('waiting')).toBe(true);
-    expect(cascade.resolved(chev('waiting'), 'opacity')).toBe('1');
-    expect(chevShown('stopped')).toBe(false);
-    click(header('waiting'));
-    expect(isOpen('waiting')).toBe(false);
-    expect(chevShown('waiting')).toBe(true);
-    pointer(header('waiting'), 'pointerout');
-    expect(chevShown('waiting')).toBe(false);
+    pointer(header('needs'), 'pointerover');
+    expect(chevShown('needs')).toBe(true);
+    expect(cascade.resolved(chev('needs'), 'opacity')).toBe('1');
+    expect(chevShown('sent')).toBe(false);
+    click(header('needs'));
+    expect(isOpen('needs')).toBe(false);
+    expect(chevShown('needs')).toBe(true);
+    pointer(header('needs'), 'pointerout');
+    expect(chevShown('needs')).toBe(false);
     pointer(header('quiet'), 'pointerover');
     expect(isOpen('quiet')).toBe(false);
     expect(chevShown('quiet')).toBe(true);
@@ -224,58 +228,66 @@ test.skipIf(!hasDom)('the chevron is hidden until shown, and points right on a c
   draw(sections());
   const cascade = loadCascade(CSS);
   const chev = (id: InboxListGroupId) => header(id).querySelector('svg.ib-band-chev')!;
-  expect(cascade.resolved(chev('stopped'), 'opacity')).toBe('0');
-  expect(cascade.resolved(chev('stopped'), 'rotate')).toBe('90deg');
+  expect(cascade.resolved(chev('needs'), 'opacity')).toBe('0');
+  expect(cascade.resolved(chev('needs'), 'rotate')).toBe('90deg');
   expect(cascade.resolved(chev('quiet'), 'rotate') ?? 'none').not.toBe('90deg');
 });
 
 test.skipIf(!hasDom)('the closed groups are this browser’s, kept across a remount; the tour ignores them', () => {
   if (!hasDom) return;
   draw(sections());
-  click(header('waiting'));
+  click(header('needs'));
   click(header('new'));
   click(header('quiet'));
-  expect(stored.get(LIST_GROUPS_COOKIE)).toMatch(/waiting:\d+/);
+  expect(stored.get(LIST_GROUPS_COOKIE)).toMatch(/needs:\d+/);
   remount(sections());
-  expect(isOpen('waiting')).toBe(false);
+  expect(isOpen('needs')).toBe(false);
   expect(isOpen('new')).toBe(false);
   expect(isOpen('quiet')).toBe(true);
-  expect(isOpen('stopped')).toBe(true);
-  expect(rowsIn('waiting')).toBe(0);
+  expect(isOpen('sent')).toBe(true);
+  expect(rowsIn('needs')).toBe(0);
   expect(rowsIn('quiet')).toBe(1);
   // Opened again: the group is back to its default and leaves the cookie.
-  click(header('waiting'));
+  click(header('needs'));
   click(header('new'));
   expect(stored.get(LIST_GROUPS_COOKIE)).toBe('quiet:open');
   // The tour draws every group at its default whatever this browser chose, and does not keep its toggles.
-  click(header('stopped'));
+  click(header('sent'));
   const before = stored.get(LIST_GROUPS_COOKIE);
   remount(sections(), { remember: false });
-  expect(GROUPS.filter(isOpen)).toEqual(['stopped', 'holding', 'waiting', 'new', 'sent']);
-  click(header('waiting'));
-  expect(isOpen('waiting')).toBe(false);
+  expect(GROUPS.filter(isOpen)).toEqual(['needs', 'new', 'sent']);
+  click(header('needs'));
+  expect(isOpen('needs')).toBe(false);
   expect(stored.get(LIST_GROUPS_COOKIE)).toBe(before);
+});
+
+test.skipIf(!hasDom)('a cookie entry for Stopped on you, Holding up work or Waiting on you from before they were one group is ignored: Needs you starts open', () => {
+  if (!hasDom) return;
+  stored.set(LIST_GROUPS_COOKIE, 'stopped:1762400000000,holding:1762400000000,waiting:1762400000000');
+  draw(sections());
+  expect(isOpen('needs')).toBe(true);
+  expect(rowsIn('needs')).toBe(3);
 });
 
 test.skipIf(!hasDom)('something new inside a closed group bolds its count and never opens it', () => {
   if (!hasDom) return;
   draw(sections());
   click(header('new'));
-  click(header('waiting'));
+  click(header('needs'));
   expect(count('new').hasAttribute('data-new')).toBe(false);
   const now = new Date(Date.now() + 1000).toISOString();
-  // New: an agent's message after the close. Waiting: only an old row the person marked unread (no new message).
+  // New: an agent's message after the close. Needs you: only an old row the person marked unread (no new message).
   draw(
     sections({
       new: [row('t_news', 'new', { last_at: now, last_agent_at: now })],
-      waiting: [row('t_old', 'waiting', { last_at: now })],
+      needs: [row('t_old', 'waiting', { last_at: now })],
     }),
   );
   expect(isOpen('new')).toBe(false);
   expect(rowsIn('new')).toBe(0);
   expect(count('new').hasAttribute('data-new')).toBe(true);
   expect(count('new').textContent).toContain('2');
-  expect(count('waiting').hasAttribute('data-new')).toBe(false);
+  expect(count('needs').hasAttribute('data-new')).toBe(false);
   // Read rows (not unread) arriving in a closed group are not news either.
   draw(sections({ quiet: [row('t_read', 'quiet', { last_at: now, last_agent_at: now })] }));
   expect(count('quiet').hasAttribute('data-new')).toBe(false);
@@ -287,16 +299,21 @@ test.skipIf(!hasDom)('something new inside a closed group bolds its count and ne
   expect(rowsIn('new')).toBe(2);
 });
 
-test.skipIf(!hasDom)('closed Stopped and Holding up work keep the warning triangle; other closed groups have none', () => {
+test.skipIf(!hasDom)('closed Needs you keeps the warning triangle while a Stopped or Holding row is in it; other closed groups have none', () => {
   if (!hasDom) return;
   draw(sections());
   const tri = (id: InboxListGroupId) => header(id).querySelector('[data-folded-blocker]');
-  for (const id of ['stopped', 'holding', 'waiting'] as const) expect(tri(id)).toBeNull();
-  for (const id of ['stopped', 'holding', 'waiting'] as const) click(header(id));
-  expect(tri('stopped')?.hasAttribute('data-stopped')).toBe(true);
-  expect(tri('holding')).not.toBeNull();
-  expect(tri('holding')?.hasAttribute('data-stopped')).toBe(false);
-  expect(tri('waiting')).toBeNull();
+  const withRows = (...rows: InboxListRow[]) => sections().map((s) => (s.id === 'needs' ? { ...s, threads: rows } : s));
+  expect(tri('needs')).toBeNull();
+  click(header('needs'));
+  expect(tri('needs')?.hasAttribute('data-stopped')).toBe(true);
+  // Only a Holding row and a Waiting row: the triangle without the stopped mark; only Waiting rows: none.
+  draw(withRows(row('t_holding', 'holding'), row('t_waiting', 'waiting')));
+  expect(tri('needs')).not.toBeNull();
+  expect(tri('needs')?.hasAttribute('data-stopped')).toBe(false);
+  draw(withRows(row('t_waiting', 'waiting')));
+  expect(tri('needs')).toBeNull();
+  expect(tri('quiet')).toBeNull();
   // The Snoozed band keeps today's: a snoozed Stopped row draws the stopped triangle while it is folded.
   expect(header('snoozed').querySelector('[data-snooze-blocker][data-stopped]')).not.toBeNull();
 });
@@ -304,28 +321,28 @@ test.skipIf(!hasDom)('closed Stopped and Holding up work keep the warning triang
 test.skipIf(!hasDom)('focus in a row of the group that closes moves to its header', () => {
   if (!hasDom) return;
   draw(sections());
-  const focusable = group('waiting').querySelector<HTMLElement>('[data-thread-id]')!;
+  const focusable = group('needs').querySelector<HTMLElement>('[data-thread-id]')!;
   act(() => focusable.focus());
   // A click that does not move focus itself (Safari does not focus a clicked button).
-  click(header('waiting'));
-  expect(isOpen('waiting')).toBe(false);
-  expectFocusOn(header('waiting'), 'the Waiting header');
+  click(header('needs'));
+  expect(isOpen('needs')).toBe(false);
+  expectFocusOn(header('needs'), 'the Needs you header');
   // Focus elsewhere stays where it is.
-  const other = group('stopped').querySelector<HTMLElement>('[data-thread-id]')!;
+  const other = group('sent').querySelector<HTMLElement>('[data-thread-id]')!;
   act(() => other.focus());
   click(header('new'));
-  expectFocusOn(other, 'the Stopped row');
+  expectFocusOn(other, 'the Sent row');
 });
 
 test.skipIf(!hasDom)('with storage that keeps nothing (cookies blocked), a header still closes and opens its group', () => {
   if (!hasDom) return;
   setStorageBackend({ getItem: () => null, setItem: () => {}, removeItem: () => {} });
   draw(sections());
-  click(header('waiting'));
-  expect(isOpen('waiting')).toBe(false);
-  expect(rowsIn('waiting')).toBe(0);
-  click(header('waiting'));
-  expect(isOpen('waiting')).toBe(true);
+  click(header('needs'));
+  expect(isOpen('needs')).toBe(false);
+  expect(rowsIn('needs')).toBe(0);
+  click(header('needs'));
+  expect(isOpen('needs')).toBe(true);
 });
 
 /** What a list key reaches from `from`, in words. */
@@ -361,11 +378,11 @@ test.skipIf(!hasDom)('↓ ↑ stop on the headers; Home and End go to the first 
     press('Home');
     expectFocusOn(rowEl('t_stopped'));
     press('ArrowDown');
-    expectFocusOn(header('holding'), 'the Holding header');
+    expectFocusOn(rowEl('t_holding'));
     press('ArrowUp');
     expectFocusOn(rowEl('t_stopped'));
     press('ArrowUp');
-    expectFocusOn(header('stopped'), 'the Stopped header');
+    expectFocusOn(header('needs'), 'the Needs you header');
   } finally {
     restore();
   }
@@ -379,8 +396,8 @@ test.skipIf(!hasDom)('J K with no thread open go along the threads only: over a 
     const body = host!.querySelector<HTMLElement>('.ib-lbody')!;
     expect(described(listKeyTarget(body, rowEl('t_stopped'), 'j'))).toBe('row t_holding');
     expect(described(listKeyTarget(body, rowEl('t_holding'), 'k'))).toBe('row t_stopped');
-    expect(described(listKeyTarget(body, header('waiting'), 'j'))).toBe('row t_waiting');
-    expect(described(listKeyTarget(body, header('waiting'), 'k'))).toBe('row t_holding');
+    expect(described(listKeyTarget(body, header('needs'), 'j'))).toBe('row t_stopped');
+    expect(described(listKeyTarget(body, header('new'), 'k'))).toBe('row t_waiting');
     // No wrap, and nothing past the last thread (closed Quiet and Snoozed below it).
     expect(described(listKeyTarget(body, rowEl('t_stopped'), 'k'))).toBe('nothing');
     expect(described(listKeyTarget(body, rowEl('t_sent'), 'j'))).toBe('nothing');
@@ -394,20 +411,20 @@ test.skipIf(!hasDom)('J K with no thread open go along the threads only: over a 
 test.skipIf(!hasDom)('a closed header looks as an open one: same fill, words, weight and no outline; only a new count is bold', () => {
   if (!hasDom) return;
   draw(sections());
-  click(header('waiting'));
+  click(header('needs'));
   click(header('new'));
   const now = new Date(Date.now() + 1000).toISOString();
   draw(sections({ new: [row('t_news', 'new', { last_at: now, last_agent_at: now })] }));
-  expect(isOpen('stopped')).toBe(true);
+  expect(isOpen('sent')).toBe(true);
   const cascade = loadCascade(CSS);
   const look = (el: Element) =>
     ['background', 'background-color', 'color', 'font-weight', 'box-shadow', 'border', 'outline', 'opacity'].map((prop) => `${prop}: ${cascade.resolved(el, prop) ?? '-'}`);
-  // Closed by the person (Waiting), closed by default (Quiet), and with something new inside (New), against open Stopped.
-  for (const id of ['waiting', 'quiet', 'new'] as const) {
+  // Closed by the person (Needs you), closed by default (Quiet), and with something new inside (New), against open Sent.
+  for (const id of ['needs', 'quiet', 'new'] as const) {
     expect(isOpen(id)).toBe(false);
-    expect(look(header(id))).toEqual(look(header('stopped')));
+    expect(look(header(id))).toEqual(look(header('sent')));
   }
-  expect(look(count('waiting'))).toEqual(look(count('stopped')));
+  expect(look(count('needs'))).toEqual(look(count('sent')));
   expect(cascade.resolved(count('new'), 'font-weight')).toBe('700');
-  expect(cascade.resolved(count('stopped'), 'font-weight')).not.toBe('700');
+  expect(cascade.resolved(count('sent'), 'font-weight')).not.toBe('700');
 });

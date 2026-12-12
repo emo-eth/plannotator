@@ -123,6 +123,7 @@
   "inbox-launch-t3.spec.ts": 6,
   "inbox-launch-trust-compose.spec.ts": 15,
   "inbox-launch-trust.spec.ts": 10,
+  "inbox-lifecycle.spec.ts": 40,
   "inbox-link-through.spec.ts": 13,
   "inbox-linked-reads-machines.spec.ts": 13,
   "inbox-links-in-place.spec.ts": 336,

@@ -24,6 +24,7 @@ import { join, resolve } from 'node:path';
 import type { InboxListSection, InboxMessageWire } from '@plannotator/core/inbox-types';
 import type { RecipientConnection } from './deliveryLine';
 import { resetListGroupsForTests } from './listGroups';
+import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');

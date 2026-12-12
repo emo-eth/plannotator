@@ -4099,11 +4099,35 @@
       "additionalProperties": true,
       "x-source": "packages/core/inbox-types.ts"
     },
+    "InboxLifecycleMark": {
+      "type": "string",
+      "enum": [
+        "finished",
+        "rejected",
+        "stalled",
+        "working"
+      ],
+      "x-open": true,
+      "x-source": "packages/core/inbox-lifecycle.ts"
+    },
+    "InboxLifecycleState": {
+      "type": "string",
+      "enum": [
+        "action",
+        "finished",
+        "rejected",
+        "stalled",
+        "working"
+      ],
+      "x-open": true,
+      "x-source": "packages/core/inbox-lifecycle.ts"
+    },
     "InboxListGroupId": {
       "type": "string",
       "enum": [
         "archived",
         "holding",
+        "needs",
         "new",
         "priority",
         "quiet",
@@ -4438,6 +4462,9 @@
         "scheduled_running": {
           "type": "boolean",
           "const": true
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/InboxRowLifecycle"
         },
         "super": {
           "$ref": "#/$defs/InboxListRowSuper"
@@ -7043,6 +7070,51 @@
       ],
       "additionalProperties": true,
       "x-source": "packages/core/inbox-types.ts"
+    },
+    "InboxRowLifecycle": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/InboxLifecycleState"
+        },
+        "mark": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/InboxLifecycleMark"
+            },
+            "by": {
+              "type": "string",
+              "enum": [
+                "agent",
+                "person"
+              ],
+              "x-open": true
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "at",
+            "state",
+            "by"
+          ],
+          "additionalProperties": true
+        },
+        "moved_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "moved_at"
+      ],
+      "additionalProperties": true,
+      "x-source": "packages/core/inbox-lifecycle.ts"
     },
     "InboxRowPriority": {
       "type": "object",

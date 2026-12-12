@@ -86,8 +86,8 @@ export function GroupBand({
 const NEVER = () => false;
 
 /**
- * A closed group with an agent stopped or held up inside (Stopped on you, Holding up work, the Snoozed band): the
- * triangle, so a blocker never hides behind the fold.
+ * A closed group with an agent stopped or held up inside (Needs you, the Snoozed band): the triangle, so a blocker
+ * never hides behind the fold. It reads each row's own `section`, which a merged group leaves as the server put it.
  */
 export function FoldedBlocker({ rows, group }: { rows: readonly InboxListRow[]; group: InboxListGroupId }) {
   const stopped = rows.some((row) => row.section === 'stopped');
