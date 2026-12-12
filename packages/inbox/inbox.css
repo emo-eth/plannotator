@@ -13471,3 +13471,18 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
 @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
   .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
 }
+
+/* Open action items (GRO-508): the thread's unanswered questions above the composer. A bounded list that scrolls;
+   rows never shrink (`flex: none`, see GRO-498), a long prompt ends in an ellipsis. */
+.pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklch, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
+.pn-inbox .ib-aidock-h { flex: none; margin: 0; padding: 6px 10px 4px; font-size: var(--ib-fs-12, 12px); font-weight: 600; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
+.pn-inbox .ib-aidock-n { font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--primary) 14%, transparent); color: var(--primary); }
+.pn-inbox .ib-aidock-list { list-style: none; margin: 0; padding: 0 4px 4px; max-height: min(168px, 24vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
+.pn-inbox .ib-aidock-row { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 6px; border-radius: 7px; min-width: 0; }
+.pn-inbox .ib-aidock-row + .ib-aidock-row { border-top: 1px solid color-mix(in oklch, var(--border) 40%, transparent); }
+.pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
+.pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
+@media (pointer: coarse) {
+  .pn-inbox .ib-aidock-row { min-height: 44px; }
+  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 36px; }
+}

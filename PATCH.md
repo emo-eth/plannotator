@@ -122,3 +122,18 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: apply after `gro-377-merge-into`: add `flex: none` to `.ib-tmv-opt`; add the `.ib-pmg-list` rules after the Move to project block and the class to Merge into's listbox; copy the two test files; add the slice rule before the fallback rules and the shard time.
 - verify: build the binary (see `tests/e2e/inbox.spec.ts`), then `bun run test:e2e:layout` (6 pass). Against a binary built without the CSS fix, the four Move to project and Merge into tests fail with `clipped:` / `offscreen:` / `spill:` lines. `u2-scratch bun test scripts/e2e-slice.test.ts scripts/ci-e2e-shard.test.ts`.
 - retire-if: upstream drops these dialogs' CSS or adds its own browser layout check for them; keep the helper while any fork surface uses it.
+
+## gro-508-action-items-dock: Open action items dock above the composer, each row a jump to its question
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-508
+- intent: When a thread has open (unanswered) `:::question` cards, a short list above the composer names each one and takes the person to it, so no question is missed in a long thread.
+- rationale: The "N open questions" button lists them only when opened. James asked for the open items to stay in view at the bottom of every thread, with a jump to each one in its context.
+- behaviour:
+  - `components/ActionItemsDock.tsx`: "Open action items N" and one row per open question of the thread, oldest first, across all messages (`threadOpenQuestions`, the button's own list). A question with a pick (saved or still saving) is answered and leaves the dock at once. No open question: nothing is drawn.
+  - Jump calls the thread's `jumpTo({ kind: 'question' })`: it unfolds the message if needed, scrolls the card into view (smooth unless reduced motion), focuses it, and rings it (`ib-q-target`).
+  - Drawn first in `.ib-pfoot`, so it sits above the reply buttons and the open reply box. Hidden while the questions-only view is on (that view lists the questions itself).
+  - CSS (`.ib-aidock*` at the end of `inbox.css`): the list scrolls inside `max-height: min(168px, 24vh)`; rows are `flex: none` (GRO-498) and a long prompt ends in an ellipsis; on touch screens a row is at least 44px.
+  - Action items (`:::action`) are not in the dock; the "N open questions" button still lists them.
+- scope: `packages/inbox/components/ActionItemsDock.tsx`, `packages/inbox/components/Thread.tsx`, `packages/inbox/inbox.css`, `packages/inbox/actionItemsDock.test.tsx`, `tests/dom-test-list.txt`, `tests/e2e/inbox-action-items-dock.spec.ts`, `tests/e2e/slice-rules.ts`, `tests/e2e/shard-times.json`.
+- reconstruct: apply after `gro-498-fork-layout-guard`: copy the component and the tests; add the import and the one line at the top of `.ib-pfoot` in `Thread.tsx`; append the CSS block; add the spec to the "Inbox: fork layout" slice rule and its shard time.
+- verify: `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/actionItemsDock.test.tsx`; build the binary (see `tests/e2e/inbox.spec.ts`), then `bunx playwright test -c tests/e2e/playwright.config.ts inbox-action-items-dock.spec.ts --project chromium` (10 pass: 0/1/5/15 open questions and Jump plus answer, at 1280x800 and 390x844).
+- retire-if: upstream adds its own always-visible list of a thread's open questions with a jump to each.
