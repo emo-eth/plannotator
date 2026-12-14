@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   INBOX_CLOUD_PRESET_NAMES,
   inboxCloudAnswer,
+  inboxCloudHostOf,
   inboxCloudPresetWakes,
   inboxCloudRelayHost,
   inboxCloudSetup,
@@ -17,10 +18,10 @@ import {
   type InboxCloudPreset,
   type InboxCloudSetup,
 } from "@plannotator/core/inbox-cloud";
-import { inboxDir } from "@plannotator/shared/inbox/schema";
+import { InboxError, inboxDir } from "@plannotator/shared/inbox/schema";
 import { encodeInboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
 import type { InboxDevice } from "@plannotator/shared/inbox/devices";
-import type { InboxProject } from "@plannotator/core/inbox-types";
+import type { InboxForAgent, InboxProject } from "@plannotator/core/inbox-types";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { writeAgentFileAtomic } from "./agent-files";
 import { postCloudWebhook } from "./inbox-cloud-post";
@@ -43,6 +44,30 @@ export interface InboxCloudAgent {
   device_id?: string;
   relay?: boolean;
   connected_at?: string | null;
+}
+
+/** A name as Settings -> Cloud agents shows it, compared without case or runs of spaces. */
+const nameKey = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * send_message's `for_agent` (fork GRO-527): the paired cloud agent it names, by its name as Settings -> Cloud agents
+ * lists it (case and spacing ignored) or its session id (`cloud.<hex>`). Refused `agent_not_paired` when none is
+ * paired by that name or id, `agent_ambiguous` when two paired agents share the name.
+ */
+export function inboxForAgentOf(list: readonly InboxCloudAgent[], value: unknown): InboxForAgent {
+  const asked = typeof value === "string" ? value.trim() : "";
+  if (asked === "") throw new InboxError("validation_error", "for_agent: the name of a paired cloud agent.", { field: "for_agent" });
+  const byId = list.find((agent) => agent.session === asked);
+  const found = byId ? [byId] : list.filter((agent) => nameKey(agent.name) === nameKey(asked));
+  if (found.length > 1) {
+    throw new InboxError("agent_ambiguous", `for_agent: ${found.length} paired cloud agents are named ${JSON.stringify(asked)}; pass one's id: ${found.map((agent) => agent.session).join(", ")}. Nothing was sent.`, { field: "for_agent" });
+  }
+  const agent = found[0];
+  if (!agent) {
+    const names = list.map((a) => JSON.stringify(a.name)).join(", ");
+    throw new InboxError("agent_not_paired", `for_agent: no cloud agent paired with this Inbox is named ${JSON.stringify(asked)}. ${names ? `Paired: ${names}.` : "None is paired."} Nothing was sent.`, { field: "for_agent" });
+  }
+  return { host: inboxCloudHostOf(agent.preset), session: agent.session, name: agent.name };
 }
 
 export type InboxCloudWakeAgent = InboxCloudAgent & { url: string; key: string };
@@ -332,6 +357,7 @@ export function createInboxCloudAgents(options: {
     list: () => agents,
     agent: (session: string) => agents.find((agent) => agent.session === session) ?? null,
     byDevice: (deviceId: string) => agents.find((agent) => agent.device_id === deviceId) ?? null,
+    forAgent: (value: unknown) => inboxForAgentOf(agents, value),
     view,
     home,
     homeRoot,
