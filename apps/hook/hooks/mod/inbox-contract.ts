@@ -522,7 +522,7 @@ export const INBOX_FOR_AGENT_FIELD = "A paired cloud agent's name or `cloud.<hex
 
 /** send_message's `for_agent` (fork GRO-527) in full, for `plannotator inbox --help`. */
 export const INBOX_FOR_AGENT_DESCRIPTION =
-  "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
+  "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always, except on a message whose `supersedes` (or a card's `Replaces:` line) replaces another cloud agent's card: that message is for the agent whose card it replaces (the first one, if several). Name yourself in `for_agent` to keep the replies. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
 
 /** The `thread_pulls` tool's `add` field (approved text). */
 export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."

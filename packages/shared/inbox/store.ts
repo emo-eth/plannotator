@@ -5307,6 +5307,7 @@ export class InboxStore {
     const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
     if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions);
+    const forAgent = input.for_agent ?? this.supersededCardAgent(superseding.keys(), input.author);
     const doneIds = this.planDone(threadId, done, superseding, input.author);
     const answering = planInboxAnsweredInReply(this.answeredView(), threadId, answered, input.author, new Set(superseding.keys()), id, at, replyTo);
     const agentSubject = subjectCheck.subject;
@@ -5323,7 +5324,7 @@ export class InboxStore {
       ...(supersedes.length > 0 ? { supersedes } : {}),
       ...(done.length > 0 ? { done } : {}),
       ...(answered.length > 0 ? { answered_in_reply: answered } : {}),
-      ...(input.for_agent ? { for_agent: { host: input.for_agent.host, session: input.for_agent.session, name: input.for_agent.name } } : {}),
+      ...(forAgent ? { for_agent: { host: forAgent.host, session: forAgent.session, name: forAgent.name } } : {}),
       body,
       created_at: at,
       resolved_at: null,
@@ -5668,6 +5669,22 @@ export class InboxStore {
       throw new InboxError("invalid_done", `done: ${problems.join(" ")} Nothing was sent. ${listing}`, { field: "done", open_actions: open });
     }
     return out;
+  }
+
+  /**
+   * Fork GRO-545: a message that replaces another cloud agent's card, and names no `for_agent`, is for that agent:
+   * the person's replies to it wake the agent whose card it replaced. Several such agents: the first replaced card's.
+   * The sender's own cards, and cards of agents that are not cloud agents, change nothing.
+   */
+  private supersededCardAgent(replaced: Iterable<string>, sender: InboxSendInput["author"]): InboxForAgent | null {
+    for (const id of replaced) {
+      const record = this.questions.get(id);
+      const author = record ? this.messages.get(record.message_id)?.author : undefined;
+      if (!author || author.kind !== "agent" || !author.session || !author.host || !author.name || !isInboxCloudAuthor(author)) continue;
+      if (author.session === sender.session && author.host === sender.host) continue;
+      return { host: author.host, session: author.session, name: author.name };
+    }
+    return null;
   }
 
   /** send_message's `supersedes` as the store keeps it: trimmed, each once, in order. */
