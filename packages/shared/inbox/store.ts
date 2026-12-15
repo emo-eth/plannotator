@@ -40,6 +40,7 @@ import {
   type InboxAnswerRefusal,
   type ParsedInboxQuestion,
 } from "@plannotator/core/inbox-questions";
+import { inboxPickLedger, inboxLedgerRefusal, inboxPickResultOf, inboxLedgerWakeText, normalizeInboxPickResults } from "@plannotator/core/inbox-pick-ledger";
 import type { InboxPictureItPage } from "@plannotator/core/picture-it-page";
 import { withoutInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
 import { inboxStoredSkips, inboxSupersedeSkipState, type InboxStoredMessage, type InboxSupersedeSkip } from "./supersede-skips";
@@ -369,6 +370,9 @@ export interface InboxSendInput {
    */
   done?: readonly string[] | null;
   answered_in_reply?: unknown;
+  applied?: unknown;
+  blocked?: unknown;
+  assistant?: boolean;
   /**
    * The send came through a connection that wakes its session with the
    * person's reply (the Claude Code mod, Pi, OpenCode 2): kept on the message
@@ -2653,6 +2657,13 @@ export class InboxStore {
    */
   private readonly stillOpenWritten = new Map<string, { line: string; at: number }>();
 
+  /** The thread's approved picks not yet applied, from its question records in thread order. */
+  pickLedger(threadId: string) {
+    return inboxPickLedger(this.threadMessages(threadId).flatMap((message) =>
+      this.questionRecords(message.id).map((record) => ({ record, closed: this.closedByArchive(message) })),
+    ));
+  }
+
   /**
    * What a wake's details line says about the thread `message` is in, for the
    * session it goes to (approval "inbox-wake-context"): one pass over the
@@ -2695,6 +2706,7 @@ export class InboxStore {
       messages,
       open_questions,
       open_actions,
+      ...(message.author.kind === "person" ? { ledger: inboxLedgerWakeText(this.pickLedger(message.thread_id)) } : {}),
       ...(latest ? { last_agent_at: latest.created_at } : {}),
       ...(target ? { replying_to: { id: target.id, at: target.created_at, ...inboxWakeQuote(target.body, this.questionRecords(target.id)) } } : {}),
       ...(stillOpen ? { still_open_line: stillOpen.line, still_open_at: stillOpen.at } : {}),
@@ -5745,6 +5757,13 @@ export class InboxStore {
     // question of this message has (inboxFileQuestionKey), numbered within its file.
     const fileQuestions = this.fileQuestionsOf(input.attachments ?? [], input.attachment_questions ?? [], parsed, actions.map((a) => a.key));
     // Two choices that read the same would be one answer for both (inbox-choice-twins.ts).
+    const ledger = threadId ? this.pickLedger(threadId) : [];
+    const results = normalizeInboxPickResults(input.assistant || ledger.length === 0 ? undefined : input.applied, input.assistant || ledger.length === 0 ? undefined : input.blocked);
+    if (!results.ok) throw new InboxError(results.code, results.reason);
+    if (!input.assistant && ledger.length > 0) {
+      const refusal = inboxLedgerRefusal(ledger, { cards: [...parsed, ...fileQuestions.map((f) => f.question)], supersedes, results: results.value, checked: true });
+      if (refusal) throw new InboxError(refusal.code, refusal.message);
+    }
     const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
     if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
@@ -5793,6 +5812,13 @@ export class InboxStore {
       ...(skipped.length > 0 ? { supersede_skipped: skipped } : {}),
     };
     this.appendMessage(message, at);
+    if (!input.assistant && ledger.length > 0) {
+      for (const entry of [...results.value.applied, ...results.value.blocked]) {
+        const pick = ledger.find((candidate) => candidate.id === entry.pick)!;
+        const record = this.questions.get(pick.id)!;
+        this.appendQuestion({ ...record, pick_result: inboxPickResultOf(pick, entry, id, at) }, at);
+      }
+    }
     for (const question of parsed) {
       this.appendQuestion(
         {

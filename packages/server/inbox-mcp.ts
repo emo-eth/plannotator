@@ -712,6 +712,8 @@ export type AgentSendInput = {
   /** Its own action items of the thread the agent saw done (`<message id>/<key>`, or `<message id>`). */
   done?: string[];
   answered_in_reply?: { question: string; reply?: string; quote?: string }[];
+  applied?: { pick: string; link: string }[];
+  blocked?: { pick: string; by: string }[];
   /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
   priority?: AgentPriorityInput;
   /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
@@ -1099,6 +1101,9 @@ export async function sendAgentMessage(
       supersedes: input.supersedes ?? null,
       done: input.done ?? null,
       ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
+      applied: input.applied,
+      blocked: input.blocked,
+      assistant: !!context.assistant,
       ...(wakes ? { wakes: true } : {}),
       ...(input.for_agent ? { for_agent: input.for_agent } : {}),
     });
@@ -1467,6 +1472,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
           // One file the person approves (inbox-attachment-approval.ts): added to attachments when missing.
           approval: z.string().optional().describe(INBOX_APPROVAL_FIELD_DESCRIPTION),
           answered_in_reply: z.array(z.object({ question: z.string(), reply: z.string().optional(), quote: z.string().optional() }).strict()).optional().describe(INBOX_ANSWERED_IN_REPLY_DESCRIPTION),
+          applied: z.array(z.object({ pick: z.string(), link: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one."),
+          blocked: z.array(z.object({ pick: z.string(), by: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied."),
           // A thread's PRs (approval "inbox-pr-binding"): added to the thread the message lands in. Always on.
           pulls: PULLS_FIELD.optional(),
           // The person's Priority: the agent marks or unmarks the thread (inbox-mcp-priority.ts). Always on.

@@ -156,6 +156,7 @@ export function createInboxCloudWake(options: {
       thread: { id: threadId, subject: thread.thread_name || thread.subject || "", url: options.threadUrl(threadId) },
       items: items.map(wakeItem),
       open: { questions: context.open_questions, actions: context.open_actions },
+      ledger: context.ledger,
     });
     const sent = await postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
     const done = now();

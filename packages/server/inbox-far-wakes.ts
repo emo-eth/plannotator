@@ -105,6 +105,9 @@ export function farWakeCommand(raw: unknown, ids: { reply_id: string; thread_id:
 const count = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
 const isoTime = (value: unknown): string | null => (typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : null);
 
+/** The longest ledger block a far wake keeps: the cloud wake's own text limit, which a ledger can never reach in practice. */
+const FAR_LEDGER_MAX = 60_000;
+
 /** The wake's details line as the thread's computer counted it, each field checked; null when it does not read. */
 function farWakeContext(raw: unknown): InboxWakeContext | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -114,6 +117,8 @@ function farWakeContext(raw: unknown): InboxWakeContext | null {
   const actions = count(c.open_actions);
   if (messages === null || questions === null || actions === null) return null;
   const out: InboxWakeContext = { messages, open_questions: questions, open_actions: actions };
+  // The thread's ledger, the Inbox's own multi-line block (inbox-pick-ledger.ts): kept whole, never cut. One that does not read is left off.
+  if (typeof c.ledger === "string" && c.ledger.length <= FAR_LEDGER_MAX && c.ledger.trim() !== "" && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(c.ledger)) out.ledger = c.ledger;
   if (isoTime(c.last_agent_at)) out.last_agent_at = isoTime(c.last_agent_at)!;
   const to = c.replying_to as Record<string, unknown> | undefined;
   if (to && typeof to === "object" && isInboxId("msg", to.id) && isoTime(to.at)) {

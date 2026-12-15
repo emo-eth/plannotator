@@ -85,6 +85,7 @@
     "./inbox-hermes": "./inbox-hermes.ts",
     "./inbox-project-labels": "./inbox-project-labels.ts",
     "./inbox-questions": "./inbox-questions.ts",
+    "./inbox-pick-ledger": "./inbox-pick-ledger.ts",
     "./inbox-decisions": "./inbox-decisions.ts",
     "./inbox-reask": "./inbox-reask.ts",
     "./inbox-file-question-twin": "./inbox-file-question-twin.ts",

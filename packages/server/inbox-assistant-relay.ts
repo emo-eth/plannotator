@@ -43,6 +43,8 @@ interface RelayInput {
   priority?: AgentPriorityInput;
   attachments?: readonly unknown[];
   answered_in_reply?: readonly unknown[];
+  applied?: unknown;
+  blocked?: unknown;
   done?: unknown;
   supersedes?: unknown;
   steps?: unknown;
@@ -51,7 +53,7 @@ interface RelayInput {
 }
 
 /** Fields that act on cards, files or the thread's state: a passed-on message carries the person's words only. */
-const NOT_PASSED_ON = ["attachments", "answered_in_reply", "done", "supersedes", "steps", "branch", "pulls"] as const;
+const NOT_PASSED_ON = ["attachments", "answered_in_reply", "applied", "blocked", "done", "supersedes", "steps", "branch", "pulls"] as const;
 
 /** The cloud hosts whose pairings are the person's assistant (a role comes from the kind, so from its host too). */
 const ASSISTANT_HOSTS = new Set<string>(INBOX_CLOUD_PRESETS.filter((preset) => inboxCloudPresetRole(preset) === "assistant").map((preset) => INBOX_CLOUD_HOSTS[preset]));

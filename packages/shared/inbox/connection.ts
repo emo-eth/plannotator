@@ -1870,6 +1870,8 @@ export interface InboxWakeContext {
   /** What waits on the person in the thread, as read_thread's header lists it. */
   open_questions: number
   open_actions: number
+  /** Approved picks still waiting in this thread, formatted by the Inbox. */
+  ledger?: string
   /** When the session this goes to last wrote in the thread. Absent when it never did. */
   last_agent_at?: string
   /** The session's own message the person answered, only when it is not the session's latest. */
@@ -2681,9 +2683,20 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown; 
 }
 
 /**
+ * The ledger block the Inbox put in a wake's context (`InboxWakeContext.ledger`), as the lines that follow the first
+ * line, each ending in a newline; '' when the thread has no approved pick waiting. Its words are the Inbox's own.
+ */
+function wakeLedgerBlock(context: unknown): string {
+  if (!context || typeof context !== 'object' || !('ledger' in context)) return ''
+  const ledger = context.ledger
+  return typeof ledger === 'string' && ledger.trim() !== '' ? `${ledger.trim()}\n` : ''
+}
+
+/**
  * The turn a reply or a message becomes: `Plannotator Inbox: <title> (<id>)`
  * (the title is the command's `subject`, or `a reply` / `a message` without
- * one), the fixed instruction line for its type (a reply, a New message, or a
+ * one), the thread's ledger (`context.ledger`: the approved picks not applied
+ * yet, the Inbox's own block, on every wake but a hand-away notice), the fixed instruction line for its type (a reply, a New message, or a
  * thread the person started; on a redirected reply, the line
  * saying so under it; on a launched session's first wake, `inboxLaunchedLines`
  * after the naming line), the details and Replying to lines when the Inbox sent
@@ -2756,6 +2769,7 @@ export function inboxWakeText(
   const thread = wakeThreadId(command.thread_id)
   const facts = details ? `\n${details}${target ? `\n${target}` : ''}` : thread ? `\n[Thread ${thread}]` : ''
   const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || (command.type === 'message' ? 'a message' : 'a reply')
+  const ledger = wakeLedgerBlock(context)
   // The thread was handed to another session: the notice alone.
   if (command.handed_away && typeof command.handed_away === 'object') {
     const to = wakeName(command.handed_away.to) || 'another agent'
@@ -2764,15 +2778,15 @@ export function inboxWakeText(
   // Handed this thread: it is this session's now; read it first.
   if (command.handoff && typeof command.handoff === 'object') {
     const from = wakeName(command.handoff.from) || 'another agent'
-    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
+    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
   }
   // Tagged into a thread another session owns: what it is, then read the thread first.
   if (command.tagged && typeof command.tagged === 'object') {
     const owner = wakeName(command.tagged.owner) || 'another agent'
     if (command.added === true) {
-      return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
+      return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
     }
-    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
+    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
   }
   const others = Array.isArray(command.also_tagged)
     ? command.also_tagged
@@ -2803,7 +2817,7 @@ export function inboxWakeText(
   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
+  return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
 }
 
 /**

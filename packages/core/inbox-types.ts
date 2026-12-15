@@ -2190,6 +2190,26 @@ export interface InboxQuestionRecord {
   attachment?: InboxQuestionAttachment | null;
   /** The person's "Don't ask again" (`InboxDontAsk`). Absent or null: not ticked (every record written before it). */
   dont_ask?: InboxDontAsk | null;
+  /**
+   * The agent's applied or blocked result for the sent pick (fork GRO-569, `core/inbox-pick-ledger.ts`): written only by
+   * the Inbox when it accepts an agent's reply naming the pick in send_message's `applied` or `blocked`. It holds for the
+   * pick its `reply_id` carried; a pick sent again (a new reply) is back in the thread's ledger. Absent or null: none.
+   */
+  pick_result?: InboxPickResult | null;
+}
+
+/** An approved pick's result (`InboxQuestionRecord.pick_result`). */
+export interface InboxPickResult {
+  outcome: "applied" | "blocked";
+  /** `applied`: the http(s) URL of the proof (a PR, a commit, a ticket comment, a changed file). Null when blocked. */
+  link: string | null;
+  /** `blocked`: the one outside thing that stops it. Null when applied. */
+  by: string | null;
+  /** The agent's reply that named it. */
+  message_id: string;
+  /** The person's reply that carried the pick (the record's `sent_reply_id` then). */
+  reply_id: string;
+  at: string;
 }
 
 /**

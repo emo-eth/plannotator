@@ -162,6 +162,8 @@ export interface InboxCloudWakeInput {
   thread: { id: string; subject: string; url: string };
   items: readonly InboxCloudWakeItem[];
   open: { questions: number; actions: number };
+  /** The thread's approved picks not applied yet (`InboxWakeContext.ledger`, the Inbox's own block); absent or empty: none. */
+  ledger?: string;
 }
 
 export function inboxCloudWakeText(input: InboxCloudWakeInput): string {
@@ -183,6 +185,8 @@ export function inboxCloudWakeText(input: InboxCloudWakeInput): string {
           ? `Plannotator Inbox: the person wrote to you (${input.name}).`
           : `Plannotator Inbox: the person's coordinator and assistant wrote to you (${input.name}).`,
   );
+  const ledger = input.ledger?.trim();
+  if (ledger) lines.push(ledger);
   lines.push(`Thread: ${input.thread.subject.replace(/\s+/g, " ").trim() || "(no subject)"}`);
   lines.push(`Thread id: ${input.thread.id}`);
   lines.push(`Thread link (opens only on the person's computer): ${input.thread.url}`);
@@ -217,6 +221,7 @@ export function inboxCloudWakeBody(preset: InboxCloudPreset, input: InboxCloudWa
     agent: input.name,
     thread: { id: input.thread.id, subject: input.thread.subject, url: input.thread.url },
     still_open: { questions: input.open.questions, actions: input.open.actions },
+    ...(input.ledger?.trim() ? { ledger: input.ledger.trim() } : {}),
     messages: input.items.map((item) => ({ id: item.id, at: item.at, body: item.body, files: item.files, ...(item.coordinator ? { coordinator: item.coordinator } : {}) })),
   };
 }
