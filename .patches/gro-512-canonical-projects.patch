@@ -1,0 +1,425 @@
+diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
+index a39b80ecef..998437f079 100644
+--- a/apps/hook/server/cli.ts
++++ b/apps/hook/server/cli.ts
+@@ -718,6 +718,7 @@ export const INBOX_PROJECTS_USAGE = [
+   "  plannotator inbox projects combine <project id> --into <project id> [--json]",
+   "  plannotator inbox projects move <thread id> --to <project id> [--json]",
+   "  plannotator inbox projects undo <project id> [--json]",
++  "  plannotator inbox projects add <folder> [--json]",
+   "",
+   "Lists the Inbox's projects, combines one into another, moves one thread to another project, and undoes a combine.",
+   "A combine applies right away, and an undo works at any time, from any session.",
+@@ -819,6 +820,7 @@ export const INBOX_COMMAND_USAGE = [
+   "  plannotator inbox projects combine <project id> --into <project id> [--json]",
+   "  plannotator inbox projects move <thread id> --to <project id> [--json]",
+   "  plannotator inbox projects undo <project id> [--json]",
++  "  plannotator inbox projects add <folder> [--json]",
+   INBOX_ROWS_USAGE_LINE,
+   "  plannotator inbox icon set <file> --request <id> [--json]",
+   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
+diff --git a/apps/hook/server/inbox-projects-command.test.ts b/apps/hook/server/inbox-projects-command.test.ts
+index 763223a3e4..d8fafb9683 100644
+--- a/apps/hook/server/inbox-projects-command.test.ts
++++ b/apps/hook/server/inbox-projects-command.test.ts
+@@ -277,9 +277,21 @@ describe("plannotator inbox projects", () => {
+   test("every projects command the agents' guide names is one the parser takes", () => {
+     const guide = formatInboxHelp({ command: ["plannotator"], dataDir: "/data", board: false });
+     // Command lines only: the usage's description column follows two spaces.
+-    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").trim());
++    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").replaceAll("<folder>", "/tmp").trim());
+     const named = new Set(lines.map((line) => parseProjectsCommand(line === "" ? [] : line.split(/\s+/))).map((parsed) => (parsed.ok ? parsed.op : parsed.error)));
+-    expect([...named].sort()).toEqual(["combine", "list", "move", "undo"]);
++    expect([...named].sort()).toEqual(["add", "combine", "list", "move", "undo"]);
++  });
++
++  test("add posts the folder, absolute, and prints whether it made a project", async () => {
++    const routes = (created: boolean) => ({
++      "/api/inbox/projects": async () => Response.json({ project: { id: FROM, name: "api", root: "/w/api" }, created, projects: [] }),
++    });
++    const made = await against(routes(true), ["add", "/w/api"]);
++    expect([made.code, made.stdout]).toEqual([0, `Added project api  ${FROM}\n  /w/api\n`]);
++    const again = await against(routes(false), ["add", "/w/api/src"]);
++    expect([again.code, again.stdout]).toEqual([0, `/w/api/src is already in project api  ${FROM}\n  /w/api\n`]);
++    expect(parseProjectsCommand(["add", "rel"])).toEqual({ ok: true, op: "add", path: join(process.cwd(), "rel") });
++    expect(parseProjectsCommand(["add"]).ok).toBe(false);
+   });
+ 
+   const FROM = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+diff --git a/apps/hook/server/inbox-projects-command.ts b/apps/hook/server/inbox-projects-command.ts
+index a01424a86b..9c58779bc2 100644
+--- a/apps/hook/server/inbox-projects-command.ts
++++ b/apps/hook/server/inbox-projects-command.ts
+@@ -22,6 +22,7 @@ import { inboxEnsureFailedWords, type InboxRegistryEntry } from "@plannotator/sh
+ import { hasHelpFlag, INBOX_PROJECTS_USAGE } from "./cli";
+ import { localRouteFetch, type InboxRouteFetch } from "./inbox-route-fetch";
+ import { writeWholeToStdout } from "./write-whole-stdout";
++import { resolve } from "node:path";
+ 
+ /** One request never waits longer: a wedged Inbox must not hang the agent. */
+ const REQUEST_TIMEOUT_MS = 90_000;
+@@ -34,11 +35,17 @@ export type ParsedProjectsCommand =
+   | { ok: true; op: "combine"; project: string; into: string }
+   | { ok: true; op: "move"; thread: string; to: string }
+   | { ok: true; op: "undo"; project: string }
++  | { ok: true; op: "add"; path: string }
+   | { ok: false; error: string };
+ 
+ export function parseProjectsCommand(argv: readonly string[]): ParsedProjectsCommand {
+   const [op, ...rest] = argv;
+   if (op === undefined) return { ok: true, op: "list" };
++  if (op === "add") {
++    const [path, ...more] = rest;
++    if (path === undefined || path.startsWith("--") || more.length > 0) return { ok: false, error: "inbox projects add takes one folder." };
++    return { ok: true, op, path: resolve(path) };
++  }
+   if (op === "undo") {
+     const [project, ...more] = rest;
+     if (project === undefined || project.startsWith("--") || more.length > 0) return { ok: false, error: "inbox projects undo takes one project id." };
+@@ -172,6 +179,18 @@ export async function runInboxProjectsCommand(argv: readonly string[], deps: Pro
+     }
+   };
+   try {
++    if (parsed.op === "add") {
++      const answer = await request("/api/inbox/projects", { path: parsed.path });
++      const added = answer.body as { project?: Member; created?: boolean } | null;
++      if (answer.status !== 200 || !added?.project) {
++        const code = answer.body?.code;
++        if (typeof code !== "string" || code === "not_found") return refused("not_supported", "This Plannotator Inbox is older than this command and cannot add a project. Tell the person to update it.");
++        return refused(code, String(answer.body?.error ?? "No project was added."));
++      }
++      const { name, id, root } = added.project;
++      await print(added, added.created ? `Added project ${name}  ${id}\n  ${root}\n` : `${parsed.path} is already in project ${name}  ${id}\n  ${root}\n`);
++      return 0;
++    }
+     const listed = await request("/api/inbox/projects");
+     const folders = listed.body?.projects as Folder[] | undefined;
+     if (listed.status !== 200 || !folders) {
+diff --git a/packages/server/inbox-canonical-projects.test.ts b/packages/server/inbox-canonical-projects.test.ts
+new file mode 100644
+index 0000000000..dff41dc9e9
+--- /dev/null
++++ b/packages/server/inbox-canonical-projects.test.ts
+@@ -0,0 +1,149 @@
++/**
++ * GRO-512: with canonical projects on, an agent's send from a linked worktree, a subfolder or a symlink lands in
++ * the registered project, and a send from an unknown folder is refused with the registered list and makes nothing.
++ * The person still adds a project on purpose (`POST /api/inbox/projects`). A real Inbox on loopback, real git.
++ */
++import { afterEach, beforeEach, expect, test } from "bun:test";
++import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
++import type { InboxProject } from "@plannotator/core/inbox-types";
++import { startInboxServer, type InboxServer } from "./inbox";
++import { canonicalProjectOf, projectNotRegistered } from "./inbox-canonical-projects";
++
++const scratch: string[] = [];
++const servers: InboxServer[] = [];
++const clients: Client[] = [];
++const ENV_KEYS = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_NOSYSTEM"] as const;
++let saved: Record<string, string | undefined> = {};
++
++beforeEach(() => {
++  saved = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
++  process.env.GIT_CONFIG_GLOBAL = "/dev/null";
++  process.env.GIT_CONFIG_NOSYSTEM = "1";
++});
++
++afterEach(async () => {
++  for (const client of clients.splice(0)) await client.close().catch(() => {});
++  for (const server of servers.splice(0)) server.stop();
++  for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
++  for (const key of ENV_KEYS) {
++    if (saved[key] === undefined) delete process.env[key];
++    else process.env[key] = saved[key];
++  }
++});
++
++const GIT_ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "T", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "T", GIT_COMMITTER_EMAIL: "t@example.com" };
++
++function git(cwd: string, ...args: string[]): void {
++  const result = Bun.spawnSync(["git", "-c", "init.defaultBranch=main", ...args], { cwd, env: GIT_ENV, stdout: "pipe", stderr: "pipe" });
++  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.toString()}`);
++}
++
++/** `api` (a repository with `src/deep`), its linked worktree `wt/api-feature`, a symlink `link` to it, and `stray`. */
++function world() {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-canonical-")));
++  scratch.push(root);
++  const main = join(root, "api");
++  mkdirSync(join(main, "src", "deep"), { recursive: true });
++  git(root, "init", "-q", main);
++  writeFileSync(join(main, "src", "deep", "a.txt"), "a\n");
++  git(main, "add", ".");
++  git(main, "commit", "-qm", "init");
++  const worktree = join(root, "wt", "api-feature");
++  mkdirSync(join(root, "wt"));
++  git(main, "worktree", "add", "-q", worktree, "-b", "feature");
++  const link = join(root, "link");
++  symlinkSync(main, link);
++  const stray = join(root, "stray");
++  mkdirSync(stray);
++  return { root, main, worktree, link, stray, dataDir: join(root, "data") };
++}
++
++async function start(dataDir: string, canonicalProjectsOnly: boolean): Promise<InboxServer> {
++  const server = await startInboxServer({ dataDir, phones: false, canonicalProjectsOnly });
++  servers.push(server);
++  return server;
++}
++
++async function agent(server: InboxServer): Promise<Client> {
++  const client = new Client({ name: "inbox-canonical-projects-test", version: "1.0.0" });
++  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
++  clients.push(client);
++  return client;
++}
++
++async function send(client: Client, args: Record<string, unknown>) {
++  return (await client.callTool({ name: "send_message", arguments: args })) as { isError?: boolean; content: { text: string }[]; structuredContent: { project: { id: string } } };
++}
++
++async function addProject(server: InboxServer, path: string) {
++  const response = await fetch(`http://127.0.0.1:${server.port}/api/inbox/projects`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
++  return { status: response.status, body: (await response.json()) as { created: boolean; project: { id: string; root: string } } };
++}
++
++test("canonical on: worktree, subfolder and symlink sends land in the registered project; an unknown folder is refused and makes nothing", async () => {
++  const { main, worktree, link, stray, dataDir } = world();
++  const server = await start(dataDir, true);
++  const client = await agent(server);
++
++  // Fresh Inbox, nothing registered: refused, with no project made.
++  const first = await send(client, { project_path: main, body: "Hello.", agent_session: "ses_a" });
++  expect(first.isError).toBe(true);
++  expect(first.content[0]!.text).toContain("project_not_registered");
++  expect(server.store.allProjects()).toHaveLength(0);
++
++  // The person adds it on purpose; a second add is a no-op.
++  const added = await addProject(server, main);
++  expect(added.status).toBe(200);
++  expect(added.body.created).toBe(true);
++  expect(added.body.project.root).toBe(main);
++  expect((await addProject(server, join(main, "src"))).body.created).toBe(false);
++
++  for (const path of [main, worktree, join(worktree, "src", "deep"), join(main, "src", "deep"), link, join(link, "src")]) {
++    const sent = await send(client, { project_path: path, body: `From ${path}.`, agent_session: "ses_a" });
++    expect(sent.isError).toBeUndefined();
++    expect(sent.structuredContent.project.id).toBe(added.body.project.id);
++  }
++
++  const refused = await send(client, { project_path: stray, body: "Lost.", agent_session: "ses_b" });
++  expect(refused.isError).toBe(true);
++  const text = refused.content[0]!.text;
++  expect(text).toContain("project_not_registered");
++  expect(text).toContain(`api (${main})`);
++  expect(text).toContain("plannotator inbox projects add");
++  expect(server.store.allProjects().map((p) => p.root)).toEqual([main]);
++});
++
++test("canonical off (the default): an unknown folder still makes its project, as upstream", async () => {
++  const { stray, dataDir } = world();
++  const server = await start(dataDir, false);
++  const client = await agent(server);
++  const sent = await send(client, { project_path: stray, body: "Hi.", agent_session: "ses_a" });
++  expect(sent.isError).toBeUndefined();
++  expect(server.store.allProjects().map((p) => p.root)).toEqual([stray]);
++});
++
++const project = (name: string, root: string, extra: { hidden?: true } = {}): InboxProject => ({ id: `prj_${name}`, key: name, name, root, created_at: "2026-01-01T00:00:00Z", ...extra });
++
++test("canonicalProjectOf: exact root, an older worktree project, the nearest holder; never the home folder or a hidden project", () => {
++  const projects = [project("home", "/h"), project("api", "/h/api"), project("deep", "/h/api/pkg"), project("old-wt", "/h/wt/api-x"), project("super", "/h/super", { hidden: true })];
++  const store = { projectByRoot: (root: string) => projects.find((p) => p.root === root) ?? null, allProjects: () => projects, listProjects: () => projects.filter((p) => !p.hidden) };
++  const of = (root: string, folder: string, worktree?: string) => canonicalProjectOf(store, { root, folder, ...(worktree ? { worktree } : {}) }, "/h")?.name ?? null;
++  expect(of("/h/api", "/h/api/src")).toBe("api");
++  expect(of("/h/api", "/h/wt/api-x/src", "/h/wt/api-x")).toBe("api");
++  expect(of("/h/other", "/h/wt/api-x/src", "/h/wt/api-x")).toBe("old-wt");
++  expect(of("/h/api/pkg/x", "/h/api/pkg/x")).toBe("deep");
++  expect(of("/h/stray", "/h/stray")).toBeNull();
++  expect(of("/h/super/a", "/h/super/a")).toBeNull();
++});
++
++test("projectNotRegistered names every project in its details and caps its text", () => {
++  const many = Array.from({ length: 45 }, (_, i) => project(`p${i}`, `/w/p${i}`));
++  const error = projectNotRegistered("/x", "/x", many);
++  expect(error.code).toBe("project_not_registered");
++  expect((error.details.projects as unknown[]).length).toBe(45);
++  expect(error.message).toContain("and 5 more");
++  expect(projectNotRegistered("/x", "/x", []).message).toContain("no registered projects yet");
++});
+diff --git a/packages/server/inbox-canonical-projects.ts b/packages/server/inbox-canonical-projects.ts
+new file mode 100644
+index 0000000000..dc38610aa1
+--- /dev/null
++++ b/packages/server/inbox-canonical-projects.ts
+@@ -0,0 +1,64 @@
++/**
++ * Canonical projects (GRO-512): with `inboxCanonicalProjectsOnly` on, an agent's path files only into a project the
++ * Inbox already has; it never makes a new one. The allowlist is the store's own registered projects: every project
++ * the person sees (`listProjects`, not hidden, not combined into another), plus the projects combined into those.
++ *
++ * A path is matched after the usual normalization (inbox-project-root.ts: realpath, so a symlink names its target;
++ * a git work tree's toplevel, so a subfolder names its repository; a linked worktree's main repository), in order:
++ *  1. the project at the normalized root;
++ *  2. the project an older Inbox made for the linked worktree itself;
++ *  3. the nearest registered project whose root holds the folder (a plain subfolder of a project that is not a
++ *     git repository, a scratch folder inside a project), never a project at the home folder or `/`.
++ * No match: `project_not_registered`, naming the registered projects, and nothing is written.
++ *
++ * Off (the default, and upstream's behaviour): an unknown path makes its project as before. The person still makes
++ * a project on purpose with `plannotator inbox projects add <path>` (`POST /api/inbox/projects`), or by starting an
++ * agent or a message from the window in that folder; those never go through this gate.
++ */
++
++import type { InboxProject } from "@plannotator/core/inbox-types";
++import { InboxError } from "@plannotator/shared/inbox/schema";
++import { isHomeOrRootFolder, nearestProjectHolding, type InboxProjectRoot } from "./inbox-project-root";
++
++/** At most this many projects are named in the refusal's text (all of them are in its details). */
++const NAMED_MAX = 40;
++
++export interface CanonicalProjectStore {
++  projectByRoot(root: string): InboxProject | null;
++  allProjects(): InboxProject[];
++  listProjects(): InboxProject[];
++}
++
++/** The registered project `resolved` belongs to, or null (rules 1 to 3 above). */
++export function canonicalProjectOf(store: CanonicalProjectStore, resolved: Pick<InboxProjectRoot, "root" | "folder" | "worktree">, home: string | null): InboxProject | null {
++  const exact = store.projectByRoot(resolved.root) ?? (resolved.worktree ? store.projectByRoot(resolved.worktree) : null);
++  if (exact) return exact;
++  const holders = store.allProjects().filter((project) => !project.hidden && !isHomeOrRootFolder(project.root, home, { shape: false }));
++  return nearestProjectHolding(holders, resolved.folder) ?? (resolved.worktree ? nearestProjectHolding(holders, resolved.worktree) : null);
++}
++
++/** The refusal for a path no registered project holds: its text and details name the projects it may use. */
++export function projectNotRegistered(path: string, root: string, projects: readonly InboxProject[]): InboxError {
++  const listed = projects.map(({ name, root }) => ({ name, root }));
++  const named = listed.slice(0, NAMED_MAX).map(({ name, root }) => `${name} (${root})`);
++  const more = listed.length > NAMED_MAX ? `, and ${listed.length - NAMED_MAX} more` : "";
++  const valid = listed.length > 0 ? ` Registered projects: ${named.join("; ")}${more}.` : " There are no registered projects yet.";
++  return new InboxError(
++    "project_not_registered",
++    `${path} (project root ${root}) is not in a registered Inbox project, and agents may not make new projects. Nothing was sent or saved.${valid} Send with project_path set to one of those folders, or ask the person to add this one (plannotator inbox projects add <path>).`,
++    { field: "project_path", path, root, projects: listed },
++  );
++}
++
++/** An agent's project for `path` under the canonical rule: a registered one, or `project_not_registered`. */
++export async function resolveCanonicalProject(
++  store: CanonicalProjectStore,
++  resolve: (path: string) => Promise<InboxProjectRoot>,
++  path: string,
++  home: string | null,
++): Promise<InboxProject> {
++  const resolved = await resolve(path);
++  const found = canonicalProjectOf(store, resolved, home);
++  if (found) return found;
++  throw projectNotRegistered(path, resolved.root, store.listProjects());
++}
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index 21232323c3..de756204d4 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -264,6 +264,7 @@ import { createLinearCards, linearRefsRoute, withLinearCards } from "./inbox-lin
+ import { createLinearKey } from "./inbox-linear-key";
+ import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
+ import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, type InboxGitRunner } from "./inbox-project-root";
++import { resolveCanonicalProject } from "./inbox-canonical-projects";
+ import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
+ import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
+ import { createInboxAttachmentRoutes } from "./inbox-attachments";
+@@ -827,6 +828,8 @@ export interface InboxServerOptions {
+   projectRootGit?: InboxGitRunner;
+   /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
+   projectRootHome?: string | null;
++  /** Tests: agents may file only into registered projects (inbox-canonical-projects.ts); default config `inboxCanonicalProjectsOnly`. */
++  canonicalProjectsOnly?: boolean;
+   /**
+    * How long after a Mark read the asking agents are told what it closed (the
+    * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
+@@ -977,6 +980,7 @@ const ERROR_STATUS: Record<string, number> = {
+   message_not_found: 404,
+   thread_not_found: 404,
+   project_not_found: 404,
++  project_not_registered: 404,
+   already_combined: 409,
+   question_not_found: 404,
+   question_revision_conflict: 409,
+@@ -2073,6 +2077,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     }
+     return pending;
+   };
++  /**
++   * An agent's project (MCP sends and reads, a linked computer's agents): while the person has canonical projects
++   * on, only a registered one, never a new one (inbox-canonical-projects.ts); otherwise `resolveProject`.
++   */
++  const agentResolveProject = (path: string): Promise<InboxProject> =>
++    (options.canonicalProjectsOnly ?? loadConfig().inboxCanonicalProjectsOnly === true)
++      ? resolveCanonicalProject(store, (p) => projectRoots.resolve(p), path, projectRoots.home)
++      : resolveProject(path);
++  // `POST /api/inbox/projects` (`plannotator inbox projects add <path>`): the person makes a project on purpose.
++  const addProject = async (path: string): Promise<{ project: InboxProject; created: boolean }> => {
++    const { root } = await projectRoots.resolve(path);
++    const before = store.projectByRoot(root);
++    if (before) return { project: before, created: false };
++    return { project: await resolveProject(path), created: true };
++  };
+ 
+   /**
+    * The projects a path names, never making one (the agents' search writes
+@@ -2102,7 +2121,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+   const mcpContext: InboxMcpContext = {
+     store,
+     baseUrl: agentBaseUrl,
+-    resolveProject,
++    resolveProject: agentResolveProject,
+     projectRootOf: (path) => projectRoots.resolve(path),
+     recordAttachments: (paths, project, base) =>
+       recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
+@@ -2209,7 +2228,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+   // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
+   // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
+   const capabilityAgent: InboxCapabilityContext = {
+-    resolveProject,
++    resolveProject: agentResolveProject,
+     here: () => inboxCapabilitySwitchesOf(settingsModel("local", false, null, false)),
+     set: async (key, on) => {
+       // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
+@@ -7611,6 +7630,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         return json({ serverSession, cursor: store.cursor(), decisions: mergeDecisions(decisions, far, (id) => !!store.thread(id), projectFilterOf(url)) });
+       }
+       if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });
++      // Add a project on purpose (GRO-512, `plannotator inbox projects add <path>`): the way a new project is made
++      // while agents may file only into registered ones. `{ path }`, an absolute folder; answers it and `created`.
++      if (path === "/api/inbox/projects" && req.method === "POST") {
++        const body = await readBody(req);
++        if (checkServerSession(body, serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
++        if (typeof body.path !== "string" || !body.path.trim()) throw new InboxError("validation_error", "path: the project's folder, an absolute path.", { field: "path" });
++        const added = await addProject(body.path.trim());
++        return json({ project: { id: added.project.id, name: added.project.name, root: added.project.root }, created: added.created });
++      }
+       // Settings → Activity: each thread's messages by hour over `from`..`to` (ISO times; the window sends its local
+       // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
+       // Thread names go only into this answer: nothing is written or logged.
+diff --git a/packages/shared/config.ts b/packages/shared/config.ts
+index 19ea197d80..555c7506ca 100644
+--- a/packages/shared/config.ts
++++ b/packages/shared/config.ts
+@@ -679,6 +679,13 @@ export interface PlannotatorConfig {
+    * (`POST /api/inbox/settings` `{ thread_ticks: { on } }`), read on every request.
+    */
+   inboxThreadTicks?: boolean;
++  /**
++   * Canonical projects (GRO-512): agents file only into projects the Inbox already has (a symlink, subfolder or
++   * linked worktree folds into its registered project); an unknown folder is refused with the registered list
++   * instead of becoming a new project. Off or unset: upstream's behaviour (any folder makes its project). New
++   * projects are made with `plannotator inbox projects add <path>` or from the window.
++   */
++  inboxCanonicalProjectsOnly?: boolean;
+   /**
+    * The "Star the repo" ask (approval "star-ask", 2026-11-06), once across
+    * every surface (packages/shared/star-ask.ts reads and writes it, nothing
