@@ -680,6 +680,13 @@ export interface InboxReplyViewing {
   as_sent?: true;
 }
 
+/**
+ * Who archived a thread (`InboxMessage.resolved_by`, GRO-573): the person (the window, a phone, a linked computer's
+ * forward), or an agent through resolve_message, with the name it is known by (a paired agent's pairing name, else the
+ * name its session wrote under) and its session. Older records have none: read_thread says "by unknown".
+ */
+export type InboxResolvedBy = { kind: "person" } | { kind: "agent"; name: string | null; session: string | null };
+
 /** Where an archived thread's questions went (`InboxMessage.moved_to`): the thread and its subject when they moved. */
 export interface InboxMovedTo {
   thread_id: string;
@@ -739,6 +746,8 @@ export interface InboxMessage {
    * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
    */
   moved_to?: InboxMovedTo | null;
+  /** On a resolved root: who archived it (GRO-573). Cleared by Unarchive; absent on older records. Additive. */
+  resolved_by?: InboxResolvedBy | null;
   /**
    * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
    * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press

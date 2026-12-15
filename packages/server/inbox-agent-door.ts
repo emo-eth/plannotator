@@ -161,6 +161,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
       spaces: undefined,
       noLocalReads: true,
       inlineImageFiles: uploads,
+      pairedAgentName: agent.name,
       // Projects the Inbox has, and its own place: no folder is looked up, and none is made a project.
       resolveProject: async (path) => store.projectByRoot(path) ?? (path === homeRoot ? agents.home(agent) : Promise.reject(projectNotFound(path))),
       projectRootOf: local.projectRootOf ? (path) => (store.projectByRoot(path) && path !== homeRoot ? local.projectRootOf!(path) : Promise.reject(new Error("no root"))) : undefined,

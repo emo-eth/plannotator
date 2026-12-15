@@ -101,6 +101,7 @@ import {
   type InboxListSection,
   type InboxSuperEventMeta,
   type InboxMovedTo,
+  type InboxResolvedBy,
   type InboxThread,
   type InboxThreadSummary,
   checkInboxProjectName,
@@ -7337,9 +7338,11 @@ export class InboxStore {
   resolveThread(
     messageId: string,
     resolved: boolean,
-    by: "person" | "agent" = "agent",
+    by: "person" | "agent" | InboxResolvedBy = "agent",
     movedTo?: { to: string; session: string | null },
   ): InboxThreadSummary {
+    const actor: InboxResolvedBy = typeof by === "object" ? by : by === "person" ? { kind: "person" } : { kind: "agent", name: null, session: null };
+    by = actor.kind;
     const message = this.messages.get(messageId);
     if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
     const root = this.messages.get(message.thread_id);
@@ -7352,7 +7355,7 @@ export class InboxStore {
       this.withdrawMovedNotes(root.id, moved.thread_id);
       const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
       const at = this.stamp();
-      this.appendMessage({ ...root, resolved_at: root.resolved_at ?? at, moved_to: moved }, at);
+      this.appendMessage({ ...root, resolved_at: root.resolved_at ?? at, resolved_by: isResolved ? root.resolved_by : actor, moved_to: moved }, at);
       this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
     } else if (isResolved !== resolved) {
       const at = this.stamp();
@@ -7366,6 +7369,7 @@ export class InboxStore {
         {
           ...root,
           resolved_at: resolved ? at : null,
+          resolved_by: resolved ? actor : null,
           ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
           // Unarchive ends "moved to": the thread is the person's open thread again.
           ...(!resolved && root.moved_to ? { moved_to: null } : {}),
@@ -7486,6 +7490,13 @@ export class InboxStore {
           return q.kind !== "action" && (state === "open" || state === "picked");
         }),
     );
+  }
+
+  /** The name a session last wrote under in a thread, else anywhere (newest first): for resolve_message's `resolved_by`. */
+  sessionName(session: string, threadId: string): string | null {
+    const named = (m: InboxMessage) => m.author.kind === "agent" && m.author.session === session && !!m.author.name;
+    const found = [...this.threadMessages(threadId)].reverse().find(named) ?? [...this.messages.values()].reverse().find(named);
+    return found?.author.kind === "agent" ? found.author.name : null;
   }
 
   /** resolveThread's `movedTo`, checked: the thread it names and its subject, or a refusal (nothing written). */
