@@ -65,7 +65,8 @@ Build name: the fork's version string is set only at build time, `--define __CLI
   - `packages/inbox/app/useListView.ts` was 303 lines after the merge, over the 300-line cap (`tests/inbox-structure.test.ts`). The `listBase` memo is now one line.
   - `tests/inbox-size-ceilings.json`: each ceiling equals the merged file's size.
   - The mod tool list and the phone contract are regenerated, not merged by hand.
-  The patch file is made again from `7c4aaa4` to `345ff16` (the same 131 files). Applied after the seven patches above to a clean `v0.29.32`, it gives this branch apart from the no-patch files.
+  - Compiled-binary e2e: `tests/e2e/inbox-copy-message.spec.ts` and `inbox-request-guide.spec.ts` list the thread header menu's items and did not have this entry's Mark finished, Mark rejected and Mark stalled (after Archive thread). Fork `main` has the same two specs. They now list them.
+  The patch file is made again from `7c4aaa4` with the two e2e spec fixes (133 files). Applied after the seven patches above to a clean `v0.29.32`, it gives this branch apart from the no-patch files.
 - retire-if: upstream adds thread lifecycle states or an action-first default view.
 
 ## ci-released-tags-from-upstream: the heavy-mod CI lane reads two release tags from upstream
