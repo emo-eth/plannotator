@@ -681,6 +681,8 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
   const hostSession = options.hostSession ?? null;
   const write = options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
   let negotiatedVersion: string | null = null;
+  /** Open `events/stream` requests by JSON-RPC id, for `notifications/cancelled`. */
+  const eventStreams = new Map<string, AbortController>();
   /** The MCP client's name, from its `initialize` (Codex: `codex-mcp-client`). */
   let clientName: string | null = null;
   // Asked once: the processes above the shim do not change while it runs.
@@ -757,18 +759,50 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
       }
     } else if (negotiatedVersion && outgoing.method !== "initialize") headers["MCP-Protocol-Version"] = negotiatedVersion;
 
+    // MCP Events (SEP-3415): on stdio a client ends an `events/stream` with `notifications/cancelled`; here that
+    // aborts the stream's HTTP request, which is how the Inbox learns of it.
+    if (outgoing.method === "notifications/cancelled") {
+      const stream = eventStreams.get(String(outgoing.params?.requestId));
+      if (stream) {
+        stream.abort();
+        return;
+      }
+    }
+    const streaming = isRequest && outgoing.method === "events/stream" ? new AbortController() : null;
+    if (streaming) eventStreams.set(String(message.id), streaming);
     let response: Response;
     try {
       response = await fetch(`http://127.0.0.1:${target.port}/mcp`, {
         method: "POST",
         headers,
         body,
+        ...(streaming ? { signal: streaming.signal } : {}),
       });
     } catch (error) {
-      if (isRequest) write(rpcError(message.id, `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`));
+      if (streaming) eventStreams.delete(String(message.id));
+      if (isRequest && !streaming?.signal.aborted) write(rpcError(message.id, `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`));
       return;
     }
     if (response.status === 202) return;
+    // A push stream stays open: each SSE frame goes to stdout as it comes, not once the response ends.
+    if (streaming && response.body && (response.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      const decoder = new TextDecoder();
+      let pending = "";
+      try {
+        for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+          pending += decoder.decode(chunk, { stream: true });
+          const blocks = pending.split(/\r?\n\r?\n/);
+          pending = blocks.pop()!;
+          for (const data of sseMessages(blocks.join("\n\n"))) write(data);
+        }
+      } catch {
+        // Cancelled by the client, or the Inbox went away: the client reconnects with its cursor.
+      } finally {
+        eventStreams.delete(String(message.id));
+      }
+      return;
+    }
+    if (streaming) eventStreams.delete(String(message.id));
     const text = await response.text();
     const type = response.headers.get("content-type") ?? "";
     const bodies = type.includes("text/event-stream") ? sseMessages(text) : text.trim() ? [text] : [];

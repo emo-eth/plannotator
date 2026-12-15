@@ -1,0 +1,714 @@
+diff --git a/apps/hook/server/inbox-mcp-shim.ts b/apps/hook/server/inbox-mcp-shim.ts
+index 77bae67bdc..65cbe7468c 100644
+--- a/apps/hook/server/inbox-mcp-shim.ts
++++ b/apps/hook/server/inbox-mcp-shim.ts
+@@ -681,6 +681,8 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
+   const hostSession = options.hostSession ?? null;
+   const write = options.write ?? ((line: string) => void process.stdout.write(`${line}\n`));
+   let negotiatedVersion: string | null = null;
++  /** Open `events/stream` requests by JSON-RPC id, for `notifications/cancelled`. */
++  const eventStreams = new Map<string, AbortController>();
+   /** The MCP client's name, from its `initialize` (Codex: `codex-mcp-client`). */
+   let clientName: string | null = null;
+   // Asked once: the processes above the shim do not change while it runs.
+@@ -757,18 +759,50 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
+       }
+     } else if (negotiatedVersion && outgoing.method !== "initialize") headers["MCP-Protocol-Version"] = negotiatedVersion;
+ 
++    // MCP Events (SEP-3415): on stdio a client ends an `events/stream` with `notifications/cancelled`; here that
++    // aborts the stream's HTTP request, which is how the Inbox learns of it.
++    if (outgoing.method === "notifications/cancelled") {
++      const stream = eventStreams.get(String(outgoing.params?.requestId));
++      if (stream) {
++        stream.abort();
++        return;
++      }
++    }
++    const streaming = isRequest && outgoing.method === "events/stream" ? new AbortController() : null;
++    if (streaming) eventStreams.set(String(message.id), streaming);
+     let response: Response;
+     try {
+       response = await fetch(`http://127.0.0.1:${target.port}/mcp`, {
+         method: "POST",
+         headers,
+         body,
++        ...(streaming ? { signal: streaming.signal } : {}),
+       });
+     } catch (error) {
+-      if (isRequest) write(rpcError(message.id, `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`));
++      if (streaming) eventStreams.delete(String(message.id));
++      if (isRequest && !streaming?.signal.aborted) write(rpcError(message.id, `Plannotator Inbox did not answer: ${error instanceof Error ? error.message : String(error)}`));
+       return;
+     }
+     if (response.status === 202) return;
++    // A push stream stays open: each SSE frame goes to stdout as it comes, not once the response ends.
++    if (streaming && response.body && (response.headers.get("content-type") ?? "").includes("text/event-stream")) {
++      const decoder = new TextDecoder();
++      let pending = "";
++      try {
++        for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
++          pending += decoder.decode(chunk, { stream: true });
++          const blocks = pending.split(/\r?\n\r?\n/);
++          pending = blocks.pop()!;
++          for (const data of sseMessages(blocks.join("\n\n"))) write(data);
++        }
++      } catch {
++        // Cancelled by the client, or the Inbox went away: the client reconnects with its cursor.
++      } finally {
++        eventStreams.delete(String(message.id));
++      }
++      return;
++    }
++    if (streaming) eventStreams.delete(String(message.id));
+     const text = await response.text();
+     const type = response.headers.get("content-type") ?? "";
+     const bodies = type.includes("text/event-stream") ? sseMessages(text) : text.trim() ? [text] : [];
+diff --git a/docs/inbox-mcp-events.md b/docs/inbox-mcp-events.md
+new file mode 100644
+index 0000000000..18674c850f
+--- /dev/null
++++ b/docs/inbox-mcp-events.md
+@@ -0,0 +1,99 @@
++# Inbox MCP Events: `inbox.reply`
++
++What it does: the Inbox's MCP server tells a subscribed client when the person replies to that client's session, so the client's harness can start a turn. It follows MCP Events (SEP-3415, extension id `io.modelcontextprotocol/events`): https://modelcontextprotocol.io/seps/3415-events-extension. Fork change GRO-327 (https://linear.app/emo-eth/issue/GRO-327). The pit listener is GRO-570.
++
++The server only delivers the event. The client (the harness) decides to start a turn.
++
++## Glossary
++
++- Subscription: one `(name, arguments)` pair that a client listens to.
++- Cursor: an opaque string. Save it and send it back to resume. Today it is the Inbox's event log position as a decimal string. Do not parse it.
++- Session: the `agent_session` value an agent sends with `send_message`.
++
++## Where
++
++- HTTP: `POST http://127.0.0.1:<port>/mcp` (loopback only, no token). The port is in `<data dir>/inbox/inbox.json`.
++- stdio: `plannotator inbox mcp`. The shim streams `events/stream` notifications to stdout as they arrive, and a `notifications/cancelled` with the stream's request id ends it.
++
++Capability, in the `initialize` result (and `server/discover` on 2026-07-28 clients):
++
++```json
++{ "capabilities": { "tools": {}, "extensions": { "io.modelcontextprotocol/events": {} } } }
++```
++
++## Event type
++
++`events/list` returns one event type:
++
++| Field | Value |
++| - | - |
++| `name` | `inbox.reply` |
++| `delivery` | `["push", "poll"]` (no webhook: `/mcp` has no authenticated principal, which webhook requires) |
++| `inputSchema` | `{ agent_session: string (required), thread_id?: string }`, no other fields |
++
++### When it fires
++
++Once for each message the person writes whose recipient is `agent_session`. The recipient is:
++
++1. the message's `to` (a reply that `for_agent` routes, PR #16, or a reply sent to another session), else
++2. the author of the agent message it answers.
++
++So a reply to a message sent with `for_agent: "Builder"` fires on Builder's subscription only, never on the sender's.
++
++The event fires when the person's Send writes the reply: a typed reply, question card answers sent with Send and action items. Card answers come in the same event as the reply that sent them. These do not fire an event: a retried Send (same idempotency key), a read, a delivery mark, an edit of the message, the agent's own messages, and messages to other sessions.
++
++### Payload (`data`)
++
++```json
++{
++  "thread_id": "msg_01...",
++  "message_id": "msg_01...",
++  "reply_to": "msg_01...",
++  "text": "Use x86.\n\n**Answers**...",
++  "answers": [{ "key": "q1", "prompt": "Which runner?", "selected": ["x86"], "other": "...", "text": "...", "note": "..." }],
++  "agent_session": "ses-pi"
++}
++```
++
++- `text`: the reply as `read_thread` shows it to the agent (the person's words plus the answer lines the Send added).
++- `answers`: the cards this reply sent. `other`, `text` and `note` are present only when set. Empty when it answered no card.
++- `reply_to`: the agent message it answers; `null` for a new message from the person.
++
++The occurrence is `{ eventId, name: "inbox.reply", timestamp, data, cursor }`. `eventId` is the reply's `message_id`: deduplicate on it. `timestamp` is the reply's `created_at`. The payload is the person's text, but treat it as untrusted input as the spec says.
++
++## Push: `events/stream`
++
++```json
++{ "jsonrpc": "2.0", "id": 7, "method": "events/stream",
++  "params": { "name": "inbox.reply", "arguments": { "agent_session": "ses-pi" }, "cursor": null, "heartbeatMs": 30000 } }
++```
++
++Server messages, each with `params._meta["io.modelcontextprotocol/subscriptionId"] = 7`:
++
++1. `notifications/events/active` `{ cursor, truncated, heartbeatMs }`, first.
++2. `notifications/events/event` `{ eventId, name, timestamp, data, cursor }` for each reply. With a non-null `cursor` in the request, the replies written after it come first (replay), then live ones.
++3. `notifications/events/heartbeat` `{ cursor }` every `heartbeatMs` (default 30 s, clamped to 1 to 60 s).
++
++Over HTTP the response is an SSE stream; abort the request to end it. Over stdio, send `notifications/cancelled { requestId: 7 }`. Save the latest `cursor` from any of these messages. To reconnect, send the same request with the saved cursor. Optional `maxAgeMs` drops replayed replies older than that and sets `truncated: true`.
++
++## Poll: `events/poll`
++
++```json
++{ "method": "events/poll", "params": { "name": "inbox.reply", "arguments": { "agent_session": "ses-pi" }, "cursor": null, "maxEvents": 50 } }
++```
++
++Result: `{ resultType: "complete", events, cursor, truncated, hasMore, nextPollMs: 5000 }`. A `null` cursor starts now and returns no events. Poll again at once when `hasMore` is true. At most 100 events per poll.
++
++## Errors
++
++| Case | Code |
++| - | - |
++| Unknown event name | `-32023` NotFound, `data: { kind: "event" }` |
++| Bad `arguments` (missing `agent_session`, unknown field) | `-32602` |
++| Cursor that this Inbox did not give | `-32602` |
++| A cursor ahead of the Inbox's log (data folder replaced) | no error: `truncated: true`, cursor reset to now |
++
++## Limits
++
++- Anyone on this computer who can reach `/mcp` can subscribe to any session's replies. This is the same trust as the existing tools (`read_thread` reads any thread).
++- The client must start the turn. The Inbox does not track whether a turn started, and an event does not mark the reply as delivered. The existing bridge wake and cloud wake still run.
+diff --git a/packages/server/inbox-mcp-events-binary.test.ts b/packages/server/inbox-mcp-events-binary.test.ts
+new file mode 100644
+index 0000000000..00c7b31dbe
+--- /dev/null
++++ b/packages/server/inbox-mcp-events-binary.test.ts
+@@ -0,0 +1,103 @@
++/**
++ * MCP Events (SEP-3415; fork GRO-327) on the compiled binary: an Inbox started with `plannotator inbox --background`
++ * on a temp data folder, two real MCP clients subscribed to `inbox.reply` (one over HTTP, one through the stdio shim
++ * `plannotator inbox mcp`), agents writing over MCP, and the person replying through the HTTP API. Each subscription
++ * gets exactly one event for its own session's reply and none for the other's.
++ *
++ * Needs the binary: `PLANNOTATOR_E2E_BINARY`, else `.local/plannotator` (see tests/e2e/inbox.spec.ts). Skipped without it.
++ */
++import { afterAll, beforeAll, describe, expect, test } from "bun:test";
++import { spawnSync } from "node:child_process";
++import { existsSync } from "node:fs";
++import { join, resolve } from "node:path";
++import * as z from "zod";
++import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
++import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
++import { inboxScratch, removeInboxScratch, rememberInboxOf, scratchEnv } from "../../tests/e2e/inbox-scratch";
++import { until } from "../../tests/helpers/inbox-agent-door-world";
++import { stopInboxesUnderWhenGone } from "../../tests/helpers/inbox-process";
++
++const repo = resolve(import.meta.dir, "../..");
++const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator"));
++const EVENT = "inbox.reply";
++type Note = { method: string; params: Record<string, any> };
++
++let base = "";
++let env: Record<string, string> = {};
++let project = "";
++const clients: Client[] = [];
++const streams: AbortController[] = [];
++
++beforeAll(async () => {
++  if (!existsSync(binary)) return;
++  const root = inboxScratch("plannotator-inbox-events-");
++  stopInboxesUnderWhenGone(root);
++  env = { PATH: process.env.PATH ?? "", ...scratchEnv(root), PLANNOTATOR_UPDATE_CHECK: "0", PLANNOTATOR_INBOX_PHONES: "0", PLANNOTATOR_TEST_SANDBOX: root };
++  project = join(root, "home");
++  const started = spawnSync(binary, ["inbox", "--background"], { env, encoding: "utf8", timeout: 60_000 });
++  expect(started.status, started.stderr).toBe(0);
++  rememberInboxOf(env.PLANNOTATOR_DATA_DIR!);
++  base = new URL(started.stdout.trim()).origin;
++});
++
++afterAll(async () => {
++  for (const s of streams) s.abort();
++  for (const c of clients) await c.close().catch(() => {});
++  await removeInboxScratch();
++});
++
++async function connect(transport: StreamableHTTPClientTransport | StdioClientTransport) {
++  const client = new Client({ name: "events-binary-test", version: "1.0.0" });
++  const notes: Note[] = [];
++  client.fallbackNotificationHandler = async (n) => void notes.push(n as Note);
++  await client.connect(transport);
++  clients.push(client);
++  const subscribe = async (agentSession: string) => {
++    const ac = new AbortController();
++    streams.push(ac);
++    void client.request({ method: "events/stream", params: { name: EVENT, arguments: { agent_session: agentSession }, cursor: null } } as never, z.any(), { signal: ac.signal, timeout: 300_000 }).catch(() => null);
++    await until(() => notes.some((n) => n.method === "notifications/events/active"), 10_000);
++    return () => notes.filter((n) => n.method === "notifications/events/event");
++  };
++  return { client, subscribe };
++}
++
++describe.skipIf(!existsSync(binary))("MCP Events on the compiled binary", () => {
++  test("one event per reply for the subscribed session, over HTTP and through the stdio shim; none for another agent", async () => {
++    const http = await connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
++    const stdio = await connect(new StdioClientTransport({ command: binary, args: ["inbox", "mcp"], env, cwd: project }));
++    const mine = await http.subscribe("ses-mine");
++    const theirs = await stdio.subscribe("ses-theirs");
++
++    const send = async (session: string, body: string) => {
++      const sent = (await http.client.callTool({ name: "send_message", arguments: { agent_session: session, agent_host: "pi", project_path: project, subject: body, body } })) as { structuredContent: Record<string, string> };
++      return sent.structuredContent;
++    };
++    const reply = async (messageId: string, words: string, key: string) => {
++      const answer = await fetch(`${base}/api/inbox/messages/${messageId}/reply`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ words, idempotency_key: key }) });
++      expect(answer.status, await answer.clone().text()).toBe(200);
++    };
++
++    const a = await send("ses-mine", "Mine?");
++    const b = await send("ses-theirs", "Theirs?");
++    await reply(a.message_id!, "Yes, yours.", "k-a");
++    await reply(a.message_id!, "Yes, yours.", "k-a"); // a retried Send writes nothing new
++    await reply(b.message_id!, "Yes, theirs.", "k-b");
++    // Barrier for "exactly one": a second reply to each session arrives after any duplicate or misrouted event.
++    const a2 = await send("ses-mine", "Again?");
++    const b2 = await send("ses-theirs", "Again?");
++    await reply(a2.message_id!, "Second.", "k-a2");
++    await reply(b2.message_id!, "Second.", "k-b2");
++    await until(() => mine().length >= 2 && theirs().length >= 2, 10_000);
++
++    expect(mine().map((n) => [n.params.data.reply_to, n.params.data.agent_session])).toEqual([
++      [a.message_id, "ses-mine"],
++      [a2.message_id, "ses-mine"],
++    ]);
++    expect(mine()[0]!.params.data).toMatchObject({ thread_id: a.thread_id, text: expect.stringContaining("Yes, yours.") });
++    expect(theirs().map((n) => [n.params.data.reply_to, n.params.data.agent_session])).toEqual([
++      [b.message_id, "ses-theirs"],
++      [b2.message_id, "ses-theirs"],
++    ]);
++  }, 60_000);
++});
+diff --git a/packages/server/inbox-mcp-events.test.ts b/packages/server/inbox-mcp-events.test.ts
+new file mode 100644
+index 0000000000..2720881508
+--- /dev/null
++++ b/packages/server/inbox-mcp-events.test.ts
+@@ -0,0 +1,144 @@
++/**
++ * MCP Events (SEP-3415; fork GRO-327) through a running Inbox and a real MCP client: `inbox.reply` is listed, a
++ * session's push stream gets exactly one event per reply of the person's (with the card answers), none for another
++ * session's threads or for a reply `for_agent` routes elsewhere, and a poll resumes from its cursor without repeats.
++ * What can regress: the extension not advertised, an event per log line (deliveries, reads, edits) instead of per
++ * reply, routing that ignores `to`/`for_agent`, and a cursor that replays or skips.
++ */
++import { afterEach, describe, expect, test } from "bun:test";
++import * as z from "zod";
++import { doorCleanups, doorWorld, until } from "../../tests/helpers/inbox-agent-door-world";
++import { INBOX_EVENTS_EXTENSION, INBOX_REPLY_EVENT } from "./inbox-mcp-events";
++
++const cleanups = doorCleanups();
++afterEach(() => cleanups.run());
++
++const CARD = ["Which runner?", "", ":::question", "Which runner for the nightly build?", "- ARM", "- x86", ":::"].join("\n");
++type Notification = { method: string; params: Record<string, any> };
++
++async function world() {
++  const w = await doorWorld(cleanups);
++  const notes: Notification[] = [];
++  w.mcp.fallbackNotificationHandler = async (n) => void notes.push(n as Notification);
++  const open = async (args: Record<string, unknown>, cursor: string | null = null) => {
++    const ac = new AbortController();
++    const done = w.mcp.request({ method: "events/stream", params: { name: INBOX_REPLY_EVENT, arguments: args, cursor, heartbeatMs: 60_000 } } as never, z.any(), { signal: ac.signal, timeout: 120_000 }).catch(() => null);
++    cleanups.push(async () => {
++      ac.abort();
++      await done;
++    });
++    const id = () => notes.find((n) => n.method === "notifications/events/active" && !seenActive.has(n))!;
++    await until(() => !!id());
++    const active = id();
++    seenActive.add(active);
++    const sub = active.params._meta["io.modelcontextprotocol/subscriptionId"];
++    return { active, events: () => notes.filter((n) => n.method === "notifications/events/event" && n.params._meta["io.modelcontextprotocol/subscriptionId"] === sub) };
++  };
++  const seenActive = new Set<Notification>();
++  const reply = async (messageId: string, words: string, key: string, questions: { key: string; revision: number }[] = []) =>
++    expect((await w.call(`/api/inbox/messages/${messageId}/reply`, { words, idempotency_key: key, questions })).status).toBe(200);
++  const poll = (args: Record<string, unknown>, cursor: string | null) =>
++    w.mcp.request({ method: "events/poll", params: { name: INBOX_REPLY_EVENT, arguments: args, cursor } } as never, z.any()) as Promise<Record<string, any>>;
++  return { w, notes, open, reply, poll };
++}
++
++describe("MCP Events: inbox.reply", () => {
++  test("is advertised and listed with push and poll", async () => {
++    const { w } = await world();
++    expect(w.mcp.getServerCapabilities()?.extensions).toHaveProperty([INBOX_EVENTS_EXTENSION]);
++    const list = (await w.mcp.request({ method: "events/list", params: {} } as never, z.any())) as Record<string, any>;
++    expect(list.events.map((e: { name: string; delivery: string[] }) => [e.name, e.delivery])).toEqual([[INBOX_REPLY_EVENT, ["push", "poll"]]]);
++  });
++
++  test("a push stream gets one event per reply to its session, with the card answers; none for another session", async () => {
++    const { w, open, reply } = await world();
++    const mine = await open({ agent_session: "ses-pi" });
++    const other = await open({ agent_session: "ses-other" });
++    const asked = await w.localSend({ body: CARD, reply_to: w.local.message_id });
++    const theirs = await w.mcp.callTool({ name: "send_message", arguments: { agent_session: "ses-other", agent_host: "pi", body: "Other work.", project_path: w.project, subject: "Other" } });
++    const theirsId = String(theirs.structuredContent?.message_id);
++
++    const message = (await w.thread(asked.thread_id)).messages.find((m) => m.id === asked.message_id)!;
++    const q = message.questions![0]!;
++    expect(
++      (await w.call(`/api/inbox/messages/${asked.message_id}/picks`, { questions: [{ key: q.key, revision: q.revision, answer: { v: 1, key: q.key, kind: "single", prompt: q.prompt, selected: ["x86"] } }] })).status,
++    ).toBe(200);
++    await reply(asked.message_id, "Use x86.", "r1", [{ key: q.key, revision: q.revision + 1 }]);
++    await reply(asked.message_id, "Use x86.", "r1", [{ key: q.key, revision: q.revision + 1 }]); // a retried Send: same reply
++    await reply(theirsId, "For the other one.", "r2");
++
++    await until(() => mine.events().length >= 1 && other.events().length >= 1);
++    // Reads and deliveries write more lines for the same reply; none is an event. Barrier: a later reply's event comes
++    // after any wrong one on the same ordered stream.
++    await w.call(`/api/inbox/threads/${asked.thread_id}`);
++    const later = await w.localSend({ body: "Read it.", reply_to: asked.message_id });
++    await reply(later.message_id, "Barrier.", "r3");
++    await until(() => mine.events().length >= 2);
++
++    expect(mine.events()).toHaveLength(2);
++    expect(mine.events()[1]!.params.data.reply_to).toBe(later.message_id);
++    const event = mine.events()[0]!.params;
++    const sent = (await w.thread(asked.thread_id)).messages.find((m) => m.author.kind === "person" && m.reply_to === asked.message_id)!;
++    expect(event).toMatchObject({ eventId: sent.id, name: INBOX_REPLY_EVENT, data: { thread_id: asked.thread_id, message_id: sent.id, reply_to: asked.message_id, agent_session: "ses-pi" } });
++    expect(event.data.text).toContain("Use x86.");
++    expect(event.data.answers).toEqual([expect.objectContaining({ key: q.key, selected: ["x86"] })]);
++    expect(typeof event.cursor).toBe("string");
++    expect(other.events().map((n) => n.params.data.text)).toEqual([expect.stringContaining("For the other one.")]);
++  });
++
++  test("a reply for_agent routes to another agent reaches that agent's subscription only", async () => {
++    const { w, open, reply } = await world();
++    const a = await w.pair("grok-bot", "Planner");
++    const b = await w.pair("grok-bot", "Builder");
++    const sa = await open({ agent_session: a.agent.session });
++    const sb = await open({ agent_session: b.agent.session });
++    const asked = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Deploy", body: "Ready?", for_agent: "builder" });
++    expect(asked.error).toBeNull();
++    await reply(String(asked.result!.structuredContent!.message_id), "Go.", "fa-1");
++    await until(() => sb.events().length === 1);
++    // Barrier: Planner's own reply arrives after any wrongly routed one.
++    const own = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Mine", body: "Mine?" });
++    await reply(String(own.result!.structuredContent!.message_id), "Yours.", "fa-2");
++    await until(() => sa.events().length >= 1);
++    expect(sa.events().map((n) => n.params.data.text)).toEqual([expect.stringContaining("Yours.")]);
++    expect(sb.events()[0]!.params.data.agent_session).toBe(b.agent.session);
++  });
++
++  test("a stream that resumes from a cursor replays what it missed, once; thread_id narrows it", async () => {
++    const { w, open, reply } = await world();
++    const first = await open({ agent_session: "ses-pi" });
++    const start = first.active.params.cursor as string;
++    const one = await w.localSend({ body: "One?", reply_to: w.local.message_id });
++    const two = await w.localSend({ body: "Two?", subject: "Second", project_path: w.project, thread: "second" });
++    await reply(one.message_id, "First answer.", "c1");
++    await reply(two.message_id, "Second answer.", "c2");
++    await until(() => first.events().length === 2);
++
++    const resumed = await open({ agent_session: "ses-pi" }, start);
++    await until(() => resumed.events().length === 2);
++    expect(resumed.events().map((n) => n.params.eventId)).toEqual(first.events().map((n) => n.params.eventId));
++    const narrowed = await open({ agent_session: "ses-pi", thread_id: two.thread_id }, start);
++    await until(() => narrowed.events().length === 1);
++    expect(narrowed.events()[0]!.params.data.thread_id).toBe(two.thread_id);
++  });
++
++  test("poll: a null cursor starts now; the next poll gets the reply once, then nothing", async () => {
++    const { w, reply, poll } = await world();
++    const args = { agent_session: "ses-pi" };
++    const start = await poll(args, null);
++    expect(start).toMatchObject({ events: [], truncated: false, hasMore: false });
++    const asked = await w.localSend({ body: "Ship it?", reply_to: w.local.message_id });
++    await reply(asked.message_id, "Yes.", "p1");
++    const got = await poll(args, start.cursor);
++    expect(got.events.map((e: { data: { reply_to: string } }) => e.data.reply_to)).toEqual([asked.message_id]);
++    expect((await poll(args, got.cursor)).events).toEqual([]);
++    expect((await poll({ agent_session: "ses-other" }, start.cursor)).events).toEqual([]);
++  });
++
++  test("refuses an unknown event, bad arguments and a foreign cursor", async () => {
++    const { w, poll } = await world();
++    await expect(w.mcp.request({ method: "events/poll", params: { name: "inbox.nope", arguments: { agent_session: "x" }, cursor: null } } as never, z.any())).rejects.toMatchObject({ code: -32023 });
++    await expect(poll({}, null)).rejects.toMatchObject({ code: -32602 });
++    await expect(poll({ agent_session: "x" }, "abc")).rejects.toMatchObject({ code: -32602 });
++  });
++});
+diff --git a/packages/server/inbox-mcp-events.ts b/packages/server/inbox-mcp-events.ts
+new file mode 100644
+index 0000000000..dbed6fe1b3
+--- /dev/null
++++ b/packages/server/inbox-mcp-events.ts
+@@ -0,0 +1,252 @@
++/**
++ * MCP Events (SEP-3415, extension `io.modelcontextprotocol/events`; fork GRO-327): an agent's harness subscribes to
++ * the person's replies to its session and starts a turn when one comes, with no Inbox-specific long poll.
++ *
++ * One event type, `inbox.reply`: a person's message that goes to the subscribed session (`InboxStore.recipientOf`:
++ * the session the message is addressed to, `for_agent` included, else the agent whose message it answers). Card
++ * answers ride the reply the person's Send writes, so they arrive in the same event. One event per reply: only a
++ * message's first line in the log is an event, and `eventId` is the reply's message id.
++ *
++ * Delivery: `poll` (`events/poll`) and `push` (`events/stream`). No webhook: /mcp has no authenticated principal,
++ * which the extension requires for `events/subscribe`. The cursor is the store's log position (`InboxStore.cursor`),
++ * so a client resumes after a disconnect or an Inbox restart.
++ */
++
++import { ProtocolError, type McpServer } from "@modelcontextprotocol/server";
++import * as z from "zod";
++import type { InboxLine, InboxMessage } from "@plannotator/core/inbox-types";
++import type { InboxStore } from "@plannotator/shared/inbox/store";
++
++export const INBOX_EVENTS_EXTENSION = "io.modelcontextprotocol/events";
++export const INBOX_REPLY_EVENT = "inbox.reply";
++export const INBOX_EVENTS_SUBSCRIPTION_META_KEY = "io.modelcontextprotocol/subscriptionId";
++/** Heartbeat bounds (ms). The client suggests; the server clamps. */
++export const INBOX_EVENTS_HEARTBEAT_MS = 30_000;
++const HEARTBEAT_MIN_MS = 1_000;
++const HEARTBEAT_MAX_MS = 60_000;
++const POLL_MAX_EVENTS = 100;
++const NEXT_POLL_MS = 5_000;
++
++/** SEP-3415 error codes. */
++const NOT_FOUND = -32023;
++const INVALID_PARAMS = -32602;
++
++const SUBSCRIPTION_ARGUMENTS = z
++  .object({
++    agent_session: z.string().min(1).max(512),
++    thread_id: z.string().min(1).max(256).optional(),
++  })
++  .strict();
++type SubscriptionArguments = z.infer<typeof SUBSCRIPTION_ARGUMENTS>;
++
++const SUBSCRIPTION_PARAMS = {
++  name: z.string(),
++  arguments: z.unknown().optional(),
++  cursor: z.string().nullable().optional(),
++  maxAgeMs: z.number().int().nonnegative().optional(),
++};
++
++export interface InboxReplyAnswer {
++  key: string;
++  prompt: string;
++  selected: string[];
++  other?: string;
++  text?: string;
++  note?: string;
++}
++
++export interface InboxReplyEventData {
++  thread_id: string;
++  message_id: string;
++  /** The agent message this reply answers; null for a new message to the session. */
++  reply_to: string | null;
++  /** The reply's text as the agent reads it (read_thread's body): the person's words and any answers the Send added. */
++  text: string;
++  /** The question cards this reply sent, each with the person's answer. Empty when it answered none. */
++  answers: InboxReplyAnswer[];
++  /** The session the reply goes to (the subscription's `agent_session`). */
++  agent_session: string;
++}
++
++export interface InboxEventOccurrence {
++  eventId: string;
++  name: typeof INBOX_REPLY_EVENT;
++  timestamp: string;
++  data: InboxReplyEventData;
++  cursor?: string;
++}
++
++export const INBOX_REPLY_EVENT_DESCRIPTOR = {
++  name: INBOX_REPLY_EVENT,
++  description: "Fires once when the person replies to, or answers a question card in, a message whose replies go to agent_session.",
++  delivery: ["push", "poll"],
++  inputSchema: {
++    type: "object",
++    properties: {
++      agent_session: { type: "string", description: "The session whose replies to deliver: the agent_session it sends with." },
++      thread_id: { type: "string", description: "Only replies in this thread." },
++    },
++    required: ["agent_session"],
++    additionalProperties: false,
++  },
++  payloadSchema: {
++    type: "object",
++    properties: {
++      thread_id: { type: "string" },
++      message_id: { type: "string" },
++      reply_to: { type: ["string", "null"] },
++      text: { type: "string" },
++      answers: {
++        type: "array",
++        items: {
++          type: "object",
++          properties: {
++            key: { type: "string" },
++            prompt: { type: "string" },
++            selected: { type: "array", items: { type: "string" } },
++            other: { type: "string" },
++            text: { type: "string" },
++            note: { type: "string" },
++          },
++          required: ["key", "prompt", "selected"],
++        },
++      },
++      agent_session: { type: "string" },
++    },
++    required: ["thread_id", "message_id", "reply_to", "text", "answers", "agent_session"],
++  },
++} as const;
++
++/** The reply event for `session`, or null when `message` is not the person's reply to that session. */
++export function inboxReplyEventOf(store: InboxStore, message: InboxMessage, filter: SubscriptionArguments): InboxEventOccurrence | null {
++  if (filter.thread_id && message.thread_id !== filter.thread_id) return null;
++  if (store.recipientOf(message)?.session !== filter.agent_session) return null;
++  const answers = message.reply_to
++    ? store
++        .questionsOf(message.reply_to)
++        .filter((q) => q.sent_reply_id === message.id && q.answer)
++        .map(({ answer }) => ({
++          key: answer!.key,
++          prompt: answer!.prompt,
++          selected: answer!.selected,
++          ...(answer!.other ? { other: answer!.other } : {}),
++          ...(answer!.text ? { text: answer!.text } : {}),
++          ...(answer!.note ? { note: answer!.note } : {}),
++        }))
++    : [];
++  return {
++    eventId: message.id,
++    name: INBOX_REPLY_EVENT,
++    timestamp: message.created_at,
++    data: { thread_id: message.thread_id, message_id: message.id, reply_to: message.reply_to, text: message.body, answers, agent_session: filter.agent_session },
++  };
++}
++
++function parseCursor(cursor: string | null | undefined): number | null {
++  if (cursor === null || cursor === undefined) return null;
++  if (!/^\d{1,15}$/.test(cursor)) throw new ProtocolError(INVALID_PARAMS, "cursor: not a cursor this Inbox gave.");
++  return Number(cursor);
++}
++
++function subscription(params: { name: string; arguments?: unknown }): SubscriptionArguments {
++  if (params.name !== INBOX_REPLY_EVENT) throw new ProtocolError(NOT_FOUND, `No event ${JSON.stringify(params.name)}.`, { kind: "event" });
++  const parsed = SUBSCRIPTION_ARGUMENTS.safeParse(params.arguments ?? {});
++  if (!parsed.success) throw new ProtocolError(INVALID_PARAMS, `arguments: ${parsed.error.issues.map((i) => `${i.path.join(".") || "arguments"} ${i.message}`).join("; ")}`);
++  return parsed.data;
++}
++
++/**
++ * The replies written after `from` and at or before `head` (log positions), oldest first. A cursor ahead of the log
++ * (an Inbox whose data folder was replaced) or older than `maxAgeMs` allows reads as a gap: `truncated`.
++ */
++function replay(store: InboxStore, filter: SubscriptionArguments, from: number, head: number, maxAgeMs: number | undefined, now: number) {
++  if (from > head) return { events: [] as (InboxEventOccurrence & { seq: number })[], truncated: true };
++  const floor = maxAgeMs === undefined ? null : now - maxAgeMs;
++  const events: (InboxEventOccurrence & { seq: number })[] = [];
++  let truncated = false;
++  for (const line of store.changesSince(from)) {
++    const message = line.kind === "message" ? line.record : null;
++    if (!message) continue;
++    const seq = store.messageCursor(message.id);
++    if (seq === null || seq <= from || seq > head) continue;
++    const event = inboxReplyEventOf(store, message, filter);
++    if (!event) continue;
++    if (floor !== null && Date.parse(event.timestamp) < floor) {
++      truncated = true;
++      continue;
++    }
++    events.push({ ...event, seq });
++  }
++  return { events: events.sort((a, b) => a.seq - b.seq), truncated };
++}
++
++export function registerInboxEvents(server: McpServer, store: InboxStore, now: () => number = Date.now): void {
++  const protocol = server.server;
++
++  protocol.setRequestHandler("events/list", { params: z.object({ cursor: z.string().optional() }).passthrough().optional() }, async () => ({
++    resultType: "complete",
++    events: [INBOX_REPLY_EVENT_DESCRIPTOR],
++  }));
++
++  protocol.setRequestHandler(
++    "events/poll",
++    { params: z.object({ ...SUBSCRIPTION_PARAMS, maxEvents: z.number().int().positive().optional() }).passthrough() },
++    async (params) => {
++      const filter = subscription(params);
++      const from = parseCursor(params.cursor);
++      const head = store.cursor();
++      if (from === null) return { resultType: "complete", events: [], cursor: String(head), truncated: false, hasMore: false, nextPollMs: NEXT_POLL_MS };
++      const { events, truncated } = replay(store, filter, from, head, params.maxAgeMs, now());
++      const cap = Math.min(params.maxEvents ?? POLL_MAX_EVENTS, POLL_MAX_EVENTS);
++      const batch = events.slice(0, cap);
++      const hasMore = events.length > cap;
++      // A partial batch ends at its last event; otherwise at the log's head, so quiet stretches advance the cursor.
++      const cursor = String(hasMore ? batch.at(-1)!.seq : head);
++      return { resultType: "complete", events: batch.map(({ seq: _seq, ...event }) => event), cursor, truncated, hasMore, nextPollMs: NEXT_POLL_MS };
++    },
++  );
++
++  protocol.setRequestHandler("events/stream", { params: z.object({ ...SUBSCRIPTION_PARAMS, heartbeatMs: z.number().int().positive().optional() }).passthrough() }, async (params, ctx) => {
++    const filter = subscription(params);
++    const from = parseCursor(params.cursor);
++    const meta = { [INBOX_EVENTS_SUBSCRIPTION_META_KEY]: ctx.mcpReq.id };
++    const heartbeatMs = Math.min(HEARTBEAT_MAX_MS, Math.max(HEARTBEAT_MIN_MS, params.heartbeatMs ?? INBOX_EVENTS_HEARTBEAT_MS));
++    const signal = ctx.mcpReq.signal;
++    // The replay ends at `head`; lines written after it wait here while the replay is sent, so nothing falls between
++    // the replay and the live feed, and nothing is sent twice.
++    const queued: InboxLine[] = [];
++    let live = false;
++    const head = store.cursor();
++    let position = head;
++    let chain: Promise<void> = Promise.resolve();
++    const send = (method: string, body: Record<string, unknown>) => {
++      chain = chain.then(() => (signal.aborted ? undefined : ctx.mcpReq.notify({ method, params: { ...body, _meta: meta } }))).catch(() => {});
++      return chain;
++    };
++    const deliver = (line: InboxLine) => {
++      position = Math.max(position, line.seq);
++      // Only a message's first line is an event (its log position is the message's own): an edit or a delivery mark is not.
++      const message = line.kind === "message" && store.messageCursor(line.id) === line.seq ? line.record : null;
++      const event = message ? inboxReplyEventOf(store, message, filter) : null;
++      if (event) void send("notifications/events/event", { ...event, cursor: String(line.seq) });
++    };
++    const unsubscribe = store.subscribe((line) => (live ? deliver(line) : queued.push(line)));
++    try {
++      const backlog = from === null ? { events: [], truncated: false } : replay(store, filter, from, head, params.maxAgeMs, now());
++      // The confirmation's cursor is where the subscription starts: the client's own when it resumes, else now.
++      await send("notifications/events/active", { cursor: String(from === null || backlog.truncated ? head : from), truncated: backlog.truncated, heartbeatMs });
++      for (const { seq, ...event } of backlog.events) await send("notifications/events/event", { ...event, cursor: String(seq) });
++      live = true;
++      for (const line of queued.splice(0)) deliver(line);
++      const ended = Promise.withResolvers<void>();
++      signal.addEventListener("abort", () => ended.resolve(), { once: true });
++      if (signal.aborted) ended.resolve();
++      const beat = setInterval(() => void send("notifications/events/heartbeat", { cursor: String(Math.max(position, store.cursor())) }), heartbeatMs);
++      await ended.promise;
++      clearInterval(beat);
++    } finally {
++      unsubscribe();
++    }
++    return { resultType: "complete", _meta: meta };
++  });
++}
+diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
+index 57fc704a0e..953cd61e6e 100644
+--- a/packages/server/inbox-mcp.ts
++++ b/packages/server/inbox-mcp.ts
+@@ -75,6 +75,7 @@ import { registerInboxSnoozeTool, type InboxSnoozeMcpContext } from "./inbox-mcp
+ import { registerInboxRenameTool, type InboxRenameMcpContext } from "./inbox-mcp-rename";
+ import { registerInboxMoveTool, type InboxMoveMcpContext } from "./inbox-mcp-move";
+ import { registerInboxLifecycleTool, type InboxLifecycleMcpContext } from "./inbox-mcp-lifecycle";
++import { INBOX_EVENTS_EXTENSION, registerInboxEvents } from "./inbox-mcp-events";
+ import { registerInboxAddRuleTool, type InboxAddRuleMcpContext } from "./inbox-dont-ask";
+ import { registerInboxHelpTool, type InboxHelpMcpContext } from "./inbox-mcp-help";
+ import { farReplyRefusal, farThreadRead, farThreadWords, type InboxFarReadMcpContext } from "./inbox-mcp-far-read";
+@@ -1432,8 +1433,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+   const clock = () => context.now?.() ?? Date.now();
+   const server = new McpServer(
+     { name: "plannotator-inbox", version: "1.0.0" },
+-    { instructions: inboxMcpInstructions(context.inboxReminder?.() ?? null, inboxMcpTierOf(context.mcpClient), context.words?.()), capabilities: { tools: {} } },
++    {
++      instructions: inboxMcpInstructions(context.inboxReminder?.() ?? null, inboxMcpTierOf(context.mcpClient), context.words?.()),
++      // MCP Events (SEP-3415, fork GRO-327): `inbox.reply`, the person's replies to a session (inbox-mcp-events.ts).
++      capabilities: { tools: {}, extensions: { [INBOX_EVENTS_EXTENSION]: {} } },
++    },
+   );
++  registerInboxEvents(server, store, clock);
+   // Every tool's result carries a Tidy waiting on an agent no connection wakes (MCP only), once, at its end, and, for an
+   // agy CLI conversation nothing wakes yet, the command that links it, first (inbox-mcp-antigravity-link.ts).
+   // Its input is read with the slips agents make mended first (`id` for thread_id, ...: inbox-mcp-mend.ts).
