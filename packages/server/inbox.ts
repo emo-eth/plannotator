@@ -2127,6 +2127,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
       antigravityStartedWake.wakes(host, session),
     // An agy CLI conversation not handed over yet is told how, by the same rule as the person's line (`linkCommandOf`).
     antigravityLinkNeeded: (conversation, meta) => antigravityWake.linkNeeded(conversation, meta),
+    // send_message's `for_agent` (fork GRO-527): a paired cloud agent by name or id (cloudAgents is made below; called at send).
+    forAgent: (value) => cloudAgents.forAgent(value),
     bridgePolls: (host, session) => pollingWakeHost(host) && live.pollsNow(host, session),
     sessionName: (session) => live.labelOf(session) ?? live.titleOf(session),
     sessionOff: (session) => live.inboxOff(session) || offHold(session),

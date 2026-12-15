@@ -152,6 +152,8 @@ export interface AgentMessage {
   to?: AgentAddressee;
   /** On a person's reply that tags agents (approval "inbox-tag-agents"): the sessions it tags, and whether one is the reader (`you`). */
   tagged?: AgentTagged[];
+  /** On an agent's message sent with `for_agent` (fork GRO-527): the paired cloud agent the person's replies to it go to. */
+  for_agent?: AgentForAgent;
   /**
    * The person sent it with compose's Board chip on (approval
    * "inbox-compose-board-chip"): the agent tracks the work on the Board.
@@ -192,6 +194,19 @@ export interface AgentAddressee {
   you: boolean;
 }
 
+/** The paired cloud agent an agent's message names for its replies (`for_agent`), and whether that is the reader. */
+export interface AgentForAgent {
+  name: string;
+  session: string;
+  you: boolean;
+}
+
+/** `replies go to you` / `replies go to "Grok helper" (cloud.ab12)`: a message's `for_agent`, as the heading reads it. */
+function forAgentWords(forAgent: AgentForAgent | undefined): string | null {
+  if (!forAgent) return null;
+  return forAgent.you ? "replies go to you" : `replies go to ${JSON.stringify(forAgent.name)} (${forAgent.session})`;
+}
+
 export type SessionNameOf = (session: string) => string | null;
 
 /**
@@ -219,6 +234,7 @@ export interface AgentMessageLine {
   reaction?: string;
   to?: AgentAddressee;
   tagged?: AgentTagged[];
+  for_agent?: AgentForAgent;
   board_request?: true;
   viewing?: string;
   sent_from?: string;
@@ -525,6 +541,7 @@ export function agentMessage(message: InboxMessageWire, form: AgentMessageForm =
     ...(message.guide ? { guide: { title: message.guide.title } } : {}),
     ...(message.to ? { to: addressee(message, caller, names) } : {}),
     ...(taggedOf(message, caller) ? { tagged: taggedOf(message, caller, names) } : {}),
+    ...(message.for_agent ? { for_agent: { name: message.for_agent.name, session: message.for_agent.session, you: message.for_agent.session === caller } } : {}),
     ...(message.board_request === true ? { board_request: true as const } : {}),
     ...(message.decision_ask === true ? { decision_ask: true as const } : {}),
     ...(message.rows_ask === true ? { rows_ask: true as const } : {}),
@@ -580,6 +597,7 @@ export function agentMessageLine(message: InboxMessageWire, caller: string | nul
     ...(message.ack ? { reaction: inboxAckReaction(message.ack.reaction).emoji } : {}),
     ...(message.to ? { to: addressee(message, caller, names) } : {}),
     ...(taggedOf(message, caller) ? { tagged: taggedOf(message, caller, names) } : {}),
+    ...(message.for_agent ? { for_agent: { name: message.for_agent.name, session: message.for_agent.session, you: message.for_agent.session === caller } } : {}),
     ...(message.board_request === true ? { board_request: true as const } : {}),
     ...(inboxViewingLine(message) ? { viewing: inboxViewingLine(message) } : {}),
     ...(inboxSentFromLine(message) ? { sent_from: inboxSentFromLine(message) } : {}),
@@ -840,6 +858,8 @@ export function messageLineText(line: AgentMessageLine, context: TranscriptConte
   if (to) head.push(to);
   const tagged = taggedWords(line.tagged);
   if (tagged) head.push(tagged);
+  const forAgent = forAgentWords(line.for_agent);
+  if (forAgent) head.push(forAgent);
   const mid: string[] = [];
   const carries = line.carries?.map((name) => (context.manyAgents && name === "feedback on your messages" ? "feedback on an agent's messages" : name));
   if (carries?.length) mid.push(`with ${carries.join(", ")} (expand shows them)`);
@@ -894,6 +914,8 @@ export function messageText(message: AgentMessage, context: TranscriptContext): 
   if (to) head.push(to);
   const tagged = taggedWords(message.tagged);
   if (tagged) head.push(tagged);
+  const forAgent = forAgentWords(message.for_agent);
+  if (forAgent) head.push(forAgent);
   const lines = [`[${head.join(" · ")}]`, message.body.trimEnd()];
   if (message.viewing) lines.push(message.viewing);
   if (message.sent_from) lines.push(message.sent_from);
