@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index cd512650eae3422c111645b38f0e76a5d9598e85..a80b7f3c7736d523e8cd61b0efb467912f72f595 100644
+index b2b432b78c..05bc2e2fc4 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -120,6 +120,7 @@
@@ -12,7 +12,7 @@ index cd512650eae3422c111645b38f0e76a5d9598e85..a80b7f3c7736d523e8cd61b0efb46791
  - **Server** (`packages/shared/inbox/project-batch.ts`, routes in `packages/server/inbox.ts`): `POST /api/inbox/projects/:id/read`, `/unread` and `/resolve` (see "Inbox Server"), each a loop over the store's per-thread `markRead` / `resolveThread`, so the store stays append-only and gets no new record kind; one synchronous loop, nothing interleaved. The window's guards (same origin, `serverSession`). An optional `batch_id` (1 to 128 of `[A-Za-z0-9_-]`) replays the first answer on a retry (in memory, the last 50; the same id on another project or action is `409 batch_id_reused`); a repeat without one finds nothing eligible and writes nothing. An Undo names its threads; one that is not this project's, or that the store now refuses, is skipped and listed in `skipped`. A write that fails partway stops the loop: the threads already changed get their set-aside notes and are answered (200) with `error: { code: "batch_incomplete", message }` (the cause goes to stderr), the answer is remembered for the `batch_id`, and the window shows the toast as a warning with Undo for what did apply. The toast counts the threads the server's answer names. Also on the phone's door (contract 7.43 to 7.45), whose idempotency log replays a batch's answer. `GET /api/inbox/projects` and the list model's `projects` carry the additive `listed` (threads the window's list holds) and `archived`.
 diff --git a/packages/inbox/components/ProjectMergeDialog.tsx b/packages/inbox/components/ProjectMergeDialog.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..7aa4d47dc44891eb0581bbee0f16779f62237a6d
+index 0000000000..7aa4d47dc4
 --- /dev/null
 +++ b/packages/inbox/components/ProjectMergeDialog.tsx
 @@ -0,0 +1,117 @@
@@ -134,7 +134,7 @@ index 0000000000000000000000000000000000000000..7aa4d47dc44891eb0581bbee0f16779f
 +  );
 +}
 diff --git a/packages/inbox/components/ProjectRow.tsx b/packages/inbox/components/ProjectRow.tsx
-index 815d9592a15fdf53e265f76a5722e1a3f733cf06..96f66676701588a47d79b8742da8c1412aa4be38 100644
+index 815d9592a1..96f6667670 100644
 --- a/packages/inbox/components/ProjectRow.tsx
 +++ b/packages/inbox/components/ProjectRow.tsx
 @@ -15,6 +15,7 @@ import { useProjectTagSwap } from './ProjectTagMenu';
@@ -252,7 +252,7 @@ index 815d9592a15fdf53e265f76a5722e1a3f733cf06..96f66676701588a47d79b8742da8c141
    );
  }
 diff --git a/packages/inbox/projectMenu.test.tsx b/packages/inbox/projectMenu.test.tsx
-index 17823ffc80926532cba9ce59bb534182b45805ab..8c8488a3b40855069201252216a0846d062fbc3b 100644
+index 17823ffc80..8c8488a3b4 100644
 --- a/packages/inbox/projectMenu.test.tsx
 +++ b/packages/inbox/projectMenu.test.tsx
 @@ -225,7 +225,7 @@ test.skipIf(!hasDom)('⋯ is a real button beside the row, named for the project
@@ -275,7 +275,7 @@ index 17823ffc80926532cba9ce59bb534182b45805ab..8c8488a3b40855069201252216a0846d
  test.skipIf(!hasDom)('Mark all as read: one batch, the warning toast, and one Undo (Z) puts every thread back', async () => {
 diff --git a/packages/inbox/projectMenuMerge.test.tsx b/packages/inbox/projectMenuMerge.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa1884a8f09a7ddbcb6e684cfc5f33518599d315
+index 0000000000..fa1884a8f0
 --- /dev/null
 +++ b/packages/inbox/projectMenuMerge.test.tsx
 @@ -0,0 +1,203 @@
@@ -484,7 +484,7 @@ index 0000000000000000000000000000000000000000..fa1884a8f09a7ddbcb6e684cfc5f3351
 +});
 diff --git a/packages/server/inbox-project-combine-keeps.test.ts b/packages/server/inbox-project-combine-keeps.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..8f1509d139f831d904b8715a89bc21fcfc45b4e3
+index 0000000000..8f1509d139
 --- /dev/null
 +++ b/packages/server/inbox-project-combine-keeps.test.ts
 @@ -0,0 +1,129 @@
@@ -618,10 +618,10 @@ index 0000000000000000000000000000000000000000..8f1509d139f831d904b8715a89bc21fc
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index dde1d2cc240de79f7046176905e8b93c3967c551..f599d96c826e6b0f92be4cd28f8a9a9fb56387b4 100644
+index fe5dd6e49d..245a1281e0 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -392,6 +392,7 @@ packages/inbox/replyDraftFiles.test.tsx
+@@ -400,6 +400,7 @@ packages/inbox/replyDraftFiles.test.tsx
  packages/inbox/skipNote.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
@@ -630,7 +630,7 @@ index dde1d2cc240de79f7046176905e8b93c3967c551..f599d96c826e6b0f92be4cd28f8a9a9f
  packages/inbox/rowMenu.test.tsx
  packages/inbox/copyMessage.test.tsx
 diff --git a/tests/e2e/inbox-project-combine.spec.ts b/tests/e2e/inbox-project-combine.spec.ts
-index 7d04f5686a2f3973073bb155b98c01925c858ad9..1e1f585daab9b0e837b9db4870bb74857f961575 100644
+index 7d04f5686a..1e1f585daa 100644
 --- a/tests/e2e/inbox-project-combine.spec.ts
 +++ b/tests/e2e/inbox-project-combine.spec.ts
 @@ -246,6 +246,7 @@ test('keyboard only: Enter combines, Escape cancels, Z undoes, focus lands on th
@@ -659,7 +659,7 @@ index 7d04f5686a2f3973073bb155b98c01925c858ad9..1e1f585daab9b0e837b9db4870bb7485
    await expect.poll(() => rowProject(page, threads.docs)).toBe('docs');
  });
 diff --git a/tests/e2e/inbox-project-menu.spec.ts b/tests/e2e/inbox-project-menu.spec.ts
-index 2b7cae7cdcf49eb63383e3cf995f7f2ae9bd38bd..bf5bf4c93ace1bd332b8d6b478b476fbdeb5c2f3 100644
+index 2b7cae7cdc..bf5bf4c93a 100644
 --- a/tests/e2e/inbox-project-menu.spec.ts
 +++ b/tests/e2e/inbox-project-menu.spec.ts
 @@ -119,7 +119,7 @@ test('the keyboard reaches ⋯, Enter opens the menu, Escape gives focus back',
@@ -673,7 +673,7 @@ index 2b7cae7cdcf49eb63383e3cf995f7f2ae9bd38bd..bf5bf4c93ace1bd332b8d6b478b476fb
    await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 diff --git a/tests/e2e/inbox-project-merge.spec.ts b/tests/e2e/inbox-project-merge.spec.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8087423f98aba915213dd9fa9894b1070ed8660
+index 0000000000..c8087423f9
 --- /dev/null
 +++ b/tests/e2e/inbox-project-merge.spec.ts
 @@ -0,0 +1,156 @@
@@ -834,7 +834,7 @@ index 0000000000000000000000000000000000000000..c8087423f98aba915213dd9fa9894b10
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/inbox-project-rename.spec.ts b/tests/e2e/inbox-project-rename.spec.ts
-index 7f3483bdfcd516a6a716f18259cfd3a10e1b96a6..a890f819535cc4504e2e53140a227e0c24e8c485 100644
+index 7f3483bdfc..a890f81953 100644
 --- a/tests/e2e/inbox-project-rename.spec.ts
 +++ b/tests/e2e/inbox-project-rename.spec.ts
 @@ -153,7 +153,7 @@ test('Rename… from the sidebar menu: the sidebar, the rows, search and the pro
@@ -881,10 +881,10 @@ index 7f3483bdfcd516a6a716f18259cfd3a10e1b96a6..a890f819535cc4504e2e53140a227e0c
    await page.screenshot({ path: join(proofDir, '05-phone-menu.png') });
    await page.locator('[data-project-action="rename"]').tap();
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index b4034997ba3186d71ac3e6d6e2a7139c2af15684..ea033ffd7c71d3681a3f8774eb6e5c204f734b55 100644
+index f3bc476785..a489d66cf4 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -200,6 +200,7 @@
+@@ -215,6 +215,7 @@
    "inbox-project-combine.spec.ts": 21,
    "inbox-project-labels.spec.ts": 1,
    "inbox-project-menu.spec.ts": 5,

@@ -1,8 +1,8 @@
 diff --git a/apps/mobile/contract/schema/wire.schema.json b/apps/mobile/contract/schema/wire.schema.json
-index bebfd6cbd1..5b37164a86 100644
+index 2d14544c84..47f1e3e6e9 100644
 --- a/apps/mobile/contract/schema/wire.schema.json
 +++ b/apps/mobile/contract/schema/wire.schema.json
-@@ -5202,6 +5202,58 @@
+@@ -5407,6 +5407,58 @@
              }
            ]
          },
@@ -62,10 +62,10 @@ index bebfd6cbd1..5b37164a86 100644
            "anyOf": [
              {
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 82af059b2c..c6e99764b5 100644
+index 3e6b0eaa71..de84f25c0d 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -680,6 +680,13 @@ export interface InboxReplyViewing {
+@@ -696,6 +696,13 @@ export interface InboxReplyViewing {
    as_sent?: true;
  }
  
@@ -79,7 +79,7 @@ index 82af059b2c..c6e99764b5 100644
  /** Where an archived thread's questions went (`InboxMessage.moved_to`): the thread and its subject when they moved. */
  export interface InboxMovedTo {
    thread_id: string;
-@@ -739,6 +746,8 @@ export interface InboxMessage {
+@@ -755,6 +762,8 @@ export interface InboxMessage {
     * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
     */
    moved_to?: InboxMovedTo | null;
@@ -293,7 +293,7 @@ index 9bbba0d046..674d101bd0 100644
      result.url,
    ].filter((part): part is string => part !== null);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index 57fc704a0e..02672d6871 100644
+index 9f7a880f3b..348fba8d19 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -313,6 +313,8 @@ export const SEND_ROUTING_FIELDS = {
@@ -318,10 +318,10 @@ index 57fc704a0e..02672d6871 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index c68b3e5a5c..bfdd9f338f 100644
+index 3b49b852c0..b2df028669 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -101,6 +101,7 @@ import {
+@@ -103,6 +103,7 @@ import {
    type InboxListSection,
    type InboxSuperEventMeta,
    type InboxMovedTo,
@@ -329,7 +329,7 @@ index c68b3e5a5c..bfdd9f338f 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7354,9 +7355,11 @@ export class InboxStore {
+@@ -7422,9 +7423,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -342,7 +342,7 @@ index c68b3e5a5c..bfdd9f338f 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7369,7 +7372,7 @@ export class InboxStore {
+@@ -7437,7 +7440,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -351,7 +351,7 @@ index c68b3e5a5c..bfdd9f338f 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7383,6 +7386,8 @@ export class InboxStore {
+@@ -7451,6 +7454,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -360,7 +360,7 @@ index c68b3e5a5c..bfdd9f338f 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -7505,6 +7510,13 @@ export class InboxStore {
+@@ -7573,6 +7578,13 @@ export class InboxStore {
      );
    }
  

@@ -1,5 +1,5 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index bbcd973442931d6f48f5074f775f50a5eb180e15..a34335db0bfc293d02b916773a6b1076e419f19b 100644
+index a77580aba4..0bc3fe81e6 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
 @@ -718,6 +718,7 @@ export const INBOX_PROJECTS_USAGE = [
@@ -19,7 +19,7 @@ index bbcd973442931d6f48f5074f775f50a5eb180e15..a34335db0bfc293d02b916773a6b1076
    "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
    INBOX_ROWS_USAGE_LINE,
 diff --git a/apps/hook/server/inbox-projects-command.test.ts b/apps/hook/server/inbox-projects-command.test.ts
-index 763223a3e4863bb0f100855105fef25ec5154f3b..d8fafb96833a94df7e52ec46bcbcd950b2e358f0 100644
+index 763223a3e4..d8fafb9683 100644
 --- a/apps/hook/server/inbox-projects-command.test.ts
 +++ b/apps/hook/server/inbox-projects-command.test.ts
 @@ -277,9 +277,21 @@ describe("plannotator inbox projects", () => {
@@ -47,7 +47,7 @@ index 763223a3e4863bb0f100855105fef25ec5154f3b..d8fafb96833a94df7e52ec46bcbcd950
  
    const FROM = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";
 diff --git a/apps/hook/server/inbox-projects-command.ts b/apps/hook/server/inbox-projects-command.ts
-index a01424a86b8c8b3d9a15fb5d4662b4258cb064c1..9c58779bc2518b4a5fb2fb5031081e3aae47a1d6 100644
+index a01424a86b..9c58779bc2 100644
 --- a/apps/hook/server/inbox-projects-command.ts
 +++ b/apps/hook/server/inbox-projects-command.ts
 @@ -22,6 +22,7 @@ import { inboxEnsureFailedWords, type InboxRegistryEntry } from "@plannotator/sh
@@ -97,7 +97,7 @@ index a01424a86b8c8b3d9a15fb5d4662b4258cb064c1..9c58779bc2518b4a5fb2fb5031081e3a
      if (listed.status !== 200 || !folders) {
 diff --git a/packages/server/inbox-canonical-projects.test.ts b/packages/server/inbox-canonical-projects.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..dff41dc9e9d833fc98f32d62e80cb8f9b166a826
+index 0000000000..dff41dc9e9
 --- /dev/null
 +++ b/packages/server/inbox-canonical-projects.test.ts
 @@ -0,0 +1,149 @@
@@ -252,7 +252,7 @@ index 0000000000000000000000000000000000000000..dff41dc9e9d833fc98f32d62e80cb8f9
 +});
 diff --git a/packages/server/inbox-canonical-projects.ts b/packages/server/inbox-canonical-projects.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc38610aa17326f5de64731efff15910e0c41d58
+index 0000000000..dc38610aa1
 --- /dev/null
 +++ b/packages/server/inbox-canonical-projects.ts
 @@ -0,0 +1,64 @@
@@ -321,10 +321,10 @@ index 0000000000000000000000000000000000000000..dc38610aa17326f5de64731efff15910
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a737571fca8309 100644
+index d7d28f477d..cbecc06f35 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -286,6 +286,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
+@@ -291,6 +291,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
  import { isRemoteSessionEnv } from "@plannotator/shared/remote-session";
  import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
  import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, type InboxGitRunner } from "./inbox-project-root";
@@ -332,7 +332,7 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -882,6 +883,8 @@ export interface InboxServerOptions {
+@@ -911,6 +912,8 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
@@ -341,7 +341,7 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -1032,6 +1035,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1065,6 +1068,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -349,7 +349,7 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2173,6 +2177,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2212,6 +2216,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -371,7 +371,7 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2206,7 +2225,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2245,7 +2264,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // The Inbox assistant's runs read without moving anything (`launch` is made below; read only when a call comes).
      quietReaders: () => launch.ephemeralSessions("assistant"),
      baseUrl: agentBaseUrl,
@@ -380,7 +380,7 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2321,7 +2340,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2360,7 +2379,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
@@ -389,8 +389,8 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      set: async (key, on) => {
        // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
-@@ -8118,6 +8137,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
-         return json({ serverSession, cursor: store.cursor(), ...(snoozedWorkers.length ? { snoozed_workers: snoozedWorkers } : {}), decisions: mergeDecisions(decisions, far, (id) => !!store.thread(id), projectFilterOf(url)) });
+@@ -8496,6 +8515,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         return json({ serverSession, cursor: store.cursor(), ...(snoozedWorkers.length ? { snoozed_workers: snoozedWorkers } : {}), decisions: mergeDecisions(decisions, far.lists, (id) => !!store.thread(id), projectFilterOf(url)) });
        }
        if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });
 +      // Add a project on purpose (GRO-512, `plannotator inbox projects add <path>`): the way a new project is made
@@ -406,10 +406,10 @@ index f0683a36140c3ac64835f005a9cb71891d2e21bb..e4fdfa99eee3b29a7df9e2a7c4a73757
        // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
        // Thread names go only into this answer: nothing is written or logged.
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index 822620eeeb699418b9eb92358f2bda35f0ad8381..761c6b339bda071199176da6e07ac122b67f8816 100644
+index b12e9aedc9..5efa5b8816 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
-@@ -699,6 +699,13 @@ export interface PlannotatorConfig {
+@@ -693,6 +693,13 @@ export interface PlannotatorConfig {
     * by those (`POST /api/inbox/settings` `{ thread_ticks: { on } }`), read on every request.
     */
    inboxThreadTicks?: boolean;
