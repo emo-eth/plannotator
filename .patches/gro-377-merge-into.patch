@@ -482,54 +482,19 @@ index 0000000000000000000000000000000000000000..fa1884a8f09a7ddbcb6e684cfc5f3351
 +  expect(document.querySelector('[data-project-merge-owners]')).toBeNull();
 +  expect(document.body.textContent).not.toContain('Not the sidebar name');
 +});
-diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
-index 49f84619054566d40f78f18cce7053c885ddcb03..1a000e5b600c9fa1e7d4cefee643716696ccb784 100644
---- a/packages/server/inbox-cloud-agents.ts
-+++ b/packages/server/inbox-cloud-agents.ts
-@@ -153,6 +153,30 @@ export function createInboxCloudAgents(options: {
-     const project = id ? store.project(store.canonicalProjectId(id)) : null;
-     return project ? { id: project.id, name: project.display_name ?? project.name } : null;
-   };
-+  /**
-+   * The project a cloud agent owns, as its group's head (GRO-324, GRO-377). Of the agents whose raw
-+   * `project_id` is in that group's list (the head first, then oldest), only the one whose id comes
-+   * first owns the head. The others own nothing while the projects are combined. Combine and undo
-+   * write nothing: undo restores both, because each id is its own head again. Two agents set to the
-+   * same id (setProject never stores that) leave the first of them the owner.
-+   */
-+  const ownedProjectId = (agent: InboxCloudAgent): string | null => {
-+    const raw = agent.project_id;
-+    if (!raw) return null;
-+    const head = store.canonicalProjectId(raw);
-+    const group = store.projectGroup(head);
-+    let winning: string | null = null;
-+    for (const id of group) {
-+      if (agents.some((candidate) => candidate.project_id === id)) {
-+        winning = id;
-+        break;
-+      }
-+    }
-+    if (winning !== raw) return null;
-+    const owner = agents.find((candidate) => candidate.project_id === winning);
-+    return owner?.session === agent.session ? head : null;
-+  };
-+
- 
-   const link = (agent: InboxCloudAgent): InboxCloudLink => {
-     const connected = agent.connected_at ?? null;
 diff --git a/packages/server/inbox-project-combine-keeps.test.ts b/packages/server/inbox-project-combine-keeps.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5f25c378d979a25350113c6380f2664e241199b1
+index 0000000000000000000000000000000000000000..c3ec39aa8722294d9da9df7ce6e073a17d63cdc9
 --- /dev/null
 +++ b/packages/server/inbox-project-combine-keeps.test.ts
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,113 @@
 +/**
 + * What combining projects keeps (GRO-377). Rename's "Combine" and Tidy both send
 + * `POST /api/inbox/projects/:id/combine` (packages/inbox/projectWrites.ts), so this is the path a rename takes.
 + * What can regress: a combine that drops or moves a thread's messages, cards, Priority or reply draft; an undo
-+ * that does not give them back; and which cloud agent a reply wakes once two owned projects are one. Of the
-+ * agents whose raw project id is in the group (head first, then oldest), only the one whose id comes first owns
-+ * the head. Combine and undo write nothing on the agents file.
++ * that does not give them back; and a reply after a combine or its undo waking another cloud agent than the one
++ * that asked (a reply wakes its asker; GRO-480 took project-owner routing out). Combine and undo write nothing on
++ * the agents file.
 + */
 +import { afterEach, expect, test } from "bun:test";
 +import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -537,7 +502,7 @@ index 0000000000000000000000000000000000000000..5f25c378d979a25350113c6380f2664e
 +import { join } from "node:path";
 +import type { InboxAuthor } from "@plannotator/core/inbox-types";
 +import { InboxStore } from "@plannotator/shared/inbox/store";
-+import { cloudAgentsPath, createInboxCloudAgents } from "./inbox-cloud-agents";
++import { cloudAgentsPath, createInboxCloudAgents, type InboxCloudAgent } from "./inbox-cloud-agents";
 +import { createInboxCloudWake } from "./inbox-cloud-wake";
 +
 +const cleanup: (() => void | Promise<void>)[] = [];
@@ -546,6 +511,7 @@ index 0000000000000000000000000000000000000000..5f25c378d979a25350113c6380f2664e
 +});
 +
 +const STUDIO = { kind: "agent", host: "omp", session: "ses_studio", name: "studio" } as const satisfies InboxAuthor;
++const authored = (agent: InboxCloudAgent) => ({ kind: "agent" as const, host: "cloud", session: agent.session, name: agent.name });
 +
 +function world() {
 +  const root = mkdtempSync(join(tmpdir(), "plannotator-combine-keeps-"));
@@ -612,68 +578,28 @@ index 0000000000000000000000000000000000000000..5f25c378d979a25350113c6380f2664e
 +  expect(snapshot(w.store(), inA.root.id, inA.card.id)).toEqual({ messages: 3, project: a.id, card: [inA.root.id], cardProject: a.id, priority: true, draft: "Half a reply to Alpha work" });
 +});
 +
-+test("after a combine the target's owner keeps the head and the source's owner owns nothing; the reply wakes the target's", async () => {
++test("after a combine, and after its undo, a reply wakes the agent that asked and no other; the agents file is untouched", async () => {
 +  const w = world();
 +  const a = w.store().ensureProject({ name: "alpha", root: join(w.root, "alpha") });
 +  const b = w.store().ensureProject({ name: "bravo", root: join(w.root, "bravo") });
-+  // Bravo's owner pairs first, Alpha's second: a last-in-the-list winner would wake alphabot.
 +  const bravoBot = (await w.agents.pair({ name: "bravobot", preset: "other", url: "https://hooks.example.invalid/bravobot", key: "k" })).agent;
 +  const alphaBot = (await w.agents.pair({ name: "alphabot", preset: "other", url: "https://hooks.example.invalid/alphabot", key: "k" })).agent;
-+  w.agents.setProject(bravoBot.session, b.id);
-+  w.agents.setProject(alphaBot.session, a.id);
-+  const asked = w.store().sendMessage({ project_id: b.id, author: STUDIO, subject: "Status", body: "Shipped." }).message;
++  w.store().sendMessage({ project_id: b.id, author: authored(bravoBot), subject: "Other work", body: "In bravo." });
++  const asked = w.store().sendMessage({ project_id: a.id, author: authored(alphaBot), subject: "Status", body: "Shipped." }).message;
 +  const agentsFile = readFileSync(cloudAgentsPath(w.dataDir), "utf8");
 +
 +  w.store().combineProject(a.id, b.id);
 +  expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).toBe(agentsFile);
-+  expect(w.agents.ownedProjectId(w.agents.agent(bravoBot.session)!)).toBe(b.id);
-+  expect(w.agents.ownedProjectId(w.agents.agent(alphaBot.session)!)).toBe(null);
-+
 +  w.store().sendReply(asked.id, { idempotency_key: "k-1", words: "Thanks." });
 +  await w.wakeOnce();
-+  expect(w.woken).toEqual(["bravobot"]);
-+});
++  expect(new Set(w.woken)).toEqual(new Set(["alphabot"]));
 +
-+test("undo gives each agent its own project back, and a reply in alpha wakes alphabot", async () => {
-+  const w = world();
-+  const a = w.store().ensureProject({ name: "alpha", root: join(w.root, "alpha") });
-+  const b = w.store().ensureProject({ name: "bravo", root: join(w.root, "bravo") });
-+  const bravoBot = (await w.agents.pair({ name: "bravobot", preset: "other", url: "https://hooks.example.invalid/bravobot", key: "k" })).agent;
-+  const alphaBot = (await w.agents.pair({ name: "alphabot", preset: "other", url: "https://hooks.example.invalid/alphabot", key: "k" })).agent;
-+  w.agents.setProject(bravoBot.session, b.id);
-+  w.agents.setProject(alphaBot.session, a.id);
-+  const asked = w.store().sendMessage({ project_id: a.id, author: STUDIO, subject: "Status", body: "Shipped." }).message;
-+  const agentsFile = readFileSync(cloudAgentsPath(w.dataDir), "utf8");
-+
-+  w.store().combineProject(a.id, b.id);
++  w.woken.length = 0;
 +  w.store().combineProject(a.id, null);
 +  expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).toBe(agentsFile);
-+  expect(w.agents.ownedProjectId(w.agents.agent(alphaBot.session)!)).toBe(a.id);
-+  expect(w.agents.ownedProjectId(w.agents.agent(bravoBot.session)!)).toBe(b.id);
-+
-+  w.store().sendReply(asked.id, { idempotency_key: "k-1", words: "Thanks." });
++  w.store().sendReply(asked.id, { idempotency_key: "k-2", words: "And after the undo." });
 +  await w.wakeOnce();
-+  expect(w.woken).toEqual(["alphabot"]);
-+});
-+
-+test("when the head has no owner, the agent whose project comes first in the group owns it", async () => {
-+  const w = world();
-+  const head = w.store().ensureProject({ name: "head", root: join(w.root, "head") });
-+  const older = w.store().ensureProject({ name: "older", root: join(w.root, "older") });
-+  const newer = w.store().ensureProject({ name: "newer", root: join(w.root, "newer") });
-+  // Newer pairs first, so the first agent in the list is not the answer when the group order differs.
-+  const newerBot = (await w.agents.pair({ name: "newerbot", preset: "other", url: "https://hooks.example.invalid/newerbot", key: "k" })).agent;
-+  const olderBot = (await w.agents.pair({ name: "olderbot", preset: "other", url: "https://hooks.example.invalid/olderbot", key: "k" })).agent;
-+  w.agents.setProject(newerBot.session, newer.id);
-+  w.agents.setProject(olderBot.session, older.id);
-+  w.store().combineProject(older.id, head.id);
-+  w.store().combineProject(newer.id, head.id);
-+  const group = w.store().projectGroup(head.id);
-+  expect(group[0]).toBe(head.id);
-+  const first = group[1] === older.id ? olderBot : newerBot;
-+  const later = group[1] === older.id ? newerBot : olderBot;
-+  expect(w.agents.ownedProjectId(w.agents.agent(first.session)!)).toBe(head.id);
-+  expect(w.agents.ownedProjectId(w.agents.agent(later.session)!)).toBe(null);
++  expect(new Set(w.woken)).toEqual(new Set(["alphabot"]));
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
 index dde1d2cc240de79f7046176905e8b93c3967c551..f599d96c826e6b0f92be4cd28f8a9a9fb56387b4 100644
