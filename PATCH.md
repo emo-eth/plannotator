@@ -240,3 +240,17 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - v0.29.32 notes (merge `0fc5c5c`): one conflict, `packages/server/inbox.ts`: the capability agent takes this entry's `agentResolveProject` and upstream's `settingsModel("local", false)` (v0.29.32 removed its `capable` parameter). The patch is made again against `v0.29.32`, after the eight patches above (7 files). It does not apply alone (`apps/hook/server/cli.ts` context needs the earlier patches).
 - verify: `bun run typecheck`; `u2-scratch bun test packages/server/inbox-canonical-projects.test.ts apps/hook/server/inbox-projects-command.test.ts packages/server/inbox-worktree-projects.test.ts packages/server/inbox-project-root.test.ts`.
 - retire-if: upstream adds a project allowlist or stops making projects from agent paths.
+
+## gro-498-screenshot-baselines: three screenshot baselines of fork Inbox surfaces, in the layout lane
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-498 (follow-up to https://github.com/emo-eth/plannotator/pull/12; James, Inbox thread msg_01M9KQNHABS0NQT4PM228QYZ4Q: "Add 2-3 screenshot baselines in a follow-up").
+- intent: A PR that changes how Move to project, a thread's Open action items dock, or the Needs you tab looks fails the layout lane, even when no row is squashed, clipped or overlapped (what `gro-498-fork-layout-guard` checks).
+- rationale: The geometry checks are font- and machine-independent but blind to a changed colour, gap, padding or border. Pixel baselines catch those; they are only repeatable in one fixed environment, so they are made and compared only in the pinned Playwright image CI already uses.
+- behaviour:
+  - `tests/e2e/inbox-fork-baselines.spec.ts`: one Inbox (24 projects, three threads that need the person, one thread with three open questions), 1440x900, dark, `deviceScaleFactor: 1`, UTC, en-US. Three `toHaveScreenshot` captures at zero pixel tolerance: `move-to-project`, `thread-action-items-dock`, `needs-you-tab`.
+  - Determinism: Inter and Geist Mono (apps/marketing/public/fonts) are injected as the page's only sans and mono faces; the parity harness's Chromium flags (no GPU, sRGB, no LCD text, full raster); before a capture the scratch path becomes `/scratch`, the port `PORT`, clock times `12:00`, and `title` tooltips go; relative times (`[data-relative-time]`) are masked. `beforeAll` reads both opened threads first, so read state does not depend on test order.
+  - Baselines: `tests/e2e/inbox-fork-baselines.spec.ts-snapshots/*-chromium-linux.png`. Off Linux the tests skip.
+  - CI: `bun run test:e2e:layout` runs it with `inbox-fork-layout.spec.ts`; the "Inbox: fork layout" slice rule (`tests/e2e/slice-rules.ts`) and the full suite on main run it too.
+- scope: `tests/e2e/inbox-fork-baselines.spec.ts`, its `-snapshots/` folder, `package.json` (script), `tests/e2e/slice-rules.ts`, `tests/e2e/shard-times.json`.
+- reconstruct: `git apply --binary .patches/gro-498-screenshot-baselines.patch` after `gro-512-canonical-projects`.
+- verify: build the apps and a linux-x64 binary, then in `mcr.microsoft.com/playwright:v<@playwright/test>-noble`: `bun run test:e2e:layout` (9 pass). To update after an intended visual change, add `--update-snapshots` to the baselines spec in the same image.
+- retire-if: upstream restyles these surfaces so the fork stops carrying them, or adds its own visual baselines for them.
