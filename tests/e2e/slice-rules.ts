@@ -294,7 +294,7 @@ export const SLICE_RULES: SliceRule[] = [
     // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
     name: 'Inbox: fork layout (dialogs, menus, CSS)',
     paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
-    specs: ['inbox-fork-layout.spec.ts'],
+    specs: ['inbox-fork-layout.spec.ts', 'inbox-action-items-dock.spec.ts'],
     smoke: ['inbox'],
   },
 

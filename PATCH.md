@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.27` (`be2d854f5494a7360dc1f5b75b02e3bf00a4269e`), merged with a normal merge commit (`76ed8c8`) by the GRO-283 v0.29.27 pull request (https://linear.app/emo-eth/issue/GRO-283; deploy for https://linear.app/emo-eth/issue/GRO-450), on top of the earlier `v0.29.17` through `v0.29.23` merges and `v0.29.24` (`6cc36e5`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, then `gro-509-action-first-states`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, then `gro-509-action-first-states`. The move and merge patches were made before GRO-324 was reverted and need regeneration before they can reconstruct this branch.
 
 Build name: the fork's version string is set only at build time, `--define __CLI_VERSION__="<upstream version>-gro244r<N>"`. No commit stores it.
 
@@ -158,3 +158,19 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: on the fork's `main` at `90219ab69f` (after `gro-498-fork-layout-guard`), `git apply --3way .patches/gro-527-for-agent.patch`, then `bun scripts/mobile/all.ts` to regenerate the wire schema and `bun run scripts/sync-mod-inbox-tools.ts` for the bundled tool list.
 - verify: `u2-scratch bun test packages/server/inbox-cloud-wake-for-agent.test.ts packages/inbox/thread/lineNames.test.ts packages/server/inbox-steps-agent.test.ts packages/server/inbox-board-switch.test.ts apps/hook/hooks/mod/inbox-default-tools.test.ts apps/hook/hooks/mod/inbox-contract.test.ts tests/inbox-structure.test.ts`; `bun scripts/mobile/all.ts --check`.
 - retire-if: upstream lets an agent name the agent a message's replies go to (or lets one agent post as another); then keep upstream's and drop this entry.
+
+## gro-508-action-items-dock: Open action items dock above the composer, each row a jump to its question
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-508
+- intent: When a thread has open (unanswered) `:::question` cards, a short list above the composer names each one and takes the person to it, so no question is missed in a long thread.
+- rationale: The "N open questions" button lists them only when opened. James asked for the open items to stay in view at the bottom of every thread, with a jump to each one in its context.
+- behaviour:
+  - `components/ActionItemsDock.tsx`: "Open action items N" and one row per open question of the thread, oldest first, across all messages (`threadOpenQuestions`, the button's own list). A question with a pick (saved or still saving) is answered and leaves the dock at once. No open question: nothing is drawn.
+  - Jump calls the thread's `jumpTo({ kind: 'question' })`: it unfolds the message if needed, scrolls the card into view (smooth unless reduced motion), focuses it, and rings it (`ib-q-target`).
+  - Drawn first in `.ib-pfoot`, so it sits above the reply buttons and the open reply box. Hidden while the questions-only view is on (that view lists the questions itself).
+  - CSS (`.ib-aidock*` at the end of `inbox.css`): the list scrolls inside `max-height: min(168px, 24vh)`; rows are `flex: none` (GRO-498) and a long prompt ends in an ellipsis; on touch screens a row is at least 44px.
+  - Action items (`:::action`) are not in the dock; the "N open questions" button still lists them.
+- scope: `packages/inbox/components/ActionItemsDock.tsx`, `packages/inbox/components/Thread.tsx`, `packages/inbox/inbox.css`, `packages/inbox/actionItemsDock.test.tsx`, `tests/dom-test-list.txt`, `tests/e2e/inbox-action-items-dock.spec.ts`, `tests/e2e/slice-rules.ts`, `tests/e2e/shard-times.json`, `tests/inbox-size-ceilings.json` (`Thread.tsx` 5513, the merged size: GRO-527 and this entry both add lines to it).
+- commits: `git log 39768f4869..feat/gro-508-action-items-dock` (branch `feat/gro-508-action-items-dock`); it contains the merge of fork `main` at `39768f4869` (GRO-527). `.patches/gro-508-action-items-dock.patch` is the branch's diff against that `main`, without `PATCH.md` and `.patches/`.
+- reconstruct: on the fork's `main` at `39768f4869` (after `gro-527-for-agent`), `git apply --3way .patches/gro-508-action-items-dock.patch`. If it does not apply: copy the component and the tests; add the import and the one line at the top of `.ib-pfoot` in `Thread.tsx`; append the CSS block; add the spec to the "Inbox: fork layout" slice rule and its shard time; set the `Thread.tsx` ceiling to the merged file's line count.
+- verify: `DOM_TESTS=1 u2-scratch bun test --isolate packages/inbox/actionItemsDock.test.tsx`; build the binary (see `tests/e2e/inbox.spec.ts`), then `bunx playwright test -c tests/e2e/playwright.config.ts inbox-action-items-dock.spec.ts --project chromium` (10 pass: 0/1/5/15 open questions and Jump plus answer, at 1280x800 and 390x844).
+- retire-if: upstream adds its own always-visible list of a thread's open questions with a jump to each.
