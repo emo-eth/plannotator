@@ -192,6 +192,7 @@ import { footAck } from '../thread/footAck';
 import { useHoldPress } from '../holdPress';
 import { threadChipName } from '../threadChip';
 import { OpenQuestionsButton } from './OpenQuestions';
+import { ActionItemsDock } from './ActionItemsDock';
 import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
 import { useTextUnderFoot } from '../footLine';
 import { usePhoneFootFit } from '../thread/phoneFootFit';
@@ -5197,6 +5198,8 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews, 
         </div>
       )}
       <div className="ib-pfoot" hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
+        {/* Open action items (GRO-508): the thread's unanswered questions above the composer, each a jump to its card. */}
+        {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
         {footNote}
         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
         <div role="status" id={noteId} data-asker-note="">
