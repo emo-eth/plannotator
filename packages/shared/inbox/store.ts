@@ -3441,9 +3441,10 @@ export class InboxStore {
       if (threadId) threads.add(threadId);
     }
     const out: InboxListRow[] = [];
+    const now = this.now().getTime();
     for (const threadId of threads) {
       const row = this.listRow(threadId);
-      if (row) out.push(row);
+      if (row) out.push({ ...row, lifecycle: inboxLifecycleOf(row, this.lifecycleEntries.get(threadId) ?? null, now) });
     }
     return out;
   }

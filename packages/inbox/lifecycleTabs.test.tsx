@@ -18,6 +18,7 @@ import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotato
 import type { ArchivedModel } from './api';
 import type { TidyController } from './components/Tidy';
 import { hover } from './testing/tooltip';
+import { expectFocusOn } from '../../tests/helpers/focus';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxList } = (hasDom ? await import('./components/InboxList') : {}) as typeof import('./components/InboxList');
@@ -301,7 +302,7 @@ test.skipIf(!hasDom)('the arrow keys, Home and End move between the tabs and cho
   act(() => tabEl('action').focus());
   await press('ArrowRight');
   expect(selected()).toEqual(['working']);
-  expect(document.activeElement).toBe(tabEl('working'));
+  expectFocusOn(tabEl('working'), 'the Working tab');
   await press('End');
   expect(selected()).toEqual(['all']);
   await press('ArrowRight');
