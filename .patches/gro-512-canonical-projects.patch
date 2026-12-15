@@ -1,8 +1,8 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index a39b80ecef..998437f079 100644
+index abed84a93a..dd0707c368 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
-@@ -718,6 +718,7 @@ export const INBOX_PROJECTS_USAGE = [
+@@ -719,6 +719,7 @@ export const INBOX_PROJECTS_USAGE = [
    "  plannotator inbox projects combine <project id> --into <project id> [--json]",
    "  plannotator inbox projects move <thread id> --to <project id> [--json]",
    "  plannotator inbox projects undo <project id> [--json]",
@@ -10,14 +10,14 @@ index a39b80ecef..998437f079 100644
    "",
    "Lists the Inbox's projects, combines one into another, moves one thread to another project, and undoes a combine.",
    "A combine applies right away, and an undo works at any time, from any session.",
-@@ -819,6 +820,7 @@ export const INBOX_COMMAND_USAGE = [
+@@ -835,6 +836,7 @@ export const INBOX_COMMAND_USAGE = [
    "  plannotator inbox projects combine <project id> --into <project id> [--json]",
    "  plannotator inbox projects move <thread id> --to <project id> [--json]",
    "  plannotator inbox projects undo <project id> [--json]",
 +  "  plannotator inbox projects add <folder> [--json]",
+   "  plannotator inbox state <thread id> [finished | rejected | working | stalled | clear] [--note <text>] [--json]",
+   "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
    INBOX_ROWS_USAGE_LINE,
-   "  plannotator inbox icon set <file> --request <id> [--json]",
-   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
 diff --git a/apps/hook/server/inbox-projects-command.test.ts b/apps/hook/server/inbox-projects-command.test.ts
 index 763223a3e4..d8fafb9683 100644
 --- a/apps/hook/server/inbox-projects-command.test.ts
@@ -321,7 +321,7 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 21232323c3..de756204d4 100644
+index d25469e0c8..5bc602ff1c 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -264,6 +264,7 @@ import { createLinearCards, linearRefsRoute, withLinearCards } from "./inbox-lin
@@ -332,7 +332,7 @@ index 21232323c3..de756204d4 100644
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -827,6 +828,8 @@ export interface InboxServerOptions {
+@@ -828,6 +829,8 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
@@ -341,7 +341,7 @@ index 21232323c3..de756204d4 100644
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -977,6 +980,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -978,6 +981,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -349,7 +349,7 @@ index 21232323c3..de756204d4 100644
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2073,6 +2077,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2078,6 +2082,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -371,7 +371,7 @@ index 21232323c3..de756204d4 100644
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2102,7 +2121,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2107,7 +2126,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const mcpContext: InboxMcpContext = {
      store,
      baseUrl: agentBaseUrl,
@@ -380,7 +380,7 @@ index 21232323c3..de756204d4 100644
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2209,7 +2228,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2216,7 +2235,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
@@ -389,7 +389,7 @@ index 21232323c3..de756204d4 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false, null, false)),
      set: async (key, on) => {
        // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
-@@ -7611,6 +7630,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -7635,6 +7654,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json({ serverSession, cursor: store.cursor(), decisions: mergeDecisions(decisions, far, (id) => !!store.thread(id), projectFilterOf(url)) });
        }
        if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });
