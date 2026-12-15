@@ -680,6 +680,13 @@ export interface PlannotatorConfig {
    */
   inboxThreadTicks?: boolean;
   /**
+   * Canonical projects (GRO-512): agents file only into projects the Inbox already has (a symlink, subfolder or
+   * linked worktree folds into its registered project); an unknown folder is refused with the registered list
+   * instead of becoming a new project. Off or unset: upstream's behaviour (any folder makes its project). New
+   * projects are made with `plannotator inbox projects add <path>` or from the window.
+   */
+  inboxCanonicalProjectsOnly?: boolean;
+  /**
    * The "Star the repo" ask (approval "star-ask", 2026-11-06), once across
    * every surface (packages/shared/star-ask.ts reads and writes it, nothing
    * else does). `shownAt`: a surface showed it, so none shows it again.

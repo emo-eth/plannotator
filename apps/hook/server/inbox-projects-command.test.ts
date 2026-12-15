@@ -277,9 +277,21 @@ describe("plannotator inbox projects", () => {
   test("every projects command the agents' guide names is one the parser takes", () => {
     const guide = formatInboxHelp({ command: ["plannotator"], dataDir: "/data", board: false });
     // Command lines only: the usage's description column follows two spaces.
-    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").trim());
+    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").replaceAll("<folder>", "/tmp").trim());
     const named = new Set(lines.map((line) => parseProjectsCommand(line === "" ? [] : line.split(/\s+/))).map((parsed) => (parsed.ok ? parsed.op : parsed.error)));
-    expect([...named].sort()).toEqual(["combine", "list", "move", "undo"]);
+    expect([...named].sort()).toEqual(["add", "combine", "list", "move", "undo"]);
+  });
+
+  test("add posts the folder, absolute, and prints whether it made a project", async () => {
+    const routes = (created: boolean) => ({
+      "/api/inbox/projects": async () => Response.json({ project: { id: FROM, name: "api", root: "/w/api" }, created, projects: [] }),
+    });
+    const made = await against(routes(true), ["add", "/w/api"]);
+    expect([made.code, made.stdout]).toEqual([0, `Added project api  ${FROM}\n  /w/api\n`]);
+    const again = await against(routes(false), ["add", "/w/api/src"]);
+    expect([again.code, again.stdout]).toEqual([0, `/w/api/src is already in project api  ${FROM}\n  /w/api\n`]);
+    expect(parseProjectsCommand(["add", "rel"])).toEqual({ ok: true, op: "add", path: join(process.cwd(), "rel") });
+    expect(parseProjectsCommand(["add"]).ok).toBe(false);
   });
 
   const FROM = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";
