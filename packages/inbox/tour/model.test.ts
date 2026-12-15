@@ -369,11 +369,11 @@ describe('the coach', () => {
 });
 
 describe('what the window draws', () => {
-  test('A: Waiting → Sent → Waiting (the pictures) → Sent → New; B: New → Sent → New; C appears in Sent once sent, then New', () => {
-    expect(sectionOf(TOUR_START, TOUR_THREAD)).toBe('waiting');
+  test('A: Needs you → Sent → Needs you (the pictures) → Sent → New; B: New → Sent → New; C appears in Sent once sent, then New', () => {
+    expect(sectionOf(TOUR_START, TOUR_THREAD)).toBe('needs');
     const warmSent = { ...tourStateAt(2, REAL, fixture), warmPicked: WARM, warmSent: true };
     expect(sectionOf(warmSent, TOUR_THREAD)).toBe('sent');
-    expect(sectionOf(tourStateAt(3, REAL, fixture), TOUR_THREAD)).toBe('waiting');
+    expect(sectionOf(tourStateAt(3, REAL, fixture), TOUR_THREAD)).toBe('needs');
     expect(sectionOf(TOUR_START, TOUR_FILM_THREAD)).toBe('new');
     expect(sectionOf(TOUR_START, TOUR_NEW_THREAD)).toBeUndefined();
     const s7 = tourStateAt(7, REAL, fixture);

@@ -70,25 +70,13 @@
       ]
     },
     {
-      "id": "stopped",
-      "label": "Stopped on you",
+      "id": "needs",
+      "label": "Needs you",
       "threads": [
         "msg_R0000000000000000000000001",
         "msg_R0000000000000000000000091",
-        "msg_R0000000000000000000000090"
-      ]
-    },
-    {
-      "id": "holding",
-      "label": "Holding up work",
-      "threads": [
-        "msg_R0000000000000000000000002"
-      ]
-    },
-    {
-      "id": "waiting",
-      "label": "Waiting on you",
-      "threads": [
+        "msg_R0000000000000000000000090",
+        "msg_R0000000000000000000000002",
         "msg_R0000000000000000000000018"
       ]
     },
@@ -156,7 +144,7 @@
   "rows": [
     {
       "thread_id": "msg_R0000000000000000000000001",
-      "drawn": "stopped",
+      "drawn": "needs",
       "menu": [
         "pin",
         "priority-add",
@@ -176,8 +164,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -191,7 +179,7 @@
     },
     {
       "thread_id": "msg_R0000000000000000000000002",
-      "drawn": "holding",
+      "drawn": "needs",
       "menu": [
         "pin",
         "priority-add",
@@ -211,8 +199,8 @@
         "actions": 1,
         "threads": 1
       },
-      "priority_back_in": "Back in Holding up work",
-      "unpinned_where": "Still in Holding up work",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -246,8 +234,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Waiting on you",
-      "unpinned_where": "Still in Waiting on you",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -488,7 +476,7 @@
         "threads": 1
       },
       "priority_back_in": "Back in Snoozed",
-      "unpinned_where": "Still in Waiting on you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -696,8 +684,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Holding up work",
-      "unpinned_where": "Still in Holding up work",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -779,7 +767,7 @@
     },
     {
       "thread_id": "msg_R0000000000000000000000018",
-      "drawn": "waiting",
+      "drawn": "needs",
       "menu": [
         "pin",
         "priority-add",
@@ -800,8 +788,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Waiting on you",
-      "unpinned_where": "Still in Waiting on you",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -815,7 +803,7 @@
     },
     {
       "thread_id": "msg_R0000000000000000000000090",
-      "drawn": "stopped",
+      "drawn": "needs",
       "menu": [
         "pin",
         "priority-add",
@@ -835,8 +823,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -850,7 +838,7 @@
     },
     {
       "thread_id": "msg_R0000000000000000000000091",
-      "drawn": "stopped",
+      "drawn": "needs",
       "menu": [
         "pin",
         "priority-add",
@@ -870,8 +858,8 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "priority_back_in": "Back in Needs you",
+      "unpinned_where": "Still in Needs you",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,

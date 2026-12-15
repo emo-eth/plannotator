@@ -28,6 +28,7 @@ import type { InboxListSection } from '@plannotator/core/inbox-types';
 import { PHONE_QUERY } from './phone';
 import { SHOW_LIT_AFTER_SLIDE_MS } from './settle';
 import { expectFocusOn } from '../../tests/helpers/focus';
+import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');

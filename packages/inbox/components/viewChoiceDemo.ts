@@ -6,7 +6,7 @@
  * picture never shows a stale day. Ids are the demo's own, so nothing the person keeps by id (names, faces, folds,
  * pins) reaches the picture.
  */
-import { INBOX_SECTIONS, type InboxAgent, type InboxAgentsGroup, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
+import { INBOX_NEEDS_GROUP, INBOX_SECTIONS, type InboxAgent, type InboxAgentsGroup, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
 import { flatRows, type FlatRow } from '../listView';
 import { VIEW_CHOICE_BLASTOISE_FACE } from '../agents/iconSets';
 import type { AgentFace } from '../agents/faceChoices';
@@ -26,8 +26,8 @@ const TIDE = 'vc-demo-tide';
 const SEARCH = 'vc-demo-search';
 const DOCS = 'vc-demo-docs';
 
-const SECTION_IDS: InboxListGroupId[] = ['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet', 'snoozed'];
-const labelOf = (id: InboxListGroupId) => INBOX_SECTIONS.find((section) => section.id === id)?.label ?? 'Snoozed';
+const SECTION_IDS: InboxListGroupId[] = ['needs', 'new', 'sent', 'quiet', 'snoozed'];
+const labelOf = (id: InboxListGroupId) => (id === INBOX_NEEDS_GROUP.id ? INBOX_NEEDS_GROUP.label : (INBOX_SECTIONS.find((section) => section.id === id)?.label ?? 'Snoozed'));
 
 export interface ViewChoiceDemo {
   world: PictureWorld;
@@ -73,7 +73,7 @@ export function viewChoiceDemo(now: number = Date.now()): ViewChoiceDemo {
   };
   const codex = { author: { kind: 'agent', host: 'codex', session: REVIEW, name: null } };
   const rows: Partial<Record<InboxListGroupId, InboxListRow[]>> = {
-    waiting: [row('t1', 'Pick a cache key for the price table', 6, 'waiting', OPS, PROJECTS.harbor, { unread: true, waiting_on_person: true, waiting_since: ago(6), questions: { open: 1, picked: 0, stopped: false, holds_up: [] } })],
+    needs: [row('t1', 'Pick a cache key for the price table', 6, 'waiting', OPS, PROJECTS.harbor, { unread: true, waiting_on_person: true, waiting_since: ago(6), questions: { open: 1, picked: 0, stopped: false, holds_up: [] } })],
     new: [
       row('t3', 'Review of the sign-in change', 21, 'new', REVIEW, PROJECTS.atlas, { unread: true, ...codex }),
       row('t6', 'Two findings in the export code', 33, 'new', REVIEW, PROJECTS.atlas, { unread: true, ...codex }),
