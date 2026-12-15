@@ -160,30 +160,6 @@ export function createInboxCloudAgents(options: {
     const project = id ? store.project(store.canonicalProjectId(id)) : null;
     return project ? { id: project.id, name: project.display_name ?? project.name } : null;
   };
-  /**
-   * The project a cloud agent owns, as its group's head (GRO-324, GRO-377). Of the agents whose raw
-   * `project_id` is in that group's list (the head first, then oldest), only the one whose id comes
-   * first owns the head. The others own nothing while the projects are combined. Combine and undo
-   * write nothing: undo restores both, because each id is its own head again. Two agents set to the
-   * same id (setProject never stores that) leave the first of them the owner.
-   */
-  const ownedProjectId = (agent: InboxCloudAgent): string | null => {
-    const raw = agent.project_id;
-    if (!raw) return null;
-    const head = store.canonicalProjectId(raw);
-    const group = store.projectGroup(head);
-    let winning: string | null = null;
-    for (const id of group) {
-      if (agents.some((candidate) => candidate.project_id === id)) {
-        winning = id;
-        break;
-      }
-    }
-    if (winning !== raw) return null;
-    const owner = agents.find((candidate) => candidate.project_id === winning);
-    return owner?.session === agent.session ? head : null;
-  };
-
 
   const link = (agent: InboxCloudAgent): InboxCloudLink => {
     const connected = agent.connected_at ?? null;
