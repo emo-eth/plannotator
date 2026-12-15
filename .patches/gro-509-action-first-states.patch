@@ -2862,14 +2862,13 @@ index 3ff54e0604..4f4d986715 100644
    let n = 0;
    for (const section of sections) {
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index cd1c626308..0884878110 100644
+index 23bdcdb46a..ee6c6a1709 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -13473,3 +13473,20 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
- @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+@@ -13474,6 +13474,23 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
    .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
  }
-+
+ 
 +/* The list's state tabs (GRO-509): one row above the rows, the view switch's buttons; they scroll sideways when the
 +   list is narrower than the six of them, and are 44 px tall on a phone. */
 +.ib-lct { flex: none; display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; margin: 0 10px 4px; padding: 4px; border-bottom: 1px solid var(--ib-line); }
@@ -2886,6 +2885,10 @@ index cd1c626308..0884878110 100644
 +  .ib-lct { margin: 0 12px 4px; }
 +  .ib-lct-b { min-height: 44px; padding: 0 12px; gap: 6px; font-size: var(--ib-fs-15, 15px); border-radius: 10px; }
 +}
++
+ /* Open action items (GRO-508): the thread's unanswered questions above the composer. A bounded list that scrolls;
+    rows never shrink (`flex: none`, see GRO-498), a long prompt ends in an ellipsis. */
+ .pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklch, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
 diff --git a/packages/inbox/leakedSubject.test.tsx b/packages/inbox/leakedSubject.test.tsx
 index 7244034971..75f46a140c 100644
 --- a/packages/inbox/leakedSubject.test.tsx
@@ -6789,13 +6792,13 @@ index 41aa049083..15ce0c3623 100644
    'packages/core/inbox-local-work.ts',
    'packages/core/inbox-muse.ts',
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 9fc247b5c5..2388833794 100644
+index fe4c34e96d..98a339ba6a 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1227,3 +1227,5 @@ packages/inbox/phoneFootOneRow.test.tsx
- packages/ui/hoverInstant.test.tsx
+@@ -1228,3 +1228,5 @@ packages/ui/hoverInstant.test.tsx
  packages/inbox/hoverInstant.test.tsx
  packages/inbox/phoneMenuSheet.test.tsx
+ packages/inbox/actionItemsDock.test.tsx
 +packages/inbox/lifecycleMenu.test.tsx
 +packages/inbox/lifecycleTabs.test.tsx
 diff --git a/tests/e2e/inbox-actions.spec.ts b/tests/e2e/inbox-actions.spec.ts
@@ -7884,10 +7887,10 @@ index 80e6089d6c..ce19ac73e0 100644
          const clipsY = style.overflowY !== 'visible';
          const clipsX = style.overflowX !== 'visible';
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index cd374b811e..7aa73d3f27 100644
+index dea5051b9c..8fb97c3ba1 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -123,6 +123,7 @@
+@@ -124,6 +124,7 @@
    "inbox-launch-t3.spec.ts": 6,
    "inbox-launch-trust-compose.spec.ts": 15,
    "inbox-launch-trust.spec.ts": 10,
@@ -7896,7 +7899,7 @@ index cd374b811e..7aa73d3f27 100644
    "inbox-linked-reads-machines.spec.ts": 13,
    "inbox-links-in-place.spec.ts": 336,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index 77b14f5f5f..0089d38690 100644
+index bad5f9b535..c201729acf 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
 @@ -298,6 +298,24 @@ export const SLICE_RULES: SliceRule[] = [
@@ -7939,14 +7942,14 @@ index 0000000000..1724b2cc60
 +
 +chooseLifecycleTabForTests('all');
 diff --git a/tests/inbox-size-ceilings.json b/tests/inbox-size-ceilings.json
-index 495d73139b..a6f335c21b 100644
+index 4f3734dfcd..db201b51f5 100644
 --- a/tests/inbox-size-ceilings.json
 +++ b/tests/inbox-size-ceilings.json
 @@ -1,11 +1,11 @@
  {
 -  "packages/inbox/App.tsx": 6149,
 +  "packages/inbox/App.tsx": 6166,
-   "packages/inbox/components/Thread.tsx": 5510,
+   "packages/inbox/components/Thread.tsx": 5513,
    "packages/inbox/components/AttachmentPane.tsx": 3064,
 -  "packages/inbox/api.ts": 2090,
 +  "packages/inbox/api.ts": 2097,
