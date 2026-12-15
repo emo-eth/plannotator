@@ -68,7 +68,7 @@ describe("who archived a thread", () => {
     expect(archived.json.thread.resolved_by).toEqual({ kind: "person" });
 
     await windowResolve(thread, false);
-    expect(server.store.message(thread)!.resolved_by).toBeNull();
+    expect(server.store.message(thread)!.resolved_by).toBeUndefined();
     const open = await read(thread);
     expect(open.text).not.toMatch(/Archived /);
     expect(open.json.thread.resolved_by).toBeUndefined();

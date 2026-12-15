@@ -746,8 +746,8 @@ export interface InboxMessage {
    * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
    */
   moved_to?: InboxMovedTo | null;
-  /** On a resolved root: who archived it (GRO-573). Cleared by Unarchive; absent on older records. Additive. */
-  resolved_by?: InboxResolvedBy | null;
+  /** On a resolved root: who archived it (GRO-573). Dropped by Unarchive; absent on older records. Additive. */
+  resolved_by?: InboxResolvedBy;
   /**
    * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
    * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press

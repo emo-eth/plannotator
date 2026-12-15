@@ -7386,7 +7386,8 @@ export class InboxStore {
         {
           ...root,
           resolved_at: resolved ? at : null,
-          resolved_by: resolved ? actor : null,
+          // Unarchive drops it (not null): the root reads as it did before the archive.
+          resolved_by: resolved ? actor : undefined,
           ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
           // Unarchive ends "moved to": the thread is the person's open thread again.
           ...(!resolved && root.moved_to ? { moved_to: null } : {}),

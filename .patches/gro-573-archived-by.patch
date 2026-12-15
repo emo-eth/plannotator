@@ -1,8 +1,8 @@
 diff --git a/apps/mobile/contract/schema/wire.schema.json b/apps/mobile/contract/schema/wire.schema.json
-index bebfd6cbd1..5c20035e86 100644
+index bebfd6cbd1..5b37164a86 100644
 --- a/apps/mobile/contract/schema/wire.schema.json
 +++ b/apps/mobile/contract/schema/wire.schema.json
-@@ -5202,6 +5202,61 @@
+@@ -5202,6 +5202,58 @@
              }
            ]
          },
@@ -55,9 +55,6 @@ index bebfd6cbd1..5c20035e86 100644
 +                "session"
 +              ],
 +              "additionalProperties": true
-+            },
-+            {
-+              "type": "null"
 +            }
 +          ]
 +        },
@@ -65,7 +62,7 @@ index bebfd6cbd1..5c20035e86 100644
            "anyOf": [
              {
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 82af059b2c..defa8c5028 100644
+index 82af059b2c..c6e99764b5 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -680,6 +680,13 @@ export interface InboxReplyViewing {
@@ -86,8 +83,8 @@ index 82af059b2c..defa8c5028 100644
     * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
     */
    moved_to?: InboxMovedTo | null;
-+  /** On a resolved root: who archived it (GRO-573). Cleared by Unarchive; absent on older records. Additive. */
-+  resolved_by?: InboxResolvedBy | null;
++  /** On a resolved root: who archived it (GRO-573). Dropped by Unarchive; absent on older records. Additive. */
++  resolved_by?: InboxResolvedBy;
    /**
     * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
     * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press
@@ -105,7 +102,7 @@ index 29b3eb0c9b..f4233df623 100644
        projectRootOf: local.projectRootOf ? (path) => (store.projectByRoot(path) && path !== homeRoot ? local.projectRootOf!(path) : Promise.reject(new Error("no root"))) : undefined,
 diff --git a/packages/server/inbox-archived-by.test.ts b/packages/server/inbox-archived-by.test.ts
 new file mode 100644
-index 0000000000..6bf21b7cef
+index 0000000000..3537365241
 --- /dev/null
 +++ b/packages/server/inbox-archived-by.test.ts
 @@ -0,0 +1,127 @@
@@ -179,7 +176,7 @@ index 0000000000..6bf21b7cef
 +    expect(archived.json.thread.resolved_by).toEqual({ kind: "person" });
 +
 +    await windowResolve(thread, false);
-+    expect(server.store.message(thread)!.resolved_by).toBeNull();
++    expect(server.store.message(thread)!.resolved_by).toBeUndefined();
 +    const open = await read(thread);
 +    expect(open.text).not.toMatch(/Archived /);
 +    expect(open.json.thread.resolved_by).toBeUndefined();
@@ -321,7 +318,7 @@ index 57fc704a0e..02672d6871 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index c68b3e5a5c..a6d57e4398 100644
+index c68b3e5a5c..bfdd9f338f 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -101,6 +101,7 @@ import {
@@ -354,15 +351,16 @@ index c68b3e5a5c..a6d57e4398 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7383,6 +7386,7 @@ export class InboxStore {
+@@ -7383,6 +7386,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
-+          resolved_by: resolved ? actor : null,
++          // Unarchive drops it (not null): the root reads as it did before the archive.
++          resolved_by: resolved ? actor : undefined,
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -7505,6 +7509,13 @@ export class InboxStore {
+@@ -7505,6 +7510,13 @@ export class InboxStore {
      );
    }
  

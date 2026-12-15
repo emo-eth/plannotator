@@ -5251,9 +5251,6 @@
                 "session"
               ],
               "additionalProperties": true
-            },
-            {
-              "type": "null"
             }
           ]
         },
