@@ -3,7 +3,7 @@
  * answers, and which reply each waiting annotation rides.
  */
 import { parseDiagramAnchor } from '@plannotator/core/diagram-anchor';
-import { inboxActionInDraft, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread } from '@plannotator/core/inbox-types';
+import { inboxActionInDraft, inboxReplyGroupKey, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread } from '@plannotator/core/inbox-types';
 
 /**
  * One reply of a Send: the message it answers, its picks and the questions it
@@ -71,10 +71,13 @@ export function routeReplyContents(thread: InboxThread, plain: readonly SendTarg
   return { targets, carried: routed.carried };
 }
 
-/** Two agent messages one session wrote (a message with no session matches none). */
+/**
+ * Two agent messages one session wrote whose replies go to the same agent (a message with no session matches none;
+ * one naming another agent for its replies, `for_agent`, matches only those naming the same one).
+ */
 export function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
-  if (a.author.kind !== 'agent' || b.author.kind !== 'agent') return false;
-  return !!a.author.session && a.author.session === b.author.session && (a.author.host ?? '') === (b.author.host ?? '');
+  if (a.author.kind !== 'agent' || b.author.kind !== 'agent' || !a.author.session) return false;
+  return inboxReplyGroupKey(a) === inboxReplyGroupKey(b);
 }
 
 /**
@@ -100,7 +103,7 @@ export function sendTargetsOf(thread: InboxThread, skip: ReadonlySet<string> = n
     const skips = (m.questions ?? []).filter((q) => q.state === 'open' && skip.has(`${m.id}/${q.key}`));
     const drafted = (m.actions ?? []).filter((a) => inboxActionInDraft(a));
     if (picks.length === 0 && skips.length === 0 && drafted.length === 0) continue;
-    const group = groupKey(m);
+    const group = inboxReplyGroupKey(m);
     const target = groups.get(group) ?? { message: m, questions: [], skip: [], actions: [] };
     target.questions.push(...picks.map((q) => ({ message_id: m.id, key: q.key, revision: q.revision })));
     target.skip.push(...skips.map((q) => ({ message_id: m.id, key: q.key })));
@@ -156,11 +159,6 @@ export function wordsMessage(thread: InboxThread): InboxMessageWire {
 /** A message whose questions or action items the person answered in the draft (a saved pick, a Done). */
 export function answersItself(m: InboxMessageWire): boolean {
   return (m.questions ?? []).some((q) => q.state === 'picked') || (m.actions ?? []).some((a) => inboxActionInDraft(a));
-}
-
-/** The reply a message's questions ride: its session's, or its own when it has none. */
-function groupKey(m: InboxMessageWire): string {
-  return m.author.kind === 'agent' && m.author.session ? `s:${m.author.host ?? ''}\u0000${m.author.session}` : `m:${m.id}`;
 }
 
 /** What one reply of a Send carried, for a retry's key (`replyKeysToRenew`). */

@@ -3298,6 +3298,27 @@
       "additionalProperties": true,
       "x-source": "packages/core/inbox-types.ts"
     },
+    "InboxForAgent": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "session",
+        "name"
+      ],
+      "additionalProperties": true,
+      "x-source": "packages/core/inbox-types.ts"
+    },
     "InboxGridNudge": {
       "type": "object",
       "properties": {
@@ -5252,6 +5273,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/InboxAddressee"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "for_agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InboxForAgent"
             },
             {
               "type": "null"

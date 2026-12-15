@@ -241,11 +241,6 @@ export function isOtherAgent(message: InboxMessageWire | null | undefined, first
   return (message.author.session ?? null) !== (first.session ?? null) || (message.author.host ?? null) !== (first.host ?? null);
 }
 
-/** The key a reply of a Send keeps across retries: one per session (a message with no session is its own). */
-export function replyKeyOf(message: InboxMessageWire): string {
-  return message.author.kind === 'agent' && message.author.session ? `s:${message.author.host ?? ''}\u0000${message.author.session}` : `m:${message.id}`;
-}
-
 /** The sessions a comment tags with `@` (ui's `Annotation.mentions`): a tag there sends the whole reply to them. */
 export function commentTags(record: InboxAnnotationRecord): string[] {
   const mentions = annotationOf(record)?.mentions;

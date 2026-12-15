@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
 import type { InboxMessageWire, InboxProject, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
+import { expectFocusOn } from '../../tests/helpers/focus';
 
 const hasDom = typeof document !== 'undefined';
 const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
@@ -137,7 +138,7 @@ test.skipIf(!hasDom)('Jump scrolls to the question card in its message and rings
   const card = host!.querySelector<HTMLElement>(`[data-message-id="${SECOND}"] [data-question-key="${target.key}"]`)!;
   expect(scrolled).toContain(card);
   expect(card.classList.contains('ib-q-target')).toBe(true);
-  expect(document.activeElement).toBe(card);
+  expectFocusOn(card, 'the jumped-to question card');
 });
 
 /** Picks the card's first choice by clicking its row text, as a person does. */
