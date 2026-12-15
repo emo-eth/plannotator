@@ -28,9 +28,13 @@ export function followedSession(thread: InboxThread, rows: readonly RecipientRow
   if (rows.length === 0 || activeHandoff(thread) !== null || tookOverReply(thread) !== null) return fallback;
   const sessions: string[] = [];
   for (let index = thread.messages.length - 1; index >= 0; index--) {
-    const session = inboxHolderOf(thread.messages[index]!);
-    if (session && thread.messages[index]!.author.kind === 'agent') sessions.push(session);
+    const message = thread.messages[index]!;
+    const session = inboxHolderOf(message);
+    if (session && message.author.kind === 'agent') sessions.push(message.for_agent?.session ?? session);
   }
+  // The newest agent message names the agent its replies go to (`for_agent`, fork GRO-527/GRO-545): that agent,
+  // listed in the thread or not (the label then names it from the message).
+  if (sessions[0] && sessions[0] === fallback && !rows.some((r) => r.session === fallback)) return fallback;
   const takes = (session: string) => rows.some((r) => r.session === session && !r.start && r.alone !== false);
   // The newest writer was removed (approval "inbox-remove-agent-from-thread"): the reply passes to the latest live
   // agent still in the thread, else the latest (the server's `threadOwner` with `isLive`, the same rule).
@@ -41,9 +45,12 @@ export function followedSession(thread: InboxThread, rows: readonly RecipientRow
   return sessions.find(takes) ?? fallback;
 }
 
-/** The session a message's words reach: its agent's, or the one a person's reply was addressed to. */
+/**
+ * The session a message's words reach: the agent it names for its replies (`for_agent`), else its agent's, or the one
+ * a person's reply was addressed to.
+ */
 export function wordsSession(message: InboxMessageWire): string | null {
-  return message.author.kind === 'agent' ? (message.author.session ?? null) : (message.to?.session ?? null);
+  return message.author.kind === 'agent' ? (message.for_agent?.session ?? message.author.session ?? null) : (message.to?.session ?? null);
 }
 
 /**
