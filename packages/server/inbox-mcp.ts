@@ -313,6 +313,8 @@ export const SEND_ROUTING_FIELDS = {
 };
 
 export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpContext, InboxMoveMcpContext, InboxLifecycleMcpContext, InboxAddRuleMcpContext, InboxScheduledMcpContext, InboxBranchMcpContext, InboxFarReadMcpContext, InboxFarFindMcpContext, InboxHelpMcpContext, InboxAssistantMcpContext, InboxSpacesMcpContext {
+  /** A paired agent's name from its pairing (the agent door): who resolve_message records as archiving (GRO-573). */
+  pairedAgentName?: string;
   store: InboxStore;
   /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
   quietReaders?: () => ReadonlySet<string>;
@@ -1843,7 +1845,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
         // A thread on a linked computer: questions move only within this Inbox, said as send_message says where it is.
         const far = movedTo && !store.message(movedTo.to.trim()) ? (context.farThreadMachine?.(movedTo.to.trim()) ?? null) : null;
         if (far) throw new InboxError("thread_on_other_machine", `moved_to: ${farThreadWords(movedTo!.to.trim(), far)} Nothing was archived.`, { field: "moved_to" });
-        const summary = store.resolveThread(ownMessageId(store, input.message_id), input.resolved ?? true, "agent", movedTo);
+        const threadId = ownMessageId(store, input.message_id);
+        const session = input.agent_session?.trim() || null;
+        const name = context.pairedAgentName ?? (session ? store.sessionName(session, store.message(threadId)?.thread_id ?? threadId) : null);
+        const summary = store.resolveThread(threadId, input.resolved ?? true, { kind: "agent", name, session }, movedTo);
         const moved = summary.resolved_at ? store.message(summary.thread_id)?.moved_to : null;
         const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
         return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });

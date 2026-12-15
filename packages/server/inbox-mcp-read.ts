@@ -40,7 +40,7 @@
 
 import { isInboxPermissionSession } from "@plannotator/core/inbox-permission";
 import { INBOX_ROWS_ASK_BLOCK } from "@plannotator/core/inbox-types";
-import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion } from "@plannotator/core/inbox-types";
+import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion, type InboxResolvedBy } from "@plannotator/core/inbox-types";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
 import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
@@ -271,6 +271,8 @@ export interface ThreadWindowResult {
     subject: string | null;
     thread_name: string | null;
     resolved_at: string | null;
+    /** On an archived thread: who archived it (GRO-573); null on records older than it. Absent on an open thread. */
+    resolved_by?: InboxResolvedBy | null;
     /** An archived thread whose questions an agent moved to another thread (resolve_message's moved_to). Absent otherwise. */
     moved_to?: InboxMovedTo;
     project: { id: string; name: string; root: string };
@@ -804,6 +806,7 @@ export function windowedThread(
       subject: thread.subject,
       thread_name: thread.thread_name,
       resolved_at: thread.resolved_at,
+      ...(thread.resolved_at ? { resolved_by: store.message(thread.thread_id)?.resolved_by ?? null } : {}),
       ...(movedTo ? { moved_to: movedTo } : {}),
       project: { id: thread.project.id, name: thread.project.name, root: thread.project.root },
       message_count: all.length,
@@ -959,19 +962,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext): 
   return lines.join("\n");
 }
 
+/** read_thread's "Archived <time> by <who>" (GRO-573): records older than resolved_by say "unknown". */
+export function archivedByWords(by: InboxResolvedBy | null): string {
+  if (!by) return "unknown";
+  if (by.kind === "person") return "the person";
+  return by.name ? `agent ${by.name}` : "an agent";
+}
+
 /** The whole windowed read as text: complete for an agent (the JSON adds nothing it needs). */
 export function windowedThreadText(result: ThreadWindowResult, order: readonly string[], extra = "", steps: readonly string[] = []): string {
   const { thread, window } = result;
   const persons = thread.participants.filter((p) => p.kind === "person").reduce((sum, p) => sum + p.messages, 0);
   const out: string[] = [];
   out.push(
-    `Thread ${thread.thread_id}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.message_count} message${thread.message_count === 1 ? "" : "s"}, ${persons} from the person${thread.resolved_at ? ", resolved" : ""}.`,
+    `Thread ${thread.thread_id}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.message_count} message${thread.message_count === 1 ? "" : "s"}, ${persons} from the person${thread.resolved_at ? ", archived" : ""}.`,
   );
   const facts = [
     thread.thread_name ? `Name: ${thread.thread_name}` : null,
     `Project: ${thread.project.name} (${thread.project.root})`,
     `From: ${thread.participants.map((p) => `${p.you ? `${p.name} (you)` : p.name} ${p.messages}`).join(", ")}`,
-    thread.resolved_at ? `Resolved ${shortTime(thread.resolved_at)}` : null,
+    thread.resolved_at ? `Archived ${shortTime(thread.resolved_at)} by ${archivedByWords(thread.resolved_by ?? null)}` : null,
     thread.moved_to ? `Its questions moved to thread ${thread.moved_to.thread_id}${thread.moved_to.subject ? ` (${thread.moved_to.subject})` : ""}` : null,
     result.url,
   ].filter((part): part is string => part !== null);
