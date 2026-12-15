@@ -33,9 +33,13 @@ async function world() {
     const answer = await w.call(`/api/inbox/messages/${messageId}/reply`, { words, idempotency_key: key, questions });
     expect(answer.status).toBe(200);
   };
-  /** Proof `who` was not woken by `words`: it writes, the person replies to that, and its wakes hold only that reply. */
-  const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
-    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
+  /**
+   * Proof `who` was not woken by `words`: it writes, the person replies to that, and its wakes hold only that reply. A
+   * pick the person sent in the thread is on its ledger, so the write names it in `applied` (the Inbox refuses a send
+   * that leaves an approved pick out).
+   */
+  const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string, applied: { pick: string; link: string }[] = []) => {
+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", ...(applied.length > 0 ? { applied } : {}) });
     expect(said.error).toBeNull();
     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
@@ -67,7 +71,7 @@ describe("supersedes another cloud agent's card", () => {
     expect(picked.status).toBe(200);
     await reply(by.message_id, "", "card-1", [{ key: q.key, revision: q.revision + 1 }]);
     await until(() => texts(a.hook.seen).some((text) => text.includes("Deck three")));
-    await notWokenBy(b, asked.thread_id, "Deck three", "card-barrier");
+    await notWokenBy(b, asked.thread_id, "Deck three", "card-barrier", [{ pick: `${by.message_id}/${q.key}`, link: "https://example.com/proof/deck" }]);
   });
 
   test("an explicit for_agent wins: the sender names itself and the reply wakes it", async () => {

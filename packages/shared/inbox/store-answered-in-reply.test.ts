@@ -53,6 +53,7 @@ function refused(run: () => unknown): InboxError {
 }
 
 const words = "Yep, keep Jenkins for a week, that's fine. Region I still need to think about.";
+const PROOF = "https://github.com/harbor/infra/pull/7";
 
 describe("answered_in_reply", () => {
   test("a plain reply in a one-agent thread, addressed to nobody in particular, counts", () => {
@@ -285,7 +286,8 @@ describe("answered_in_reply", () => {
         s.store.savePicks(s.asked.id, [{ key: s.region.key, revision: 0, answer: { v: 1, key: s.region.key, kind: "single", prompt: s.region.prompt, selected: ["us-east-1"] } }]);
         s.store.sendReply(s.asked.id, { idempotency_key: "r2", questions: [{ key: s.region.key, revision: 1 }] });
         s.reply(words, "r1");
-        return () => s.mark([{ question: s.regionRef }]);
+        // The sent pick is in the thread's ledger, so the reply names it applied: only then is the marking itself looked at.
+        return () => s.mark([{ question: s.regionRef }], AGENT, s.asked.id, { applied: [{ pick: s.regionRef, link: PROOF }] });
       }, says: "is not open (it is sent)" },
       { name: "not a list", run: (s) => () => s.mark({ question: s.ref }), says: "a list of" },
       { name: "an entry without a question", run: (s) => () => s.mark([{ quote: "x" }]), says: "each entry names its question" },
@@ -332,7 +334,9 @@ describe("answered_in_reply", () => {
     const sent = s.reply(words, "r1");
     s.store.savePicks(s.asked.id, [{ key: s.region.key, revision: 0, answer: { v: 1, key: s.region.key, kind: "single", prompt: s.region.prompt, selected: ["us-east-1"] } }]);
     s.store.sendReply(s.asked.id, { idempotency_key: "r2", questions: [{ key: s.region.key, revision: 1 }] });
-    const result = s.mark([{ question: s.regionRef }, { question: s.ref }], FAR, sent.id, { idempotency_key: "kf" });
+    // The region pick was sent, so it waits in the ledger: the reply names it applied, and the marking skips it as not open.
+    const applied = { applied: [{ pick: s.regionRef, link: PROOF }] };
+    const result = s.mark([{ question: s.regionRef }, { question: s.ref }], FAR, sent.id, { idempotency_key: "kf", ...applied });
     expect(result.answered_in_reply).toEqual([s.ref]);
     expect(result.answered_in_reply_skipped).toEqual([{ question: s.regionRef, reason: `${s.regionRef} is not open (it is sent).` }]);
     const note = s.store.pendingReplies("ses_a").find((m) => m.not_marked)!;
@@ -341,7 +345,7 @@ describe("answered_in_reply", () => {
     const listed = s.store.thread(s.asked.thread_id)!;
     expect(listed.messages.map((m) => m.id)).not.toContain(note.id);
     expect(JSON.stringify(listed)).not.toContain("Not marked answered");
-    expect(s.mark([{ question: s.regionRef }, { question: s.ref }], FAR, sent.id, { idempotency_key: "kf" }).answered_in_reply_skipped).toEqual([{ question: s.regionRef, reason: `${s.regionRef} is not open (it is sent).` }]);
+    expect(s.mark([{ question: s.regionRef }, { question: s.ref }], FAR, sent.id, { idempotency_key: "kf", ...applied }).answered_in_reply_skipped).toEqual([{ question: s.regionRef, reason: `${s.regionRef} is not open (it is sent).` }]);
     const elsewhere = s.mark([{ question: s.ref }], { ...FAR, machine: "ibx_01JZ00000000000000000000B1" }, sent.id);
     expect(elsewhere.answered_in_reply_skipped?.[0]?.reason).toContain("only the agent that asked");
   });

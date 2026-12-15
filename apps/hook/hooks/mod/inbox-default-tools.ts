@@ -98,6 +98,46 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
             "additionalProperties": false
           }
         },
+        "applied": {
+          "description": "Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pick": {
+                "type": "string"
+              },
+              "link": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "pick",
+              "link"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "blocked": {
+          "description": "Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pick": {
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "pick",
+              "by"
+            ],
+            "additionalProperties": false
+          }
+        },
         "pulls": {
           "type": "array",
           "items": {

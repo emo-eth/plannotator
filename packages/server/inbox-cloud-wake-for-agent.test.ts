@@ -27,10 +27,11 @@ async function twoAgents() {
   /**
    * Proof an agent was not woken by earlier words: it writes in the thread, the person replies to that, and its wakes
    * hold only that reply. A wrong wake either came before (it is in `seen`) or rides the same one (same thread, held
-   * together), so no fixed wait is needed.
+   * together), so no fixed wait is needed. A pick the person sent in the thread is on its ledger, so the agent's write
+   * names it in `applied` (the Inbox refuses a send that leaves an approved pick out).
    */
-  const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
-    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
+  const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string, applied: { pick: string; link: string }[] = []) => {
+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", ...(applied.length > 0 ? { applied } : {}) });
     expect(said.error).toBeNull();
     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
@@ -62,7 +63,7 @@ describe("for_agent", () => {
     // The reply went where the message asked: addressed to the named agent.
     const sent = (await w.thread(asked.thread_id)).messages.at(-1)!;
     expect(sent.to).toEqual({ host: "cloud-grok", session: b.agent.session });
-    await notWokenBy(a, asked.thread_id, "x86", "card-barrier");
+    await notWokenBy(a, asked.thread_id, "x86", "card-barrier", [{ pick: `${asked.message_id}/${q.key}`, link: "https://example.com/proof/runner" }]);
   });
 
   test("a plain reply wakes the named agent; read_thread shows the field to both agents", async () => {

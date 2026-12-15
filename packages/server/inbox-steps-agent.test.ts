@@ -302,8 +302,20 @@ describe("the action and the field", () => {
   // in the window, or still there once the session keeps a list.
   test("a reply that answers the session's questions, with no list of its own there: the wake says when to start one, the checklist hidden or not", async () => {
     const w = await world(HIDDEN);
+    // The picks the person sent and the agent has not answered yet: its next send names each in `applied` (the Inbox
+    // refuses one that leaves an approved pick out or asks about it again, so each card has a prompt of its own).
+    const waiting: string[] = [];
     const ask = async (key: string) => {
-      const sent = await w.call("send_message", { ...w.agent, project_path: w.project, reply_to: w.thread, idempotency_key: key, body: "The cursor fix is in.\n\n:::question\nHow far back should the backfill go?\n\n- [ ] Last 7 days\n- [ ] Since the October release\n:::" });
+      const applied = waiting.splice(0).map((pick) => ({ pick, link: `https://example.com/proof/${key}` }));
+      const sent = await w.call("send_message", {
+        ...w.agent,
+        project_path: w.project,
+        reply_to: w.thread,
+        idempotency_key: key,
+        body: `The cursor fix is in.\n\n:::question\nHow far back should the backfill go (${key})?\n\n- [ ] Last 7 days\n- [ ] Since the October release\n:::`,
+        ...(applied.length > 0 ? { applied } : {}),
+      });
+      expect(sent.isError).toBeFalsy();
       return sent.structuredContent!.message_id as string;
     };
     const answer = async (messageId: string, key: string) => {
@@ -314,6 +326,7 @@ describe("the action and the field", () => {
         body: JSON.stringify({ serverSession: w.server.serverSession, idempotency_key: key, questions: [{ key: q.key, revision: q.revision, answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected: ["Last 7 days"] } }] }),
       });
       expect(response.status).toBe(200);
+      waiting.push(`${messageId}/${q.key}`);
       return newest();
     };
     // The wake for the person's latest message in the thread (found by id, whatever else the poll still holds).

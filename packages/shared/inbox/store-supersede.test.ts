@@ -211,8 +211,23 @@ describe("a question no longer open is left as it is and the message is sent", (
     const { store, first, q2 } = world;
     store.savePicks(first.id, [{ key: q2.key, revision: 0, answer: answerFor(q2, "Yes") }]);
     store.sendReply(first.id, { idempotency_key: "s1", questions: [{ key: q2.key, revision: 1 }] });
+    // The agent did what was picked and said so, which takes the pick out of the thread's ledger: only then may a later send name that card.
+    store.sendMessage({ project_id: first.project_id, author: AGENT, body: "Done.", reply_to: first.id, applied: [{ pick: `${first.id}/${q2.key}`, link: "https://github.com/acme/billing-svc/pull/41" }] });
     return world;
   }
+
+  test("naming an answered question that was not applied is refused as a re-ask, and nothing is written", () => {
+    const { store, first, q2 } = setup();
+    store.savePicks(first.id, [{ key: q2.key, revision: 0, answer: answerFor(q2, "Yes") }]);
+    store.sendReply(first.id, { idempotency_key: "s1", questions: [{ key: q2.key, revision: 1 }] });
+    const cursor = store.cursor();
+    const ref = `${first.id}/${q2.key}`;
+    const error = refusal(() => store.sendMessage({ project_id: first.project_id, author: AGENT, body: queueBlock(), reply_to: first.id, supersedes: [ref] }));
+    expect(error.code).toBe("approved_pick_reasked");
+    expect(error.message).toContain(ref);
+    expect(store.cursor()).toBe(cursor);
+    expect(store.questionsOf(first.id)[1]!.state).toBe("sent");
+  });
 
   test("supersedes naming an answered question: sent, the answer untouched, and the skip says the new question is open on its own", () => {
     const { store, first, q2 } = answered();

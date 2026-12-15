@@ -318,6 +318,8 @@ describe("the Inbox tells the agents whose questions moved, quietly", () => {
     const answered = store.sendMessage({ project_id: project.id, author: answeredBy, body: ASK("Also refunds?"), reply_to: old.id }).message;
     const [record] = store.questionsOf(answered.id);
     store.sendReply(answered.id, { idempotency_key: "k-a", questions: [{ key: record!.key, revision: 0, answer: ANSWER(record!) }] });
+    // Its agent did what was picked and says so, which takes the pick out of the thread's ledger: later sends in the thread are not held for it.
+    store.sendMessage({ project_id: project.id, author: answeredBy, body: "Done.", reply_to: answered.id, applied: [{ pick: `${answered.id}/${record!.key}`, link: "https://github.com/acme/billing/pull/12" }] });
     // And one that withdrew its own question.
     const withdrewBy = agent("ses_withdrew");
     const asked = store.sendMessage({ project_id: project.id, author: withdrewBy, body: ASK("Weekly digest?"), reply_to: old.id }).message;

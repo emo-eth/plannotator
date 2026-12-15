@@ -39,9 +39,11 @@ function world() {
   let keys = 0;
   const key = () => `k${keys++}`;
   const block = (prompt: string, extra = "", rec = "A") => `:::question\n${prompt}\n${extra}\n- [ ] A\n- [ ] B\n${rec ? `\nRecommended: ${rec}\n` : ""}:::`;
-  const send = (body: string, replyTo?: string) =>
-    store.sendMessage({ project_id: project.id, author: agent, body, idempotency_key: key(), ...(replyTo ? { reply_to: replyTo } : { thread: `t${keys}` }) }).message;
   const qs = (id: string) => store.questionsOf(id);
+  /** The agent's `applied` for picks it did (by their index on message `id`): a send into a thread with sent picks must name each. */
+  const applied = (id: string, indexes: number[]) => indexes.map((i) => ({ pick: `${id}/${qs(id)[i]!.key}`, link: "https://github.com/acme/notes/pull/1" }));
+  const send = (body: string, replyTo?: string, done: { pick: string; link: string }[] = []) =>
+    store.sendMessage({ project_id: project.id, author: agent, body, idempotency_key: key(), ...(done.length > 0 ? { applied: done } : {}), ...(replyTo ? { reply_to: replyTo } : { thread: `t${keys}` }) }).message;
   const pick = (id: string, i: number, answer: object) => {
     const q = qs(id)[i]!;
     store.savePicks(id, [{ key: q.key, revision: q.revision, answer: { v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected: [], ...answer } }]);
@@ -52,7 +54,7 @@ function world() {
     const input = store.decisionExportInput(threadId)!;
     return buildDecisionExport(input, { now: new Date(NOW), tz: "America/Los_Angeles", generator: "Plannotator test", pulls, home: "/Users/alice" });
   };
-  return { dir, store, project, send, qs, pick, sendPicks, block, exported, key };
+  return { dir, store, project, send, qs, applied, pick, sendPicks, block, exported, key };
 }
 
 /** One thread holding every fate a question can have while its thread is open. */
@@ -62,7 +64,7 @@ function everyFate() {
   w.pick(root.id, 0, { selected: ["A"] });
   w.pick(root.id, 1, { selected: ["B"], note: "B because the storage code is shared." });
   w.sendPicks(root.id, [0, 1]);
-  const second = w.send([w.block("Rename Sync?"), w.block("Unsent pick here?"), w.block("Nobody touched this?")].join("\n\n"), root.id);
+  const second = w.send([w.block("Rename Sync?"), w.block("Unsent pick here?"), w.block("Nobody touched this?")].join("\n\n"), root.id, w.applied(root.id, [0, 1]));
   w.pick(second.id, 0, { skipped: true });
   w.sendPicks(second.id, [0]);
   w.pick(second.id, 1, { selected: ["A"], note: "UNSENT-NOTE-do-not-export" });
@@ -70,7 +72,7 @@ function everyFate() {
   const third = w.send(w.block("How should a failed upload retry?", `Replaces: ${root.id}/${old.key}`), root.id);
   w.pick(third.id, 0, { selected: ["A"] });
   w.sendPicks(third.id, [0]);
-  w.send(":::action\nRun the migration.\n:::", root.id);
+  w.send(":::action\nRun the migration.\n:::", root.id, w.applied(third.id, [0]));
   return { w, threadId: root.thread_id };
 }
 
@@ -183,7 +185,7 @@ describe("privacy", () => {
     const root = w.send(w.block("Which layout at http://192.168.1.20:8080/a?", leaky));
     w.pick(root.id, 0, { selected: ["A"], note: "Saw it at http://100.101.102.103:9000/p, file /Users/alice/x" });
     w.sendPicks(root.id, [0]);
-    const later = w.send(w.block("Unsent?"), root.id);
+    const later = w.send(w.block("Unsent?"), root.id, w.applied(root.id, [0]));
     w.pick(later.id, 0, { selected: ["B"], note: "A pick not sent, about /Users/alice/y and http://localhost:8080/z" });
     const { doc } = w.exported(root.thread_id);
     const outputs = [JSON.stringify(doc), renderDecisionExportMarkdown(doc), renderDecisionExportHtml(doc)];

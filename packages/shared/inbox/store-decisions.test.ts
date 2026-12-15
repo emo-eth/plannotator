@@ -76,6 +76,8 @@ describe("openDecisions", () => {
     expect(picked.question.revision).toBe(1);
     store.sendReply(m1.id, { idempotency_key: "r1", questions: [{ key: q1!.key, revision: 1 }] });
     expect(store.openDecisions().map((d) => d.question.prompt)).toEqual(["Q2?", "Q3?"]);
+    // The agent does what Q1 picked and says so (the Inbox refuses a replacement that leaves an approved pick unnamed or names it again).
+    store.sendMessage({ project_id: project.id, author: a!, reply_to: m1.id, body: "Q1 is done.", applied: [{ pick: `${m1.id}/${q1!.key}`, link: "https://github.com/acme/billing/pull/1" }] });
     // Replaced by the agent: the old one leaves, its replacement joins.
     store.sendMessage({ project_id: project.id, author: a!, reply_to: m1.id, body: block("Q2, again?"), supersedes: [m1.id] });
     expect(store.openDecisions().map((d) => d.question.prompt).sort()).toEqual(["Q2, again?", "Q3?"]);

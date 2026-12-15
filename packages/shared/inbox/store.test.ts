@@ -22,7 +22,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { questionKey, type QuestionAnswer } from "@plannotator/core/question-block";
-import { parseInboxQuestionBlocks } from "@plannotator/core/inbox-questions";
+import { parseInboxQuestionBlocks, parseInboxSupersedeRef } from "@plannotator/core/inbox-questions";
 import { INBOX_LOCAL_SECTIONS, inboxHasUnsent, inboxRowOffersMarkRead, inboxThreadNameKey, type InboxListRow, type InboxListSection, type InboxSectionId } from "@plannotator/core/inbox-types";
 // The sidebar's counts, from the code that computes them.
 import { waitingCount } from "../../inbox/held";
@@ -237,6 +237,12 @@ function targetOf(op: Op, messageIds: readonly string[]): string | undefined {
   return op.op === "send" || op.op === "personStart" || op.op === "settle" ? undefined : messageIds[op.target % Math.max(1, messageIds.length)];
 }
 
+/** An agent reply names every approved pick waiting in the thread applied (GRO-569): the Inbox refuses one that leaves a pick out. */
+function ledgerApplied(store: InboxStore, threadId: string) {
+  const ledger = store.pickLedger(threadId);
+  return ledger.length > 0 ? { applied: ledger.map((pick) => ({ pick: pick.id, link: "https://example.com/proof" })) } : {};
+}
+
 /**
  * Run one op as the server's route does; expected refusals (InboxError) are
  * part of the space and write nothing.
@@ -266,6 +272,7 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
           author: { kind: "agent", host: "test", session: op.session ?? "ses_x", name: null },
           body: op.body,
           reply_to: target,
+          ...ledgerApplied(store, message.thread_id),
         });
         messageIds.push(result.message.id);
         return "ok";
@@ -350,6 +357,7 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
           body: op.body,
           reply_to: target,
           supersedes: [op.whole || !first ? target : `${target}/${first.key}`],
+          ...ledgerApplied(store, message.thread_id),
         });
         messageIds.push(result.message.id);
         return "ok";
@@ -428,6 +436,7 @@ function run(store: InboxStore, op: Op, messageIds: string[]): Outcome {
           body: "Saw it done.",
           reply_to: target,
           done: [target],
+          ...ledgerApplied(store, message.thread_id),
         });
         messageIds.push(result.message.id);
         return "ok";
@@ -1041,12 +1050,18 @@ type ModelAnswer = null | "pick" | "skip";
 
 interface ModelQuestion {
   id: string;
+  key: string;
+  prompt: string;
+  /** A free-text question: its answer has no picked choices (or Other text), so it never enters the pick ledger. */
+  text: boolean;
   /** An action item (approval "inbox-next-actions"): counts like a question, never picked or skipped by a Send. */
   action: boolean;
   stopped: boolean;
   holds: boolean;
   answer: ModelAnswer;
   sent: boolean;
+  /** An accepted agent reply named this sent pick in `applied` or `blocked` for the sent reply it carries. */
+  result: boolean;
   /** Closed by a Mark read (`by`: the step of that Mark read); what an Undo puts back. */
   setAside: { answer: ModelAnswer; sent: boolean; by: number } | null;
   superseded: boolean;
@@ -1113,6 +1128,52 @@ class ThreadStateModel {
 
   closedByArchive(t: ModelThread, m: ModelMessage): boolean {
     return t.resolved && m.tick < t.archive;
+  }
+
+  /** The thread's approved picks not yet named in an accepted reply's `applied` or `blocked` (GRO-569). */
+  ledger(t: ModelThread): { message: ModelMessage; q: ModelQuestion }[] {
+    const out: { message: ModelMessage; q: ModelQuestion }[] = [];
+    for (const m of t.messages) {
+      for (const q of m.questions) {
+        if (q.action || q.text || q.answer !== "pick" || q.result) continue;
+        if (this.state(t, m, q) !== "sent") continue;
+        out.push({ message: m, q });
+      }
+    }
+    return out;
+  }
+
+  /** An accepted reply names every waiting pick applied, so they leave the ledger. */
+  private ackLedger(t: ModelThread): void {
+    for (const { q } of this.ledger(t)) q.result = true;
+  }
+
+  /**
+   * The ledger's re-ask refusal: a reply naming in `supersedes` or `Replaces:` a waiting pick, or asking the same
+   * prompt again, is refused before it writes. A reply's `applied` names them all (the test's agent says so).
+   */
+  private ledgerRefusal(thread: ModelThread, body: string, supersedes: readonly string[]): Outcome | null {
+    const ledger = this.ledger(thread);
+    if (ledger.length === 0) return null;
+    const byId = new Map(ledger.map(({ q }) => [q.id, q]));
+    const byMessage = new Set(ledger.map(({ message }) => message.id));
+    const keyed = (token: string): ModelQuestion | undefined => {
+      const ref = parseInboxSupersedeRef(token);
+      return ref && ref.key !== null ? byId.get(`${ref.message_id}/${ref.key}`) : undefined;
+    };
+    for (const token of supersedes) {
+      const ref = parseInboxSupersedeRef(token);
+      if (ref && (ref.key === null ? byMessage.has(ref.message_id) : byId.has(`${ref.message_id}/${ref.key}`))) {
+        return "refused:approved_pick_reasked";
+      }
+    }
+    const promptKey = (prompt: string) => prompt.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    for (const card of parseInboxQuestionBlocks(body)) {
+      if (card.replaces.some((token) => keyed(token) !== undefined)) return "refused:approved_pick_reasked";
+      const key = promptKey(card.prompt);
+      if (key && ledger.some(({ q }) => promptKey(q.prompt) === key)) return "refused:approved_pick_reasked";
+    }
+    return null;
   }
 
   /** A question's state ignoring the archive (Mark read and Send read questions this way). */
@@ -1285,11 +1346,15 @@ class ThreadStateModel {
       replyKeys: new Set(),
       questions: store.questionsOf(id).map((q) => ({
         id: `${id}/${q.key}`,
+        key: q.key,
+        prompt: q.prompt,
+        text: q.kind === "text",
         action: q.kind === "action",
         stopped: q.stopped !== null,
         holds: q.holds_up.length > 0,
         answer: null,
         sent: false,
+        result: false,
         setAside: null,
         superseded: false,
       })),
@@ -1403,18 +1468,26 @@ class ThreadStateModel {
     if (!target) return "noop";
     const { thread, message } = this.byMessage.get(target)!;
     switch (op.op) {
-      case "reply":
+      case "reply": {
+        const refusal = this.ledgerRefusal(thread, op.body, []);
+        if (refusal) return refusal;
+        this.ackLedger(thread);
         this.addAgent(thread, tick, store, op.session ?? "ses_x");
         return "ok";
+      }
       case "supersede": {
-        if (message.author !== "agent") return "refused:invalid_supersedes";
         const first = message.questions[0];
+        const supersedes = [op.whole || !first ? target : `${target}/${first.key}`];
+        const refusal = this.ledgerRefusal(thread, op.body, supersedes);
+        if (refusal) return refusal;
+        if (message.author !== "agent") return "refused:invalid_supersedes";
         const named = op.whole || !first ? message.questions : [first];
         const open = named.filter((q) => {
           const s = this.state(thread, message, q);
           return s === "open" || s === "picked";
         });
         if (named.length === 0) return "refused:invalid_supersedes";
+        this.ackLedger(thread);
         this.addAgent(thread, tick, store);
         for (const q of open) q.superseded = true;
         return "ok";
@@ -1454,7 +1527,10 @@ class ThreadStateModel {
           // A listed skip whose questions closed meanwhile is a no-op; with nothing listed, nothing to send.
           return op.skip && covered.some((m) => m.questions.some((q) => !q.action)) ? "refused:nothing_to_send" : "refused:validation_error";
         }
-        for (const q of picks) q.sent = true;
+        for (const q of picks) {
+          q.sent = true;
+          q.result = false;
+        }
         for (const q of skips) {
           q.answer = "skip";
           q.sent = true;
@@ -1621,7 +1697,11 @@ class ThreadStateModel {
         const asked = questions.filter((q) => this.recordState(q) === "open");
         if (asked.length === 0) return "refused:nothing_to_reask";
         // Picks not sent go with the note.
-        for (const q of questions) if (this.recordState(q) === "picked") q.sent = true;
+        for (const q of questions) {
+          if (this.recordState(q) !== "picked") continue;
+          q.sent = true;
+          q.result = false;
+        }
         message.replyKeys.add(op.key);
         (message.reaskKeys ??= new Set()).add(op.key);
         this.addPerson(thread, tick, null);
@@ -1777,6 +1857,7 @@ function checkThreadState(world: StateWorld): void {
       expect(store.message(m.id)?.thread_id).toBe(t.id);
       expect(store.questionsOf(m.id).map((q) => q.state)).toEqual(m.questions.map((q) => model.state(t, m, q)));
     }
+    expect(store.pickLedger(row.thread_id).map((pick) => pick.id)).toEqual(model.ledger(t).map(({ q }) => q.id));
     // Invariant 3, read from the questions and the notes themselves (never the row's flag): every open
     // question is either in a Re-ask note that still waits, or keeps the thread in Stopped, Holding or Waiting.
     const thread = store.thread(row.thread_id)!;
