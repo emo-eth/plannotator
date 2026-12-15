@@ -293,6 +293,24 @@ test.skipIf(!hasDom)('the choice is kept in the cookie and survives a remount; a
   expect(selected()).toEqual(['action']);
 });
 
+test.skipIf(!hasDom)('the chosen tab is scrolled into view on load and on a change, so a kept Rejected or All is not hidden past the strip edge (GRO-509)', async () => {
+  const scrolled: (string | null)[] = [];
+  const saved = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this.getAttribute('data-lifecycle-tab'));
+  };
+  try {
+    stored.set(LIFECYCLE_TAB_COOKIE, 'all');
+    render();
+    await settle();
+    expect(scrolled.at(-1)).toBe('all');
+    await pick('working');
+    expect(scrolled.at(-1)).toBe('working');
+  } finally {
+    Element.prototype.scrollIntoView = saved;
+  }
+});
+
 test.skipIf(!hasDom)('the arrow keys, Home and End move between the tabs and choose the one they land on, wrapping at the ends', async () => {
   render();
   const press = async (key: string) => {

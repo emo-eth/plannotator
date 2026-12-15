@@ -4,7 +4,7 @@
  * show how many live rows they hold; Finished and Rejected show no count, but the open one shows how many archived
  * rows the server holds once it has answered. See lifecycleView.ts for what each tab holds.
  */
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { formatCount } from '../format';
 import { LIFECYCLE_TABS, LIFECYCLE_TAB_LABELS, isArchivedTab, type LifecycleCounts, type LifecycleTab } from '../lifecycleView';
 
@@ -18,6 +18,11 @@ interface Props {
 
 export function LifecycleTabs({ tab, counts, archivedTotal, onChange }: Props) {
   const list = useRef<HTMLDivElement>(null);
+  // The row scrolls sideways when the list is narrow (inbox.css `.ib-lct`): bring the chosen tab into view, so a kept
+  // choice (the cookie) of Rejected or All is never hidden past the edge on load.
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-lifecycle-tab="${tab}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [tab]);
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const at = LIFECYCLE_TABS.indexOf(tab);
