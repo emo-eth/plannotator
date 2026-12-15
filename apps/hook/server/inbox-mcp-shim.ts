@@ -6,7 +6,8 @@
  * it answers with goes to stdout, so the tool list and its rules live once, in
  * the server. On every message the shim re-reads `inbox/inbox.json` (never
  * caching the port) and, when the Inbox is stopped, starts it detached with
- * `plannotator inbox --background` semantics: no browser tab.
+ * `plannotator inbox --background` semantics: no browser tab (a chat app's
+ * first start ever opens the window once: inbox-mcp-first-window.ts).
  *
  * Two arguments are filled on the Inbox's own tools when the agent left them
  * out: `project_path` (this shim's working folder, the agent's project) and
@@ -63,6 +64,7 @@ import {
   INBOX_MUSE_HOST,
   INBOX_MUSE_NAME,
   INBOX_MUSE_SESSION_ENV,
+  INBOX_MUSE_LAUNCH_SESSION_ENV,
   INBOX_QWEN_HOST,
   INBOX_QWEN_NAME,
   INBOX_QWEN_SESSION_ENV,
@@ -88,22 +90,24 @@ import { qwenHome, qwenSessionOfProcess } from "@plannotator/shared/inbox/qwen-s
 import { piSessionClaimFileOfPid, piSessionClaimOfPid } from "@plannotator/shared/inbox/pi-session-claim";
 import { INBOX_MAX_REQUEST_BYTES, INBOX_OFF_LINE, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, inboxRequestTooLargeMessage } from "@plannotator/shared/inbox/connection";
 import { isInboxSessionOffOnFile } from "@plannotator/shared/inbox/session-off-file";
+import { INBOX_SPACE_TOOLS } from "@plannotator/shared/inbox/spaces/tools";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 
-const FILLED_TOOLS = new Set(["send_message", "read_thread", "submit_guide", "card", "steps", "thread_pulls", "routine", "resolve_message", "rename_thread"]);
+// Local spaces' tools (inbox-mcp-spaces.ts) take who is calling and no project: served only while experimental.spaces is on.
+const FILLED_TOOLS = new Set(["send_message", "read_thread", "submit_guide", "card", "steps", "thread_pulls", "routine", "resolve_message", "rename_thread", "add_rule", ...INBOX_SPACE_TOOLS]);
 /**
  * The filled tools that take no project: thread steps name their thread, resolve_message its message, and
  * rename_thread its thread (their schemas are strict, so no `project_path`). resolve_message takes the session only
  * with `moved_to` (a plain archive is sent untouched, as an older Inbox's strict schema takes it), never an author;
  * rename_thread takes the session (a new name routes for that session) and no author (its schema has no `agent_name`).
  */
-const NO_PROJECT_TOOLS = new Set(["steps", "resolve_message", "rename_thread"]);
+const NO_PROJECT_TOOLS = new Set(["steps", "resolve_message", "rename_thread", "add_rule", ...INBOX_SPACE_TOOLS]);
 /** The tools that take the project but no session: search (its schema is strict, so no `agent_session`). */
 const PROJECT_ONLY_TOOLS = new Set(["search"]);
 /** The tools that record an author, and so take `agent_host` / `agent_name` (their schemas are strict). A card records who made and moved it; a thread's PRs, who added each. */
-export const AUTHOR_TOOLS = new Set(["send_message", "submit_guide", "card", "steps", "thread_pulls", "routine"]);
+export const AUTHOR_TOOLS = new Set(["send_message", "submit_guide", "card", "steps", "thread_pulls", "routine", ...INBOX_SPACE_TOOLS]);
 
 /**
  * The hosts whose sessions a reply wakes, with the name each one's
@@ -130,7 +134,9 @@ export interface InboxHostSession {
  * `isT3ThreadId`); then
  * `PI_SESSION_ID`, which Pi sets on each bash tool call; then
  * `CODEX_THREAD_ID`, which Codex sets in the commands its shell runs; Qwen's;
- * `PLANNOTATOR_VIBE_SESSION`, which the Inbox puts only in the env of the MCP
+ * `PLANNOTATOR_MUSE_SESSION`, which the Inbox puts in the env of a Muse Code
+ * session it launched (inbox-launch-muse.ts), before Muse's own
+ * `MUSE_SESSION_ID`; `PLANNOTATOR_VIBE_SESSION`, which the Inbox puts only in the env of the MCP
  * server of a Mistral Vibe session it launched (inbox-launch-vibe.ts);
  * last `DSH_SESSION_ID`, DeepSeek Harness's, only beside `DSH_SHELL=1` (its
  * MCP client strips every `DSH_*` variable, so this is a DSH model shell's
@@ -169,6 +175,9 @@ export function inboxHostSessionFromEnv(env: Record<string, string | undefined>)
   if (isCodexThreadId(codex)) return { host: INBOX_CODEX_HOST, session: codex, name: INBOX_CODEX_NAME };
   const qwen = env[INBOX_QWEN_SESSION_ENV];
   if (isQwenSessionId(qwen)) return { host: INBOX_QWEN_HOST, session: qwen, name: INBOX_QWEN_NAME };
+  // A Muse Code session the Inbox started (inbox-launch-muse.ts): the Inbox's own id for it, before Muse's own id.
+  const museStarted = env[INBOX_MUSE_LAUNCH_SESSION_ENV];
+  if (isInboxSessionId(museStarted)) return { host: INBOX_MUSE_HOST, session: museStarted, name: INBOX_MUSE_NAME };
   const muse = env[INBOX_MUSE_SESSION_ENV];
   if (isInboxSessionId(muse)) return { host: INBOX_MUSE_HOST, session: muse, name: INBOX_MUSE_NAME };
   const vibe = env[INBOX_VIBE_SESSION_ENV];
@@ -435,6 +444,17 @@ export function inboxClaudeCallSession(hostSession: InboxHostSession | null, cla
   return claude;
 }
 
+/** The MCP clients known to be chat apps, by their `initialize` clientInfo name: the Claude app ("claude-ai"). */
+export const INBOX_CHAT_APP_CLIENTS: ReadonlySet<string> = new Set(["claude-ai"]);
+
+/**
+ * Whether the shim serves a chat app: a client named in INBOX_CHAT_APP_CLIENTS, with no agent session the shim knows
+ * of. Every other client (a terminal agent, a script, an unknown one) opens the Inbox window its own way or not at all.
+ */
+export function inboxMcpChatApp(hostSession: InboxHostSession | null, claude: InboxHostSession | null | undefined, clientName: string | null, piParent: InboxHostSession | null): boolean {
+  return hostSession === null && !claude && piParent === null && INBOX_CHAT_APP_CLIENTS.has(clientName?.trim().toLowerCase() ?? "");
+}
+
 /** The 2026-07-28 per-request envelope's protocol-version key. */
 const PROTOCOL_VERSION_META_KEY = "io.modelcontextprotocol/protocolVersion";
 
@@ -472,6 +492,8 @@ export interface InboxMcpShimOptions {
    * from an Antigravity CLI conversation (`markAgyPrintRun`). Absent: never.
    */
   agyPrint?: () => boolean;
+  /** A chat app (`inboxMcpChatApp`) started the Inbox (inbox-mcp-first-window.ts). Absent: nothing opens. */
+  chatAppStarted?: (entry: InboxRegistryEntry) => Promise<unknown>;
   /** Default: process stdin / stdout. */
   input?: ReadableStream<Uint8Array>;
   write?: (line: string) => void;
@@ -668,7 +690,9 @@ export async function runInboxMcpShim(options: InboxMcpShimOptions): Promise<voi
   const entry = async (): Promise<InboxRegistryEntry> => {
     const status = await inboxStatus(options.dataDir, 1500);
     if (status.state === "running") return status.entry;
-    return options.ensureRunning();
+    const started = await options.ensureRunning();
+    if (options.chatAppStarted && inboxMcpChatApp(hostSession, options.claude, clientName, options.piParent?.() ?? null)) void options.chatAppStarted(started).catch(() => {});
+    return started;
   };
 
   const forward = async (raw: string): Promise<void> => {

@@ -110,11 +110,13 @@ export const FRONT_BURST_MS = 30_000;
  * A message line that is a new thread an agent started: the root's FIRST
  * line (`first` on the event; a look, an archive or an Unarchive rewrites the
  * root and is never first), an agent's, open, and not a thread this page
- * already knew. An Inbox without `first` notifies no new thread.
+ * already knew. An Inbox without `first` notifies no new thread. A super thread's event (`super_event`: GitHub's
+ * news, written for the person, not an agent asking) is never one, as its phone push is not (core inbox-push.ts).
  */
 export function isNewAgentThread(message: InboxMessage, first: boolean | undefined, known: ReadonlySet<string>): boolean {
   return (
     first === true &&
+    !message.super_event &&
     message.id === message.thread_id &&
     message.author.kind === 'agent' &&
     message.started_by_person !== true &&
@@ -401,6 +403,8 @@ export function useInboxNotifications(options: {
   otherTabInFront?: () => boolean;
   /** The thread is open and visible (its pane mounted and not covered): a question in it raises nothing while in front. */
   threadOnScreen?: (threadId: string) => boolean;
+  /** A launched session's turn failed (once per failed turn): it may have hit a limit, so the accounts read again. */
+  onFailedTurn?: () => void;
 }): InboxNotifications {
   const [permission, setPermission] = useState(currentPermission);
   /** The Inbox holds a thread (a list read showed one): the plain ask and the blocked line wait for it. */
@@ -423,6 +427,8 @@ export function useInboxNotifications(options: {
   soundRef.current = { news: options.onAgentNews };
   const tabsRef = useRef({ onScreen: options.threadOnScreen, otherInFront: options.otherTabInFront });
   tabsRef.current = { onScreen: options.threadOnScreen, otherInFront: options.otherTabInFront };
+  const onFailedTurnRef = useRef(options.onFailedTurn);
+  onFailedTurnRef.current = options.onFailedTurn;
   const messages = useRef(new Map<string, { threadId: string; author: InboxAuthor }>());
   const counted = useRef(new Set<string>());
   /** Every thread a list read showed this page: a later line of one of those roots is never a new thread. */
@@ -546,8 +552,9 @@ export function useInboxNotifications(options: {
       // Any new agent message, by its first line (a look, an archive or a catch-up's later line is not news), for the
       // sound. An agent's routine change line and the Inbox's own launch notes (a dialog answered Cancel, a session
       // file gone) are notes of what happened, not words to the person: never news. A failed turn's note is (it notifies).
+      // A super thread's event (`super_event`) is a source's news, not an agent's: no sound either.
       const news = `news:${message.id}`;
-      const note = !!message.scheduled_change || (message.launch_note === true && message.turn_error !== true);
+      const note = !!message.scheduled_change || !!message.super_event || (message.launch_note === true && message.turn_error !== true);
       if (event.first === true && !note && !counted.current.has(news)) {
         counted.current.add(news);
         pendingNews.current.push(message.thread_id);
@@ -562,6 +569,7 @@ export function useInboxNotifications(options: {
       if (isFailedTurnNote(message, event.first) && !counted.current.has(failed)) {
         counted.current.add(failed);
         pendingFailed.current.push({ messageId: message.id, key: failed });
+        onFailedTurnRef.current?.();
       }
     } else if (event.kind === 'question') {
       const q = event.question;

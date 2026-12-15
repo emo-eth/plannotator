@@ -14,6 +14,7 @@ import { PhoneMenuSheet } from './PhoneMenuSheet';
 import { Tip } from './Tip';
 import { ShortcutHint, useShortcutAria } from '../shortcuts/hint';
 import { inboxAppShortcuts } from '../shortcuts/app.shortcuts';
+import { inboxSearchShortcuts } from '../search/searchShortcut';
 import { LIST_LOOK_OPTIONS, type ListLook, type MenuLookKey } from '../listLook';
 import { THREAD_PANEL_LABEL } from '../threadPanel';
 import { LIST_VIEW_LABEL, LIST_VIEW_OPTIONS, type ListView } from '../listView';
@@ -243,6 +244,8 @@ export function TidyMenu({
   markAllRead,
   showArchived,
   tagColours,
+  onEditColumns,
+  folded,
 }: {
   tidy: TidyController;
   phone: boolean;
@@ -277,6 +280,10 @@ export function TidyMenu({
    * names its tag. The same on every linked machine. Absent (an Inbox before tag colours, the Board, the tour): no item.
    */
   tagColours?: { on: boolean; onChange: (on: boolean) => void };
+  /** "Edit columns" (the Board's, board/EditColumnsDialog.tsx), after Refresh. Absent (the list, the tour): no item. */
+  onEditColumns?: () => void;
+  /** Desktop, a header with no room (useDesktopHeadFold): its Search and New message, first. Absent: no items. */
+  folded?: { onSearch?: (opener: HTMLElement) => void; onCompose?: (opener: HTMLElement) => void };
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -320,6 +327,21 @@ export function TidyMenu({
             <Menu.Popup className="ib-pm" aria-label={tidy.surface === 'board' ? 'Board' : 'Inbox'} data-tidy-menu-popup="">
               {/* A phone: its rows outgrow the screen, so a sheet with a head that stays and a way out (PhoneMenuSheet). */}
               <PhoneMenuSheet phone={phone} title={tidy.surface === 'board' ? 'Board' : 'Inbox'} onClose={() => setMenuOpen(false)}>
+                {folded?.onSearch && (
+                  <Menu.Item className="ib-pmi" label="Search" data-open-search="" onClick={() => trigger.current && folded.onSearch?.(trigger.current)}>
+                    <Icon name="search" size={15} />
+                    Search
+                    <ShortcutHint scope={inboxSearchShortcuts} action="openSearch" className="ib-kbd ib-pmi-kbd" />
+                  </Menu.Item>
+                )}
+                {folded?.onCompose && (
+                  <Menu.Item className="ib-pmi" label="New message" data-open-compose="" onClick={() => trigger.current && folded.onCompose?.(trigger.current)}>
+                    <Icon name="compose" size={15} />
+                    New message
+                    <ShortcutHint scope={inboxAppShortcuts} action="compose" className="ib-kbd ib-pmi-kbd" />
+                  </Menu.Item>
+                )}
+                {folded && <Menu.Separator className="ib-pm-sep" />}
                 <Menu.Item
                   className="ib-pmi"
                   label="Tidy"
@@ -353,6 +375,15 @@ export function TidyMenu({
                   Refresh
                   <ShortcutHint scope={inboxAppShortcuts} action="refresh" className="ib-kbd ib-pmi-kbd" />
                 </Menu.Item>
+                {onEditColumns && (
+                  <>
+                    <Menu.Separator className="ib-pm-sep" />
+                    <Menu.Item className="ib-pmi" label="Edit columns" data-board-edit-columns="" onClick={onEditColumns}>
+                      <Icon name="board" size={15} />
+                      Edit columns
+                    </Menu.Item>
+                  </>
+                )}
                 {view && (
                   <>
                     <Menu.Separator className="ib-pm-sep" />
@@ -446,5 +477,3 @@ export function TidyNote({ run, agent, time, fullWhen }: { run?: string; agent: 
 
 /** What a Combine left where it was, in the same quiet note style (CombineLeftNote.tsx). */
 export { CombineLeftNote } from './CombineLeftNote';
-/** Ship's note to the shipping agent, in the same quiet note style (pulls/ShipNote.tsx). */
-export { ShipNote } from '../pulls/ShipNote';

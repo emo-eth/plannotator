@@ -6,7 +6,12 @@ import { Tip } from '../components/Tip';
 import { AuthorMark, Icon } from '../icons';
 import { CoordinatorNoteMark } from '../coordinator/CoordinatorStillFace';
 import { useStatusOnTop } from '../coordinator/statusOnTop';
+import type { AuthorMenu } from '../thread/authorNames';
 import { labelledAuthorName } from './AuthorName';
+import { authorMenuName } from './AuthorNameMenu';
+import { OwnStartTile, useOwnStartName } from './ownStartMark';
+import { SuperMessageMark } from '../super/rowLook';
+import { ReactFace } from '../thread/ReactStrip';
 import type { MessageActsRef } from './messageActs';
 
 export type MessageHeadData = {
@@ -22,7 +27,10 @@ export type MessageHeadData = {
   nameTip: string;
   named: string | null;
   kind: string | null;
+  /** The quiet part after the name: the session's label, else the model it ran on (thread/speaker.ts `speakerWords`). */
   authorLabel: string | null;
+  /** The name as the agent's menu (parts/AuthorNameMenu.tsx), or null: plain text. */
+  nameMenu: AuthorMenu | null;
   folder: string;
   toLabel: string;
   ended: boolean;
@@ -31,6 +39,8 @@ export type MessageHeadData = {
   filesOpen: boolean;
   changed: number;
   live: boolean;
+  /** The reaction face in the head's buttons (thread/ReactStrip.tsx): `plain` offers every emoji, `skills` only skill ones; null, none (off a phone its place is still kept). */
+  face: 'plain' | 'skills' | null;
   acts: MessageActsRef;
   copy: { readonly current: CopyMenuHost };
 };
@@ -42,7 +52,15 @@ export type MessageHeadData = {
  */
 export function HeadMark({ message }: { message: InboxMessageWire }) {
   const onTop = useStatusOnTop(message.author.kind === 'agent' ? message.author.session : null);
-  if (message.author.kind === 'agent') return <AuthorMark author={message.author} big noStatus={onTop} />;
+  const own = useOwnStartName(message.author.kind === 'agent' ? message.author.session : null);
+  if (own) return <OwnStartTile name={own} />;
+  if (message.author.kind === 'agent') {
+    const mark = <AuthorMark author={message.author} big noStatus={onTop} />;
+    // A super thread's event: its source's logo (super/rowLook.tsx), never by the host's name alone.
+    return message.super_event ? <SuperMessageMark event={message.super_event} otherwise={mark} /> : mark;
+  }
+  // The person's assistant passing their words on: its own mark, as its own messages show it.
+  if (message.coordinator_note?.kind === 'assistant') return <AuthorMark author={{ kind: 'agent', host: message.coordinator_note.host, session: message.coordinator_note.coordinator, name: message.coordinator_note.name }} big noStatus />;
   if (message.coordinator_note) return <CoordinatorNoteMark note={message.coordinator_note} />;
   return (
     <span className="ib-mk ib-big">
@@ -80,11 +98,14 @@ export function drawMessageHead(d: MessageHeadData) {
           {!one && (
             <button type="button" className="ib-fl-hit" data-fold-head="" aria-expanded={true} aria-label={`${d.nameSaid}, ${time}${isNew ? ', new' : ''}. Fold this message`} onClick={toggle} />
           )}
-          <span className="ib-a11y-skip" aria-hidden={hide}>
+          {/* Only its icon's hover target takes the pointer here (inbox.css): a press on it folds, as the row's does. */}
+          <span className="ib-a11y-skip" aria-hidden={hide} onClick={one ? undefined : toggle}>
             <HeadMark message={message} />
           </span>
           <Tip content={authorLabel || named ? d.nameTip : one ? name : null} cut={!authorLabel && !named}>
-            {authorLabel ? (
+            {d.nameMenu ? (
+              authorMenuName({ menu: d.nameMenu, name, named: !!named, quiet: authorLabel, said: d.nameSaid, phone: d.phone, acts })
+            ) : authorLabel ? (
               labelledAuthorName({ agent: name, label: authorLabel, open: true, hidden: hide, onFold: one ? undefined : toggle })
             ) : (
               <span className="ib-fl-nm ib-who" aria-hidden={hide} data-session-name={named ? '' : undefined} onClick={named && !one ? toggle : undefined}>
@@ -146,6 +167,7 @@ export function drawMessageHead(d: MessageHeadData) {
                 </button>
               </Tip>
             )}
+            {!d.phone && <ReactFace messageId={message.id} face={d.face} />}
             {more}
           </span>
         </div>

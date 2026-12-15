@@ -8,6 +8,7 @@
 
 import { INBOX_PRIORITY_GROUP, inboxGroupWaitsOnPerson, inboxPriorityOrder, inboxRowInPriority, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
 import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
+import { INBOX_DONE_BAND, inboxDoneOrder, inboxRowInDone } from '@plannotator/core/inbox-types';
 
 /**
  * What the list draws from a read: the Priority group (in the person's order:
@@ -20,18 +21,34 @@ import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
  */
 export function listGroups(model: { sections: readonly InboxListSection[]; snoozed?: readonly InboxListRow[] }): InboxListSection[] {
   const first: InboxListRow[] = [];
+  const done: InboxListRow[] = [];
   const sections = model.sections.map((section) => {
-    if (!section.threads.some(inboxRowInPriority)) return section;
+    if (!section.threads.some((row) => inboxRowInPriority(row) || inboxRowInDone(row))) return section;
     first.push(...section.threads.filter(inboxRowInPriority));
-    return { ...section, threads: section.threads.filter((row) => !inboxRowInPriority(row)) };
+    done.push(...section.threads.filter(inboxRowInDone));
+    return { ...section, threads: section.threads.filter((row) => !inboxRowInPriority(row) && !inboxRowInDone(row)) };
   });
-  return [{ ...INBOX_PRIORITY_GROUP, threads: first.sort(inboxPriorityOrder) }, ...sections, { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }];
+  return [{ ...INBOX_PRIORITY_GROUP, threads: first.sort(inboxPriorityOrder) }, ...sections, { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }, { ...INBOX_DONE_BAND, threads: done.sort(inboxDoneOrder) }];
 }
 
 /** The group a row's state puts it in. */
 function groupOf(row: InboxListRow): InboxListGroupId {
   if (row.snoozed) return INBOX_SNOOZED_BAND.id;
+  if (inboxRowInDone(row)) return INBOX_DONE_BAND.id;
   return inboxRowInPriority(row) ? INBOX_PRIORITY_GROUP.id : row.section;
+}
+
+/** A folded band under the groups (Snoozed, Done): Simple list and Agents draw it as the groups do, and it holds nothing the person reads in place. */
+export function foldedBand(id: string): id is typeof INBOX_SNOOZED_BAND.id | typeof INBOX_DONE_BAND.id {
+  return id === INBOX_SNOOZED_BAND.id || id === INBOX_DONE_BAND.id;
+}
+
+/**
+ * A group's own order: the Snoozed band by return time, the Done band by when each ended, Priority the person's
+ * (level, then place), every other newest first.
+ */
+function orderOf(id: string): (left: InboxListRow, right: InboxListRow) => number {
+  return id === INBOX_SNOOZED_BAND.id ? soonestBack : id === INBOX_DONE_BAND.id ? inboxDoneOrder : id === INBOX_PRIORITY_GROUP.id ? inboxPriorityOrder : newestFirst;
 }
 
 export interface HeldNotice {
@@ -246,7 +263,7 @@ export function goneRows(shown: readonly InboxListSection[] | null, latest: read
 
 /** Rows the person reads in place: the folded Snoozed band alone holds nothing still, so a read is adopted whole. */
 export function hasRows(sections: readonly InboxListSection[] | null): boolean {
-  return !!sections && sections.some((s) => s.id !== 'snoozed' && s.threads.length > 0);
+  return !!sections && sections.some((s) => !foldedBand(s.id) && s.threads.length > 0);
 }
 
 /** The list on screen without these rows; nothing else moves. */
@@ -259,11 +276,6 @@ export function withoutRows(shown: readonly InboxListSection[], ids: ReadonlySet
 /** The list's own order within a section (packages/core/inbox-list.ts): newest first, ties on the thread id. */
 function newestFirst(left: InboxListRow, right: InboxListRow): number {
   return right.last_at.localeCompare(left.last_at) || left.thread_id.localeCompare(right.thread_id);
-}
-
-/** A group's own order: the band's by its time back, Priority's the person's (level, then place), every section's newest first. */
-function orderOf(groupId: InboxListGroupId): (left: InboxListRow, right: InboxListRow) => number {
-  return groupId === INBOX_SNOOZED_BAND.id ? soonestBack : groupId === INBOX_PRIORITY_GROUP.id ? inboxPriorityOrder : newestFirst;
 }
 
 /**
@@ -290,6 +302,7 @@ export function settleOwn(
   // A row held in the band or in Priority stays there: its own `section` says where it was, not where it is drawn.
   const inBand = new Set(shown.find((section) => section.id === INBOX_SNOOZED_BAND.id)?.threads.map((row) => row.thread_id));
   const inPriority = new Set(shown.find((section) => section.id === INBOX_PRIORITY_GROUP.id)?.threads.map((row) => row.thread_id));
+  const inDone = new Set(shown.find((section) => section.id === INBOX_DONE_BAND.id)?.threads.map((row) => row.thread_id));
   const buckets = new Map<string, InboxListRow[]>();
   const put = (sectionId: string, row: InboxListRow) => {
     const bucket = buckets.get(sectionId);
@@ -315,9 +328,11 @@ export function settleOwn(
             ? INBOX_SNOOZED_BAND.id
             : inPriority.has(old.thread_id) && known.has(INBOX_PRIORITY_GROUP.id)
               ? INBOX_PRIORITY_GROUP.id
-              : known.has(old.section)
-                ? old.section
-                : section.id,
+              : inDone.has(old.thread_id) && known.has(INBOX_DONE_BAND.id)
+                ? INBOX_DONE_BAND.id
+                : known.has(old.section)
+                  ? old.section
+                  : section.id,
           old,
         );
     }
@@ -424,6 +439,7 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
   if (drawn && (drawn.id === INBOX_SNOOZED_BAND.id) !== !!row.snoozed) return true;
   if (row.snoozed) return false;
   if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
+  if (drawn?.id === INBOX_DONE_BAND.id && !inboxRowInDone(row)) return true;
   if (row.scheduled_running === true && (drawn?.id === 'quiet' || drawn?.id === 'sent')) return true;
   if (row.unseen > 0) return true;
   if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;

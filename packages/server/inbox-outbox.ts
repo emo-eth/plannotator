@@ -326,6 +326,8 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   // A Board card lives on its project's machine (mark `cards`): a move, an edit, a link or a tag puts a state there,
   // and a link already on the card is kept once. The look never moves back; a drop seen stays seen.
   "POST cards/(crd_[^/]+)": "set",
+  // The Board's bulk move (select mode): every card named to its column on that machine, every one or none.
+  "POST cards/move": "set",
   "POST cards/seen": "set",
   "POST cards/dropped/seen": "set",
   // A linked machine's PR (mark `pulls`): closed, reopened or merged by the gh / glab of the machine that lists it.
@@ -438,6 +440,9 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   "POST threads/:id/swarm/add": "append",
   // Make this a swarm: the swarm and its one message to the agents, written once under its key, as Add an agent's.
   "POST threads/:id/swarm/start": "append",
+  // The ghost pane of a thread with two or more agents (inbox-ghost-route.ts), on another computer's thread: the
+  // person's words to the agents, or "looked at", as Swarm's pane.
+  "POST threads/:id/ghost": "now",
   // A routine on a linked computer (mark `routines`), from a press in a window here. A create carries its
   // `idempotency_key`, which that computer keeps on the routine (one key, one routine); an edit, a turn, a delete
   // and a restore put a state; a Stop names the run it was pressed for (`run`), so a late one never ends a later run.
@@ -456,6 +461,10 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   "POST scheduled/(sch_[A-Za-z0-9_-]{1,80})/seen": "set",
   // A capability switch on a linked computer (mark `capabilities`): on or off, a state.
   "POST capabilities": "set",
+  // A local space on a linked computer (inbox-spaces.md): a create and an event are each written once under the body's
+  // key (`created.jsonl`, the space's `keys.jsonl`), so a second copy answers the first.
+  "POST spaces": "append",
+  "POST spaces/:id/events": "append",
   "POST link-back": "set",
   "POST unlink": "set",
   // Link two computers through a third (inbox-link-through.ts), each sent by the Inbox itself, never through the
@@ -490,6 +499,8 @@ export interface DoorWritePolicy {
 export const DOOR_WRITE_POLICY: Readonly<Record<string, DoorWritePolicy>> = {
   "POST threads/:id/canvas": { fold: true, refreshList: false, oversizeDirect: true },
   "POST threads/:id/canvas/undo": { refreshList: false },
+  "POST spaces": { refreshList: false },
+  "POST spaces/:id/events": { refreshList: false },
 };
 
 const DOOR_WRITE_ROUTES = Object.entries(DOOR_WRITES).flatMap(([name, kind]) =>
