@@ -70,6 +70,57 @@ index 888c394fb1..3096d29615 100644
  }
  
  /**
+diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
+index d7d1bf7ee3..878ef6578c 100644
+--- a/apps/hook/hooks/mod/inbox-default-tools.ts
++++ b/apps/hook/hooks/mod/inbox-default-tools.ts
+@@ -98,6 +98,46 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
+             "additionalProperties": false
+           }
+         },
++        "applied": {
++          "description": "Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one.",
++          "type": "array",
++          "items": {
++            "type": "object",
++            "properties": {
++              "pick": {
++                "type": "string"
++              },
++              "link": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "pick",
++              "link"
++            ],
++            "additionalProperties": false
++          }
++        },
++        "blocked": {
++          "description": "Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied.",
++          "type": "array",
++          "items": {
++            "type": "object",
++            "properties": {
++              "pick": {
++                "type": "string"
++              },
++              "by": {
++                "type": "string"
++              }
++            },
++            "required": [
++              "pick",
++              "by"
++            ],
++            "additionalProperties": false
++          }
++        },
+         "pulls": {
+           "type": "array",
+           "items": {
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
 index d32c7e4ba3..4fe60ebbb6 100644
 --- a/apps/hook/server/inbox-help.ts
@@ -370,10 +421,10 @@ index 0000000000..0241d094e3
 +    : { outcome: "blocked", link: null, by: entry.by, message_id: messageId, reply_id: pick.reply_id, at };
 +}
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 82af059b2c..125a2eee9a 100644
+index c6e99764b5..9540f56a3f 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -2190,6 +2190,26 @@ export interface InboxQuestionRecord {
+@@ -2199,6 +2199,26 @@ export interface InboxQuestionRecord {
    attachment?: InboxQuestionAttachment | null;
    /** The person's "Don't ask again" (`InboxDontAsk`). Absent or null: not ticked (every record written before it). */
    dont_ask?: InboxDontAsk | null;
@@ -483,10 +534,10 @@ index 9194e3d720..31b70c127e 100644
    const to = c.replying_to as Record<string, unknown> | undefined;
    if (to && typeof to === "object" && isInboxId("msg", to.id) && isoTime(to.at)) {
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index 57fc704a0e..7a2b5c575f 100644
+index 02672d6871..3c5ac8136a 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
-@@ -712,6 +712,8 @@ export type AgentSendInput = {
+@@ -714,6 +714,8 @@ export type AgentSendInput = {
    /** Its own action items of the thread the agent saw done (`<message id>/<key>`, or `<message id>`). */
    done?: string[];
    answered_in_reply?: { question: string; reply?: string; quote?: string }[];
@@ -495,7 +546,7 @@ index 57fc704a0e..7a2b5c575f 100644
    /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
    priority?: AgentPriorityInput;
    /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
-@@ -1099,6 +1101,9 @@ export async function sendAgentMessage(
+@@ -1101,6 +1103,9 @@ export async function sendAgentMessage(
        supersedes: input.supersedes ?? null,
        done: input.done ?? null,
        ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
@@ -505,7 +556,7 @@ index 57fc704a0e..7a2b5c575f 100644
        ...(wakes ? { wakes: true } : {}),
        ...(input.for_agent ? { for_agent: input.for_agent } : {}),
      });
-@@ -1467,6 +1472,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1469,6 +1474,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
            // One file the person approves (inbox-attachment-approval.ts): added to attachments when missing.
            approval: z.string().optional().describe(INBOX_APPROVAL_FIELD_DESCRIPTION),
            answered_in_reply: z.array(z.object({ question: z.string(), reply: z.string().optional(), quote: z.string().optional() }).strict()).optional().describe(INBOX_ANSWERED_IN_REPLY_DESCRIPTION),
@@ -587,7 +638,7 @@ index 4780bc2981..1475a2271c 100644
  
  /**
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index c68b3e5a5c..f9185a16d9 100644
+index bfdd9f338f..c5bc5ca736 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -40,6 +40,7 @@ import {
@@ -598,7 +649,7 @@ index c68b3e5a5c..f9185a16d9 100644
  import type { InboxPictureItPage } from "@plannotator/core/picture-it-page";
  import { withoutInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
  import { inboxStoredSkips, inboxSupersedeSkipState, type InboxStoredMessage, type InboxSupersedeSkip } from "./supersede-skips";
-@@ -369,6 +370,9 @@ export interface InboxSendInput {
+@@ -370,6 +371,9 @@ export interface InboxSendInput {
     */
    done?: readonly string[] | null;
    answered_in_reply?: unknown;
@@ -608,7 +659,7 @@ index c68b3e5a5c..f9185a16d9 100644
    /**
     * The send came through a connection that wakes its session with the
     * person's reply (the Claude Code mod, Pi, OpenCode 2): kept on the message
-@@ -2653,6 +2657,13 @@ export class InboxStore {
+@@ -2654,6 +2658,13 @@ export class InboxStore {
     */
    private readonly stillOpenWritten = new Map<string, { line: string; at: number }>();
  
@@ -622,7 +673,7 @@ index c68b3e5a5c..f9185a16d9 100644
    /**
     * What a wake's details line says about the thread `message` is in, for the
     * session it goes to (approval "inbox-wake-context"): one pass over the
-@@ -2695,6 +2706,7 @@ export class InboxStore {
+@@ -2696,6 +2707,7 @@ export class InboxStore {
        messages,
        open_questions,
        open_actions,
@@ -630,7 +681,7 @@ index c68b3e5a5c..f9185a16d9 100644
        ...(latest ? { last_agent_at: latest.created_at } : {}),
        ...(target ? { replying_to: { id: target.id, at: target.created_at, ...inboxWakeQuote(target.body, this.questionRecords(target.id)) } } : {}),
        ...(stillOpen ? { still_open_line: stillOpen.line, still_open_at: stillOpen.at } : {}),
-@@ -5745,6 +5757,13 @@ export class InboxStore {
+@@ -5746,6 +5758,13 @@ export class InboxStore {
      // question of this message has (inboxFileQuestionKey), numbered within its file.
      const fileQuestions = this.fileQuestionsOf(input.attachments ?? [], input.attachment_questions ?? [], parsed, actions.map((a) => a.key));
      // Two choices that read the same would be one answer for both (inbox-choice-twins.ts).
@@ -644,7 +695,7 @@ index c68b3e5a5c..f9185a16d9 100644
      const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
      if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
      const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
-@@ -5794,6 +5813,13 @@ export class InboxStore {
+@@ -5795,6 +5814,13 @@ export class InboxStore {
        ...(skipped.length > 0 ? { supersede_skipped: skipped } : {}),
      };
      this.appendMessage(message, at);
@@ -658,54 +709,3 @@ index c68b3e5a5c..f9185a16d9 100644
      for (const question of parsed) {
        this.appendQuestion(
          {
-diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index d7d1bf7ee3..878ef6578c 100644
---- a/apps/hook/hooks/mod/inbox-default-tools.ts
-+++ b/apps/hook/hooks/mod/inbox-default-tools.ts
-@@ -98,6 +98,46 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
-             "additionalProperties": false
-           }
-         },
-+        "applied": {
-+          "description": "Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one.",
-+          "type": "array",
-+          "items": {
-+            "type": "object",
-+            "properties": {
-+              "pick": {
-+                "type": "string"
-+              },
-+              "link": {
-+                "type": "string"
-+              }
-+            },
-+            "required": [
-+              "pick",
-+              "link"
-+            ],
-+            "additionalProperties": false
-+          }
-+        },
-+        "blocked": {
-+          "description": "Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied.",
-+          "type": "array",
-+          "items": {
-+            "type": "object",
-+            "properties": {
-+              "pick": {
-+                "type": "string"
-+              },
-+              "by": {
-+                "type": "string"
-+              }
-+            },
-+            "required": [
-+              "pick",
-+              "by"
-+            ],
-+            "additionalProperties": false
-+          }
-+        },
-         "pulls": {
-           "type": "array",
-           "items": {
