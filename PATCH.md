@@ -42,7 +42,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - retire-if: upstream adds levels and a manual order to thread Priority. Upstream's Board card priority (v0.29.15, linked mark `card-priority`) is a different feature and does not retire this.
 
 ## gro-509-action-first-states: thread lifecycle states, a Needs you default tab, one Needs you group
-- status: proposed. Pull request against fork `main` (not merged). Ticket: https://linear.app/emo-eth/issue/GRO-509/inbox-action-first-default-view-explicit-thread-lifecycle-states
+- status: active. Pull request https://github.com/emo-eth/plannotator/pull/14, merged into fork `main` at `08a6964`. Ticket: https://linear.app/emo-eth/issue/GRO-509/inbox-action-first-default-view-explicit-thread-lifecycle-states
 - intent: The Inbox opens on the threads that need the person. Every thread has one state: action, working, stalled, finished or rejected. Stopped on you, Holding up work and Waiting on you are one "Needs you" group in the window.
 - rationale: James's direction (2026-12-11): hide threads with no open action items by default, drop the Holding up work / Waiting on you split, and give threads explicit finished, rejected, active and stalled states.
 - behaviour:
@@ -56,6 +56,16 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - tests: `packages/inbox/reaskAll.test.ts` draws its rows in the one `needs` band (Re-ask all is offered there, `REASK_GROUPS`); the store tests that reopen a store from disk and compare its rows read on the same clock (a row's `lifecycle` reads the stall clock); `store.unsentRows()` carries `lifecycle` like `listRows()`. `tests/e2e/inbox-test.ts` sets the tab cookie to `all` for every spec that does not set it, so specs written for the full list keep their meaning. `layout-invariants.ts` skips screen-reader-only elements (clipped to nothing).
 - reconstruct: apply after `gro-527-for-agent`: `git apply --3way .patches/gro-509-action-first-states.patch`, then `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. If it does not apply, rebuild from `behaviour` above.
 - verify: `bun run typecheck`; `bun test packages/core/inbox-lifecycle.test.ts packages/shared/inbox/store-lifecycle.test.ts packages/server/inbox-lifecycle-route.test.ts packages/server/inbox-mcp-lifecycle.test.ts apps/hook/server/inbox-state-command.test.ts packages/inbox/needsGroup.test.ts packages/inbox/lifecycleView.test.ts`; DOM: `packages/inbox/lifecycleTabs.test.tsx`, `lifecycleMenu.test.tsx`, `listGroups.test.tsx`, `rowMenu.test.tsx`; e2e on the compiled binary: `tests/e2e/inbox-lifecycle.spec.ts`, `inbox-fork-layout.spec.ts`.
+- v0.29.32 notes (merge `345ff16`): fork `main` with this entry was merged into the v0.29.32 branch. Conflicts:
+  - Tool and event name lists (`INBOX_MCP_TOOLS`, `INBOX_TOOL_ACTIONS`, `INBOX_AGENT_ACTIONS_NO_LINE`, the relay client's write actions, the stream frame names, the mod harness test): both kept. Order: `move_thread`, `thread_state`, then upstream's `add_rule`. `inbox-help.ts` and `inbox-mcp.ts` keep both entries.
+  - List groups (`held.ts`, `listGroups.ts`, their tests, `InboxListGroupId`): upstream v0.29.32 added a folded Done band (`INBOX_DONE_BAND`, `inboxRowInDone`). Both are kept. Group order: Priority, Needs you, the other sections, Snoozed, then Done. A row in Done is not drawn in Needs you.
+  - `INBOX_TOOL_COST_NOW` and `INBOX_TOOL_COST_WITH_BOARD`: upstream's v0.29.32 numbers plus this entry's measured `thread_state` bytes. `packages/server/inbox-steps-agent.test.ts` and `inbox-board-switch.test.ts` pass (within 5%).
+  - Core version: upstream moved core to 0.25.44. The fork stays at 0.25.45 (upstream's 0.25.44 plus `./inbox-lifecycle`). `packages/ui/README.md` and `HANDOFF.md` say so.
+  - `docs/agent-guides/server-and-storage.md`: upstream's decisions row and this entry's archived row.
+  - `packages/inbox/app/useListView.ts` was 303 lines after the merge, over the 300-line cap (`tests/inbox-structure.test.ts`). The `listBase` memo is now one line.
+  - `tests/inbox-size-ceilings.json`: each ceiling equals the merged file's size.
+  - The mod tool list and the phone contract are regenerated, not merged by hand.
+  The patch file is made again from `7c4aaa4` to `345ff16` (the same 131 files). Applied after the seven patches above to a clean `v0.29.32`, it gives this branch apart from the no-patch files.
 - retire-if: upstream adds thread lifecycle states or an action-first default view.
 
 ## ci-released-tags-from-upstream: the heavy-mod CI lane reads two release tags from upstream
