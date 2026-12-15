@@ -125,9 +125,12 @@ test.afterAll(async () => {
 async function open(browser: Browser, hash: string, tab: 'all' | 'action' = 'all'): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
   await context.addCookies([{ name: 'plannotator-inbox-lifecycle-tab', value: tab, url: world.url }]);
-  // Headless Chromium denies notifications, and the list then shows a "Chrome blocks notifications" banner a moment
-  // after load: in some captures, not others. Granted, there is no banner.
-  await context.grantPermissions(['notifications'], { origin: world.url });
+  // Headless Chromium reports notifications as denied (grantPermissions did not hold on CI), and the list then shows
+  // a "Chrome blocks notifications" banner (askKind in packages/inbox/notify.ts), in some captures and not others.
+  // Reported as granted, the list draws no banner.
+  await context.addInitScript(() => {
+    if ('Notification' in window) Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+  });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
