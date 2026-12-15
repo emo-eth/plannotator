@@ -952,6 +952,11 @@ export interface InboxMessage {
    */
   to?: InboxAddressee | null;
   /**
+   * On an agent's message (send_message's `for_agent`, fork GRO-527): the paired cloud agent the person's replies to
+   * it and answers to its questions go to, instead of the agent that wrote it. Absent on every other message.
+   */
+  for_agent?: InboxForAgent | null;
+  /**
    * On an agent's message: the realpath of the `project_path` it was sent
    * from, when that is a folder inside the project other than its root.
    * Relative image paths in the body start there (#1813); absent, they start
@@ -1432,6 +1437,29 @@ export interface InboxAnsweredInReplyRequest {
   question: string;
   reply?: string;
   quote?: string;
+}
+
+/** The paired cloud agent an agent's message names for its replies (`InboxMessage.for_agent`), named as it was then. */
+export interface InboxForAgent {
+  host: string;
+  session: string;
+  name: string;
+}
+
+/** Where a person's reply to `message` goes when the window names no session: the agent it names (`for_agent`), else null. */
+export function inboxForAgentTo(message: { author: { kind: string }; for_agent?: InboxForAgent | null }): InboxAddressee | null {
+  return message.author.kind === "agent" && message.for_agent ? { host: message.for_agent.host, session: message.for_agent.session } : null;
+}
+
+/**
+ * The group one reply of a Send carries (`s:<host>\0<session>`, or `m:<message id>` for a message with no session):
+ * an agent session's messages, those naming another agent for their replies (`for_agent`) apart, since their reply
+ * goes there. One rule for the window's Send, Decision mode and the server's decisions.
+ */
+export function inboxReplyGroupKey(message: { id: string; author: InboxAuthor; for_agent?: InboxForAgent | null }): string {
+  if (message.author.kind !== "agent" || !message.author.session) return `m:${message.id}`;
+  const session = `s:${message.author.host ?? ""}\u0000${message.author.session}`;
+  return message.for_agent ? `${session}\u0000for:${message.for_agent.session}` : session;
 }
 
 /** The agent session a person's New message is addressed to (`InboxMessage.to`). */
@@ -4075,10 +4103,14 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * 17,619 → 18,742 bytes (the entry as the tool builds it from the default tool list grew 435 of that; the rest was
  * drift already in the entry and under the 5% bound). Board on the same +1,123: 20,717. Tokens scaled at each entry's
  * own bytes per token: 5,042 and 5,657.
+ * send_message's `for_agent` (fork GRO-527): +165 bytes on the entry as the tool builds it from a real Inbox's tool
+ * list (Pi's request shape), 18,261 → 18,426, and the same with the Board on, 20,236 → 20,401. Not measured on the
+ * real Pi. On top of the stated sizes: 18,907, Board on 20,882. Tokens scaled at each entry's own bytes per token:
+ * 5,087 and 5,702.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 18742, tokens: 5042 };
+const INBOX_TOOL_COST_NOW = { bytes: 18907, tokens: 5087 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20717, tokens: 5657 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20882, tokens: 5702 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,

@@ -66,6 +66,9 @@ import {
   type InboxAck,
   type InboxReaction,
   type InboxAddressee,
+  type InboxForAgent,
+  inboxForAgentTo,
+  inboxReplyGroupKey,
   type InboxLaunchClone,
   type InboxLaunchInner,
   type InboxLaunchError,
@@ -361,6 +364,8 @@ export interface InboxSendInput {
    * told to have ended when it stops polling.
    */
   wakes?: boolean;
+  /** send_message's `for_agent`, resolved to a paired cloud agent: the person's replies to this message go to it (`InboxMessage.for_agent`). */
+  for_agent?: InboxForAgent | null;
 }
 
 export interface InboxSendResult {
@@ -2682,6 +2687,8 @@ export class InboxStore {
    */
   redirectedFrom(reply: InboxMessage) {
     const asked = reply.to && reply.reply_to ? this.messages.get(reply.reply_to) : null;
+    // A reply to a message that named the agent for its replies (`for_agent`) went where it asked: not redirected.
+    if (asked?.for_agent?.session === reply.to?.session) return null;
     return asked && asked.author.kind === "agent" && asked.author.session !== reply.to!.session ? asked.author : null;
   }
 
@@ -3515,7 +3522,7 @@ export class InboxStore {
             },
             thread: { id: threadId, subject: row.subject, thread_name: row.thread_name, project: row.project, section: row.section },
             session: {
-              key: author.session ? `s:${author.host ?? ""}\u0000${author.session}` : `m:${message.id}`,
+              key: inboxReplyGroupKey(message),
               host: author.host,
               session: author.session,
               name: author.name,
@@ -5453,6 +5460,7 @@ export class InboxStore {
       ...(supersedes.length > 0 ? { supersedes } : {}),
       ...(done.length > 0 ? { done } : {}),
       ...(answered.length > 0 ? { answered_in_reply: answered } : {}),
+      ...(input.for_agent ? { for_agent: { host: input.for_agent.host, session: input.for_agent.session, name: input.for_agent.name } } : {}),
       body,
       created_at: at,
       resolved_at: null,
@@ -6485,8 +6493,10 @@ export class InboxStore {
     // on a message of the person's own (a thread they started, before the agent
     // answered), the session that message is addressed to now. Stamped on the
     // line, so only that session is handed it and only its delivery settles it.
+    // An agent's message that named the agent for its replies (`for_agent`, fork GRO-527): to that agent, unless the
+    // window names another session.
     const handoff = input.handoff ?? null;
-    const to = handoff ? handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined));
+    const to = handoff ? handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined)));
     const recipient = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
     const typed = normalizeInboxTags(input.tags, recipient);
     // The former owner of a handed-off thread is told (a notice), when its connection wakes it.
@@ -6576,7 +6586,7 @@ export class InboxStore {
       throw new InboxError("validation_error", `quote.words: the words selected, at most ${INBOX_MESSAGE_COMMENT_QUOTE_MAX} characters.`, { field: "quote.words" });
     }
     if (words.trim() === "") return null;
-    const to = input.handoff ? input.handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined));
+    const to = input.handoff ? input.handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined)));
     const session = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
     const whose: InboxReplyQuoteWhose =
       target.author.kind === "person"
