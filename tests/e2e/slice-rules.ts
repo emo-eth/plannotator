@@ -50,11 +50,17 @@ export const SLICE_NO_BROWSER: { paths: string[]; why: string }[] = [
  */
 export const SLICE_SMOKE: Record<string, string[]> = {
   inbox: ['inbox-order.spec.ts', 'inbox-thread-foot.spec.ts', 'inbox-new-message.spec.ts'],
+  // Code review inside the Inbox renders the shared review parts (DecisionControl, the diff, the file tree) in a
+  // window of its own: #4878 changed DecisionControl and broke this spec while the other smoke sets passed.
+  inboxReview: ['inbox-code-review.spec.ts'],
   review: ['review-file-list-stays-put.spec.ts', 'review-sidebar.spec.ts'],
   annotate: ['annotate-send-failure.spec.ts', 'config-file-render.spec.ts'],
   plan: ['plan-linked-doc-drafts.spec.ts', 'plan-lazy-chunk-failure.spec.ts'],
 };
 const ALL_APPS = Object.keys(SLICE_SMOKE);
+
+/** The shared UI every surface renders: its components, hooks and themes. A change there runs one smoke set per surface, closer rules or not. */
+export const SHARED_UI_PATHS = ['packages/ui/components/**', 'packages/ui/hooks/**', 'packages/ui/themes/**', 'packages/ui/*.css'];
 
 /** A changed tests/e2e helper imported by more specs than this counts as shared harness: the smoke sets, not every importer. */
 export const SLICE_HELPER_FANOUT = 25;
@@ -294,9 +300,29 @@ export const SLICE_RULES: SliceRule[] = [
     // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
     name: 'Inbox: fork layout (dialogs, menus, CSS)',
     paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
-    specs: ['inbox-fork-layout.spec.ts'],
+    specs: ['inbox-fork-layout.spec.ts', 'inbox-action-items-dock.spec.ts'],
     smoke: ['inbox'],
   },
+
+  {
+    // GRO-509: a thread's lifecycle state (needs you, working, stalled, finished, rejected), the tabs over the list, the
+    // row menu's marks and `inbox state`. The Inbox smoke set stays, as for every Inbox change.
+    name: 'Inbox: lifecycle states and tabs',
+    paths: [
+      'packages/core/inbox-lifecycle.ts',
+      'packages/shared/inbox/lifecycle*',
+      'packages/server/inbox-lifecycle*',
+      'packages/server/inbox-mcp-lifecycle*',
+      'packages/inbox/lifecycle*',
+      'packages/inbox/data/actions/lifecycle*',
+      'packages/inbox/components/Lifecycle*',
+      'apps/hook/server/inbox-state-command*',
+    ],
+    specs: ['inbox-lifecycle.spec.ts'],
+    smoke: ['inbox'],
+  },
+  // --- Shared UI: one smoke set per surface, also when a closer rule matched (a question card change still runs them) ---
+  { name: 'shared UI (every surface renders it)', paths: SHARED_UI_PATHS, smoke: ALL_APPS },
 
   // --- Shared code: the smoke sets, for a path no rule above matched ---
   {

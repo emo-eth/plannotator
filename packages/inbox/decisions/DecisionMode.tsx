@@ -38,6 +38,7 @@ import { registerReloadFlush } from '../stalePage';
 import { Tip } from '../components/Tip';
 import { inboxMessageImageUrl } from '../images';
 import { choiceName } from '../optionSets';
+import { plainLabel } from '../folding';
 import type { FileRef } from '../fileRefs';
 import { usePickSave } from '../data/actions/picks';
 import { useInboxQueryClient } from '../data/client';
@@ -103,6 +104,8 @@ export interface DecisionModeProps {
   start?: string | null;
   /** A new start: moves to `start` again. */
   startNonce?: number;
+  /** A single worker card. Other questions and actions, even from the same author, stay in their drafts. */
+  only?: string;
   phone: boolean;
   /** Read the projection again now. */
   refresh: () => void;
@@ -473,6 +476,11 @@ export function DecisionMode(props: DecisionModeProps) {
       const id = `${question.message_id}/${question.key}`;
       const state = queueRef.current;
       if (!state.order.includes(id) || state.gone.get(id) === 'replaced') return;
+      if (propsRef.current.only === id) {
+        // A new question needs its own disclosure and answer.
+        propsRef.current.onClose();
+        return;
+      }
       const replacement = replacementOf(question);
       const old = state.cache.get(id);
       setQueue((current) => markReplaced(current, question));
@@ -532,6 +540,7 @@ export function DecisionMode(props: DecisionModeProps) {
 
   const sendOnce = async (key: string): Promise<SendResult> => {
     const state = queueRef.current;
+    const only = propsRef.current.only;
     const first = groupIds(state, key).map((id) => state.cache.get(id)).find((d): d is InboxDecision => d !== undefined);
     if (!first) return 'sent';
     const before = sendsRef.current.get(key) ?? { kind: 'waiting' as const };
@@ -563,7 +572,7 @@ export function DecisionMode(props: DecisionModeProps) {
         return 'draft';
       }
       const { thread } = model;
-      const targets = groupSendTargets(thread, first.session.key);
+      const targets = groupSendTargets(thread, first.session.key, only);
       if (targets.length === 0) {
         // Sent from the thread meanwhile: nothing left here.
         setSend(key, before.kind === 'sent' ? before : { kind: 'waiting' });
@@ -955,7 +964,7 @@ export function DecisionMode(props: DecisionModeProps) {
       if (q?.state === 'picked' && q.picked_at) return `Picked ${whenTime(q.picked_at)} · in your draft`;
       return null;
     };
-    return { message, projectRoot: held.thread.project.root, repo: held.thread.project.repo ?? null, answers, footerFor };
+    return { message, projectRoot: held.thread.project.root, repo: held.thread.project.repo ?? null, answers, footerFor, threadMessages: held.thread.messages };
   };
 
   /** A picture choice's zoom: the viewer over that question's choices, each named by its choice, on the one zoomed. */
@@ -1308,7 +1317,7 @@ function Overview({ queue, onPick }: { queue: QueueState; onPick: (id: string) =
               return (
                 <li key={dot.id}>
                   <button type="button" className="ib-dm-allrow" data-on={dot.state === 'current' ? '' : undefined} onClick={() => onPick(dot.id)}>
-                    <span className="ib-dm-allp">{d.question.prompt}</span>
+                    <span className="ib-dm-allp">{plainLabel(d.question.prompt)}</span>
                     <span className="ib-dm-alls">{state}</span>
                   </button>
                 </li>

@@ -1,8 +1,8 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index 5bcbe0f511..07b96a980f 100644
+index 87456e4bd2..4be2e8807c 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
-@@ -517,6 +517,13 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
+@@ -530,6 +530,13 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
  export const INBOX_PRIORITY_FIELD_DESCRIPTION =
    "`true` puts this thread in the person's Priority, the top of their list; `false` takes it out. A number 0 to 3 puts it in at that level (0 urgent, 1 high, 2 normal, 3 low; `true` is 1); it is only a first level: a thread already in Priority keeps its level and place. Follow the person: use it when they told you this matters most to them, or when what they asked for plainly makes it so, and take it out when that is over. It is theirs to change at any time."
  
@@ -17,10 +17,10 @@ index 5bcbe0f511..07b96a980f 100644
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
  
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index 230d37d281..a713073f7c 100644
+index 79d2fc22f4..ee3946b853 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
-@@ -114,6 +114,10 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
+@@ -118,6 +118,10 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
            ],
            "description": "`true` puts this thread in the person's Priority, the top of their list; `false` takes it out. A number 0 to 3 puts it in at that level (0 urgent, 1 high, 2 normal, 3 low; `true` is 1); it is only a first level: a thread already in Priority keeps its level and place. Follow the person: use it when they told you this matters most to them, or when what they asked for plainly makes it so, and take it out when that is over. It is theirs to change at any time."
          },
@@ -32,7 +32,7 @@ index 230d37d281..a713073f7c 100644
            "maxItems": 12,
            "type": "array",
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 5da4f2e619..9cf49923cb 100644
+index 19c64b2a5b..a99f61449f 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -36,7 +36,7 @@ import { INBOX_CONTRACT_EXAMPLE, INBOX_MCP_TOOLS, INBOX_TRADEOFFS_EXAMPLE, inbox
@@ -44,17 +44,17 @@ index 5da4f2e619..9cf49923cb 100644
  import { INBOX_REVIEW_FIELD_DESCRIPTION, INBOX_WALKTHROUGH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-review";
  import { INBOX_BRANCH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-branch-reports";
  import { INBOX_CAPABILITY_AGENT_IDS } from "@plannotator/core/inbox-types";
-@@ -127,7 +127,7 @@ export const INBOX_HELP_CODE_EXAMPLES = ["run.sh", "build.mjs", "app.ts", "main.
+@@ -128,7 +128,7 @@ export const INBOX_HELP_CODE_EXAMPLES = ["run.sh", "build.mjs", "app.ts", "main.
  /** One block per MCP tool, in INBOX_MCP_TOOLS order. */
  export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
    send_message: {
--    args: ["body", "subject", "thread", "reply_to", "supersedes", "done", "answered_in_reply", "attachments", "pulls", "priority", "idempotency_key"],
-+    args: ["body", "subject", "thread", "reply_to", "supersedes", "done", "answered_in_reply", "attachments", "pulls", "priority", "for_agent", "idempotency_key"],
+-    args: ["body", "subject", "thread", "reply_to", "supersedes", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "idempotency_key"],
++    args: ["body", "subject", "thread", "reply_to", "supersedes", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "for_agent", "idempotency_key"],
      lines: [
        "Post a markdown message to the person. `body` is required; question blocks in it render as answerable cards (see \"Asking the reviewer questions\").",
        "- `subject`: used when the message starts a thread; one line of plain text (a line break or leaked tool-call text such as `</subject>` is refused with `validation_error`). Default: the first question's prompt, else the first line.",
-@@ -139,6 +139,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
-       `- \`attachments\`: files to show the person beside your message, e.g. \`["docs/plan.md", "proto/admin.html", "/tmp/demo.mp4"]\`: absolute (anywhere you can read) or relative to \`project_path\`. ${INBOX_ATTACHMENTS_PICTURES_LINE} Any regular file, of any size. Markdown, plain text, config and data files, Mermaid and Graphviz sources and HTML open in Plannotator's viewers; images (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) show below the message; videos (MP4, MOV, WebM) play beside it, and the person comments at moments (each comment comes back with its time, \`At 1:42 (102.4 s of 7:41)\`, and the path of the paused frame, which you can read); source code, scripts (${INBOX_HELP_CODE_EXAMPLES.map(code).join(", ")} and the like) and any other text open as code with line comments (text over 16 MB is offered as a download); PDFs and every other file are offered as a download. The kind is read from the bytes, so an image, video or PDF needs no particular name. Folders and \`.env\` files are refused, and one refused file refuses the whole send. The Inbox keeps the version you sent and shows the file as it is now; the person's annotations, including comments on images and code lines, come back in their reply. Each attachment in the result has a \`kind\` (\`markdown\`, \`text\`, \`html\`, \`mermaid\`, \`graphviz\`, \`code\`, \`image\`, \`video\`, \`pdf\`, \`file\`); treat a kind you do not know as \`file\`.`,
+@@ -141,6 +141,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
+       `- \`approval\`: ${INBOX_APPROVAL_FIELD_DESCRIPTION} A path not in \`attachments\` is added to it; a refused path refuses the send.`,
        `- \`pulls\`: ${INBOX_PULLS_FIELD_DESCRIPTION}`,
        `- \`priority\`: ${INBOX_PRIORITY_FIELD_DESCRIPTION}`,
 +      `- \`for_agent\`: ${INBOX_FOR_AGENT_DESCRIPTION}`,
@@ -62,7 +62,7 @@ index 5da4f2e619..9cf49923cb 100644
        `- ${INBOX_SHOWING_RULE}`,
        `- Pictures: ${INBOX_PICTURES_RULE}`,
 diff --git a/apps/marketing/src/lib/inbox-cloud-agent.md b/apps/marketing/src/lib/inbox-cloud-agent.md
-index 2ed146cfb9..947ea18baf 100644
+index 7e315f1f66..71054c5ab5 100644
 --- a/apps/marketing/src/lib/inbox-cloud-agent.md
 +++ b/apps/marketing/src/lib/inbox-cloud-agent.md
 @@ -93,6 +93,8 @@ Do what the person asked, with your own tools and repositories. Then answer in t
@@ -75,10 +75,10 @@ index 2ed146cfb9..947ea18baf 100644
  - Files: `"attachments": ["report.md", "shot.png"]`: a file on this machine is sent from here as bytes; any other path is opened on the person's computer. They show below your message.
  - If `send_message` prints `"queued": true`, the person's computer is asleep. It is posted once when the computer is back (within 30 days). Do not send it again.
 diff --git a/apps/mobile/contract/schema/wire.schema.json b/apps/mobile/contract/schema/wire.schema.json
-index ce4ce668d9..3ea4b856ee 100644
+index 1ddb31476e..5b24f85107 100644
 --- a/apps/mobile/contract/schema/wire.schema.json
 +++ b/apps/mobile/contract/schema/wire.schema.json
-@@ -3298,6 +3298,27 @@
+@@ -3573,6 +3573,27 @@
        "additionalProperties": true,
        "x-source": "packages/core/inbox-types.ts"
      },
@@ -106,7 +106,7 @@ index ce4ce668d9..3ea4b856ee 100644
      "InboxGridNudge": {
        "type": "object",
        "properties": {
-@@ -5258,6 +5279,16 @@
+@@ -5672,6 +5693,16 @@
              }
            ]
          },
@@ -123,11 +123,30 @@ index ce4ce668d9..3ea4b856ee 100644
          "base_path": {
            "anyOf": [
              {
+@@ -7613,6 +7644,18 @@
+         },
+         "ask": {
+           "type": "null"
++        },
++        "level": {
++          "type": "number",
++          "enum": [
++            0,
++            1,
++            2,
++            3
++          ]
++        },
++        "rank": {
++          "type": "number"
+         }
+       },
+       "required": [
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index ec8ab18356..5dbb5be7e5 100644
+index 0b1d57a4bb..eb21f69db3 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -950,6 +950,11 @@ export interface InboxMessage {
+@@ -1049,6 +1049,11 @@ export interface InboxMessage {
     * handed it. Absent on every other message and on records older than step 8.
     */
    to?: InboxAddressee | null;
@@ -139,7 +158,7 @@ index ec8ab18356..5dbb5be7e5 100644
    /**
     * On an agent's message: the realpath of the `project_path` it was sent
     * from, when that is a folder inside the project other than its root.
-@@ -1433,6 +1438,29 @@ export interface InboxAnsweredInReplyRequest {
+@@ -1537,6 +1542,29 @@ export interface InboxAnsweredInReplyRequest {
    quote?: string;
  }
  
@@ -169,25 +188,24 @@ index ec8ab18356..5dbb5be7e5 100644
  /** The agent session a person's New message is addressed to (`InboxMessage.to`). */
  export interface InboxAddressee {
    /** The connection's host, e.g. `claude-code`. */
-@@ -4051,10 +4079,14 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
-  * send_message's `priority` taking a level (0 to 3) as well as true/false (GRO-244): measured on the real Pi, +228
-  * bytes on its own (16,536 → 16,764 before steps were in every entry). On top of the steps entry: 17,619, Board on
-  * 19,594. Tokens scaled at each entry's own bytes per token: 4,740 and 5,350.
-+ * send_message's `for_agent` (fork GRO-527): +165 bytes on the entry as the tool builds it from a real Inbox's tool
-+ * list (Pi's request shape), 18,261 → 18,426, and the same with the Board on, 20,236 → 20,401. Not measured on the
-+ * real Pi. On top of the stated sizes: 17,784, Board on 19,759. Tokens scaled at each entry's own bytes per token:
-+ * 4,784 and 5,395.
+@@ -4252,10 +4280,13 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
+  * Fork (GRO-244): send_message's `priority` taking a level (0 to 3) as well as true/false, measured on the real Pi at
+  * +228 bytes on its own (16,536 → 16,764 before steps were in every entry). On top of upstream's 19,281 and 21,256:
+  * 19,509 and 21,484. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,240 and 5,870.
++ * Fork (GRO-527): send_message's `for_agent`, +165 bytes on the entry as the tool builds it from a real Inbox's tool
++ * list (Pi's request shape), and the same with the Board on. Not measured on the real Pi. On top of the sizes above:
++ * 19,674 and 21,649. Tokens scaled at the same bytes per token, rounded to the nearest 10: 5,290 and 5,930.
   */
--const INBOX_TOOL_COST_NOW = { bytes: 17619, tokens: 4740 };
-+const INBOX_TOOL_COST_NOW = { bytes: 17784, tokens: 4784 };
+-const INBOX_TOOL_COST_NOW = { bytes: 19509, tokens: 5240 };
++const INBOX_TOOL_COST_NOW = { bytes: 19674, tokens: 5290 };
  /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
--export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19594, tokens: 5350 } as const;
-+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19759, tokens: 5395 } as const;
+-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 21484, tokens: 5870 } as const;
++export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 21649, tokens: 5930 } as const;
  export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
    pi: INBOX_TOOL_COST_NOW,
    opencode: INBOX_TOOL_COST_NOW,
 diff --git a/packages/inbox/components/ReplyRoute.tsx b/packages/inbox/components/ReplyRoute.tsx
-index 3fa11cd34a..d46502a464 100644
+index eb378c1eb0..fbdb5d58a8 100644
 --- a/packages/inbox/components/ReplyRoute.tsx
 +++ b/packages/inbox/components/ReplyRoute.tsx
 @@ -402,6 +402,8 @@ export function raceWhat(host: string | null, sent: { went: number; total: numbe
@@ -200,28 +218,28 @@ index 3fa11cd34a..d46502a464 100644
    if (!asked || asked.author.kind !== 'agent') return name;
    const sameHost = asked.author.host !== null && addressedHostName(asked.author.host, asked.author.session, [asked, ...messages]) === name;
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index c2eb7ac627..9251e09c8b 100644
+index 0674547b83..103ad89036 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -11,7 +11,7 @@ import { noteReviews } from '../contextNotes/model';
  import { INBOX_PERMISSION_FULL, isInboxPermissionSession } from '@plannotator/core/inbox-permission';
  import { inboxLaunchedSession } from '@plannotator/core/inbox-run-line';
  import { ThreadTagLine } from './ThreadTagLine';
--import { INBOX_UPLOAD_MAX_BYTES, inboxActionInDraft, inboxActionPersonMark, inboxLaunchInOrca, inboxLaunchInRex, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxLaunchStops, inboxPersonAnsweredSince, inboxSavedResume, inboxSessionlessSend, inboxTagsOnly, isInboxNote, isInboxT3WaitReason, type InboxAnnotationRecord, type InboxAttachmentState, type InboxDraftFile, type InboxInlineImage, type InboxMessageWire, type InboxQuestion, type InboxReplyDraft, type InboxThread, type InboxUpload } from '@plannotator/core/inbox-types';
-+import { INBOX_UPLOAD_MAX_BYTES, inboxReplyGroupKey, inboxActionInDraft, inboxActionPersonMark, inboxLaunchInOrca, inboxLaunchInRex, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxLaunchStops, inboxPersonAnsweredSince, inboxSavedResume, inboxSessionlessSend, inboxTagsOnly, isInboxNote, isInboxT3WaitReason, type InboxAnnotationRecord, type InboxAttachmentState, type InboxDraftFile, type InboxInlineImage, type InboxMessageWire, type InboxQuestion, type InboxReplyDraft, type InboxThread, type InboxUpload } from '@plannotator/core/inbox-types';
+-import { INBOX_ASSISTANT_WAITING_HOST, INBOX_UPLOAD_MAX_BYTES, inboxActionInDraft, inboxActionPersonMark, inboxLaunchInOrca, inboxLaunchInRex, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxLaunchStops, inboxPersonAnsweredSince, inboxSessionlessSend, inboxTagsOnly, isInboxAssistantRelay, isInboxNote, isInboxT3WaitReason, type InboxAnnotationRecord, type InboxAttachmentState, type InboxDraftFile, type InboxInlineImage, type InboxMessageWire, type InboxQuestion, type InboxReplyDraft, type InboxThread, type InboxUpload } from '@plannotator/core/inbox-types';
++import { INBOX_ASSISTANT_WAITING_HOST, INBOX_UPLOAD_MAX_BYTES, inboxReplyGroupKey, inboxActionInDraft, inboxActionPersonMark, inboxLaunchInOrca, inboxLaunchInRex, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxLaunchStops, inboxPersonAnsweredSince, inboxSessionlessSend, inboxTagsOnly, isInboxAssistantRelay, isInboxNote, isInboxT3WaitReason, type InboxAnnotationRecord, type InboxAttachmentState, type InboxDraftFile, type InboxInlineImage, type InboxMessageWire, type InboxQuestion, type InboxReplyDraft, type InboxThread, type InboxUpload } from '@plannotator/core/inbox-types';
  import { isQuestionAnswerEmpty, type QuestionAnswer } from '@plannotator/core/question-block';
  import { SentBy, StartedBy } from './StartedBy';
  import { earlierRunsLabel, RunDivider, runFolds, ScheduledFoot } from '../scheduled/thread';
-@@ -214,7 +214,7 @@ import { paneOverThread, useThreadSidePane } from '../threadPane/useThreadSidePa
+@@ -221,7 +221,7 @@ import { paneOverThread, useThreadSidePane } from '../threadPane/useThreadSidePa
  import { leftoverWords } from '../thread/leftover';
- import { answersItself, replyKeysToRenew, routeReplyContents, routeSendAnnotations, sendTargetAnswerIds, sendTargetsOf, tookOverReply, wordsMessage, type SendTarget, type SentContents } from '../sendTargets';
+ import { answersItself, replyKeysToRenew, routeReplyContents, routeSendAnnotations, sendContentsOf, sendTargetsOf, tookOverReply, wordsMessage, type SendTarget, type SentContents } from '../sendTargets';
  import { carriedFile, FilePanePending, fileNamedIn } from '../thread/filePending';
--import { FOLD_STEP,isSuperseded, NO_ANNOTATIONS, NO_QUESTIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, commentTags, emptyAnswerFor, isOtherAgent, isScriptPost, messageAuthorName, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, replyKeyOf, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
-+import { FOLD_STEP,isSuperseded, NO_ANNOTATIONS, NO_QUESTIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, commentTags, emptyAnswerFor, isOtherAgent, isScriptPost, messageAuthorName, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
+-import { FOLD_STEP, isSuperseded, NO_ANNOTATIONS, NO_QUESTIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, commentTags, emptyAnswerFor, isOtherAgent, isScriptPost, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, replyKeyOf, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
++import { FOLD_STEP, isSuperseded, NO_ANNOTATIONS, NO_QUESTIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, commentTags, emptyAnswerFor, isOtherAgent, isScriptPost, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
  import { ThreadTickRail } from '../parts/ThreadTickRail';
  import { isPermissionPrompt, permissionAnswerReplies, withoutUndrawnNotes } from '../thread/drawnMessages';
- import { NO_SKILLS_HINT_MS, SHOW_NEW_MESSAGE_BUTTON, SIDE_COMMAND_DESCRIPTION, SIDE_COMMAND_NAME, THREAD_GONE_TEXT, useCanvasReply } from '../thread/replyBox';
-@@ -1111,8 +1111,8 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews,
+ import { isQuietNote, QuietNote } from '../parts/QuietNote'; import { isOthersPrompt, launchedAtOf } from '../thread/switchNotes';
+@@ -1125,8 +1125,8 @@ export function ThreadPane({ coordinatorChat = false, runLead, coordinatorWorker
    // A thread handed to another session: its replies go there.
    const handedOff = activeHandoff(thread);
    const replyName = handingTo ? handingTo.label : handedOff ? handoffName(handedOff) : null;
@@ -232,7 +250,7 @@ index c2eb7ac627..9251e09c8b 100644
    // The agent that wrote last after the archive (the archived came-back note): named as a reply to it would be.
    const cameBackName = cameBack ? recipientName(thread.messages.filter((m) => m.author.kind === 'agent' && afterArchive(m)).at(-1)) : asker;
    // The same agents in a file comment's composer (markdown, text and HTML files): a tag there sends the
-@@ -3136,7 +3136,7 @@ export function ThreadPane({ inReviews = false, reviewView = null, onInReviews,
+@@ -3150,7 +3150,7 @@ export function ThreadPane({ coordinatorChat = false, runLead, coordinatorWorker
          return;
        }
        /** One request of this Send: its target, the key it keeps across retries, its comments, and where it goes. */
@@ -242,7 +260,7 @@ index c2eb7ac627..9251e09c8b 100644
          const tail = parts.at(-1)!;
          const t = tail.target;
 diff --git a/packages/inbox/decisions/model.ts b/packages/inbox/decisions/model.ts
-index 8ded3f960a..9377e637a8 100644
+index bd86147547..88e592e4b1 100644
 --- a/packages/inbox/decisions/model.ts
 +++ b/packages/inbox/decisions/model.ts
 @@ -7,8 +7,8 @@
@@ -256,7 +274,7 @@ index 8ded3f960a..9377e637a8 100644
  import type { QuestionAnswer } from '@plannotator/core/question-block';
  import { INBOX_STOPPED_REPLY_TEXT } from '@plannotator/core/inbox-delivery-line';
  import { sendTargetsOf, type SendTarget } from '../sendTargets';
-@@ -81,12 +81,6 @@ export function groupKeyOf(decision: Pick<InboxDecision, 'session' | 'thread'>):
+@@ -85,12 +85,6 @@ export function groupKeyOf(decision: Pick<InboxDecision, 'session' | 'thread'>):
    return `${decision.session.key}\u0001${decision.thread.id}`;
  }
  
@@ -269,20 +287,20 @@ index 8ded3f960a..9377e637a8 100644
  /** An action item (its Done and Can't do it go through the actions route, not a reply). */
  export function isActionDecision(decision: InboxDecision): boolean {
    return readInboxQuestionKind(decision.question.kind) === 'action';
-@@ -267,7 +261,7 @@ export function groupKeys(state: QueueState): string[] {
-  * thread's own Send.
-  */
- export function groupSendTargets(thread: InboxThread, sessionKey: string): SendTarget[] {
--  return sendTargetsOf(thread).filter((t) => sessionKeyOfMessage(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
-+  return sendTargetsOf(thread).filter((t) => inboxReplyGroupKey(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
+@@ -278,7 +272,7 @@ export function groupSendTargets(thread: InboxThread, sessionKey: string, only?:
+     return questions?.length ? [{ ...m, questions, actions: [] }] : [];
+   }) : thread.messages;
+   if (!messages.length) return [];
+-  return sendTargetsOf({ ...thread, messages }).filter((t) => sessionKeyOfMessage(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
++  return sendTargetsOf({ ...thread, messages }).filter((t) => inboxReplyGroupKey(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
  }
  
  // ─────────────────────────────── Chips ───────────────────────────────
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index ca263115e7..cd1c626308 100644
+index 71706d3d07..8e39b1f3ad 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -5429,6 +5429,8 @@ dialog.ib-cp:not([data-phone]) .ib-state.ib-cp-trustask { left: auto; right: 12p
+@@ -5493,6 +5493,8 @@ dialog.ib-cp:not([data-phone]) .ib-state.ib-cp-trustask { left: auto; right: 12p
  .ib-cp-board-box { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; }
  .ib-cp-board[aria-pressed="true"] .ib-cp-board-box { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
  @media (pointer: coarse) { .pn-inbox .ib-cp-board::after { content: ''; position: absolute; inset: -9px -4px; } }
@@ -292,10 +310,10 @@ index ca263115e7..cd1c626308 100644
  .ib-m-board { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; color: var(--muted-foreground); }
  .ib-m-board svg { width: 12px; height: 12px; }
 diff --git a/packages/inbox/parts/MessageHead.tsx b/packages/inbox/parts/MessageHead.tsx
-index c668e90aa7..f98e9b8b5f 100644
+index 904d320ae4..4c6462cd7a 100644
 --- a/packages/inbox/parts/MessageHead.tsx
 +++ b/packages/inbox/parts/MessageHead.tsx
-@@ -108,6 +108,12 @@ export function drawMessageHead(d: MessageHeadData) {
+@@ -129,6 +129,12 @@ export function drawMessageHead(d: MessageHeadData) {
                      {d.tagNames}
                    </span>
                  )}
@@ -345,19 +363,19 @@ index 80a65376f3..3e2a0cef75 100644
  
  /**
 diff --git a/packages/inbox/sendTargets.ts b/packages/inbox/sendTargets.ts
-index d1b79d10c7..6e7f519019 100644
+index 4f173924a3..69ea6b3e00 100644
 --- a/packages/inbox/sendTargets.ts
 +++ b/packages/inbox/sendTargets.ts
-@@ -3,7 +3,7 @@
-  * answers, and which reply each waiting annotation rides.
+@@ -4,7 +4,7 @@
   */
  import { parseDiagramAnchor } from '@plannotator/core/diagram-anchor';
+ import { planHoldsFiles } from '@plannotator/ui/components/plan-card/planModel';
 -import { inboxActionInDraft, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread } from '@plannotator/core/inbox-types';
 +import { inboxActionInDraft, inboxReplyGroupKey, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread } from '@plannotator/core/inbox-types';
  
  /**
   * One reply of a Send: the message it answers, its picks and the questions it
-@@ -71,10 +71,13 @@ export function routeReplyContents(thread: InboxThread, plain: readonly SendTarg
+@@ -83,10 +83,13 @@ export function routeReplyContents(thread: InboxThread, plain: readonly SendTarg
    return { targets, carried: routed.carried };
  }
  
@@ -374,7 +392,7 @@ index d1b79d10c7..6e7f519019 100644
  }
  
  /**
-@@ -100,7 +103,7 @@ export function sendTargetsOf(thread: InboxThread, skip: ReadonlySet<string> = n
+@@ -112,7 +115,7 @@ export function sendTargetsOf(thread: InboxThread, skip: ReadonlySet<string> = n
      const skips = (m.questions ?? []).filter((q) => q.state === 'open' && skip.has(`${m.id}/${q.key}`));
      const drafted = (m.actions ?? []).filter((a) => inboxActionInDraft(a));
      if (picks.length === 0 && skips.length === 0 && drafted.length === 0) continue;
@@ -383,7 +401,7 @@ index d1b79d10c7..6e7f519019 100644
      const target = groups.get(group) ?? { message: m, questions: [], skip: [], actions: [] };
      target.questions.push(...picks.map((q) => ({ message_id: m.id, key: q.key, revision: q.revision })));
      target.skip.push(...skips.map((q) => ({ message_id: m.id, key: q.key })));
-@@ -158,11 +161,6 @@ export function answersItself(m: InboxMessageWire): boolean {
+@@ -170,11 +173,6 @@ export function answersItself(m: InboxMessageWire): boolean {
    return (m.questions ?? []).some((q) => q.state === 'picked') || (m.actions ?? []).some((a) => inboxActionInDraft(a));
  }
  
@@ -476,7 +494,7 @@ index 873566e12f..d0beaa3d35 100644
  
  /**
 diff --git a/packages/inbox/thread/sentFeedbackRows.ts b/packages/inbox/thread/sentFeedbackRows.ts
-index c503b0856f..4d9b8f5dac 100644
+index cd597458ff..e2cbfd155b 100644
 --- a/packages/inbox/thread/sentFeedbackRows.ts
 +++ b/packages/inbox/thread/sentFeedbackRows.ts
 @@ -252,9 +252,15 @@ export function sentFeedbackGroups(input: { answers: readonly SentAnswerGroup[];
@@ -498,7 +516,7 @@ index c503b0856f..4d9b8f5dac 100644
    return asked && asked.author.kind === 'agent' ? messageAuthorName(asked as never) : 'the agent';
  }
 diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
-index 7e0b1b1999..4b774350dd 100644
+index 49f8461905..0a03b9df77 100644
 --- a/packages/server/inbox-cloud-agents.ts
 +++ b/packages/server/inbox-cloud-agents.ts
 @@ -4,6 +4,7 @@ import { join } from "node:path";
@@ -506,11 +524,11 @@ index 7e0b1b1999..4b774350dd 100644
    INBOX_CLOUD_PRESET_NAMES,
    inboxCloudAnswer,
 +  inboxCloudHostOf,
+   inboxCloudPresetRole,
    inboxCloudPresetWakes,
    inboxCloudRelayHost,
-   inboxCloudSetup,
-@@ -17,10 +18,10 @@ import {
-   type InboxCloudPreset,
+@@ -19,10 +20,10 @@ import {
+   type InboxCloudRole,
    type InboxCloudSetup,
  } from "@plannotator/core/inbox-cloud";
 -import { inboxDir } from "@plannotator/shared/inbox/schema";
@@ -522,8 +540,8 @@ index 7e0b1b1999..4b774350dd 100644
  import type { InboxStore } from "@plannotator/shared/inbox/store";
  import { writeAgentFileAtomic } from "./agent-files";
  import { postCloudWebhook } from "./inbox-cloud-post";
-@@ -45,6 +46,30 @@ export interface InboxCloudAgent {
-   connected_at?: string | null;
+@@ -54,6 +55,30 @@ export interface InboxCloudAgent {
+   role?: InboxCloudRole;
  }
  
 +/** A name as Settings -> Cloud agents shows it, compared without case or runs of spaces. */
@@ -553,8 +571,8 @@ index 7e0b1b1999..4b774350dd 100644
  export type InboxCloudWakeAgent = InboxCloudAgent & { url: string; key: string };
  
  export function hasCloudWake(agent: InboxCloudAgent): agent is InboxCloudWakeAgent {
-@@ -332,6 +357,7 @@ export function createInboxCloudAgents(options: {
-     list: () => agents,
+@@ -360,6 +385,7 @@ export function createInboxCloudAgents(options: {
+     startedFor,
      agent: (session: string) => agents.find((agent) => agent.session === session) ?? null,
      byDevice: (deviceId: string) => agents.find((agent) => agent.device_id === deviceId) ?? null,
 +    forAgent: (value: unknown) => inboxForAgentOf(agents, value),
@@ -674,11 +692,107 @@ index 0000000000..e30004fde0
 +    expect(byId.error).toBeNull();
 +  });
 +});
+diff --git a/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts b/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts
+new file mode 100644
+index 0000000000..e2c7251255
+--- /dev/null
++++ b/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts
+@@ -0,0 +1,90 @@
++/**
++ * Fork GRO-545: a message that replaces another cloud agent's card (`supersedes`), with no `for_agent`, is for that
++ * agent: the person's reply and their answer to the new card wake the agent whose card it replaced, not the sender.
++ * An explicit `for_agent` wins; replacing the sender's own card changes nothing. Two agents paired through the real
++ * routes, each with its own stub webhook; the person answers through the window's routes.
++ */
++import { afterEach, describe, expect, test } from "bun:test";
++import { doorCleanups, doorWorld, until } from "../../tests/helpers/inbox-agent-door-world";
++
++const cleanups = doorCleanups();
++afterEach(() => cleanups.run());
++
++const card = (prompt: string, ...choices: string[]) => [":::question", prompt, ...choices.map((c) => `- ${c}`), ":::"].join("\n");
++const texts = (seen: Record<string, unknown>[]) => seen.map((body) => String(body.text));
++
++async function world() {
++  const w = await doorWorld(cleanups);
++  const a = await w.pair("grok-bot", "Creatordex");
++  const b = await w.pair("grok-bot", "Compass");
++  const door = async (who: typeof a, args: Record<string, unknown>) => {
++    const sent = await w.door(who.pairing.token, "send_message", { project: "ledger", ...args });
++    expect(sent.error).toBeNull();
++    return sent.result!.structuredContent as { thread_id: string; message_id: string };
++  };
++  /** A's card in A's thread, then `who` replaces it from inside that thread (`reply_to`). */
++  const replaced = async (who: typeof a, extra: Record<string, unknown> = {}) => {
++    const asked = await door(a, { subject: "Deck", body: card("Which creator deck?", "Deck one", "Deck two") });
++    const old = (await w.thread(asked.thread_id)).messages.find((m) => m.id === asked.message_id)!.questions![0]!;
++    const by = await door(who, { reply_to: asked.message_id, supersedes: [`${asked.message_id}/${old.key}`], body: card("Which deck now?", "Deck three", "Deck four"), ...extra });
++    return { asked, by, next: (await w.thread(asked.thread_id)).messages.find((m) => m.id === by.message_id)! };
++  };
++  const reply = async (messageId: string, words: string, key: string, questions: { key: string; revision: number }[] = []) => {
++    const answer = await w.call(`/api/inbox/messages/${messageId}/reply`, { words, idempotency_key: key, questions });
++    expect(answer.status).toBe(200);
++  };
++  /** Proof `who` was not woken by `words`: it writes, the person replies to that, and its wakes hold only that reply. */
++  const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
++    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
++    expect(said.error).toBeNull();
++    await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
++    await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
++    for (const text of texts(who.hook.seen)) expect(text).not.toContain(words);
++  };
++  return { w, a, b, door, replaced, reply, notWokenBy };
++}
++
++describe("supersedes another cloud agent's card", () => {
++  test("the new message is for the replaced card's agent: read_thread says so, and a plain reply wakes it, not the sender", async () => {
++    const { w, a, b, replaced, reply, notWokenBy } = await world();
++    const { asked, by, next } = await replaced(b);
++    expect(next.for_agent).toEqual({ host: "cloud-grok", session: a.agent.session, name: "Creatordex" });
++    const read = (await w.door(b.pairing.token, "read_thread", { thread_id: asked.thread_id })).result!.content[0]!.text;
++    expect(read).toContain(`replies go to "Creatordex" (${a.agent.session})`);
++
++    await reply(by.message_id, "Use deck three.", "plain-1");
++    await until(() => texts(a.hook.seen).some((text) => text.includes("Use deck three.")));
++    await notWokenBy(b, asked.thread_id, "Use deck three.", "plain-barrier");
++  });
++
++  test("the answer to the new card wakes the replaced card's agent", async () => {
++    const { w, a, b, replaced, reply, notWokenBy } = await world();
++    const { asked, by, next } = await replaced(b);
++    const q = next.questions![0]!;
++    const picked = await w.call(`/api/inbox/messages/${by.message_id}/picks`, {
++      questions: [{ key: q.key, revision: q.revision, answer: { v: 1, key: q.key, kind: "single", prompt: q.prompt, selected: ["Deck three"] } }],
++    });
++    expect(picked.status).toBe(200);
++    await reply(by.message_id, "", "card-1", [{ key: q.key, revision: q.revision + 1 }]);
++    await until(() => texts(a.hook.seen).some((text) => text.includes("Deck three")));
++    await notWokenBy(b, asked.thread_id, "Deck three", "card-barrier");
++  });
++
++  test("an explicit for_agent wins: the sender names itself and the reply wakes it", async () => {
++    const { a, b, replaced, reply, notWokenBy } = await world();
++    const { asked, by, next } = await replaced(b, { for_agent: "Compass" });
++    expect(next.for_agent).toEqual({ host: "cloud-grok", session: b.agent.session, name: "Compass" });
++    await reply(by.message_id, "Compass takes it.", "explicit-1");
++    await until(() => texts(b.hook.seen).some((text) => text.includes("Compass takes it.")));
++    await notWokenBy(a, asked.thread_id, "Compass takes it.", "explicit-barrier");
++  });
++
++  test("replacing the sender's own card changes nothing: no for_agent, and the reply wakes the sender", async () => {
++    const { a, b, replaced, reply, notWokenBy } = await world();
++    const { asked, by, next } = await replaced(a);
++    expect(next.for_agent).toBeUndefined();
++    await reply(by.message_id, "Fine.", "own-1");
++    await until(() => texts(a.hook.seen).some((text) => text.includes("Fine.")));
++    await notWokenBy(b, asked.thread_id, "Fine.", "own-barrier");
++  });
++});
 diff --git a/packages/server/inbox-mcp-read.ts b/packages/server/inbox-mcp-read.ts
-index 48810e7562..ed09329a6f 100644
+index f77c9b6733..9bbba0d046 100644
 --- a/packages/server/inbox-mcp-read.ts
 +++ b/packages/server/inbox-mcp-read.ts
-@@ -152,6 +152,8 @@ export interface AgentMessage {
+@@ -153,6 +153,8 @@ export interface AgentMessage {
    to?: AgentAddressee;
    /** On a person's reply that tags agents (approval "inbox-tag-agents"): the sessions it tags, and whether one is the reader (`you`). */
    tagged?: AgentTagged[];
@@ -687,7 +801,7 @@ index 48810e7562..ed09329a6f 100644
    /**
     * The person sent it with compose's Board chip on (approval
     * "inbox-compose-board-chip"): the agent tracks the work on the Board.
-@@ -192,6 +194,19 @@ export interface AgentAddressee {
+@@ -193,6 +195,19 @@ export interface AgentAddressee {
    you: boolean;
  }
  
@@ -707,7 +821,7 @@ index 48810e7562..ed09329a6f 100644
  export type SessionNameOf = (session: string) => string | null;
  
  /**
-@@ -219,6 +234,7 @@ export interface AgentMessageLine {
+@@ -220,6 +235,7 @@ export interface AgentMessageLine {
    reaction?: string;
    to?: AgentAddressee;
    tagged?: AgentTagged[];
@@ -715,7 +829,7 @@ index 48810e7562..ed09329a6f 100644
    board_request?: true;
    viewing?: string;
    sent_from?: string;
-@@ -525,6 +541,7 @@ export function agentMessage(message: InboxMessageWire, form: AgentMessageForm =
+@@ -531,6 +547,7 @@ export function agentMessage(message: InboxMessageWire, form: AgentMessageForm =
      ...(message.guide ? { guide: { title: message.guide.title } } : {}),
      ...(message.to ? { to: addressee(message, caller, names) } : {}),
      ...(taggedOf(message, caller) ? { tagged: taggedOf(message, caller, names) } : {}),
@@ -723,7 +837,7 @@ index 48810e7562..ed09329a6f 100644
      ...(message.board_request === true ? { board_request: true as const } : {}),
      ...(message.decision_ask === true ? { decision_ask: true as const } : {}),
      ...(message.rows_ask === true ? { rows_ask: true as const } : {}),
-@@ -580,6 +597,7 @@ export function agentMessageLine(message: InboxMessageWire, caller: string | nul
+@@ -598,6 +615,7 @@ export function agentMessageLine(message: InboxMessageWire, caller: string | nul
      ...(message.ack ? { reaction: inboxAckReaction(message.ack.reaction).emoji } : {}),
      ...(message.to ? { to: addressee(message, caller, names) } : {}),
      ...(taggedOf(message, caller) ? { tagged: taggedOf(message, caller, names) } : {}),
@@ -731,7 +845,7 @@ index 48810e7562..ed09329a6f 100644
      ...(message.board_request === true ? { board_request: true as const } : {}),
      ...(inboxViewingLine(message) ? { viewing: inboxViewingLine(message) } : {}),
      ...(inboxSentFromLine(message) ? { sent_from: inboxSentFromLine(message) } : {}),
-@@ -840,6 +858,8 @@ export function messageLineText(line: AgentMessageLine, context: TranscriptConte
+@@ -858,6 +876,8 @@ export function messageLineText(line: AgentMessageLine, context: TranscriptConte
    if (to) head.push(to);
    const tagged = taggedWords(line.tagged);
    if (tagged) head.push(tagged);
@@ -740,7 +854,7 @@ index 48810e7562..ed09329a6f 100644
    const mid: string[] = [];
    const carries = line.carries?.map((name) => (context.manyAgents && name === "feedback on your messages" ? "feedback on an agent's messages" : name));
    if (carries?.length) mid.push(`with ${carries.join(", ")} (expand shows them)`);
-@@ -894,6 +914,8 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
+@@ -912,6 +932,8 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
    if (to) head.push(to);
    const tagged = taggedWords(message.tagged);
    if (tagged) head.push(tagged);
@@ -750,28 +864,28 @@ index 48810e7562..ed09329a6f 100644
    if (message.viewing) lines.push(message.viewing);
    if (message.sent_from) lines.push(message.sent_from);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index faf6f94ebb..9f960631a5 100644
+index 396170fdb5..fe8980dd37 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
-@@ -28,7 +28,7 @@ import { INBOX_ANSWERED_IN_REPLY_DESCRIPTION } from "@plannotator/shared/inbox/a
- import { INBOX_RUN_TOOL_TEXT } from "@plannotator/core/inbox-run-guide";
- import { INBOX_NOTE_BLOCK_LINE } from "@plannotator/core/inbox-review";
- import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject, INBOX_ANTIGRAVITY_HOST, INBOX_CARD_ACTION_ON, INBOX_MCP_WAKING_HOSTS, INBOX_T3_HOST, inboxTidyMcpLine, isInboxCombineRun, INBOX_NAME_THIS_THREAD_HINT, INBOX_SECTIONS, isInboxNote, INBOX_THREAD_NAME_MAX, type InboxGuideRef, type InboxSectionId, type InboxMessage, type InboxProject } from "@plannotator/core/inbox-types";
--import { inboxBodyWithStyle, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY,inboxStopNoticeReply, INBOX_OPTION_LINES_RULE, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ASK_RECOGNISE_RULE, INBOX_PROACTIVE_RULE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_CHANGE_RULE, INBOX_DELEGATED_OPTIONS_RULE, INBOX_PEEK_META_KEY, INBOX_PICTURES_RULE, INBOX_REF_LINK_RULE, INBOX_REPLY_TO_CHECK, INBOX_REREAD_RULE, INBOX_SCENARIO_TABLE_RULE, INBOX_SHOWING_RULE, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
-+import { INBOX_FOR_AGENT_FIELD, inboxBodyWithStyle, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY,inboxStopNoticeReply, INBOX_OPTION_LINES_RULE, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ASK_RECOGNISE_RULE, INBOX_PROACTIVE_RULE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_CHANGE_RULE, INBOX_DELEGATED_OPTIONS_RULE, INBOX_PEEK_META_KEY, INBOX_PICTURES_RULE, INBOX_REF_LINK_RULE, INBOX_REPLY_TO_CHECK, INBOX_REREAD_RULE, INBOX_SCENARIO_TABLE_RULE, INBOX_SHOWING_RULE, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
+@@ -31,7 +31,7 @@ import { INBOX_NOTE_BLOCK_LINE } from "@plannotator/core/inbox-review";
+ import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject, INBOX_ANTIGRAVITY_HOST, INBOX_CARD_ACTION_ON, INBOX_MCP_WAKING_HOSTS, INBOX_T3_HOST, inboxTidyMcpLine, isInboxCombineRun, INBOX_NAME_THIS_THREAD_HINT, INBOX_SECTIONS, isInboxAssistantRelay, isInboxNote, INBOX_THREAD_NAME_MAX, type InboxGuideRef, type InboxSectionId, type InboxMessage, type InboxProject } from "@plannotator/core/inbox-types";
+ import { INBOX_APPROVAL_FIELD_DESCRIPTION } from "@plannotator/shared/inbox/connection";
+ import { approvalReadLines, approvalRefusal, approvalSendLine, markApproval, withApprovalPath } from "./inbox-attachment-approval";
+-import { inboxBodyWithStyle, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY,inboxStopNoticeReply, INBOX_DETAILS_RULE, INBOX_GOAL_ASSUMES_RULE, INBOX_SHOWS_CLAUSE, INBOX_OPTION_LINES_RULE, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ASK_RECOGNISE_RULE, INBOX_PROACTIVE_RULE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_CHANGE_RULE, INBOX_DELEGATED_OPTIONS_RULE, INBOX_PEEK_META_KEY, INBOX_PICTURES_RULE, INBOX_PLAN_GUIDE, INBOX_REF_LINK_RULE, INBOX_REPLY_TO_CHECK, INBOX_REREAD_RULE, INBOX_SCENARIO_TABLE_RULE, INBOX_SHOWING_RULE, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
++import { INBOX_FOR_AGENT_FIELD, inboxBodyWithStyle, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY,inboxStopNoticeReply, INBOX_DETAILS_RULE, INBOX_GOAL_ASSUMES_RULE, INBOX_SHOWS_CLAUSE, INBOX_OPTION_LINES_RULE, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ASK_RECOGNISE_RULE, INBOX_PROACTIVE_RULE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_CHANGE_RULE, INBOX_DELEGATED_OPTIONS_RULE, INBOX_PEEK_META_KEY, INBOX_PICTURES_RULE, INBOX_PLAN_GUIDE, INBOX_REF_LINK_RULE, INBOX_REPLY_TO_CHECK, INBOX_REREAD_RULE, INBOX_SCENARIO_TABLE_RULE, INBOX_SHOWING_RULE, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
  import { inboxSectionOf } from "@plannotator/shared/inbox/list";
  import { inboxMcpInstructions, inboxMcpTierOf, type InboxMcpClient, type InboxMcpReminder } from "./inbox-mcp-instructions";
  import { withAntigravityLink, type AntigravityLinkNeeded } from "./inbox-mcp-antigravity-link";
-@@ -48,7 +48,7 @@ import { InboxError } from "@plannotator/shared/inbox/schema";
- import type { InboxSendResult, InboxStore } from "@plannotator/shared/inbox/store";
+@@ -53,7 +53,7 @@ import type { InboxSendResult, InboxStore } from "@plannotator/shared/inbox/stor
  import { inboxSupersedeSkipsText, type InboxSupersedeSkip } from "@plannotator/shared/inbox/supersede-skips";
  import { SWARM_GHOST_SEND_REFUSED } from "@plannotator/shared/inbox/swarm-start";
+ import { GHOST_WORDS } from "@plannotator/shared/inbox/ghost-thread";
 -import type { InboxAttachment, InboxListRow, InboxLiveSiteRef, InboxMessageWire } from "@plannotator/core/inbox-types";
 +import type { InboxAttachment, InboxForAgent, InboxListRow, InboxLiveSiteRef, InboxMessageWire } from "@plannotator/core/inbox-types";
  import { inboxAgentFilesOf, inboxCloudReadMessage } from "./inbox-agent-files";
  import { registerInboxGuideTools } from "./inbox-guides";
  import { inboxSendUploadPictures, type InboxSendUpload } from "./inbox-cloud-pictures";
-@@ -353,6 +353,11 @@ export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpCo
+@@ -368,6 +368,11 @@ export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpCo
     * Absent: only a caller's own connection wakes it (`callerWakes`).
     */
    sessionWakes?: (host: unknown, session: unknown, meta: unknown) => Promise<boolean>;
@@ -783,7 +897,7 @@ index faf6f94ebb..9f960631a5 100644
    /**
     * Whether an agy CLI conversation has not handed over (`InboxAntigravityWake.linkNeeded`, the rule the person's
     * line reads): its results start with the step that links it, and its sends end with it. Absent: never told.
-@@ -665,6 +670,8 @@ export type AgentSendInput = {
+@@ -708,6 +713,8 @@ export type AgentSendInput = {
    answered_in_reply?: { question: string; reply?: string; quote?: string }[];
    /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
    priority?: AgentPriorityInput;
@@ -792,7 +906,7 @@ index faf6f94ebb..9f960631a5 100644
    agent_session?: string;
    agent_name?: string;
    agent_host?: string;
-@@ -1041,6 +1048,7 @@ export async function sendAgentMessage(
+@@ -1092,6 +1099,7 @@ export async function sendAgentMessage(
        done: input.done ?? null,
        ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
        ...(wakes ? { wakes: true } : {}),
@@ -800,7 +914,7 @@ index faf6f94ebb..9f960631a5 100644
      });
    } catch (error) {
      await captured?.discard();
-@@ -1403,6 +1411,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1462,6 +1470,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
            pulls: PULLS_FIELD.optional(),
            // The person's Priority: the agent marks or unmarks the thread (inbox-mcp-priority.ts). Always on.
            priority: PRIORITY_FIELD.optional(),
@@ -809,19 +923,19 @@ index faf6f94ebb..9f960631a5 100644
            // Thread steps (approval "inbox-thread-steps"): a message and its list together, for every agent (not while code review only).
            ...(context.stepsOn?.() ? { steps: STEPS_FIELD.optional() } : {}),
            // Branch reviews (inbox-mcp-branch.ts): the agent reports its branch ready for review, only while it is on.
-@@ -1416,6 +1426,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
-         // A thread on another computer: the send runs there, with every field, by that computer's rules (inbox-mcp-far-reply.ts).
-         const farSent = input.reply_to && !store.message(ownMessageId(store, input.reply_to)) && context.farReply ? await context.farReply(input, async () => replyNextStepText(await senderWakes(context, ctx, input), input.agent_host), callerWorkingFolder(ctx), context.noLocalReads ? (context.inlineImageFiles ?? []) : undefined) : null;
-         if (farSent) return ok(farSent.text, farSent.structured);
+@@ -1479,6 +1489,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+           const farLong = farSent.structured.long_message !== true && farSent.structured.replayed !== true && isLongInboxMessage(input.body);
+           return farLong ? ok(`${farSent.text}\n${INBOX_LONG_MESSAGE_TEXT}`, { ...farSent.structured, long_message: true }) : ok(farSent.text, farSent.structured);
+         }
 +        // An agent not paired here is refused before anything is written (fork GRO-527).
 +        if (input.for_agent !== undefined && !context.forAgent) throw new InboxError("agent_not_paired", "for_agent: no cloud agent is paired with this Inbox. Nothing was sent.");
 +        const forAgent = input.for_agent === undefined ? undefined : context.forAgent!(input.for_agent);
-         // A list that does not read is refused before anything is sent, so a message never lands without its steps.
-         const withSteps = (input as { steps?: unknown }).steps;
-         if (withSteps !== undefined) {
-@@ -1441,13 +1454,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+         // The person's assistant into a thread another session owns: passed on to that owner as their reply is (inbox-assistant-relay.ts).
+         const relay = assistantRelayTarget(store, context, input, (id) => ownMessageId(store, id));
+         if (relay) {
+@@ -1512,13 +1525,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
          }
-         if (pullRefs.length > 0) pullRefs = await checkProjectPullRefs(context, input.pulls, "pulls", project.id);
+         if (pullRefs.length > 0 || pullsLater) pullRefs = await checkProjectPullRefs(context, input.pulls, "pulls", project.id);
          const wakes = await senderWakes(context, ctx, input);
 -        const { steps: _steps, pulls: _pulls, branch: _branch, ...message } = input as typeof input & { steps?: unknown; branch?: unknown };
 +        const { steps: _steps, pulls: _pulls, branch: _branch, for_agent: _forAgent, ...message } = input as typeof input & { steps?: unknown; branch?: unknown };
@@ -836,11 +950,11 @@ index faf6f94ebb..9f960631a5 100644
          let branchLine = "";
          if (branchPlan && context.branches && !sent.replayed) {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 95dfa5668c..21232323c3 100644
+index 5a4b68654b..bf3be6f9aa 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2127,6 +2127,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
-       antigravityStartedWake.wakes(host, session),
+@@ -2227,6 +2227,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+       museStartedWake.wakes(host, session),
      // An agy CLI conversation not handed over yet is told how, by the same rule as the person's line (`linkCommandOf`).
      antigravityLinkNeeded: (conversation, meta) => antigravityWake.linkNeeded(conversation, meta),
 +    // send_message's `for_agent` (fork GRO-527): a paired cloud agent by name or id (cloudAgents is made below; called at send).
@@ -849,10 +963,10 @@ index 95dfa5668c..21232323c3 100644
      sessionName: (session) => live.labelOf(session) ?? live.titleOf(session),
      sessionOff: (session) => live.inboxOff(session) || offHold(session),
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 6ad456bef5..57a98a8f43 100644
+index e02b1b4e73..29432fe414 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
-@@ -562,6 +562,13 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
+@@ -575,6 +575,13 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
  export const INBOX_PRIORITY_FIELD_DESCRIPTION =
    "`true` puts this thread in the person's Priority, the top of their list; `false` takes it out. A number 0 to 3 puts it in at that level (0 urgent, 1 high, 2 normal, 3 low; `true` is 1); it is only a first level: a thread already in Priority keeps its level and place. Follow the person: use it when they told you this matters most to them, or when what they asked for plainly makes it so, and take it out when that is over. It is theirs to change at any time."
  
@@ -867,10 +981,10 @@ index 6ad456bef5..57a98a8f43 100644
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
  
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 728916aac0..4b8c3be822 100644
+index db2b705b9f..83c4b453f0 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -66,6 +66,9 @@ import {
+@@ -68,6 +68,9 @@ import {
    type InboxAck,
    type InboxReaction,
    type InboxAddressee,
@@ -880,7 +994,7 @@ index 728916aac0..4b8c3be822 100644
    type InboxLaunchClone,
    type InboxLaunchInner,
    type InboxLaunchError,
-@@ -359,6 +362,8 @@ export interface InboxSendInput {
+@@ -371,6 +374,8 @@ export interface InboxSendInput {
     * told to have ended when it stops polling.
     */
    wakes?: boolean;
@@ -889,7 +1003,7 @@ index 728916aac0..4b8c3be822 100644
  }
  
  export interface InboxSendResult {
-@@ -2554,6 +2559,8 @@ export class InboxStore {
+@@ -2610,6 +2615,8 @@ export class InboxStore {
     */
    redirectedFrom(reply: InboxMessage) {
      const asked = reply.to && reply.reply_to ? this.messages.get(reply.reply_to) : null;
@@ -898,7 +1012,7 @@ index 728916aac0..4b8c3be822 100644
      return asked && asked.author.kind === "agent" && asked.author.session !== reply.to!.session ? asked.author : null;
    }
  
-@@ -3378,7 +3385,7 @@ export class InboxStore {
+@@ -3481,7 +3488,7 @@ export class InboxStore {
              },
              thread: { id: threadId, subject: row.subject, thread_name: row.thread_name, project: row.project, section: row.section },
              session: {
@@ -907,15 +1021,15 @@ index 728916aac0..4b8c3be822 100644
                host: author.host,
                session: author.session,
                name: author.name,
-@@ -5300,6 +5307,7 @@ export class InboxStore {
+@@ -5603,6 +5610,7 @@ export class InboxStore {
      const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
      if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
-     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions);
+     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
 +    const forAgent = input.for_agent ?? this.supersededCardAgent(superseding.keys(), input.author);
      const doneIds = this.planDone(threadId, done, superseding, input.author);
      const answering = planInboxAnsweredInReply(this.answeredView(), threadId, answered, input.author, new Set(superseding.keys()), id, at, replyTo);
      const agentSubject = subjectCheck.subject;
-@@ -5316,6 +5324,7 @@ export class InboxStore {
+@@ -5619,6 +5627,7 @@ export class InboxStore {
        ...(supersedes.length > 0 ? { supersedes } : {}),
        ...(done.length > 0 ? { done } : {}),
        ...(answered.length > 0 ? { answered_in_reply: answered } : {}),
@@ -923,7 +1037,7 @@ index 728916aac0..4b8c3be822 100644
        body,
        created_at: at,
        resolved_at: null,
-@@ -5662,6 +5671,22 @@ export class InboxStore {
+@@ -5966,6 +5975,22 @@ export class InboxStore {
      return out;
    }
  
@@ -946,24 +1060,24 @@ index 728916aac0..4b8c3be822 100644
    /** send_message's `supersedes` as the store keeps it: trimmed, each once, in order. */
    private normalizeSupersedes(value: unknown): string[] {
      if (value === undefined || value === null) return [];
-@@ -6348,8 +6373,10 @@ export class InboxStore {
+@@ -6670,8 +6695,10 @@ export class InboxStore {
      // on a message of the person's own (a thread they started, before the agent
      // answered), the session that message is addressed to now. Stamped on the
      // line, so only that session is handed it and only its delivery settles it.
 +    // An agent's message that named the agent for its replies (`for_agent`, fork GRO-527): to that agent, unless the
 +    // window names another session.
      const handoff = input.handoff ?? null;
--    const to = handoff ? handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined));
-+    const to = handoff ? handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined)));
+-    const addressed = input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined);
++    const addressed = input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined));
+     const to = handoff ? handoff.to : input.to ? addressed : (this.switchedAgentFor(message, addressed?.session ?? null) ?? addressed);
      const recipient = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
      const typed = normalizeInboxTags(input.tags, recipient);
-     // The former owner of a handed-off thread is told (a notice), when its connection wakes it.
-@@ -6439,7 +6466,7 @@ export class InboxStore {
+@@ -6782,7 +6809,7 @@ export class InboxStore {
        throw new InboxError("validation_error", `quote.words: the words selected, at most ${INBOX_MESSAGE_COMMENT_QUOTE_MAX} characters.`, { field: "quote.words" });
      }
      if (words.trim() === "") return null;
--    const to = input.handoff ? input.handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined));
-+    const to = input.handoff ? input.handoff.to : (input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined)));
+-    const addressed = input.to ?? (message.author.kind === "person" && message.to ? message.to : undefined);
++    const addressed = input.to ?? (message.author.kind === "person" && message.to ? message.to : (inboxForAgentTo(message) ?? undefined));
+     const to = input.handoff ? input.handoff.to : input.to ? addressed : (this.switchedAgentFor(message, addressed?.session ?? null) ?? addressed);
      const session = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
      const whose: InboxReplyQuoteWhose =
-       target.author.kind === "person"

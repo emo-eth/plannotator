@@ -10,6 +10,7 @@ import { useThreadTags } from '../threadTags';
 import { AddTagItem, AddTagList } from './AddTagMenu';
 import { useContextMenuTrigger } from './useContextMenuTrigger';
 import { OpenBesideItem } from '../panes/OpenBesideItem';
+import { SuperMenuItems } from '../super/SuperMenuItems';
 import { BulkItems, WorkItems, runBulk } from './PickBar';
 import { BulkTagList } from './BulkTags';
 import type { MenuPicks } from './useListPicks';
@@ -25,6 +26,7 @@ import { startThreadRename } from '../thread/threadRename';
 import { MoveProjectItem, ThreadMoveHost } from './MoveProjectDialog';
 import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
 import type { PriorityOrder } from '../priority';
+import { LIFECYCLE_ACTS, lifecycleActs } from '../lifecycleMenu';
 export { useRowDragA11y } from './listDrops';
 
 export interface ThreadRowMenuProps {
@@ -89,8 +91,6 @@ export interface BandMenu {
   /** What a write changes on the band (its threads' ids): once it differs, the write has landed. */
   stateOf: (sectionId: string) => string;
   onAction: (sectionId: string, action: BandMenuAction) => void;
-  /** The band's menu really opened (a right-click, the key, or a hold that lasted): never a press that only took the look. */
-  onOpened?: (sectionId: string) => void;
 }
 
 const BAND_LABELS: Record<BandMenuAction, { label: string; icon: IconName }> = {
@@ -120,6 +120,11 @@ const LABELS: Record<RowMenuAction, { label: string; icon: IconName; iconClass?:
   'hide-pulls': { label: 'Hide pull request', icon: 'eyeOff' },
   archive: { label: 'Archive', icon: 'archive' },
   unarchive: { label: 'Unarchive', icon: 'archive' },
+  'mark-finished': LIFECYCLE_ACTS['mark-finished'],
+  'mark-rejected': LIFECYCLE_ACTS['mark-rejected'],
+  'mark-working': LIFECYCLE_ACTS['mark-working'],
+  'mark-stalled': LIFECYCLE_ACTS['mark-stalled'],
+  'clear-state': LIFECYCLE_ACTS['clear-state'],
 };
 
 /** The row a `contextmenu` event names: a wide or three-line row (its wrapper, `data-row`), or a phone's row. */
@@ -183,7 +188,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
       const band = bandOf(id);
       if (band !== null) return bands?.stateOf(band) ?? '';
       const row = props.rowOf(id);
-      return row ? `${row.section}|${row.unread}|${row.read_at ?? ''}|${row.resolved_at ?? ''}|${row.snoozed?.until ?? ''}|${row.priority ? 'p' : ''}|${row.tags?.join(',') ?? ''}` : '';
+      return row ? `${row.section}|${row.unread}|${row.read_at ?? ''}|${row.resolved_at ?? ''}|${row.snoozed?.until ?? ''}|${row.priority ? 'p' : ''}|${row.tags?.join(',') ?? ''}|${row.lifecycle?.state ?? ''}` : '';
     },
     disabled: props.disabled,
     held: props.held,
@@ -192,11 +197,6 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
   });
   // A band's menu, or a row's.
   const bandTarget = bandOf(menu.targetId);
-  const bandOpen = menu.open && bandTarget !== null ? bandTarget : null;
-  useEffect(() => {
-    if (bandOpen !== null) bands?.onOpened?.(bandOpen);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bandOpen]);
   const bandActions = bandTarget !== null && bands ? bands.actionsOf(bandTarget) : [];
   const target = menu.targetId && bandTarget === null ? props.rowOf(menu.targetId) : null;
   // A row pressed with a mouse and moved is dragged (threadDrag.ts): into the reply box, a mention; to the list's top or
@@ -211,6 +211,8 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
   const pinning = actions.filter((a) => a === 'pin' || a === 'unpin' || a === 'priority-add' || a === 'priority-remove');
   const copies = actions.filter((a) => a === 'copy-thread' || a === 'copy-link' || a === 'copy-id');
   const writes = actions.filter((a) => a === 'snooze' || a === 'unsnooze' || a === 'read' || a === 'mark-unread' || a === 'hide-pulls' || a === 'archive' || a === 'unarchive');
+  // Mark finished, Mark rejected, Mark working, Mark stalled and Clear state (GRO-509) follow Archive.
+  const states = target && !props.disabled ? lifecycleActs(target, Date.now()) : [];
   // Snooze swaps the menu in place for its times (approval "inbox-snooze"), and Add tag for its tags; the next menu
   // opens as the menu again.
   const [snoozeView, setSnoozeView] = useState<SnoozeView | null>(null);
@@ -439,6 +441,8 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
             ) : (
               <>
                 {target && <OpenBesideItem threadId={target.thread_id} />}
+                {/* A super thread's row: its settings and Pause (super/SuperMenuItems.tsx); nothing while the switch is off. */}
+                {target && <SuperMenuItems row={target} />}
                 {/* Select first, alone (approval "inbox-multi-select", 1B): picking starts with this row picked. */}
                 {target && props.picks?.takes(target.thread_id) && (
                   <>
@@ -483,8 +487,9 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                 {target && target.project?.id ? <MoveProjectItem threadId={target.thread_id} projectId={target.project.id} /> : null}
                 {copies.map(item)}
                 {!props.phone && target && <MentionMenuItem rows={[target]} phone={false} />}
-                {writes.length > 0 && <Menu.Separator className="ib-pm-sep" />}
+                {writes.length + states.length > 0 && <Menu.Separator className="ib-pm-sep" />}
                 {writes.map(item)}
+                {states.map(item)}
               </>
             )}
           </ContextMenu.Popup>

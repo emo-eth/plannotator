@@ -45,13 +45,11 @@
  * (`machines=1`), so two Inboxes linked both ways cannot echo each other.
  */
 
-import { childEnv } from "@plannotator/shared/child-env";
 import { INBOX_CAPABILITY_SWITCH_KEYS } from "@plannotator/core/inbox-types";
 import { CAPABILITY_NOTE_FIELD } from "./inbox-capability-note";
+import { computerName } from "./computer-name";
 import { encodeInboxResponse } from "./inbox-encoding";
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { hostname } from "node:os";
 import { join } from "node:path";
 import { checkInboxThreadName, inboxId } from "@plannotator/core/inbox-types";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
@@ -223,6 +221,10 @@ interface DoorRoute {
   machineOnly?: true;
   /** The only body fields it takes (with `idempotency_key`); any other is refused (`422`) before the window route runs. */
   only?: readonly string[];
+  /** As `only` for the body; the window route's answer goes back whole. The forwarding computer checks it at the press too. */
+  takes?: readonly string[];
+  /** Answered only when this Inbox has it (`DoorOwnNeeds`); else as a route the door does not open. */
+  needs?: DoorOwnNeeds;
   /** A field the door takes besides `only` and never hands to the window route: the caller's note, told after it applies. */
   note?: string;
   /**
@@ -276,6 +278,10 @@ const ALLOWLIST: readonly DoorRoute[] = [
   { method: "POST", route: /^threads\/([^/]+)\/swarm\/add$/, window: (m) => `/api/inbox/threads/${m[1]}/swarm/add` },
   // Swarm's Make this a swarm: the thread under way becomes a swarm, on the thread's own computer.
   { method: "POST", route: /^threads\/([^/]+)\/swarm\/start$/, window: (m) => `/api/inbox/threads/${m[1]}/swarm/start` },
+  // The ghost pane of a thread with two or more agents that is no swarm (inbox-ghost-route.ts): the phone's, and a
+  // linked computer's window, read it and write the person's words to the agents on the thread's own computer.
+  { method: "GET", route: /^threads\/([^/]+)\/ghost$/, window: (m) => `/api/inbox/threads/${m[1]}/ghost` },
+  { method: "POST", route: /^threads\/([^/]+)\/ghost$/, window: (m) => `/api/inbox/threads/${m[1]}/ghost` },
   { method: "POST", route: /^pins$/, window: () => "/api/inbox/pins" },
   // Add to Priority, Remove from Priority and their Undo (contract 7.66). A linked machine sends the same for this
   // Inbox's threads (approval "inbox-linked-marks").
@@ -298,6 +304,8 @@ const ALLOWLIST: readonly DoorRoute[] = [
   { method: "GET", route: /^cards\/(crd_[^/]+)$/, window: (m) => `/api/inbox/cards/${m[1]}`, machineOnly: true },
   { method: "GET", route: /^cards\/(crd_[^/]+)\/refs$/, window: (m) => `/api/inbox/cards/${m[1]}/refs`, machineOnly: true },
   { method: "POST", route: /^cards\/(crd_[^/]+)$/, window: (m) => `/api/inbox/cards/${m[1]}`, machineOnly: true },
+  // The Board's select mode: a linked machine's window moves several of this Inbox's cards together, every one or none.
+  { method: "POST", route: /^cards\/move$/, window: () => "/api/inbox/cards/move", machineOnly: true },
   { method: "POST", route: /^cards\/seen$/, window: () => "/api/inbox/cards/seen", machineOnly: true },
   { method: "POST", route: /^cards\/dropped\/seen$/, window: () => "/api/inbox/cards/dropped/seen", machineOnly: true },
   // The PR board (mark `pulls`): a linked machine's window lists the PRs this Inbox's gh / glab lists, opens one (its
@@ -491,6 +499,14 @@ const ALLOWLIST: readonly DoorRoute[] = [
   { method: "GET", route: /^capabilities$/, window: () => "/api/inbox/capabilities", machineOnly: true },
   // `capability_note`: which agent there turned it, so this computer posts its own line (inbox-capability-note.ts).
   { method: "POST", route: /^capabilities$/, window: () => "/api/inbox/settings", machineOnly: true, only: INBOX_CAPABILITY_SWITCH_KEYS, note: CAPABILITY_NOTE_FIELD },
+  // Local spaces (experimental switch `spaces`, inbox-spaces.md) live on the computer that made them: a phone and a linked
+  // computer's window read and write them there. The window's own routes, so the same switch (`404 spaces_off`), the
+  // person's bar and refusals; a write takes only the fields the person's own write sends. Switched off here, they are
+  // not there at all (hidden stays hidden): unknown routes, unlisted, nothing written.
+  { method: "GET", route: /^spaces$/, window: () => "/api/inbox/spaces", needs: "spaces" },
+  { method: "GET", route: /^spaces\/([^/]+)$/, window: (m) => `/api/inbox/spaces/${m[1]}`, needs: "spaces" },
+  { method: "POST", route: /^spaces$/, window: () => "/api/inbox/spaces", takes: ["title", "summary", "kind", "repo", "thread_id"], needs: "spaces" },
+  { method: "POST", route: /^spaces\/([^/]+)\/events$/, window: (m) => `/api/inbox/spaces/${m[1]}/events`, takes: ["event"], needs: "spaces" },
 ];
 
 /**
@@ -529,8 +545,11 @@ const DOOR_OWN_ROUTES = [
   { method: "POST", route: "update", grant: "machine", needs: "machine_update" },
 ] as const satisfies readonly { method: "GET" | "POST"; route: string; grant: "phone" | "machine"; needs?: DoorOwnNeeds }[];
 
-/** What an own route needs from this Inbox to be answered: linked machines, or Update from another machine. */
-type DoorOwnNeeds = "machines" | "machine_update";
+/**
+ * What a route needs from this Inbox to be answered: linked machines, Update from another machine, or a switch that is
+ * on here (`spaces`). Not met: the route is not there (unknown-route 404, not in `health.door.routes`).
+ */
+type DoorOwnNeeds = "machines" | "machine_update" | "spaces";
 type DoorOwnRoute = (typeof DOOR_OWN_ROUTES)[number];
 /** A linked machine's own routes by name (`POST link-back`). */
 type OwnName<R> = R extends { method: infer M extends string; route: infer P extends string } ? `${M} ${P}` : never;
@@ -547,16 +566,24 @@ const NOT_BY_RELAY = new Set(["pair", "events"]);
 
 /**
  * The window route a door request goes to, or null: the allowlist's first entry for its method and route, skipping a
- * linked machine's own entries for a phone.
+ * linked machine's own entries for a phone, and those that need what this Inbox does not have (`has`).
  */
-export function doorRouteOf(method: string, route: string, machine: boolean): { entry: (typeof ALLOWLIST)[number]; windowPath: string } | null {
+export function doorRouteOf(method: string, route: string, machine: boolean, has: (needs: DoorOwnNeeds) => boolean = () => true): { entry: (typeof ALLOWLIST)[number]; windowPath: string } | null {
   for (const entry of ALLOWLIST) {
     if (entry.method !== method) continue;
     if (entry.machineOnly && !machine) continue;
+    if (entry.needs && !has(entry.needs)) continue;
     const match = entry.route.exec(route);
     if (match) return { entry, windowPath: entry.window(match) };
   }
   return null;
+}
+
+/** The first body field a door route does not take (`only`, `takes`; never `idempotency_key` or its `note`), or null. */
+export function doorFieldOutside(entry: DoorRoute, fields: Record<string, unknown>): { field: string; taken: readonly string[] } | null {
+  const taken = entry.only ?? entry.takes;
+  const field = taken ? Object.keys(fields).find((name) => name !== "idempotency_key" && name !== entry.note && !taken.includes(name)) : undefined;
+  return field === undefined ? null : { field, taken: taken! };
 }
 
 /**
@@ -649,7 +676,10 @@ export function doorRouteTable(): readonly DoorRouteRow[] {
   return rows;
 }
 
-const OWN_NEEDS = new Map<string, DoorOwnNeeds>(DOOR_OWN_ROUTES.flatMap((own) => ("needs" in own ? [[`${own.method} ${own.route}`, own.needs] as const] : [])));
+const OWN_NEEDS = new Map<string, DoorOwnNeeds>([
+  ...DOOR_OWN_ROUTES.flatMap((own) => ("needs" in own ? [[`${own.method} ${own.route}`, own.needs] as const] : [])),
+  ...ALLOWLIST.flatMap((entry) => (entry.needs ? routeWords(entry.route.source).map((route) => [`${entry.method} ${route}`, entry.needs!] as const) : [])),
+]);
 
 /**
  * What a caller's token reaches (`health.door`): a phone's token the `phone` rows; a linked computer's every row.
@@ -677,10 +707,13 @@ export interface PairingAttempt {
    * `wrong_code`: six digits that did not match. `code_over_wifi`: digits
    * typed over the Wi-Fi, which pairs by the QR only. `old_code`: the secret
    * of an earlier code. `expired`: a phone came after the code closed.
-   * `redeemed`: the phone paired.
+   * `redeemed`: the phone paired. `refused`: the right code, but the relay would not take the phone (`reason`); the
+   * code stays open.
    */
-  result: "wrong_code" | "code_over_wifi" | "old_code" | "expired" | "redeemed";
+  result: "wrong_code" | "code_over_wifi" | "old_code" | "expired" | "redeemed" | "refused";
   at: string;
+  /** `refused`: why. */
+  reason?: InboxPairRefusal;
   /** `wrong_code`: tries left on this code. */
   tries_left?: number;
   /** `redeemed`: the phone's name. */
@@ -689,6 +722,18 @@ export interface PairingAttempt {
 
 /** How long one read of Pair a phone's checks answers again: the flow asks on open, on Check again and after each switch. */
 export const PAIRING_CHECKS_FRESH_MS = 3_000;
+
+/**
+ * Why the relay would not take a phone at pairing, in a mailbox tied to a Plannotator account (inbox-relay.ts
+ * `admit`), and what the phone is told. The code stays open: the phone fixes it and pairs again with the same code.
+ */
+export type InboxPairRefusal = "account_required" | "account_expired" | "wrong_account" | "relay_unreachable";
+export const PAIR_REFUSALS: Record<InboxPairRefusal, { status: number; error: string }> = {
+  account_required: { status: 401, error: "Sign in on this phone first, then pair again." },
+  account_expired: { status: 401, error: "Sign in on this phone again, then pair again." },
+  wrong_account: { status: 403, error: "This phone is signed in to a different Plannotator account than this computer. Sign in to the same account, then pair again." },
+  relay_unreachable: { status: 503, error: "Couldn't reach Plannotator's servers. Try again." },
+};
 
 /** The most attempts one offer keeps (a phone retrying in a loop must not grow it without end). */
 const PAIRING_ATTEMPTS_KEPT = 20;
@@ -699,6 +744,8 @@ interface Offer {
   expiresAt: number;
   wrong: number;
   redeemed: boolean;
+  /** A phone with the right code is being taken now (the relay asked first): a second one waits, so one code never pairs two. */
+  pending?: boolean;
   attempts: PairingAttempt[];
 }
 
@@ -743,7 +790,12 @@ export interface InboxDevicesContext {
   probes?: Partial<PairingProbes>;
   /** The relay (packages/server/inbox-relay.ts): told of each pairing, whose answer carries the mailbox, and of each removal. */
   relay?: {
-    paired: (device: InboxDevice) => Promise<{ url: string; mailbox_id: string } | null>;
+    /** `accountToken`: the phone's relay pass from pairing (`account_token`). `refused`: the relay would not take the phone. */
+    paired: (device: InboxDevice, accountToken?: string | null) => Promise<{ url: string; mailbox_id: string } | { refused: InboxPairRefusal } | null>;
+    /** Before a phone is added: a mailbox tied to an account takes it first (or refuses it); `later`: add it, then `paired`. */
+    admit?: (candidate: Pick<InboxDevice, "id" | "platform">, secret: string, accountToken: string | null) => Promise<"later" | { url: string; mailbox_id: string } | { refused: InboxPairRefusal }>;
+    /** A phone `admit` registered was added: the socket carries it. */
+    carry?: () => void;
     revoked: (device: InboxDevice) => void;
   };
   /** Phones on (PLANNOTATOR_INBOX_PHONES): the whole phone surface. Off: the door serves linked machines only. Default true. */
@@ -767,6 +819,8 @@ export interface InboxDevicesContext {
   };
   /** A linked machine's Update (inbox-updates.ts). */
   machineUpdate?: { read: () => unknown; start: () => Promise<{ outcome: string }> };
+  /** Whether the experimental switch `spaces` is on here: off, its door routes are not there. */
+  spacesOn?: () => boolean;
   /** Tests: the door's look-again clock (`INBOX_DOOR_REPUBLISH`). Default: unref'd timers. */
   doorTimers?: InboxDoorTimers;
   /** The door was published again by itself (Tailscale came back, or its mapping was lost): the windows hear it. */
@@ -831,28 +885,6 @@ export const INTRODUCTION_OFFER_MS = 2 * 60_000;
 export const INTRODUCED_DEVICE_MS = 2 * 60_000;
 /** The door routes a provisional device reaches: the ordinary link's health read, the link-back that completes it, and its own unlink. */
 const INTRODUCED_ROUTES = new Set(["GET health", "POST link-back", "POST unlink"]);
-
-/**
- * The computer's name as a phone and a linked machine show it: PLANNOTATOR_MACHINE_NAME when set (a headless box
- * whose host name says nothing, two Inboxes on one computer in a test), else macOS's ComputerName, else the host
- * name's first label.
- */
-function computerName(): string {
-  // Control characters stripped: the name is echoed by another machine's CLI and must never carry a terminal escape.
-  const named = process.env.PLANNOTATOR_MACHINE_NAME?.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim();
-  if (named) return named.slice(0, 64);
-  if (process.platform === "darwin") {
-    try {
-      // windows-hide-guard: macOS only (scutil).
-      const out = spawnSync("scutil", ["--get", "ComputerName"], { encoding: "utf8", timeout: 2000, env: childEnv() });
-      const name = out.status === 0 ? out.stdout.trim() : "";
-      if (name) return name;
-    } catch {
-      // Fall through.
-    }
-  }
-  return hostname().split(".")[0] || "Computer";
-}
 
 function sameSecret(a: string, b: string): boolean {
   const left = Buffer.from(a);
@@ -1196,6 +1228,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
     const platform = checkInboxThreadName(body.platform);
     if (!platform.ok) throw new InboxError("validation_error", `platform: ${platform.message}`, { field: "platform" });
     const secret = typeof body.secret === "string" && body.secret ? body.secret : null;
+    const accountToken = typeof body.account_token === "string" && body.account_token && body.account_token.length <= 8192 ? body.account_token : null;
     const code = typeof body.code === "string" && body.code ? body.code : null;
     if (platform.name === MACHINE_PLATFORM) {
       // Machines link over the tailnet only: never by a code, or at all, over the Wi-Fi.
@@ -1225,14 +1258,48 @@ export function createInboxDevices(context: InboxDevicesContext) {
       if (triesLeft === 0) offer = null;
       return refuse(401, "pairing_code_wrong", "That code is not the one on your computer.", { tries_left: triesLeft });
     }
-    offer = null;
+    if (open.pending) return refuse(409, "pairing_busy", "Another phone is pairing with this code right now. Try again in a moment.");
+    const id = inboxId("dev");
+    // A mailbox tied to a Plannotator account takes the phone first, with the phone's own pass (`account_token`, used
+    // once and not kept): the phone is added here only once the relay took it. Meanwhile the code is held, not used up.
+    let ahead: Awaited<ReturnType<NonNullable<NonNullable<InboxDevicesContext["relay"]>["admit"]>>> = "later";
+    if (context.relay?.admit) {
+      open.pending = true;
+      try {
+        ahead = await context.relay.admit({ id, platform: platform.name }, open.secret, accountToken);
+      } finally {
+        open.pending = false;
+      }
+    }
+    if (typeof ahead === "object" && "refused" in ahead) return pairRefused(open, via, byName.name, ahead.refused);
+    if (offer === open) offer = null;
     open.redeemed = true;
     attempt(open, { via, result: "redeemed", device: byName.name });
     const token = `tok_${randomBytes(32).toString("base64url")}`;
-    const device = devices.add({ id: inboxId("dev"), name: byName.name, platform: platform.name, token, secret: open.secret, at: now().toISOString() });
-    // The relay (section 4): the mailbox, made at the first pairing, and this phone registered there; null when it cannot be reached.
-    const relay = (await context.relay?.paired(device)) ?? null;
+    const device = devices.add({ id, name: byName.name, platform: platform.name, token, secret: open.secret, at: now().toISOString() });
+    // The relay (section 4): the mailbox, made at the first pairing, and this phone registered there; null when it
+    // cannot be reached. Taken already by `admit`: the socket carries it now.
+    let relay: { url: string; mailbox_id: string } | { refused: InboxPairRefusal } | null;
+    if (ahead === "later") relay = (await context.relay?.paired(device, accountToken)) ?? null;
+    else {
+      context.relay?.carry?.();
+      relay = ahead;
+    }
+    if (relay && "refused" in relay) {
+      // An untied mailbox here that the relay still ties (a sign-out it never heard): undone, and the code reopened.
+      revoke(device);
+      open.redeemed = false;
+      if (offer === null && open.expiresAt > now().getTime()) offer = open;
+      return pairRefused(open, via, byName.name, relay.refused);
+    }
     return json({ device: publicDevice(device), token, secret: open.secret, computer: computer(), addresses: addresses(), relay }, 201);
+  };
+
+  /** The relay would not take the phone: the phone is told why, the window sees it among the attempts, and the code stays open. */
+  const pairRefused = (open: Offer, via: PairingVia, name: string, reason: InboxPairRefusal): Response => {
+    attempt(open, { via, result: "refused", reason, device: name });
+    const { status, error } = PAIR_REFUSALS[reason];
+    return refuse(status, reason, error);
   };
 
   // ── The door (contract section 2) ──
@@ -1327,8 +1394,8 @@ export function createInboxDevices(context: InboxDevicesContext) {
     for (const refused of entry.refuse ?? []) {
       if (fields[refused.field] !== undefined) throw new InboxError("validation_error", refused.message, { field: refused.field });
     }
-    const outside = entry.only ? Object.keys(fields).find((field) => field !== "idempotency_key" && field !== entry.note && !entry.only!.includes(field)) : undefined;
-    if (outside !== undefined) throw new InboxError("validation_error", `${outside}: not taken here; only ${entry.only!.join(", ")}.`, { field: outside });
+    const outside = doorFieldOutside(entry, fields);
+    if (outside) throw new InboxError("validation_error", `${outside.field}: not taken here; only ${outside.taken.join(", ")}.`, { field: outside.field });
     const missing = entry.requires?.find((field) => !(field in fields));
     if (missing !== undefined) throw new InboxError("validation_error", `${missing}: required here.`, { field: missing });
     // The caller's note goes no further than here: the window route gets the write alone.
@@ -1351,7 +1418,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
   /**
    * One command under its key: a replay answers the recorded status and body
    * (`finish` settles a raw body first); otherwise `apply` runs once, and an
-   * answer under 500 is recorded. Replays match on method and door path, never
+   * answer under 500 is recorded, except a 429 (`space_busy`), which asks for the same write again. Replays match on method and door path, never
    * on the query or the body. A route that carries draft text (`carries`) is
    * never recorded, on disk or in memory, whatever it answered; one whose
    * answer can hold a canvas (`logs: "rev"`) is recorded with only its rev.
@@ -1382,7 +1449,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
     if (late) return finish(json(late.body, late.status));
     const run = (async () => {
       const result = await apply();
-      if (carries !== "draft" && result.record && result.status !== undefined && result.status < 500) {
+      if (carries !== "draft" && result.record && result.status !== undefined && result.status < 500 && result.status !== 429) {
         let parsed: unknown = null;
         try {
           parsed = JSON.parse(result.answer ?? "");
@@ -1418,8 +1485,9 @@ export function createInboxDevices(context: InboxDevicesContext) {
     return refuse(500, "internal_error", "Internal error.");
   };
 
-  /** Whether this Inbox answers an own route that needs something: linked machines, or Update from another machine. */
-  const hasOwn = (needs: DoorOwnNeeds): boolean => (needs === "machines" ? (context.machines?.() ?? null) !== null : context.machineUpdate !== undefined);
+  /** Whether this Inbox answers a route that needs something: linked machines, Update from another machine, spaces on. */
+  const hasOwn = (needs: DoorOwnNeeds): boolean =>
+    needs === "machines" ? (context.machines?.() ?? null) !== null : needs === "spaces" ? context.spacesOn?.() === true : context.machineUpdate !== undefined;
 
   /** A far tag's write from a linked machine (inbox-far-tags.ts): the machine its token belongs to, and its answer or refusal. */
   const farTagWrite = async (device: InboxDevice, body: () => Promise<Record<string, unknown>>, run: (machine: string, body: Record<string, unknown>) => unknown): Promise<Response> => {
@@ -1501,7 +1569,7 @@ export function createInboxDevices(context: InboxDevicesContext) {
       const own = DOOR_OWN_ROUTES.find((row) => row.grant === "machine" && `${row.method} ${row.route}` === name);
       if (own && (!("needs" in own) || hasOwn(own.needs))) return await machineOwn[name as MachineOwnName](req, url, device, here);
     }
-    const door = doorRouteOf(req.method, route, device.platform === MACHINE_PLATFORM);
+    const door = doorRouteOf(req.method, route, device.platform === MACHINE_PLATFORM, hasOwn);
     if (door) {
       const { entry, windowPath } = door;
       if (req.method === "POST") return await command(req, device, url, windowPath, entry);
@@ -2310,7 +2378,10 @@ export function createInboxDevices(context: InboxDevicesContext) {
       devices.setCarriage(device.id, false, at);
       return { device: devices.get(device.id) ?? device, token, secret };
     },
-    relay: async (device: InboxDevice): Promise<{ url: string; mailbox_id: string } | null> => (await context.relay?.paired(device)) ?? null,
+    relay: async (device: InboxDevice): Promise<{ url: string; mailbox_id: string } | null> => {
+      const relay = (await context.relay?.paired(device)) ?? null;
+      return relay && "refused" in relay ? null : relay;
+    },
     byToken: (token: string): InboxDevice | null => {
       const device = devices.byToken(token);
       return device?.platform === AGENT_PLATFORM ? device : null;
@@ -2332,5 +2403,11 @@ export function createInboxDevices(context: InboxDevicesContext) {
     },
   };
 
-  return { door, asDevice, doorReach, windowRoute, startTailnet, stopTailnet, startLan: lan.start, stopLan: lan.stop, devices, machineDoor, agentDevices };
+  /** A device the relay dropped for good (inbox-relay.ts): removed here as Remove does, its streams ended. */
+  const dropDevice = (id: string) => {
+    const device = devices.get(id);
+    if (device && device.revoked_at === null && device.platform !== MACHINE_PLATFORM) revoke(device);
+  };
+
+  return { door, asDevice, doorReach, windowRoute, startTailnet, stopTailnet, startLan: lan.start, stopLan: lan.stop, devices, machineDoor, agentDevices, dropDevice };
 }

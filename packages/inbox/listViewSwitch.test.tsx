@@ -34,6 +34,7 @@ const { SidebarProvider } = (hasDom ? await import('./shell/sidebar') : {}) as t
 const { PEEK_OPEN_MS, PEEK_CLOSE_MS, useViewPeek } = await import('./components/useViewPeek');
 const { listGroups } = await import('./held');
 const { LIST_FILTER_COOKIE, resetListFilterForTests } = await import('./listFilter');
+const { LIFECYCLE_TAB_COOKIE } = await import('./lifecycleView');
 const { resetRecentViewForTests } = await import('./listRecentView');
 const { resetSentViewForTests } = await import('./listSentView');
 const { resetActedHereForTests } = await import('./listFilterRecent');
@@ -105,6 +106,7 @@ function freshPage() {
 beforeEach(() => {
   setSystemTime(NOW);
   stored.clear();
+  stored.set(LIFECYCLE_TAB_COOKIE, 'all'); // the state tabs (lifecycleView.ts): these rows have nothing waiting on the person, so Needs you would hide them
   setStorageBackend({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v), removeItem: (k) => void stored.delete(k) });
   freshPage();
   latest = LIST;

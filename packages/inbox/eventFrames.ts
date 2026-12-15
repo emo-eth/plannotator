@@ -6,13 +6,16 @@ import { parseRestartAgents } from './restartAgents';
 import { readHello, type RestartHello } from './sessionAdopt';
 import { scheduledFrame, scheduledMachineFrame } from './scheduled/store';
 import { readRunStateFrame, runEvents } from './data/runEvents';
+import { runStepsReconnected, takeRunStepsFrame } from './data/runSteps';
 import { observePinReceipts } from './outboxReceipt';
 import { shipEvents } from './data/shipEvents';
 import { coordinatorEvents } from './coordinator/coordinatorEvents';
+import { superCountsFrame } from './super/superStore';
 import { gridHeard } from './grid/gridOn';
 import { experimentalOfFrame } from './capabilities';
 import { settingsHeard } from './data/settingsTurn';
 import { learnWhatsNewSeen } from './whatsNewSeen';
+import { spacesHeard } from './spaces/spaceEvents';
 
 
 export interface MachineRecordFrame {
@@ -28,7 +31,7 @@ export interface InboxEventWindow {
   origin: string;
 }
 
-export const INBOX_EVENT_FRAMES = ['hello', 'record', 'status', 'reach', 'deliveries', 'drafts', 'ask', 'pins', 'pulls-hidden', 'priority', 'artifact-pins', 'tags', 'show', 'snoozes', 'thread-pulls', 'runs', 'ships', 'coordinators', 'rows', 'sound', 'sidebar', 'show-archived', 'agent-faces', 'reactions', 'capabilities', 'tailscale', 'machine', 'machines', 'cards', 'outbox', 'grid-seen', 'canvas', 'canvas-job', 'heartbeat'] as const;
+export const INBOX_EVENT_FRAMES = ['hello', 'record', 'status', 'reach', 'deliveries', 'drafts', 'ask', 'pins', 'pulls-hidden', 'priority', 'lifecycle', 'artifact-pins', 'tags', 'show', 'snoozes', 'thread-pulls', 'runs', 'run-steps', 'ships', 'coordinators', 'super-counts', 'rows', 'sound', 'sidebar', 'show-archived', 'agent-faces', 'reactions', 'capabilities', 'tailscale', 'machine', 'machines', 'cards', 'outbox', 'grid-seen', 'spaces', 'canvas', 'canvas-job', 'heartbeat'] as const;
 export type InboxEventFrameName = (typeof INBOX_EVENT_FRAMES)[number];
 export interface InboxEventFrame {
   name: InboxEventFrameName;
@@ -48,13 +51,15 @@ export interface InboxEventHandlers {
   /** Hidden PRs changed (the server's inbox-pull-hidden.ts): the list, Reviews and the board read again. */
   onPullsHidden?: () => void;
   onPriority?: () => void;
+  /** A thread's state mark changed (another window, the CLI, an agent): the list is read again. */
+  onLifecycle?: () => void;
   onArtifactPins?: () => void;
   onTags?: () => void;
   onCards?: () => void;
   /** A thread's steps changed, on this Inbox or a linked machine: only that thread's checklist reads them again. */
   onSteps?: (threadId: string) => void;
-  /** Show a thread, or (`page`, with no thread) a capability's page: `plannotator plans` shows the Plans page. */
-  onShow?: (threadId: string, windowId: string, page?: 'plans' | 'reviews') => void;
+  /** Show a thread, or (`page`, with no thread) a capability's page: `plannotator inbox --review` shows Reviews. */
+  onShow?: (threadId: string, windowId: string, page?: 'reviews') => void;
   onSnoozes?: () => void;
   onThreadPulls?: (threadIds: string[]) => void;
   onRows?: (rows: unknown, rev: unknown, last: { prev: unknown; by: unknown }) => void;
@@ -65,7 +70,7 @@ export interface InboxEventHandlers {
   onShowArchived?: (value: unknown) => void;
   onAgentFaces?: (data: unknown) => void;
   onReactions?: (reactions: unknown, rev: unknown) => void;
-  onCapabilities?: (capabilities: { board?: { on: boolean }; decision_mode?: { on: boolean }; steps?: { on: boolean }; float_drafts?: { on: boolean }; mark_read_warning?: { on: boolean }; split_view?: { on: boolean }; thread_ticks?: { on: boolean }; code_review?: { on: boolean }; full_inbox?: { on: boolean; chosen?: true }; system?: { on: boolean }; chapter_diagrams?: { on: boolean }; scheduled_threads?: { on: boolean }; plans?: { on: boolean }; experimental?: InboxExperimentalSettings; canvas?: { on: boolean } }) => void;
+  onCapabilities?: (capabilities: { board?: { on: boolean }; decision_mode?: { on: boolean }; steps?: { on: boolean }; float_drafts?: { on: boolean }; mark_read_warning?: { on: boolean }; split_view?: { on: boolean }; thread_ticks?: { on: boolean }; code_review?: { on: boolean }; full_inbox?: { on: boolean; chosen?: true }; system?: { on: boolean }; chapter_diagrams?: { on: boolean }; scheduled_threads?: { on: boolean }; experimental?: InboxExperimentalSettings; canvas?: { on: boolean } }) => void;
   onTailscale?: (tailscale: TailscaleSettings) => void;
   /** A thread's canvas changed (`canvas`), or the Inbox asks this window to draw for an agent (`canvas-job`): canvas/canvasApi.ts. */
   onCanvas?: (name: 'canvas' | 'canvas-job', data: string) => void;
@@ -82,8 +87,14 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
       return;
     case 'hello':
       observePinReceipts();
+      runStepsReconnected();
       handlers.onConnect?.(readHello(frame.data) ?? undefined);
       scheduledFrame('connect');
+      spacesHeard(null);
+      return;
+    // A local space took an event (spaces/spaceEvents.ts): an open space reads what it missed.
+    case 'spaces':
+      spacesHeard(frame.data);
       return;
     case 'reach':
       try {
@@ -130,6 +141,9 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
     case 'priority':
       handlers.onPriority?.();
       return;
+    case 'lifecycle':
+      handlers.onLifecycle?.();
+      return;
     // Grid's looks changed (a phone's, another window's, a linked computer's): the list's `grid_seen` is read again.
     case 'grid-seen':
       gridHeard('grid-seen');
@@ -146,13 +160,17 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
     case 'show':
       try {
         const data = JSON.parse(frame.data) as { thread_id?: unknown; window?: unknown; page?: unknown };
-        if ((data.page === 'plans' || data.page === 'reviews') && typeof data.window === 'string') handlers.onShow?.('', data.window, data.page);
+        if (data.page === 'reviews' && typeof data.window === 'string') handlers.onShow?.('', data.window, data.page);
         else if (typeof data.thread_id === 'string' && typeof data.window === 'string') handlers.onShow?.(data.thread_id, data.window);
       } catch {
       }
       return;
     case 'snoozes':
       handlers.onSnoozes?.();
+      return;
+    case 'run-steps':
+      // A launched agent's steps (data/runSteps.ts): the rolling lines under "<agent> is working".
+      takeRunStepsFrame(frame.data);
       return;
     case 'runs': {
       // A run card's state changed here: the run store reads those cards again (data/runEvents.ts).
@@ -167,6 +185,10 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
     case 'coordinators':
       // The `coordinator` switch's record changed: it is read again (coordinator/coordinatorStore.ts).
       coordinatorEvents.emit();
+      return;
+    case 'super-counts':
+      // Super threads' counts moved (sent only while that switch is on): merged into their store (super/superStore.ts).
+      superCountsFrame(frame.data);
       return;
     case 'thread-pulls':
       try {
@@ -222,7 +244,7 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
       return;
     case 'capabilities':
       try {
-        const data = JSON.parse(frame.data) as { board?: { on?: unknown }; decision_mode?: { on?: unknown }; steps?: { on?: unknown }; float_drafts?: { on?: unknown }; mark_read_warning?: { on?: unknown }; split_view?: { on?: unknown }; thread_ticks?: { on?: unknown }; code_review?: { on?: unknown }; full_inbox?: { on?: unknown; chosen?: unknown }; system?: { on?: unknown }; chapter_diagrams?: { on?: unknown }; scheduled_threads?: { on?: unknown }; plans?: { on?: unknown }; experimental?: unknown; canvas?: { on?: unknown } };
+        const data = JSON.parse(frame.data) as { board?: { on?: unknown }; decision_mode?: { on?: unknown }; steps?: { on?: unknown }; float_drafts?: { on?: unknown }; mark_read_warning?: { on?: unknown }; split_view?: { on?: unknown }; thread_ticks?: { on?: unknown }; code_review?: { on?: unknown }; full_inbox?: { on?: unknown; chosen?: unknown }; system?: { on?: unknown }; chapter_diagrams?: { on?: unknown }; scheduled_threads?: { on?: unknown }; experimental?: unknown; canvas?: { on?: unknown } };
         // The `coordinator` switch rides in `experimental`: the settings take it, and the store reads (or not) from there.
         const experimental = experimentalOfFrame(data.experimental);
         settingsHeard(data && typeof data === 'object' ? Object.keys(data) : []);
@@ -240,7 +262,6 @@ export function dispatchInboxFrame(frame: InboxEventFrame, handlers: InboxEventH
           ...(typeof data.system?.on === 'boolean' ? { system: { on: data.system.on } } : {}),
           ...(typeof data.chapter_diagrams?.on === 'boolean' ? { chapter_diagrams: { on: data.chapter_diagrams.on } } : {}),
           ...(typeof data.scheduled_threads?.on === 'boolean' ? { scheduled_threads: { on: data.scheduled_threads.on } } : {}),
-          ...(typeof data.plans?.on === 'boolean' ? { plans: { on: data.plans.on } } : {}),
           ...(experimental ? { experimental } : {}),
           ...(typeof data.canvas?.on === 'boolean' ? { canvas: { on: data.canvas.on } } : {}),
         });

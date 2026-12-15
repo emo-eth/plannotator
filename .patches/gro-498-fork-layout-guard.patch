@@ -1,0 +1,373 @@
+diff --git a/package.json b/package.json
+index 681d0b2baea25d85e78902de651e03daa25b958e..9b342ec91827e7a98f18bf17c260c9ac6b38bbbb 100644
+--- a/package.json
++++ b/package.json
+@@ -49,6 +49,7 @@
+     "typecheck": "bash apps/pi-extension/vendor.sh && tsc --noEmit -p packages/diagrams/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.test.json && tsc --noEmit -p packages/system/tsconfig.json && tsc --noEmit -p packages/acp-client/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/portal/tsconfig.parts.json && tsc --noEmit -p packages/guide-viewer/tsconfig.json && tsc --noEmit -p apps/guides-show/tsconfig.json && tsc --noEmit -p apps/relay/tsconfig.json && tsc --noEmit -p apps/feedback-service/tsconfig.json && tsc --noEmit -p apps/telemetry/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.strict-consumer.json && tsc --noEmit -p apps/pi-extension/tsconfig.json && tsc --noEmit -p apps/hook/hooks/mod/tsconfig.json && tsc --noEmit -p apps/hook/tsconfig.server.json && tsc --noEmit -p packages/inbox/tsconfig.json && tsc --noEmit -p apps/inbox/tsconfig.json && tsc --noEmit -p packages/t3-code/tsconfig.json && tsc --noEmit -p apps/dsh-plugin/tsconfig.json && tsc --noEmit -p apps/cline-plugin/tsconfig.json && tsc --noEmit -p apps/openclaw-plugin/tsconfig.json",
+     "build:ui-css": "bun run --cwd packages/ui build:css",
+     "test:e2e:inbox": "playwright test -c tests/e2e/playwright.config.ts",
++    "test:e2e:layout": "playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts --project chromium",
+     "test:e2e:quarantine": "bun run scripts/e2e-quarantine.ts",
+     "e2e:slice": "bun run scripts/e2e-slice.ts",
+     "gen:diagram-skill": "bun scripts/sync-diagram-skill.ts",
+diff --git a/packages/inbox/components/ProjectMergeDialog.tsx b/packages/inbox/components/ProjectMergeDialog.tsx
+index 7aa4d47dc44891eb0581bbee0f16779f62237a6d..d2274b35a2977630a8f6f84a8aa3052faedcc072 100644
+--- a/packages/inbox/components/ProjectMergeDialog.tsx
++++ b/packages/inbox/components/ProjectMergeDialog.tsx
+@@ -94,7 +94,7 @@ export function ProjectMergeDialog(props: {
+             {heads.length === 0 ? 'No other project on this computer.' : 'Pick the project this one goes into.'}
+           </p>
+           {heads.length > 0 && (
+-            <div className="ib-notes" role="listbox" aria-label="Projects" data-project-merge-list="">
++            <div className="ib-notes ib-pmg-list" role="listbox" aria-label="Projects" data-project-merge-list="">
+               {heads.map((project) => (
+                 <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
+                   <Icon name="folder" size={15} />
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index cd287f1bcc54b405322c7c8e42d63b4e288adde3..71706d3d0795841cbae48cf73c7002a8af8e4dd8 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -13828,7 +13828,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
+ dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
+ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
+ .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
+-.ib-tmv-opt { display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
++/* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
++   name and path are cut (GRO-498). A row keeps its content's height; the list scrolls. */
++.ib-tmv-opt { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
+ .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
+ :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
+ .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+@@ -13839,6 +13841,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+   .ib-tmv-opt { min-height: 44px; }
+   .ib-tmv-acts .ib-btn { min-height: 44px; }
+ }
++
++/* Merge into (GRO-377): the picker scrolls inside the dialog, so the title and Cancel stay on screen with many
++   projects (GRO-498). Rows keep their height (`flex: none`) and a long name ends in an ellipsis. */
++.ib-pmg-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; }
++.pn-inbox .ib-pmg-list > .ib-btn { flex: none; justify-content: flex-start; max-width: 100%; }
++.ib-pmg-list > .ib-btn > .ib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
++@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
++  .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
++}
++
+ /* A file the agent asked to approve (AttachmentApproval.tsx): the tile's line says where it stands, the header has
+    the review's verdict control before ×, and a quiet Approved once it went. */
+ .pn-inbox .ib-kd.ib-apv[data-approval="waiting"] { color: var(--primary); }
+diff --git a/tests/e2e/inbox-fork-layout.spec.ts b/tests/e2e/inbox-fork-layout.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..abf338d3efd6185c1b2f511fea43d23464062222
+--- /dev/null
++++ b/tests/e2e/inbox-fork-layout.spec.ts
+@@ -0,0 +1,159 @@
++/**
++ * The fork's Inbox surfaces keep their layout with real-sized data (GRO-498), in a real browser against the compiled
++ * binary. One Inbox with 24 projects (long names, deep paths) and threads in Priority at each level. Each test opens
++ * one surface and checks its geometry with tests/e2e/layout-invariants.ts: no row squashed below its size, no text
++ * clipped or spilling out of its row, no two rows over each other, the list scrolls, and the dialog's buttons are on
++ * screen. At a desktop size (1440x900) and a phone (390x844).
++ *
++ *  - Move to project… (GRO-376): the bug this spec was written for. Its rows had `min-height: 36px` in a
++ *    `max-height` flex column, so the browser shrank all of them to 36px and cut each name and path in half.
++ *  - Merge into… (GRO-377): the picker of the other projects.
++ *  - Priority (GRO-244): the Priority group's rows with their level chips, and the row menu's levels.
++ *
++ * Build the binary first (see inbox.spec.ts), then
++ * `bunx playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts`.
++ * PNGs land in .local/proof/fork-layout/.
++ */
++import { expect, test, type Browser, type BrowserContext, type Page } from './inbox-test';
++import { spawnSync } from 'node:child_process';
++import { existsSync, mkdirSync } from 'node:fs';
++import { join, resolve } from 'node:path';
++import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
++import { NO_BROWSER } from '../helpers/no-browser';
++import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
++import { expectSoundLayout } from './layout-invariants';
++
++const repo = resolve(__dirname, '../..');
++const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/plannotator'));
++const proofDir = join(resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, '.local/proof')), 'fork-layout');
++
++/** 24 projects: short names, one 50-character name, and paths deep enough to need an ellipsis. */
++const PROJECTS = [
++  'saddle', 'vibe', 'tau-tardigrade', 'creatordex', 'nightwatch-desk', 'chezmoi', 'byline', 'plannotator-tui',
++  'compass', 'groundskeeper', 'prof', 'scene', 'hermes-bot-fleet', 'uptime', 'tuner', 'remuda',
++  'linear-in-pit', 'omp-inbox-wake', 'creatorscout', 'litescrape', 'stablesocial', 'smart-home-cli',
++  'a-project-with-a-name-long-enough-to-need-a-cut-x', 'zz-last',
++];
++
++const SIZES = [
++  { name: 'desktop', viewport: { width: 1440, height: 900 }, minRowHeight: 36 },
++  { name: 'phone', viewport: { width: 390, height: 844 }, minRowHeight: 44, isMobile: true, hasTouch: true },
++] as const;
++
++let world: { url: string; first: string; threads: string[] };
++
++test.beforeAll(async () => {
++  expect(existsSync(binary), `build the binary first: ${binary}`).toBe(true);
++  // Not emptied here: a failed test restarts the worker and runs beforeAll again, which would drop the earlier PNGs.
++  mkdirSync(proofDir, { recursive: true });
++  const root = inboxScratch('plannotator-inbox-fork-layout-e2e-');
++  const dataDir = join(root, 'data');
++  const env = { PATH: process.env.PATH ?? '', HOME: root, PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9', PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0' };
++  const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
++  expect(started.status, started.stderr).toBe(0);
++  rememberInboxOf(dataDir);
++  const agent = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
++  const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
++  const threads: string[] = [];
++  try {
++    for (const [i, name] of PROJECTS.entries()) {
++      const sent = await agent.send({
++        project_path: scratchProject(deep, name),
++        subject: `${name}: the release checklist is ready for review`,
++        thread: `t${i}`,
++        body: 'Nothing to answer.',
++        // Four threads in Priority, one at each level, so the row menu offers the levels.
++        ...(i < 4 ? { priority: i } : {}),
++      } as Parameters<SimAgent['send']>[0]);
++      threads.push(String(sent.thread_id));
++    }
++  } finally {
++    await agent.close().catch(() => {});
++  }
++  world = { url: new URL(started.stdout.trim()).origin, first: threads[0]!, threads };
++});
++
++test.afterAll(async () => {
++  await removeInboxScratch();
++});
++
++async function open(browser: Browser, size: (typeof SIZES)[number], hash = `#thread=${world.first}`): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
++  const { name: _, minRowHeight: __, ...options } = size;
++  const context = await browser.newContext({ ...options, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
++  const page = await context.newPage();
++  const errors: string[] = [];
++  page.on('pageerror', (error) => errors.push(error.message));
++  await page.goto(`${world.url}/${hash}`);
++  return { context, page, errors };
++}
++
++for (const size of SIZES) {
++  test(`${size.name}: Move to project… keeps every project row whole, and the list scrolls`, async ({ browser }) => {
++    const { context, page, errors } = await open(browser, size);
++    try {
++      await page.locator('[data-thread-more]').first().click();
++      await page.locator('[data-thread-menu]').getByRole('menuitem', { name: 'Move to project…' }).click();
++      const dialog = page.locator('dialog[data-dialog="thread-move"]');
++      await expect(dialog.locator('[data-thread-move-option]')).toHaveCount(PROJECTS.length - 1);
++      const layout = { rows: '[data-thread-move-option]', scroller: '[data-thread-move-list]', minRowHeight: size.minRowHeight, mustShow: ['h2', '[data-thread-move-filter]', '[data-thread-move-cancel]'], minRows: 20 };
++      await page.screenshot({ path: join(proofDir, `move-to-project-${size.name}.png`) });
++      await expectSoundLayout(dialog, layout, `Move to project (${size.name}, top)`);
++      // The end of the list, reached with the keys: the last row is whole and scrolled into view.
++      await page.keyboard.press('ArrowUp');
++      await expect(dialog.locator('[data-thread-move-option]').last()).toHaveAttribute('aria-selected', 'true');
++      await expect(dialog.locator('[data-thread-move-option]').last()).toBeInViewport({ ratio: 1 });
++      await expectSoundLayout(dialog, layout, `Move to project (${size.name}, end)`);
++      expect(errors).toEqual([]);
++    } finally {
++      await context.close();
++    }
++  });
++
++  test(`${size.name}: Merge into… keeps every project row whole, and Cancel on screen`, async ({ browser }) => {
++    const { context, page, errors } = await open(browser, size, '');
++    try {
++      const project = page.locator('.ib-projrow', { has: page.locator('.ib-name', { hasText: /^saddle$/ }) });
++      // A phone shows the projects in the navigation sheet, with ⋯ always shown.
++      if (size.name === 'phone') await page.locator('[data-sidebar="trigger"]').first().click();
++      else await project.hover();
++      await project.locator('.ib-pmore').click();
++      await page.locator('[data-project-action="merge"]').click();
++      const dialog = page.locator('[data-dialog="project-merge"]');
++      await expect(dialog.locator('[data-project-merge]')).toHaveCount(PROJECTS.length - 1);
++      const layout = { rows: '[data-project-merge]', scroller: '[data-project-merge-list]', minRowHeight: size.name === 'phone' ? 44 : 32, mustShow: ['h2', '[data-project-merge-cancel]'], minRows: 20 };
++      await page.screenshot({ path: join(proofDir, `merge-into-${size.name}.png`) });
++      await expectSoundLayout(dialog, layout, `Merge into (${size.name})`);
++      expect(errors).toEqual([]);
++    } finally {
++      await context.close();
++    }
++  });
++}
++
++test('desktop: the Priority group keeps its rows whole, each with its level chip', async ({ browser }) => {
++  const { context, page, errors } = await open(browser, SIZES[0]);
++  try {
++    const group = page.locator('.ib-lbody .ib-group[data-section-id="priority"]');
++    await expect(group.locator('[data-thread-id] [data-priority-level]')).toHaveCount(4);
++    await expectSoundLayout(group, { rows: '[data-thread-id]', minRowHeight: 30, minRows: 4 }, 'Priority group rows');
++    expect(errors).toEqual([]);
++  } finally {
++    await context.close();
++  }
++});
++
++test('desktop: the Priority level menu keeps its items whole', async ({ browser }) => {
++  const { context, page, errors } = await open(browser, SIZES[0]);
++  try {
++    const row = page.locator(`.ib-lbody [data-thread-id="${world.first}"]`);
++    await row.click({ button: 'right' });
++    const menu = page.locator('[data-row-menu]');
++    await menu.locator('[data-priority-level-item]').click();
++    await expect(menu.locator('[data-priority-level-choice]')).toHaveCount(4);
++    await page.screenshot({ path: join(proofDir, 'priority-level-menu.png') });
++    await expectSoundLayout(menu, { rows: '.ib-pmi', minRowHeight: 30, minRows: 5 }, 'Priority level menu');
++    expect(errors).toEqual([]);
++  } finally {
++    await context.close();
++  }
++});
+diff --git a/tests/e2e/layout-invariants.ts b/tests/e2e/layout-invariants.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..80e6089d6c1b42e2b051cd35a95dee2c39f8ebe1
+--- /dev/null
++++ b/tests/e2e/layout-invariants.ts
+@@ -0,0 +1,113 @@
++/**
++ * Layout invariants, measured in a real browser (GRO-498). happy-dom computes no layout, so a DOM test cannot see a
++ * row squashed by its flex container, text clipped by `overflow: hidden`, or two rows drawn over each other. These
++ * checks read the boxes the browser laid out (`getBoundingClientRect`, `scrollHeight`) and name every break they find.
++ *
++ * For a list of rows (a dialog's options, a menu's items, the Inbox list's rows), `layoutProblems(scope, { rows })`
++ * reports:
++ *  - clipped: an element that clips (`overflow` other than visible) whose content is taller than its box, or wider
++ *    than its box without `text-overflow: ellipsis` (an ellipsis is a cut on purpose; a cut line of text is not);
++ *  - spill: a descendant drawn outside its row (the row is too small for what it holds);
++ *  - short: a row lower than `minRowHeight` (a squashed touch target);
++ *  - overlap: two rows whose boxes cross;
++ *  - offscreen: the scope, or a `mustShow` element, not wholly inside the viewport;
++ *  - unscrollable: rows taller than the `scroller` box, and the box does not scroll.
++ *
++ * `expectSoundLayout(scope, options)` fails with that list. The bug it was written for: the Move to project dialog's
++ * rows had `min-height: 36px` in a `max-height` flex column, so the browser shrank each row to 36px and cut its name
++ * and path in half. Geometry, not pixels: no screenshot baseline, the same answer on every machine and font hinting.
++ */
++import { expect, type Locator } from '@playwright/test';
++
++export interface LayoutOptions {
++  /** The rows, a selector inside the scope. */
++  rows: string;
++  /** The rows' scroll box, a selector inside the scope: when given, rows taller than it must make it scroll. */
++  scroller?: string;
++  /** The least height a row may have, in CSS px. Default 0 (any). */
++  minRowHeight?: number;
++  /** Elements, selectors inside the scope, that must be wholly on screen (the dialog's buttons). */
++  mustShow?: string[];
++  /** At least this many rows, so a check never passes on an empty list. Default 1. */
++  minRows?: number;
++}
++
++/** Each break in the scope's layout, as a sentence naming the element and the sizes. Empty when sound. */
++export async function layoutProblems(scope: Locator, options: LayoutOptions): Promise<string[]> {
++  return scope.evaluate((root, opts) => {
++    const out: string[] = [];
++    const slack = 1;
++    const name = (el: Element) => {
++      const cls = typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : '';
++      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
++      return `<${el.tagName.toLowerCase()}${cls}>${text ? ` "${text}"` : ''}`;
++    };
++    const px = (n: number) => Math.round(n * 10) / 10;
++    const view = { w: document.documentElement.clientWidth, h: document.documentElement.clientHeight };
++    const onScreen = (el: Element, what: string) => {
++      const r = el.getBoundingClientRect();
++      if (r.width === 0 && r.height === 0) return out.push(`offscreen: ${what} ${name(el)} has no box`);
++      if (r.left < -slack || r.top < -slack || r.right > view.w + slack || r.bottom > view.h + slack)
++        out.push(`offscreen: ${what} ${name(el)} at ${px(r.left)},${px(r.top)}-${px(r.right)},${px(r.bottom)} in a ${view.w}x${view.h} viewport`);
++    };
++    onScreen(root, 'scope');
++    for (const sel of opts.mustShow ?? []) {
++      const el = root.querySelector(sel);
++      if (!el) out.push(`offscreen: ${sel} is not in the scope`);
++      else onScreen(el, sel);
++    }
++
++    const rows = [...root.querySelectorAll(opts.rows)];
++    if (rows.length < (opts.minRows ?? 1)) out.push(`rows: ${rows.length} match ${opts.rows}, expected at least ${opts.minRows ?? 1}`);
++    const boxes = rows.map((row) => row.getBoundingClientRect());
++
++    rows.forEach((row, i) => {
++      const box = boxes[i]!;
++      if (box.height < (opts.minRowHeight ?? 0) - slack) out.push(`short: ${name(row)} is ${px(box.height)}px high, at least ${opts.minRowHeight} expected`);
++      for (const el of [row, ...row.querySelectorAll('*')]) {
++        const style = getComputedStyle(el);
++        if (style.display === 'none' || style.visibility === 'hidden') continue;
++        const html = el as HTMLElement;
++        const clipsY = style.overflowY !== 'visible';
++        const clipsX = style.overflowX !== 'visible';
++        if (clipsY && html.scrollHeight > html.clientHeight + slack)
++          out.push(`clipped: ${name(el)} shows ${html.clientHeight}px of ${html.scrollHeight}px high content`);
++        if (clipsX && style.textOverflow !== 'ellipsis' && html.scrollWidth > html.clientWidth + slack)
++          out.push(`clipped: ${name(el)} shows ${html.clientWidth}px of ${html.scrollWidth}px wide content, with no ellipsis`);
++        if (el === row) continue;
++        const r = el.getBoundingClientRect();
++        if (r.width === 0 || r.height === 0) continue;
++        if (r.top < box.top - slack || r.bottom > box.bottom + slack || r.left < box.left - slack || r.right > box.right + slack)
++          out.push(`spill: ${name(el)} (${px(r.top)}-${px(r.bottom)}, ${px(r.left)}-${px(r.right)}) is outside its row ${name(row)} (${px(box.top)}-${px(box.bottom)}, ${px(box.left)}-${px(box.right)})`);
++      }
++    });
++
++    for (let i = 0; i < boxes.length; i++)
++      for (let j = i + 1; j < boxes.length; j++) {
++        const a = boxes[i]!;
++        const b = boxes[j]!;
++        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
++        const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
++        if (w > slack && h > slack) out.push(`overlap: ${name(rows[i]!)} and ${name(rows[j]!)} cross by ${px(h)}px`);
++      }
++
++    const scroller = opts.scroller ? (root.querySelector(opts.scroller) as HTMLElement | null) : null;
++    if (opts.scroller && !scroller) out.push(`unscrollable: ${opts.scroller} is not in the scope`);
++    if (scroller && rows.length > 0) {
++      const top = Math.min(...boxes.map((b) => b.top));
++      const bottom = Math.max(...boxes.map((b) => b.bottom));
++      const tall = bottom - top > scroller.clientHeight + slack;
++      const scrolls = ['auto', 'scroll'].includes(getComputedStyle(scroller).overflowY) && scroller.scrollHeight > scroller.clientHeight;
++      if (tall && !scrolls)
++        out.push(`unscrollable: ${rows.length} rows span ${px(bottom - top)}px in ${name(scroller)} ${scroller.clientHeight}px high, which does not scroll`);
++    }
++    return out;
++  }, options);
++}
++
++/** Fails with every break `layoutProblems` finds; `what` names the surface in the message. */
++export async function expectSoundLayout(scope: Locator, options: LayoutOptions, what: string): Promise<void> {
++  await expect(scope).toBeVisible();
++  const problems = await layoutProblems(scope, options);
++  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
++}
+diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
+index ea033ffd7c71d3681a3f8774eb6e5c204f734b55..c98ac7e460f8e3fa43e1b525cab20458b1195672 100644
+--- a/tests/e2e/shard-times.json
++++ b/tests/e2e/shard-times.json
+@@ -102,6 +102,7 @@
+   "inbox-filter-section-fields.spec.ts": 9,
+   "inbox-first-run.spec.ts": 25,
+   "inbox-fit-counts.spec.ts": 65,
++  "inbox-fork-layout.spec.ts": 20,
+   "inbox-floating-comments.spec.ts": 22,
+   "inbox-full-view.spec.ts": 60,
+   "inbox-fullscreen-close.spec.ts": 10,
+diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
+index cc11b934f90a6910fb15bbaf884122f19e4563d4..bf2dd3b570fa54910ef7713e77f2b16214543ddf 100644
+--- a/tests/e2e/slice-rules.ts
++++ b/tests/e2e/slice-rules.ts
+@@ -295,6 +295,15 @@ export const SLICE_RULES: SliceRule[] = [
+     ],
+   },
+ 
++  {
++    // Fork (GRO-498): the layout invariants of the fork's dialogs and menus with 24 projects. Any change to the Inbox's
++    // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
++    name: 'Inbox: fork layout (dialogs, menus, CSS)',
++    paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
++    specs: ['inbox-fork-layout.spec.ts'],
++    smoke: ['inbox'],
++  },
++
+   // --- Shared UI: one smoke set per surface, also when a closer rule matched (a question card change still runs them) ---
+   { name: 'shared UI (every surface renders it)', paths: SHARED_UI_PATHS, smoke: ALL_APPS },
+ 

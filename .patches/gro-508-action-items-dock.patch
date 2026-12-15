@@ -1,0 +1,470 @@
+diff --git a/packages/inbox/actionItemsDock.test.tsx b/packages/inbox/actionItemsDock.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a31c8a4e0469a4d4f2879c56de4b8ca09fdd84e9
+--- /dev/null
++++ b/packages/inbox/actionItemsDock.test.tsx
+@@ -0,0 +1,148 @@
++import { afterEach, beforeEach, expect, test } from 'bun:test';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
++import type { InboxMessageWire, InboxProject, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
++import { expectFocusOn } from '../../tests/helpers/focus';
++
++const hasDom = typeof document !== 'undefined';
++const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
++
++const PROJECT: InboxProject = { id: 'prj_1', key: 'harbor-abcdef', name: 'harbor', root: '/work/harbor', created_at: '2026-11-27T16:00:00.000Z' };
++const AGENT = { kind: 'agent' as const, host: 'claude-code', session: 'ses_a', name: null };
++const FIRST = 'msg_01M4H6G73M9H3Z32T859E72DPY';
++const SECOND = 'msg_01M4H8QK2V7D9C1X5RZ3N0AB4T';
++
++const block = (prompt: string) => [':::question', prompt, '', '- [ ] Yes', '- [ ] No', ':::'].join('\n');
++
++function questionsOf(body: string, messageId: string): InboxQuestion[] {
++  return parseInboxQuestionBlocks(body).map((q) => ({
++    key: q.key, position: q.position, kind: q.kind, prompt: q.prompt, context: q.parsed.context, choices: q.parsed.choices, recommendation: null, suggested_text: null,
++    stopped: null, holds_up: [], asked_by_agent_id: 'ses_a', orphaned: false, state: 'open', answer: null, revision: 0, sent_revision: 0,
++    picked_by: null, picked_at: null, sent_reply_id: null, message_id: messageId, superseded_by: null,
++  }));
++}
++
++function thread(open = true): InboxThread {
++  const one = `Runner is up.\n\n${block('Keep the old Jenkins job for a week?')}`;
++  const two = `Docs are next.\n\n${block('Ship the docs today?')}\n\n${block('Tag a release after?')}`;
++  const base = { project_id: PROJECT.id, thread_id: FIRST, subject: null, resolved_at: null, idempotency_key: null };
++  const messages: InboxMessageWire[] = [
++    { ...base, id: FIRST, reply_to: null, author: AGENT, subject: 'Runner', body: open ? one : 'Runner is up.', created_at: '2026-11-27T17:00:00.000Z', questions: open ? questionsOf(one, FIRST) : [] },
++    { ...base, id: SECOND, reply_to: FIRST, author: AGENT, body: open ? two : 'Docs are next.', created_at: '2026-11-27T17:10:00.000Z', questions: open ? questionsOf(two, SECOND) : [] },
++  ];
++  return { thread_id: FIRST, project: PROJECT, subject: 'Runner', thread_name: null, resolved_at: null, messages };
++}
++
++let root: Root | null = null;
++let host: HTMLElement | null = null;
++let savedFetch: typeof fetch;
++let savedScroll: typeof Element.prototype.scrollIntoView;
++let scrolled: Element[] = [];
++/** The thread as the server holds it: a pick changes it, and the pane is drawn again from it. */
++let current: InboxThread | null = null;
++
++beforeEach(() => {
++  if (!hasDom) return;
++  savedFetch = globalThis.fetch;
++  savedScroll = Element.prototype.scrollIntoView;
++  scrolled = [];
++  Element.prototype.scrollIntoView = function (this: Element) {
++    scrolled.push(this);
++  };
++  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
++    const path = String(input);
++    if (init?.method === 'POST') {
++      // The server's pick: the question is saved as picked, and the message's questions come back.
++      const id = /messages\/([^/]+)\/picks$/.exec(path)?.[1];
++      if (!id || !current) return Response.json({ questions: [] });
++      const [pick] = (JSON.parse(String(init.body)) as { questions: { key: string; answer: InboxQuestion['answer'] }[] }).questions;
++      current = { ...current, messages: current.messages.map((m) => (m.id === id ? { ...m, questions: m.questions!.map((q) => (q.key === pick!.key ? { ...q, state: 'picked', answer: pick!.answer, revision: q.revision + 1 } : q)) } : m)) };
++      return Response.json({ questions: current.messages.find((m) => m.id === id)!.questions });
++    }
++    if (path.includes('/attachments')) return Response.json({ serverSession: 's', attachments: [], annotations: [] });
++    if (path.includes('/sessions')) return Response.json({ home: null, project: PROJECT, sessions: [] });
++    return Response.json({});
++  }) as typeof fetch;
++});
++
++afterEach(() => {
++  if (!hasDom) return;
++  act(() => root?.unmount());
++  host?.remove();
++  root = null;
++  host = null;
++  current = null;
++  globalThis.fetch = savedFetch;
++  Element.prototype.scrollIntoView = savedScroll;
++});
++
++const settle = () =>
++  act(async () => {
++    await new Promise((resolve) => setTimeout(resolve, 0));
++  });
++
++const pane = (data: InboxThread) => (
++  <div className="pn-inbox">
++    <ThreadPane thread={data} sent={null} onQuestions={() => root!.render(pane(current!))} onChanged={async () => {}} onClose={() => {}} file={null} onOpenFile={() => {}} onOpenGuide={() => {}} />
++  </div>
++);
++
++async function render(data: InboxThread) {
++  current = data;
++  host = document.createElement('div');
++  document.body.appendChild(host);
++  act(() => {
++    root = createRoot(host!);
++    root.render(pane(data));
++  });
++  await settle();
++}
++
++const dockRows = () => [...host!.querySelectorAll<HTMLElement>('[data-action-items-dock] [data-action-item]')];
++
++test.skipIf(!hasDom)('no open question: no dock', async () => {
++  await render(thread(false));
++  expect(host!.querySelector('[data-action-items-dock]')).toBeNull();
++});
++
++test.skipIf(!hasDom)('lists every open question across messages, oldest first, and a pick takes its row away', async () => {
++  const data = thread();
++  await render(data);
++  expect(dockRows().map((r) => r.textContent?.replace('Jump', '').trim())).toEqual(['Keep the old Jenkins job for a week?', 'Ship the docs today?', 'Tag a release after?']);
++  expect(host!.querySelector('[data-action-items-dock] h3')?.textContent).toContain('3');
++
++  // Answer the first question on its card: its row leaves at once.
++  const key = data.messages[0]!.questions![0]!.key;
++  const card = host!.querySelector(`[data-message-id="${FIRST}"] [data-question-key="${key}"]`)!;
++  await choose(card);
++  await settle();
++  expect(dockRows().map((r) => r.dataset.actionItem)).toEqual(data.messages[1]!.questions!.map((q) => `${SECOND}/${q.key}`));
++
++  // Answer the other two: the dock goes.
++  for (const q of data.messages[1]!.questions!) {
++    const c = host!.querySelector(`[data-message-id="${SECOND}"] [data-question-key="${q.key}"]`)!;
++    await choose(c);
++    await settle();
++  }
++  expect(host!.querySelector('[data-action-items-dock]')).toBeNull();
++});
++
++test.skipIf(!hasDom)('Jump scrolls to the question card in its message and rings it', async () => {
++  const data = thread();
++  await render(data);
++  const target = data.messages[1]!.questions![1]!;
++  const row = host!.querySelector(`[data-action-item="${SECOND}/${target.key}"]`)!;
++  await act(async () => row.querySelector<HTMLButtonElement>('[data-action-item-jump]')!.click());
++  await settle();
++  const card = host!.querySelector<HTMLElement>(`[data-message-id="${SECOND}"] [data-question-key="${target.key}"]`)!;
++  expect(scrolled).toContain(card);
++  expect(card.classList.contains('ib-q-target')).toBe(true);
++  expectFocusOn(card, 'the jumped-to question card');
++});
++
++/** Picks the card's first choice by clicking its row text, as a person does. */
++async function choose(card: Element) {
++  const row = card.querySelector('label')!.querySelector('span')!;
++  await act(async () => row.click());
++}
+diff --git a/packages/inbox/components/ActionItemsDock.tsx b/packages/inbox/components/ActionItemsDock.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8f0a0c608eaf73dafd8ab2206250a5bc8ebc9e5
+--- /dev/null
++++ b/packages/inbox/components/ActionItemsDock.tsx
+@@ -0,0 +1,46 @@
++import { useId } from 'react';
++import { formatCount } from '../format';
++import { Icon } from '../icons';
++import type { OpenQuestion } from '../openQuestions';
++
++/** The questions the dock lists: open and not yet picked. A pick (saved or still saving) answers it, so it leaves. */
++export function dockQuestions(questions: readonly OpenQuestion[]): OpenQuestion[] {
++  return questions.filter((q) => !q.picked);
++}
++
++export interface ActionItemsDockProps {
++  /** The thread's open questions in thread order (`threadOpenQuestions`). */
++  questions: readonly OpenQuestion[];
++  /** Takes the person to the question's card in its message, and rings it. */
++  onJump: (question: OpenQuestion) => void;
++}
++
++/**
++ * Open action items (GRO-508): every unanswered `:::question` of the thread, oldest first, in a short list above
++ * the composer. Each row names the prompt and jumps to its card. No open question: nothing is drawn.
++ */
++export function ActionItemsDock({ questions, onJump }: ActionItemsDockProps) {
++  const headingId = useId();
++  const open = dockQuestions(questions);
++  if (open.length === 0) return null;
++  return (
++    <section className="ib-aidock" aria-labelledby={headingId} data-action-items-dock="">
++      <h3 className="ib-aidock-h" id={headingId}>
++        Open action items <span className="ib-aidock-n">{formatCount(open.length)}</span>
++      </h3>
++      <ul className="ib-aidock-list" data-action-items-list="">
++        {open.map((q) => (
++          <li key={q.id} className="ib-aidock-row" data-action-item={q.id}>
++            <span className="ib-aidock-p" title={q.prompt}>
++              {q.prompt}
++            </span>
++            <button type="button" className="ib-btn ib-ghost ib-aidock-jump" onClick={() => onJump(q)} aria-label={`Jump to: ${q.prompt}`} data-action-item-jump="">
++              Jump
++              <Icon name="arrowUp" size={13} />
++            </button>
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
+diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
+index 103ad89036c4fa9626173253a9e1d7ffa78a01a7..1bb4c7f70a9ac549d493b0a461dd8cac0ffda343 100644
+--- a/packages/inbox/components/Thread.tsx
++++ b/packages/inbox/components/Thread.tsx
+@@ -198,6 +198,7 @@ import { footAck } from '../thread/footAck';
+ import { useHoldPress } from '../holdPress';
+ import { threadChipName } from '../threadChip';
+ import { OpenQuestionsButton } from './OpenQuestions';
++import { ActionItemsDock } from './ActionItemsDock';
+ import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
+ import { useTextUnderFoot } from '../footLine';
+ import { usePhoneFootFit } from '../thread/phoneFootFit';
+@@ -5146,6 +5147,8 @@ export function ThreadPane({ coordinatorChat = false, runLead, coordinatorWorker
+         </div>
+       )}
+       <div className="ib-pfoot" hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
++        {/* Open action items (GRO-508): the thread's unanswered questions above the composer, each a jump to its card. */}
++        {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
+         {footNote}
+         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
+         <div role="status" id={noteId} data-asker-note="">
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index 8e39b1f3ad88031780dbc730abac6cdab198bba1..f96cc259282866da5f6cd520ed16e774b2b08194 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -13927,3 +13927,17 @@ html[data-desktop] .ib-brand .ib-brand-desk {
+   min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+   font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
+ }
++/* Open action items (GRO-508): the thread's unanswered questions above the composer. A bounded list that scrolls;
++   rows never shrink (`flex: none`, see GRO-498), a long prompt ends in an ellipsis. */
++.pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklch, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
++.pn-inbox .ib-aidock-h { flex: none; margin: 0; padding: 6px 10px 4px; font-size: var(--ib-fs-12, 12px); font-weight: 600; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
++.pn-inbox .ib-aidock-n { font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--primary) 14%, transparent); color: var(--primary); }
++.pn-inbox .ib-aidock-list { list-style: none; margin: 0; padding: 0 4px 4px; max-height: min(168px, 24vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
++.pn-inbox .ib-aidock-row { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 6px; border-radius: 7px; min-width: 0; }
++.pn-inbox .ib-aidock-row + .ib-aidock-row { border-top: 1px solid color-mix(in oklch, var(--border) 40%, transparent); }
++.pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
++.pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
++@media (pointer: coarse) {
++  .pn-inbox .ib-aidock-row { min-height: 44px; }
++  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 36px; }
++}
+diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
+index f599d96c826e6b0f92be4cd28f8a9a9fb56387b4..5b79d32d948f3a4aa7f77ae8eccd54400b6967b7 100644
+--- a/tests/dom-test-list.txt
++++ b/tests/dom-test-list.txt
+@@ -1298,3 +1298,4 @@ packages/ui/components/Viewer.commentWithin.test.tsx
+ packages/ui/components/CodeFilePopout.lineWidgets.test.tsx
+ packages/ui/components/html-viewer/HtmlViewer.markers.test.tsx
+ packages/inbox/runLineSteps.test.tsx
++packages/inbox/actionItemsDock.test.tsx
+diff --git a/tests/e2e/inbox-action-items-dock.spec.ts b/tests/e2e/inbox-action-items-dock.spec.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..439e9d7b480b7de72790fa6e2325369b6eb6fda0
+--- /dev/null
++++ b/tests/e2e/inbox-action-items-dock.spec.ts
+@@ -0,0 +1,169 @@
++/**
++ * The thread's Open action items dock (GRO-508), in a real browser against the compiled binary. Threads with 0, 1,
++ * 5 and 15 open `:::question` cards spread over several messages. Each test checks the dock's geometry with
++ * tests/e2e/layout-invariants.ts (rows whole, the list scrolls, nothing clipped) and that it stays above the
++ * composer's buttons, at a desktop size (1280x800) and a phone (390x844). Jump lands on the card and rings it; a pick
++ * takes the row away, and the last pick takes the dock away.
++ *
++ * Build the binary first (see inbox.spec.ts), then
++ * `bunx playwright test -c tests/e2e/playwright.config.ts inbox-action-items-dock.spec.ts --project chromium`.
++ * PNGs land in .local/proof/action-items-dock/.
++ */
++import { expect, test, type Browser, type BrowserContext, type Page } from './inbox-test';
++import { spawnSync } from 'node:child_process';
++import { existsSync, mkdirSync } from 'node:fs';
++import { join, resolve } from 'node:path';
++import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
++import { NO_BROWSER } from '../helpers/no-browser';
++import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
++import { expectSoundLayout } from './layout-invariants';
++
++const repo = resolve(__dirname, '../..');
++const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/plannotator'));
++const proofDir = join(resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, '.local/proof')), 'action-items-dock');
++
++const SIZES = [
++  { name: 'desktop', viewport: { width: 1280, height: 800 }, minRowHeight: 30 },
++  { name: 'phone', viewport: { width: 390, height: 844 }, minRowHeight: 44, isMobile: true, hasTouch: true },
++] as const;
++
++/** Open questions per thread; 15 come in three messages of five, so the dock gathers them across messages. */
++const COUNTS = [0, 1, 5, 15] as const;
++/** The jump test answers its questions, so each size gets its own thread of 5 (the layout tests keep theirs open). */
++const JUMP = { desktop: 'jump-desktop', phone: 'jump-phone' } as const;
++const PER_MESSAGE = 5;
++
++const prompt = (n: number) =>
++  n % 4 === 3
++    ? `Question ${n}: should the nightly release job keep publishing the long-lived preview builds to the staging bucket after the cutover?`
++    : `Question ${n}: ship it?`;
++const block = (n: number) => [':::question', prompt(n), '', '- [ ] Yes', '- [ ] No', ':::'].join('\n');
++
++let world: { url: string; threads: Record<string, string> };
++
++test.beforeAll(async () => {
++  expect(existsSync(binary), `build the binary first: ${binary}`).toBe(true);
++  mkdirSync(proofDir, { recursive: true });
++  const root = inboxScratch('plannotator-inbox-action-items-dock-e2e-');
++  const dataDir = join(root, 'data');
++  const env = { PATH: process.env.PATH ?? '', HOME: root, PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9', PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0' };
++  const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
++  expect(started.status, started.stderr).toBe(0);
++  rememberInboxOf(dataDir);
++  const agent = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
++  const project = scratchProject(join(root, 'code'), 'dock');
++  const threads: Record<string, string> = {};
++  try {
++    for (const [name, count] of [...COUNTS.map((c) => [String(c), c] as const), [JUMP.desktop, 5] as const, [JUMP.phone, 5] as const]) {
++      let n = 1;
++      // A message with nothing to answer first, so the dock lists the questions of later messages.
++      const sent = await agent.send({ project_path: project, subject: `${count} open questions`, thread: `q${name}`, body: Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of the context.`).join('\n\n') });
++      threads[name] = String(sent.thread_id);
++      while (n <= count) {
++        const blocks: string[] = [];
++        for (let i = 0; i < PER_MESSAGE && n <= count; i += 1, n += 1) blocks.push(block(n));
++        await agent.send({ project_path: project, thread: `q${name}`, body: `Some questions.\n\n${blocks.join('\n\n')}` });
++      }
++    }
++  } finally {
++    await agent.close().catch(() => {});
++  }
++  world = { url: new URL(started.stdout.trim()).origin, threads };
++});
++
++test.afterAll(async () => {
++  await removeInboxScratch();
++});
++
++async function open(browser: Browser, size: (typeof SIZES)[number], thread: string): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
++  const { name: _, minRowHeight: __, ...options } = size;
++  const context = await browser.newContext({ ...options, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
++  const page = await context.newPage();
++  const errors: string[] = [];
++  page.on('pageerror', (error) => errors.push(error.message));
++  await page.goto(`${world.url}/#thread=${world.threads[thread]}`);
++  await expect(page.locator('[data-reply-button]')).toBeVisible();
++  return { context, page, errors };
++}
++
++/**
++ * The dock sits wholly above the foot's buttons (no overlap with the composer), stays bounded (at most a third of
++ * the window, however many items), and the thread above it keeps at least a third of the window to read in.
++ */
++async function expectAboveComposer(page: Page) {
++  const dock = await page.locator('[data-action-items-dock]').boundingBox();
++  const buttons = await page.locator('[data-foot-buttons]').boundingBox();
++  const body = await page.locator('.ib-pbody').first().boundingBox();
++  const height = page.viewportSize()!.height;
++  expect(dock && buttons && body, 'dock, thread body and foot buttons drawn').toBeTruthy();
++  expect(dock!.y + dock!.height).toBeLessThanOrEqual(buttons!.y + 0.5);
++  expect(dock!.height, 'dock height').toBeLessThanOrEqual(height / 3);
++  expect(body!.height, 'thread body height').toBeGreaterThanOrEqual(height / 3);
++}
++
++for (const size of SIZES) {
++  test(`${size.name}: no open question, no dock`, async ({ browser }) => {
++    const { context, page, errors } = await open(browser, size, '0');
++    try {
++      await expect(page.locator('[data-action-items-dock]')).toHaveCount(0);
++      expect(errors).toEqual([]);
++    } finally {
++      await context.close();
++    }
++  });
++
++  for (const count of COUNTS.filter((c) => c > 0)) {
++    test(`${size.name}: ${count} open question${count === 1 ? '' : 's'} keep every row whole above the composer`, async ({ browser }) => {
++      const { context, page, errors } = await open(browser, size, String(count));
++      try {
++        const dock = page.locator('[data-action-items-dock]');
++        await expect(dock.locator('[data-action-item]')).toHaveCount(count);
++        await expect(dock.locator('h3')).toContainText(String(count));
++        await page.screenshot({ path: join(proofDir, `dock-${count}-${size.name}.png`) });
++        const layout = { rows: '[data-action-item]', scroller: '[data-action-items-list]', minRowHeight: size.minRowHeight, mustShow: ['h3'], minRows: count };
++        await expectSoundLayout(dock, layout, `Action items dock (${count}, ${size.name}, top)`);
++        await expectAboveComposer(page);
++        // The last row, scrolled to inside the list, is whole too.
++        await dock.locator('[data-action-item]').last().scrollIntoViewIfNeeded();
++        await expect(dock.locator('[data-action-item]').last()).toBeInViewport({ ratio: 1 });
++        await expectSoundLayout(dock, layout, `Action items dock (${count}, ${size.name}, end)`);
++        expect(errors).toEqual([]);
++      } finally {
++        await context.close();
++      }
++    });
++  }
++
++  test(`${size.name}: Jump lands on the card and rings it; picks take rows away, then the dock`, async ({ browser }) => {
++    const { context, page, errors } = await open(browser, size, JUMP[size.name]);
++    try {
++      const dock = page.locator('[data-action-items-dock]');
++      const rows = dock.locator('[data-action-item]');
++      await expect(rows).toHaveCount(5);
++      // Jump to the last question, out of view while the thread shows its top.
++      await page.locator('.ib-pbody').first().evaluate((body) => body.scrollTo({ top: 0 }));
++      const id = (await rows.last().getAttribute('data-action-item'))!;
++      const [messageId, key] = id.split('/');
++      const card = page.locator(`[data-message-id="${messageId}"] [data-question-key="${key}"]`);
++      await expect(card).not.toBeInViewport();
++      await rows.last().locator('[data-action-item-jump]').click();
++      await expect(card).toBeInViewport();
++      await expect(card).toHaveClass(/ib-q-target/);
++      await expect(card).toBeFocused();
++      await page.screenshot({ path: join(proofDir, `jump-${size.name}.png`) });
++
++      // Answer each question on its card: its row leaves; after the last one the dock is gone.
++      for (let left = 5; left > 0; left -= 1) {
++        const next = (await rows.first().getAttribute('data-action-item'))!;
++        const [m, k] = next.split('/');
++        await page.locator(`[data-message-id="${m}"] [data-question-key="${k}"] label`).first().click();
++        await expect(rows).toHaveCount(left - 1);
++        await expect(dock.locator(`[data-action-item="${next}"]`)).toHaveCount(0);
++      }
++      await expect(dock).toHaveCount(0);
++      expect(errors).toEqual([]);
++    } finally {
++      await context.close();
++    }
++  });
++}
+diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
+index c98ac7e460f8e3fa43e1b525cab20458b1195672..7561eb084f93fcd32e2be627936f1c8016c541d3 100644
+--- a/tests/e2e/shard-times.json
++++ b/tests/e2e/shard-times.json
+@@ -103,6 +103,7 @@
+   "inbox-first-run.spec.ts": 25,
+   "inbox-fit-counts.spec.ts": 65,
+   "inbox-fork-layout.spec.ts": 20,
++  "inbox-action-items-dock.spec.ts": 25,
+   "inbox-floating-comments.spec.ts": 22,
+   "inbox-full-view.spec.ts": 60,
+   "inbox-fullscreen-close.spec.ts": 10,
+diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
+index bf2dd3b570fa54910ef7713e77f2b16214543ddf..59a653961ba0c267216dbe8581b3c98a9e4356df 100644
+--- a/tests/e2e/slice-rules.ts
++++ b/tests/e2e/slice-rules.ts
+@@ -300,7 +300,7 @@ export const SLICE_RULES: SliceRule[] = [
+     // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
+     name: 'Inbox: fork layout (dialogs, menus, CSS)',
+     paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
+-    specs: ['inbox-fork-layout.spec.ts'],
++    specs: ['inbox-fork-layout.spec.ts', 'inbox-action-items-dock.spec.ts'],
+     smoke: ['inbox'],
+   },
+ 
+diff --git a/tests/inbox-size-ceilings.json b/tests/inbox-size-ceilings.json
+index d73119d0e494a883036c20a1252b512df9c4998a..12a23e1785d7766738ef14d7302aa1d03567cd68 100644
+--- a/tests/inbox-size-ceilings.json
++++ b/tests/inbox-size-ceilings.json
+@@ -1,6 +1,6 @@
+ {
+   "packages/inbox/App.tsx": 6111,
+-  "packages/inbox/components/Thread.tsx": 5468,
++  "packages/inbox/components/Thread.tsx": 5471,
+   "packages/inbox/components/AttachmentPane.tsx": 3063,
+   "packages/inbox/api.ts": 2091,
+   "packages/inbox/pulls/pullReviewKept.test.tsx": 2299,

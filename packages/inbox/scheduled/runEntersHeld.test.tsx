@@ -146,7 +146,7 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
   expect(placed(after(shown, [read, launched]), 'msg_launch')).toBeNull();
   // A row drawn above New keeps its place: New is a floor, never a demotion.
   const asks = running({ thread_id: 'msg_asks' });
-  expect(placed(after(shown, [read, asks]), 'msg_asks')).toBe('waiting');
+  expect(placed(after(shown, [read, asks]), 'msg_asks')).toBe('needs');
   // The thread the person has open never moves under them; it settles when it closes.
   const open = after(shown, [running()], { threadId: 'msg_nightly' });
   expect(placed(open)).toBe('quiet');

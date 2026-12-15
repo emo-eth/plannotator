@@ -315,7 +315,7 @@ describe('Mark all as read and the picks’ Mark read read each thread as it is 
   test('one write refused among three: its row is drawn as it was, and the toast counts only the questions really closed', async () => {
     const q = (open: number) => ({ questions: { ...NO_QUESTIONS, open }, section: 'waiting' as const });
     const rows = [full('a', q(1)), full('b', q(2)), full('c', q(1))];
-    const shown: InboxListSection[] = [{ id: 'waiting', label: 'Waiting on you', threads: rows }];
+    const shown: InboxListSection[] = [{ id: 'needs', label: 'Needs you', threads: rows }];
     const { state, bulk } = listHost(shown, rows);
     await withWrites(['b'], async (written) => {
       await bulk.markAllRead(rows);
@@ -328,7 +328,7 @@ describe('Mark all as read and the picks’ Mark read read each thread as it is 
   });
 
   test('Archive all: a thread whose agent asked since the list was drawn is left out (not archived away unseen), and so is one snoozed since', async () => {
-    const shown: InboxListSection[] = [{ id: 'waiting', label: 'Waiting on you', threads: [full('asked'), full('plain'), full('later')] }];
+    const shown: InboxListSection[] = [{ id: 'needs', label: 'Needs you', threads: [full('asked'), full('plain'), full('later')] }];
     const latest = [
       full('asked', { section: 'waiting', last_at: T2, last_agent_at: T2, unseen: 2, message_count: 2, questions: { ...NO_QUESTIONS, open: 1 } }),
       full('plain'),

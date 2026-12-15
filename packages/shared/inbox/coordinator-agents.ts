@@ -9,11 +9,11 @@ import type { InboxLaunchAgent } from "@plannotator/core/inbox-types";
 
 export const COORDINATOR_START_AGENTS = ["claude-code", "codex", "opencode", "pi", "oh-my-pi", "mistral-vibe"] as const satisfies readonly InboxLaunchAgent[];
 /**
- * Launch kinds a coordinator starts only while New message offers them (their host's `offered()`: Antigravity's
- * testing switch, PLANNOTATOR_ANTIGRAVITY_LAUNCH=1), never a routine (inbox-scheduled.ts). Antigravity: not yet
- * verified on a real install.
+ * Launch kinds a coordinator starts only while New message offers them (their host's `offered()`: Antigravity, on
+ * unless its off switch PLANNOTATOR_ANTIGRAVITY_LAUNCH=0 is set; Muse Code has none, so always), never a routine
+ * (inbox-scheduled.ts), and not named in `coordinator --help`. Muse Code is not verified on a real install yet.
  */
-export const COORDINATOR_WHEN_OFFERED = ["antigravity"] as const satisfies readonly InboxLaunchAgent[];
+export const COORDINATOR_WHEN_OFFERED = ["antigravity", "muse"] as const satisfies readonly InboxLaunchAgent[];
 const everyLaunchKind: [Exclude<InboxLaunchAgent, (typeof COORDINATOR_START_AGENTS)[number] | (typeof COORDINATOR_WHEN_OFFERED)[number]>] extends [never] ? true : never = true;
 void everyLaunchKind;
 export const isCoordinatorStartAgent = (agent: string): agent is (typeof COORDINATOR_START_AGENTS)[number] => (COORDINATOR_START_AGENTS as readonly string[]).includes(agent);
@@ -22,3 +22,11 @@ export const isCoordinatorStartAgent = (agent: string): agent is (typeof COORDIN
  * COORDINATOR_WHEN_OFFERED that `offered` says New message offers now. With none offered: COORDINATOR_START_AGENTS.
  */
 export const coordinatorStartAgents = (offered: (agent: string) => boolean): string[] => [...COORDINATOR_START_AGENTS, ...COORDINATOR_WHEN_OFFERED.filter((agent) => offered(agent))];
+/**
+ * The agent `start` uses with no `--agent`, and the one `person` names: the person's "Starts new threads with" when
+ * it can be started now, else the chat's own agent ("The chat's agent") when it can, else none.
+ */
+export const coordinatorStartsWithNow = (startsWith: string | null, chatHost: string | null, offered: (agent: string) => boolean): string | null => {
+  const startable = coordinatorStartAgents(offered);
+  return [startsWith, chatHost].find((agent): agent is string => !!agent && startable.includes(agent)) ?? null;
+};

@@ -6,6 +6,8 @@
  *   plannotator inbox --background  start it detached (no browser), print the
  *                                   URL, exit 0; what agents and the shim run
  *   plannotator inbox --no-open     run here without opening a browser
+ *   plannotator inbox --no-connect  with any of the person's runs: connect no
+ *                                   agent (Plannotator Desktop's start)
  *   plannotator inbox --open        open it in the browser, starting it
  *                                   detached first when it is not running;
  *                                   print the URL, exit 0 (never blocks: what
@@ -31,6 +33,7 @@
  *   plannotator inbox link …        link this Inbox with another machine's,
  *   plannotator inbox unlink …      or remove the link (inbox-link-command.ts)
  *   plannotator inbox projects …    list, combine and undo (inbox-projects-command.ts)
+ *   plannotator inbox state …       read, set and list a thread's lifecycle state (inbox-state-command.ts)
  *   plannotator inbox icon set …    hand an animated icon back ("Animate it"; inbox-icon-command.ts)
  *
  * The status, stop and restart commands follow rmohta's port
@@ -95,10 +98,12 @@ import { shellLine } from "@plannotator/inbox/harnesses";
 import { getCliVersion, hasHelpFlag } from "./cli";
 import { agyPrintRunAbove } from "./inbox-antigravity-command";
 import { inboxAntigravityStarted, inboxClaudeMcpSessionFromEnv, inboxHostSessionFromEnv, inboxPiParentReader, inboxQwenShimContext, inboxSessionProjectFromEnv, inboxT3EntryIdle, runInboxMcpShim } from "./inbox-mcp-shim";
+import { openInboxWindowOnce } from "./inbox-mcp-first-window";
 import { runPermissionHook } from "./inbox-permission-hook";
 import { runInboxLinkCommand } from "./inbox-link-command";
 import { INBOX_CONNECTION_USAGE, runInboxConnectionCommand, stdinLines } from "./inbox-connection-command";
 import { runInboxProjectsCommand } from "./inbox-projects-command";
+import { runInboxStateCommand } from "./inbox-state-command";
 import { writeWholeToStdout } from "./write-whole-stdout";
 import { inboxStartTrace } from "./inbox-start-trace";
 import { inboxPairedRouteFetch } from "./inbox-call-command";
@@ -858,7 +863,7 @@ export interface InboxCommandAssets {
   json?: boolean;
 }
 
-const OPEN_FLAGS = new Set(["--background", "--no-open", "--tailscale", "--notes"]);
+const OPEN_FLAGS = new Set(["--background", "--no-open", "--no-connect", "--tailscale", "--notes"]);
 
 export function inboxOpenTarget(words: readonly string[]): { off: "off" | "on" } | { thread: string } | null {
   const first = words.join(" ").trim().split(/\s+/)[0] ?? "";
@@ -890,8 +895,9 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
   const placed = process.env[INBOX_LAUNCHD_PLACED_ENV] === "1";
   delete process.env[DETACHED_ENV];
   delete process.env[INBOX_LAUNCHD_PLACED_ENV];
-  // PLANNOTATOR_INBOX_CONNECT=0 in this shell skips it, also on an Inbox an agent started.
-  const connect = !detached && !inboxConnectDisabled(process.env);
+  // PLANNOTATOR_INBOX_CONNECT=0 in this shell skips it, also on an Inbox an agent started; --no-connect skips it
+  // for this run only (Plannotator Desktop: agents connect one at a time, when the person asks).
+  const connect = !detached && !args.includes("--no-connect") && !inboxConnectDisabled(process.env);
 
   if (args[0] === "mcp") {
     // `--t3`: the entry the T3 Code setup adds (`plannotator t3 --help`). It lists its tools only inside a T3 thread.
@@ -913,6 +919,7 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
       t3EntryIdle: inboxT3EntryIdle(args.includes("--t3"), process.env),
       startOff: inboxStartsOff(process.env[INBOX_START_ENV]),
       agyPrint: () => agyPrintRunAbove(process.ppid),
+      chatAppStarted: (entry) => openInboxWindowOnce({ dataDir, url: entry.url, open: (url) => openBrowserDetached(url, { isRemote: isRemoteSession() }) }),
     });
     process.exit(0);
   }
@@ -950,7 +957,7 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
 
   // A paired cloud agent's machine (PLANNOTATOR_PAIRING) has no Inbox of its own: these reach the person's Inbox
   // through the agent door instead, and work as they do on that computer (inbox-call-command.ts `inboxPairedRouteFetch`).
-  const pairedRoute = (args[0] === "projects" || args[0] === "rows" || args[0] === "icon") && process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(dataDir) ? inboxPairedRouteFetch({ env: process.env }) : null;
+  const pairedRoute = (args[0] === "projects" || args[0] === "state" || args[0] === "rows" || args[0] === "icon") && process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(dataDir) ? inboxPairedRouteFetch({ env: process.env }) : null;
   if (pairedRoute && "code" in pairedRoute) {
     process.stderr.write(`${pairedRoute.code}: ${pairedRoute.message}\n`);
     process.exit(1);
@@ -959,6 +966,10 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
 
   if (args[0] === "projects") {
     process.exit(await runInboxProjectsCommand(args.slice(1), { json: assets.json === true, self: shellLine(selfCommand()), ensureRunning: () => ensureInboxRunning(dataDir), ...fetchRoute }));
+  }
+
+  if (args[0] === "state") {
+    process.exit(await runInboxStateCommand(args.slice(1), { json: assets.json === true, self: shellLine(selfCommand()), ensureRunning: () => ensureInboxRunning(dataDir), ...fetchRoute }));
   }
 
   if (args[0] === "rows") {
@@ -1029,6 +1040,7 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
       if (target) thread = target.thread;
     }
     else if (arg === "--tailscale") tailscale = true;
+    else if (arg === "--no-connect") continue;
     else if (arg === "--notes") usageError("--notes goes first and alone: plannotator inbox --notes codex,gemini");
     else usageError(`Unknown inbox option: ${arg}`);
   }
