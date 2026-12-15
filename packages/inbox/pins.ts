@@ -9,6 +9,7 @@
  */
 
 import { INBOX_SECTIONS, inboxHasUnsent, inboxRowArchived, type InboxListRow, type InboxSectionId } from '@plannotator/core/inbox-types';
+import { groupLabelOfSection } from './held';
 import { waitCount } from './format';
 import { threadChipName } from './threadChip';
 
@@ -110,10 +111,10 @@ export function pinEnds(pins: readonly InboxListRow[], index: number): { first: 
   return { first: index === 0 || (pins[index - 1]!.machine ?? null) !== machine, last: index === pins.length - 1 || (pins[index + 1]!.machine ?? null) !== machine };
 }
 
-/** Where an unpinned thread still is, for the toast: "Still in Waiting on you", "Still in Archived". */
+/** Where an unpinned thread still is, for the toast: "Still in Needs you", "Still in Archived". */
 export function unpinnedWhere(row: InboxListRow | null | undefined): string {
   if (!row) return 'Still in the Inbox';
   if (inboxRowArchived(row)) return 'Still in Archived';
-  const label = INBOX_SECTIONS.find((section) => section.id === row.section)?.label;
+  const label = groupLabelOfSection(row.section);
   return label ? `Still in ${label}` : 'Still in the Inbox';
 }

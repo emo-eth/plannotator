@@ -1228,3 +1228,5 @@ packages/ui/hoverInstant.test.tsx
 packages/inbox/hoverInstant.test.tsx
 packages/inbox/phoneMenuSheet.test.tsx
 packages/inbox/actionItemsDock.test.tsx
+packages/inbox/lifecycleMenu.test.tsx
+packages/inbox/lifecycleTabs.test.tsx

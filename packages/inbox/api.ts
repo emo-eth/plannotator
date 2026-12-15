@@ -7,6 +7,7 @@
 
 import type { InboxCloudAgentView, InboxCloudPreset, InboxCloudSetup } from '@plannotator/core/inbox-cloud';
 import type { InboxSidebarLayout } from '@plannotator/core/inbox-sidebar';
+import type { InboxLifecycleMark, InboxLifecycleWrite } from '@plannotator/core/inbox-lifecycle';
 import { inboxCommentPicture, type DecisionDataSummary, type InboxActionOutcome, type InboxAgentFaceChange, type InboxComposeSession, type InboxPriorityBefore, type InboxPriorityLevel, type InboxPriorityPlace, type InboxPullAsk, type InboxPullRiskAuto, type InboxFileContents, type InboxPullDetailsAnswer, type InboxPullDiffAnswer, type InboxPullDiffScope, type InboxPullRiskAnswer, type InboxPullRiskModels, type InboxPullsAnswer, type InboxReviewChanges, type InboxReviewChangesAnswer, type InboxReviewLinkAnswer, type InboxReviewsAnswer, type InboxTidyPlan, type InboxTidyRun, type InboxActivityModel } from '@plannotator/core/inbox-types';
 import type { FaviconStyle } from '@plannotator/core/favicon';
 import type { InboxShowMeTarget } from '@plannotator/core/inbox-review';
@@ -1213,9 +1214,12 @@ export const inboxApi = {
       learnMachines(model);
       return model;
     }),
-  /** `machines`: the list's Archived group, every linked machine's too (each of its rows with `machine`). */
-  archived: (input: { project?: string | null; offset?: number; limit?: number; machines?: boolean } = {}) => {
-    const query = new URLSearchParams(Object.entries({ project: input.project ?? '', offset: input.offset ? String(input.offset) : '', limit: input.limit ? String(input.limit) : '', machines: input.machines ? '1' : '' }).filter(([, v]) => v));
+  /**
+   * `machines`: the list's Archived group, every linked machine's too (each of its rows with `machine`). `lifecycle`:
+   * only the finished or the rejected ones (the list's Finished and Rejected tabs, GRO-509).
+   */
+  archived: (input: { project?: string | null; offset?: number; limit?: number; machines?: boolean; lifecycle?: 'finished' | 'rejected' } = {}) => {
+    const query = new URLSearchParams(Object.entries({ project: input.project ?? '', offset: input.offset ? String(input.offset) : '', limit: input.limit ? String(input.limit) : '', machines: input.machines ? '1' : '', lifecycle: input.lifecycle ?? '' }).filter(([, v]) => v));
     return get<ArchivedModel>(inboxUrl('/threads/archived', query.toString())).then((model) => {
       // This Inbox's archived threads: local for good, so no linked machine can claim one. Another machine's are its own.
       if (!input.machines) rememberLocal(localIdsIn(model));
@@ -1877,6 +1881,9 @@ export const inboxApi = {
   /** Unpin's Undo, on the thread's own machine: pin this one thread again at its old index there, with the time it was first pinned. */
   pinRestore: (restore: { thread_id: string; index: number; pinned_at: string }) =>
     post<{ pins: { thread_id: string; pinned_at: string }[] }>(inboxUrl('/pins', undefined, machineOf(restore.thread_id)), { restore }),
+  /** A thread's lifecycle mark (GRO-509): set one (finished and rejected archive), clear it (null), or Undo (`restore`). */
+  lifecycle: (threadId: string, change: { state: InboxLifecycleMark | null; note?: string } | { restore: InboxLifecycleWrite['before'] }) =>
+    post<InboxLifecycleWrite>(threadUrl(threadId, '/lifecycle'), change),
   /** Add to Priority (`true`) or remove; set its `level` (P0-P3); `place` it beside another thread there; or `restore` a `before`. On the thread's own machine. */
   priority: (threadId: string, change: boolean | { level: InboxPriorityLevel } | { place: InboxPriorityPlace } | { restore: InboxPriorityBefore }) =>
     post<{ before: InboxPriorityBefore }>(threadUrl(threadId, '/priority'), typeof change === 'boolean' ? { priority: change } : change),

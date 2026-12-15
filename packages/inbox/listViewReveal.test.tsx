@@ -568,8 +568,8 @@ describe.skipIf(!hasDom)('the view choice dialog', () => {
     expect(tide.querySelectorAll('[data-thread-id]').length).toBe(2);
     expect(tide.querySelector('img[data-set="set:view-choice/blastoise"]')).not.toBeNull();
     expect(picture('agents').querySelector('.ib-ag[aria-label="Search index"]')!.querySelectorAll('[data-thread-id]').length).toBe(0);
-    // The groups: Waiting on you, New since you looked, then Quiet's band alone.
-    expect([...picture('smart').querySelectorAll('.ib-band')].map((band) => band.closest('[data-section-id]')!.getAttribute('data-section-id'))).toEqual(['waiting', 'new', 'quiet']);
+    // The groups: Needs you, New since you looked, then Quiet's band alone.
+    expect([...picture('smart').querySelectorAll('.ib-band')].map((band) => band.closest('[data-section-id]')!.getAttribute('data-section-id'))).toEqual(['needs', 'new', 'quiet']);
     // Blastoise on the groups' and the list's rows too.
     for (const key of ['smart', 'simple']) expect(picture(key).querySelector('[data-agent-face="set:view-choice/blastoise"]')).not.toBeNull();
     const demo = shown();

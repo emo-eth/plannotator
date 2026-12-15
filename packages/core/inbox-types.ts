@@ -24,6 +24,7 @@ import type { InboxCloudWake } from "./inbox-cloud";
 import type { InboxSteps } from "./inbox-steps";
 import type { InboxThreadPull, InboxThreadPullsSummary } from "./inbox-thread-pulls";
 import type { InboxInitiative } from "./inbox-initiatives";
+import type { InboxRowLifecycle } from "./inbox-lifecycle";
 import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } from "./inbox-scheduled-types";
 import type { InboxListRowSuper, InboxSuperEventMeta } from "./inbox-super-types";
 import type { InboxPictureItPage } from "./picture-it-page";
@@ -2356,8 +2357,21 @@ export function inboxSectionWaitsOnPerson(id: InboxSectionId): boolean {
   }
 }
 
-/** A list group (a section, Priority, Snoozed, Archived, or none) whose rows wait on the person (`inboxSectionWaitsOnPerson`). */
+/**
+ * The one queue the window draws for every section that waits on the person (GRO-509: Stopped on you, Holding up
+ * work and Waiting on you collapsed). The server still places each row in its own section (the phone, the board and
+ * every count read them); only the window's list merges them, most urgent first, each row keeping its own badge.
+ */
+export const INBOX_NEEDS_GROUP = { id: "needs", label: "Needs you" } as const;
+
+/** The sections the window draws as one Needs you group. */
+export function inboxSectionInNeeds(id: string | null | undefined): boolean {
+  return id === "stopped" || id === "holding" || id === "waiting";
+}
+
+/** A list group (a section, Needs you, Priority, Snoozed, Archived, or none) whose rows wait on the person (`inboxSectionWaitsOnPerson`). */
 export function inboxGroupWaitsOnPerson(id: string | null | undefined): boolean {
+  if (id === INBOX_NEEDS_GROUP.id) return true;
   const section = INBOX_SECTIONS.find((s) => s.id === id);
   return section ? inboxSectionWaitsOnPerson(section.id) : false;
 }
@@ -2595,6 +2609,12 @@ export interface InboxListRow extends InboxThreadSummary {
    * (packages/inbox/held.ts `routineRunsEnter`). It counts nothing and notifies nothing. Absent otherwise and from an older Inbox.
    */
   scheduled_running?: true;
+  /**
+   * The thread's lifecycle state (core inbox-lifecycle.ts, GRO-509): needs the person, working, stalled, finished or
+   * rejected, with the mark someone set and when it last moved. On the list and archived models the window and the
+   * phone read. Absent from an older Inbox and from a linked machine's rows: read it with `inboxRowLifecycleState`.
+   */
+  lifecycle?: InboxRowLifecycle;
   /** Super Thread metadata for rows surfaced by an event-triggered or unified Super Thread (inbox-super-types.ts). */
   super?: InboxListRowSuper;
   /**
@@ -2685,7 +2705,7 @@ export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  * under Quiet (`INBOX_SNOOZED_BAND`). The server places no row in either: the window draws them from the row. The
  * window's Archived group under them all (approval "inbox-archived-group") reads its own rows, never the list's.
  */
-export type InboxListGroupId = InboxSectionId | "snoozed" | "priority" | "archived";
+export type InboxListGroupId = InboxSectionId | "needs" | "snoozed" | "priority" | "archived";
 
 /**
  * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
@@ -4079,14 +4099,18 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * send_message's `priority` taking a level (0 to 3) as well as true/false (GRO-244): measured on the real Pi, +228
  * bytes on its own (16,536 → 16,764 before steps were in every entry). On top of the steps entry: 17,619, Board on
  * 19,594. Tokens scaled at each entry's own bytes per token: 4,740 and 5,350.
+ * The `thread_state` action (GRO-509; no line in the description, INBOX_AGENT_ACTIONS_NO_LINE): measured on the real Pi,
+ * 17,619 → 18,742 bytes (the entry as the tool builds it from the default tool list grew 435 of that; the rest was
+ * drift already in the entry and under the 5% bound). Board on the same +1,123: 20,717. Tokens scaled at each entry's
+ * own bytes per token: 5,042 and 5,657.
  * send_message's `for_agent` (fork GRO-527): +165 bytes on the entry as the tool builds it from a real Inbox's tool
  * list (Pi's request shape), 18,261 → 18,426, and the same with the Board on, 20,236 → 20,401. Not measured on the
- * real Pi. On top of the stated sizes: 17,784, Board on 19,759. Tokens scaled at each entry's own bytes per token:
- * 4,784 and 5,395.
+ * real Pi. On top of the stated sizes: 18,907, Board on 20,882. Tokens scaled at each entry's own bytes per token:
+ * 5,087 and 5,702.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 17784, tokens: 4784 };
+const INBOX_TOOL_COST_NOW = { bytes: 18907, tokens: 5087 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19759, tokens: 5395 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20882, tokens: 5702 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,
