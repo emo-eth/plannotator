@@ -43,14 +43,16 @@
  * rename or deletion of the thread later changes neither).
  */
 
+import type { InboxAgentMoved } from "@plannotator/core/inbox-cloud-accounts";
 import { basename } from "node:path";
 import type { InboxFirstSeen } from "./inbox-first-seen";
-import { INBOX_AGENT_FACES_KEPT, INBOX_AGENTS_LISTED_MAX, inboxAgentNamesChecked, readInboxAgentFaces, type InboxAgent, type InboxLaunchInner, type InboxAgentsGroup, type InboxRunState } from "@plannotator/core/inbox-types";
+import { INBOX_AGENT_FACES_KEPT, INBOX_AGENTS_LISTED_MAX, inboxAgentBadge, inboxBadgeIdsChecked, inboxAgentNamesChecked, inboxRunsInChecked, readInboxAgentFaces, type InboxAgent, type InboxLaunchInner, type InboxAgentsGroup, type InboxRunState } from "@plannotator/core/inbox-types";
 import { contextPercentOf, effortLevelOf, modelIdOf, type InboxAgentSession } from "./inbox-sessions";
 import { withAgentStatusMark } from "./inbox-agent-mark";
 
 /** A launched session (inbox-launch.ts `agents`). */
 export interface InboxAgentLaunch {
+  boat?: InboxAgent["boat"];
   launch_id: string;
   session: string;
   thread_id: string;
@@ -127,6 +129,9 @@ export interface InboxAgentsEvidence {
   kept?: Pick<InboxFirstSeen, "get" | "note">;
   /** Now (epoch ms), for `kept`. Default Date.now. */
   now?: () => number;
+  /** This machine's records, before the cap so badges also reach agents with no listed row. */
+  movedOf?: (session: string) => InboxAgentMoved | undefined;
+  runsIn?: (session: string, host: string | null, full: boolean) => InboxAgent["runs_in"];
   /** Labels are shown (this computer's owner). */
   labels: boolean;
 }
@@ -240,6 +245,7 @@ export function inboxAgentsGroup(evidence: InboxAgentsEvidence, cap = INBOX_AGEN
       ...(known ?? { host: launch.host, project: evidence.projectById(launch.project_id), started_at: launch.started_at, last_seen_at: null }),
       ...(ownTitle ? { title: ownTitle } : {}),
       id: launch.launch_id,
+      ...(launch.boat ? { boat: launch.boat } : {}),
       session,
       launch: { id: launch.launch_id, thread_id: launch.thread_id, started: launch.started, run, ...(turnError ? { turn_error: true as const } : {}), scratch: launch.scratch, ...(launch.inner ? { inner: launch.inner } : {}), ...(launch.rex ? { rex: true as const } : {}), ...(launch.t3 ? { t3: true as const } : {}), ...(launch.orca ? { orca: true as const } : {}), ...(launch.adopted ? { adopted: true as const } : {}) },
       host: known?.host ?? launch.host,
@@ -301,12 +307,37 @@ export function inboxAgentsGroup(evidence: InboxAgentsEvidence, cap = INBOX_AGEN
   // Each agent's status mark (inbox-agent-mark.ts), from what its session's connection says now.
   const facts = new Map(evidence.sessions.map((entry) => [entry.session, { busy: entry.busy, blocked: entry.blocked ?? null }] as const));
   const mark = (agent: InboxAgent) => withAgentStatusMark(agent, facts.get(agent.session) ?? null);
-  const marked = kept.map(mark);
   const listed = new Set(kept);
-  const pastCap = keep && all.length > cap ? all.filter((agent) => !listed.has(agent) && keep(agent)).map(mark) : [];
+  const pastCap: InboxAgent[] = [];
+  const boats: string[] = [];
+  const places: NonNullable<InboxAgentsGroup["places"]> = {};
+  for (const agent of all) {
+    const visible = listed.has(agent);
+    const held = !visible && keep?.(agent) === true;
+    const moved = evidence.movedOf?.(agent.session);
+    if (moved) agent.moved = moved;
+    const runs = agent.live && evidence.runsIn?.(agent.session, agent.host, visible || held);
+    if (runs) agent.runs_in = runs;
+    if (visible) continue;
+    if (held) pastCap.push(mark(agent));
+    const badge = inboxAgentBadge(agent);
+    if (!badge) continue;
+    const ids = badge === "boat" ? boats : (places[badge] ??= []);
+    ids.push(agent.session);
+    for (const old of agent.continues ?? []) if (!bySession.has(old)) ids.push(old);
+    if (agent.launch) ids.push(`launch:${agent.launch.id}`);
+  }
+  const marked = kept.map(mark);
   // Ended on an earlier day: heard from last before today (only an ended session the evidence gave is dated).
   const earlier = new Set(evidence.today === undefined ? [] : evidence.sessions.filter((entry) => !entry.live && entry.lastSeen < evidence.today!).map((entry) => entry.session));
-  return { agents: marked, total: all.length, ended_today: all.filter((agent) => agent.state === "ended" && !earlier.has(agent.session)).length, ...(pastCap.length > 0 ? { past_cap: pastCap } : {}) };
+  return {
+    agents: marked,
+    total: all.length,
+    ended_today: all.filter((agent) => agent.state === "ended" && !earlier.has(agent.session)).length,
+    ...(pastCap.length > 0 ? { past_cap: pastCap } : {}),
+    ...(boats.length > 0 ? { boats: [...new Set(boats)] } : {}),
+    ...(Object.keys(places).length ? { places } : {}),
+  };
 }
 
 /** The merged view's agents: this Inbox's group first, named by its id, then each linked machine's (`machines.agents`). */
@@ -314,11 +345,25 @@ export function inboxMergedAgents(self: string, own: InboxAgentsGroup, machines:
   return [{ machine: self, ...own }, ...machines.filter((group) => group.machine !== self)];
 }
 
+/** A linked machine's word on where its agent moved, kept only as the shape `InboxAgentMoved` has. */
+function movedChecked(agent: InboxAgent): InboxAgent {
+  const { moved, ...rest } = agent;
+  const m = moved as Partial<InboxAgentMoved> | undefined;
+  const text = (v: unknown) => (typeof v === "string" ? v : null);
+  if (!m || m.to !== "boat" || !["moving", "there", "back", "failed"].includes(m.state as string) || typeof m.thread_id !== "string" || typeof m.home !== "string") return rest;
+  const count = typeof m.uncommitted === "number" && Number.isSafeInteger(m.uncommitted) && m.uncommitted >= 0 ? m.uncommitted : null;
+  return { ...rest, moved: { to: "boat", state: m.state!, thread_id: m.thread_id, home: m.home.slice(0, 80), branch: text(m.branch), uncommitted: count, error: text(m.error) } };
+}
+
 function sessionFactsChecked(agent: InboxAgent): InboxAgent {
-  const { model, effort, context, ...rest } = agent;
+  const { model, effort, context, runs_in, boat, ...rest } = agent;
+  const machine = boat?.machine;
+  const runs = inboxRunsInChecked(runs_in);
   const checked = { model: modelIdOf(model), effort: effortLevelOf(effort), context: contextPercentOf(context) };
   return {
     ...rest,
+    ...(runs ? { runs_in: runs } : {}),
+    ...(machine === null || (typeof machine === "string" && machine.trim() !== "") ? { boat: { machine } } : {}),
     ...(checked.model === null ? {} : { model: checked.model }),
     ...(checked.effort === null ? {} : { effort: checked.effort }),
     ...(checked.context === null ? {} : { context: checked.context }),
@@ -336,11 +381,17 @@ export function inboxPeerAgentsGroup(value: unknown, machine: string, cap = INBO
   // Where it lives in that machine's Rex, its pane's status and mark, as that machine's Inbox read them (checked as
   // sent). Show in Rex as that machine offers it to a linked machine's reader: only while a Rex app is attached to its
   // Rex from another computer, never for its own screen's app (an older Inbox there offers none).
-  const agents = raw.agents!.filter((agent): agent is InboxAgent => !!agent && typeof agent === "object" && typeof agent.id === "string" && typeof agent.session === "string" && STATES.has(agent.state)).slice(0, cap).map((agent) => sessionFactsChecked(inboxAgentNamesChecked(agent, { show: true })));
+  const checked = (list: readonly InboxAgent[], most?: number) =>
+    list.filter((agent): agent is InboxAgent => !!agent && typeof agent === "object" && typeof agent.id === "string" && typeof agent.session === "string" && STATES.has(agent.state)).slice(0, most).map((agent) => movedChecked(sessionFactsChecked(inboxAgentNamesChecked(agent, { show: true }))));
+  const agents = checked(raw.agents!, cap);
+  // Its coordinators' agents past that machine's cap: as many as it holds, apart from the listed ones.
+  const pastCap = Array.isArray(raw.past_cap) ? checked(raw.past_cap) : [];
   const count = (n: unknown, floor: number) => (typeof n === "number" && Number.isSafeInteger(n) && n >= floor ? n : floor);
   // Its agents' faces and given names live there (inbox-linked-marks): passed through as that machine sent them.
   const faces = raw.faces !== undefined ? { faces: Object.fromEntries(Object.entries(readInboxAgentFaces(raw.faces)).slice(-INBOX_AGENT_FACES_KEPT)), faces_rev: count(raw.faces_rev, 0) } : {};
   // Whether it keeps a tile choice (approval "inbox-generated-agent-icons"): only when it says so, never assumed.
   const tiles = raw.faces !== undefined && raw.face_tiles === true ? { face_tiles: true as const } : {};
-  return { machine, agents, total: count(raw.total, agents.length), ended_today: count(raw.ended_today, 0), ...faces, ...tiles };
+  // Its boat account, linked there: its agents move from there (mark `cloud-move`).
+  const boat = raw.boat === true ? { boat: true as const } : {};
+  return { machine, agents, total: count(raw.total, agents.length), ended_today: count(raw.ended_today, 0), ...faces, ...tiles, ...boat, ...(pastCap.length > 0 ? { past_cap: pastCap } : {}), ...inboxBadgeIdsChecked(raw) };
 }
