@@ -418,14 +418,14 @@ test.skipIf(!hasDom)('a project switch from deep in the list is no jump of the p
 
 test.skipIf(!hasDom)('rows drawn into a group above the view do not move the rows in view', async () => {
   const two: InboxListSection[] = [
-    { id: 'waiting', label: 'Waiting on you', threads: ROWS.slice(0, 500).map((r) => ({ ...r, section: 'waiting' })) },
+    { id: 'needs', label: 'Needs you', threads: ROWS.slice(0, 500).map((r) => ({ ...r, section: 'waiting' })) },
     { id: 'new', label: 'New', threads: ROWS.slice(500) },
   ];
   draw({ phone: true, sections: two });
   scrollTo(0);
   await settle();
   const all = () => [...host!.querySelectorAll('.ib-group > [data-thread-id]')];
-  const waitingDrawn = host!.querySelectorAll('[data-section-id="waiting"] > [data-thread-id]').length;
+  const waitingDrawn = host!.querySelectorAll('[data-section-id="needs"] > [data-thread-id]').length;
   expect(waitingDrawn).toBeLessThan(500);
   // A fling past Waiting's drawn end, into New's rows; Waiting then grows above the view.
   const held = all()[waitingDrawn + 14]!.getAttribute('data-thread-id')!;
@@ -438,7 +438,7 @@ test.skipIf(!hasDom)('rows drawn into a group above the view do not move the row
     await frame();
     expect(top()).toBe(was);
   }
-  expect(host!.querySelectorAll('[data-section-id="waiting"] > [data-thread-id]').length).toBeGreaterThan(waitingDrawn);
+  expect(host!.querySelectorAll('[data-section-id="needs"] > [data-thread-id]').length).toBeGreaterThan(waitingDrawn);
 }, LONG);
 
 test.skipIf(!hasDom)('a thread opened far down by its link opens first; its row and the rows past it are drawn after, a bounded step a frame; Back keeps it', async () => {

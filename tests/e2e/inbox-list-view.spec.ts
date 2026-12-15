@@ -342,7 +342,7 @@ test('grouped: the same hover Mark read keeps the row in its group, not bold, an
 
 test('grouped: with a read waiting in place, a snooze made elsewhere moves only its own row (review P1)', async () => {
   const { page, threads } = world;
-  const waiting = page.locator(`.ib-listcol .ib-lbody [data-section-id="waiting"] [data-thread-id="${threads.waiting}"]`);
+  const waiting = page.locator(`.ib-listcol .ib-lbody [data-section-id="needs"] [data-thread-id="${threads.waiting}"]`);
   await expect(waiting).toBeVisible();
   // Mark read from the row's menu (a question thread: it goes to Quiet at the next tidy).
   await waiting.click({ button: 'right' });

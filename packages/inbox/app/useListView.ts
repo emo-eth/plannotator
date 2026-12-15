@@ -29,6 +29,7 @@ import { useThreadTagsHost } from '../useThreadTagsHost';
 import { projectsWithReadable, shownProjects } from '../projectMenu';
 import { projectActivity } from '../projectSort';
 import { heldLines } from '../heldLines';
+import { filterLifecycleSections, lifecycleCounts, useLifecycleTab } from '../lifecycleView';
 import { noticeLatest } from '../archiveLeave';
 import { listProjectOf, type Route } from './route';
 import type { RowWrites } from '../data/actions/rows';
@@ -152,14 +153,18 @@ export function useListShown({ latest, projects, route, thread, threadRow, rowPa
     // Read at the last whole sort's clock: a row aging past the hours meanwhile stays until the next one.
     return recent.held ? recentViewSections(listed, kept, recent.held, recent.at) : kept;
   };
-  /** The list as the person reads it: `filterList`, then the filter. "N new" and the rows read this. */
-  const filterShown = useCallback(
+  // The state tabs (lifecycleView.ts): Needs you, Working and Stalled narrow the list after the filter; the others do not.
+  const [lifecycleTab] = useLifecycleTab();
+  /** The list as the person reads it, before the state tab: `filterList`, then the filter. */
+  const filterShownBase = useCallback(
     (sections: readonly InboxListSection[]) =>
       // The Tag picks keep a thread tagged itself or in a tagged project (projectTags.ts).
       listHeld ? filterList(sections).map((section) => ({ ...section, threads: [] })) : recentHeld(filterList(sections)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the day: a new one reads the spans again.
     [filterList, listFilterApplied, listFilterDay, heldRead, filterTagsOfRow, routineTest, listHeld, recent.held, recent.at, lastSent.held],
   );
+  /** The list as the person reads it: the filter, then the state tab. "N new" and the rows read this. */
+  const filterShown = useCallback((sections: readonly InboxListSection[]) => filterLifecycleSections(filterShownBase(sections), lifecycleTab, Date.now()), [filterShownBase, lifecycleTab]);
   /** The sort InboxList reads: either view's places while it is on, which also draws List's one list whatever the view. */
   const listSortShown = lastSent.held ? lastSent.sort : recent.sort;
   /** The rows before the filter: its menu's counts and choices. */
@@ -167,18 +172,21 @@ export function useListShown({ latest, projects, route, thread, threadRow, rowPa
     const drawn = listShown ?? shown;
     return drawn ? filterList(drawn).flatMap((section) => section.threads) : [];
   }, [listShown, shown, filterList]);
-  /** The list's sections as drawn, kept between renders that change none of it (InboxList's List memo reads them). */
-  const listSections = useMemo(() => {
+  /** The list's sections before the state tab: the tabs' counts, and what the filter left. */
+  const listBase = useMemo(() => {
     const drawn = listShown ?? shown;
-    return drawn ? filterShown(drawn) : null;
-  }, [listShown, shown, filterShown]);
+    return drawn ? filterShownBase(drawn) : null;
+  }, [listShown, shown, filterShownBase]);
+  const lifecycleCountsNow = useMemo(() => lifecycleCounts(listBase ?? [], Date.now()), [listBase]);
+  /** The list's sections as drawn, kept between renders that change none of it (InboxList's List memo reads them). */
+  const listSections = useMemo(() => (listBase ? filterLifecycleSections(listBase, lifecycleTab, Date.now()) : null), [listBase, lifecycleTab]);
   /** The filter's picks alone, before Recent activity's view (null while it is off: `listSections` is that). */
   const pickedSections = useMemo(() => {
     const drawn = listShown ?? shown;
     return (recentView || sentView) && drawn && !listHeld ? filterListSections(filterList(drawn), listFilterApplied, Date.now(), heldRead, filterTagsOfRow, routineTest) : null;
   }, [recentView, sentView, listShown, shown, listHeld, filterList, listFilterApplied, heldRead, filterTagsOfRow, routineTest]);
   /** The filter left no row where the list holds some (the Snoozed band aside): "No threads match". */
-  const listFilterEmpty = !listHeld && pickCount(listFilterApplied) > 0 && listSections !== null && noRows(pickedSections ?? listSections) && listFilterRows.some((row) => !row.snoozed);
+  const listFilterEmpty = !listHeld && pickCount(listFilterApplied) > 0 && listBase !== null && noRows(pickedSections ?? listBase) && listFilterRows.some((row) => !row.snoozed);
   /** Either view left no row (the filter's picks did): its own words (ListFilter.tsx `RecentViewEmpty`). */
   const recentEmpty = (recentView || sentView) && !listHeld && !listFilterEmpty && listSections !== null && noRows(listSections);
   // The list's name: Inbox, or the project's window name (or the machine's, or the agent's); its back buttons read the same.
@@ -200,7 +208,7 @@ export function useListShown({ latest, projects, route, thread, threadRow, rowPa
           elsewhere: lines?.elsewhere ?? null,
         }
       : null;
-  return { recentEmpty, listSortShown, latestSections, latestGroups, latestRows, pinsOn, pinRows, pinnedIds, listedOpenRow, openThreadRow, listShown, snoozeOn, projectsReadable, projectCounts, latestProjectActivity, filterProject, filterMachine, windowRows, threadAgentContext, filterAgent, projectNames, sidebarMachineCounts, filterList, listFilterPicks, setListFilter, listFilterScoped, filterShown, listFilterRows, listSections, listFilterEmpty, listHeld, listTitle, notice, tagsOfRow, filterTag, threadTagsHost, sidebarTags, listColours };
+  return { lifecycleCounts: lifecycleCountsNow, recentEmpty, listSortShown, latestSections, latestGroups, latestRows, pinsOn, pinRows, pinnedIds, listedOpenRow, openThreadRow, listShown, snoozeOn, projectsReadable, projectCounts, latestProjectActivity, filterProject, filterMachine, windowRows, threadAgentContext, filterAgent, projectNames, sidebarMachineCounts, filterList, listFilterPicks, setListFilter, listFilterScoped, filterShown, listFilterRows, listSections, listFilterEmpty, listHeld, listTitle, notice, tagsOfRow, filterTag, threadTagsHost, sidebarTags, listColours };
 }
 
 /** No row outside the Snoozed band. */

@@ -1,10 +1,19 @@
 import { test as base, chromium, webkit, type Browser, type BrowserContext, type BrowserType, type Page, type TestInfo } from '@playwright/test';
 import type { HeldProbe, HeldProbeRead } from '../../packages/inbox/data/heldProbe';
+import { basename } from 'node:path';
 import { listDrift, threadDrift } from '../helpers/inbox-held-drift';
 
 export * from '@playwright/test';
 
 export const HELD_DRIFT_OFF = 'held-drift-off';
+
+/**
+ * The Inbox list opens on its "Needs you" tab (GRO-509), which hides every thread with nothing waiting on the person.
+ * Every spec but the ones below is about something else and seeds threads of any kind, so its pages start on All (the
+ * whole live list) unless the browser already holds a choice. A spec of the tabs themselves keeps the real default.
+ */
+const LIFECYCLE_TAB_COOKIE = 'plannotator-inbox-lifecycle-tab';
+const REAL_DEFAULT_TAB_SPEC = 'inbox-lifecycle.spec.ts';
 const SETTLE_MS = 3000;
 const READING_MS = 20_000;
 const RETRY_MS = 100;
@@ -23,6 +32,16 @@ function specFile(): string | null {
 async function prepare(context: BrowserContext): Promise<BrowserContext> {
   contexts.set(context, { file: specFile(), checked: true });
   context.on('close', () => contexts.delete(context));
+  const file = specFile();
+  if (!file || basename(file) !== REAL_DEFAULT_TAB_SPEC) {
+    await context.addInitScript((name) => {
+      try {
+        if (!document.cookie.split('; ').some((pair) => pair.startsWith(`${name}=`))) document.cookie = `${name}=all; path=/; max-age=31536000; SameSite=Lax`;
+      } catch {
+        // A page with no cookies (about:blank, a data: URL): nothing to set.
+      }
+    }, LIFECYCLE_TAB_COOKIE);
+  }
   await context.addInitScript(() => {
     (window as { __plannotatorInboxHeld?: object }).__plannotatorInboxHeld = {};
   });

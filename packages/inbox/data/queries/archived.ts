@@ -19,6 +19,8 @@ export interface ArchivedAsk {
   project: string | null;
   merged: boolean;
   limit: number;
+  /** Only the finished or the rejected ones (the list's Finished and Rejected tabs, GRO-509). */
+  lifecycle?: 'finished' | 'rejected';
 }
 
 export interface ArchivedRead {
@@ -32,16 +34,16 @@ export interface ArchivedRead {
 export function useArchivedPage(ask: ArchivedAsk): ArchivedRead {
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: inboxKeys.archived(ask.project, ask.merged, ask.limit),
-    queryFn: () => inboxApi.archived({ project: ask.project, limit: ask.limit, machines: ask.merged }),
+    queryKey: inboxKeys.archived(ask.project, ask.merged, ask.limit, ask.lifecycle),
+    queryFn: () => inboxApi.archived({ project: ask.project, limit: ask.limit, machines: ask.merged, lifecycle: ask.lifecycle }),
     gcTime: 0,
     // "Show 20 more" keeps the rows on screen while the longer page is read.
     placeholderData: (previous) => previous,
   });
   // Machines linked: this Inbox's own rows first, so a slow machine (its wait is up to 2 s) does not hold them back.
   const own = useQuery({
-    queryKey: inboxKeys.archived(ask.project, false, ask.limit),
-    queryFn: () => inboxApi.archived({ project: ask.project, limit: ask.limit, machines: false }),
+    queryKey: inboxKeys.archived(ask.project, false, ask.limit, ask.lifecycle),
+    queryFn: () => inboxApi.archived({ project: ask.project, limit: ask.limit, machines: false, lifecycle: ask.lifecycle }),
     gcTime: 0,
     enabled: ask.merged && query.data === undefined,
   });
