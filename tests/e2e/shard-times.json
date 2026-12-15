@@ -102,6 +102,7 @@
   "inbox-filter-section-fields.spec.ts": 9,
   "inbox-first-run.spec.ts": 25,
   "inbox-fit-counts.spec.ts": 65,
+  "inbox-fork-baselines.spec.ts": 30,
   "inbox-fork-layout.spec.ts": 20,
   "inbox-action-items-dock.spec.ts": 25,
   "inbox-floating-comments.spec.ts": 22,
