@@ -129,6 +129,12 @@ export function drawMessageHead(d: MessageHeadData) {
                     {d.tagNames}
                   </span>
                 )}
+                {isAgent && message.for_agent && (
+                  // send_message's `for_agent` (fork GRO-527): the person's replies to it, and its answers, go to that agent.
+                  <span className="ib-m-for" data-for-agent={message.for_agent.session}>
+                    <span className="ib-to-sep">·</span> for <bdi>{message.for_agent.name}</bdi>
+                  </span>
+                )}
                 {!isAgent && message.nudge && (
                   // Nudge pressed on Grid's stale line (approval "inbox-agent-grid", round 4), or on the list's picks.
                   <span className="ib-m-nudge" data-grid-nudge-mark="">

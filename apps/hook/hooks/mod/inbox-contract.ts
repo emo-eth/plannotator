@@ -530,6 +530,13 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
 export const INBOX_PRIORITY_FIELD_DESCRIPTION =
   "`true` puts this thread in the person's Priority, the top of their list; `false` takes it out. A number 0 to 3 puts it in at that level (0 urgent, 1 high, 2 normal, 3 low; `true` is 1); it is only a first level: a thread already in Priority keeps its level and place. Follow the person: use it when they told you this matters most to them, or when what they asked for plainly makes it so, and take it out when that is over. It is theirs to change at any time."
 
+/** send_message's `for_agent` (fork GRO-527) in the tool schema: short, since every agent's tool entry carries it. */
+export const INBOX_FOR_AGENT_FIELD = "A paired cloud agent's name or `cloud.<hex>` id: the person's replies to this message wake it, not you.";
+
+/** send_message's `for_agent` (fork GRO-527) in full, for `plannotator inbox --help`. */
+export const INBOX_FOR_AGENT_DESCRIPTION =
+  "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
+
 /** The `thread_pulls` tool's `add` field (approved text). */
 export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 

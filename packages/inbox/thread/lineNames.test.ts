@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { InboxMessageWire } from '@plannotator/core/inbox-types';
 import { addressedHostName } from './lineNames';
 import { redirectedName } from '../components/ReplyRoute';
+import { replyAgentName } from './sentFeedbackRows';
 
 const OMP_SESSION = '019a7d1e-4c2b-7f00-9a3e-5b6c7d8e9f01';
 const PI_SESSION = '3f1b2c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
@@ -50,5 +51,18 @@ describe('an Oh My Pi session started by hand: named from its own message in the
     const other = wrote('msg_omp2', '7c1d2e3f-0000-4000-8000-000000000001', 'Oh My Pi');
     expect(redirectedName({ host: 'pi', session: OMP_SESSION }, other, [other, omp])).toBe('Oh My Pi (another session)');
     expect(redirectedName({ host: 'pi', session: PI_SESSION }, wrote('msg_pi3', '7c1d2e3f-0000-4000-8000-000000000002', null), [pi])).toBe('Pi (another session)');
+  });
+});
+
+describe('replyAgentName: a reply to a message naming another agent (for_agent, fork GRO-527)', () => {
+  const asked = { id: 'msg_a', author: { kind: 'agent', host: 'cloud-grok', session: 'cloud.aaaa', name: 'Test Agent A' }, for_agent: { host: 'cloud-grok', session: 'cloud.bbbb', name: 'Test Agent B' } } as unknown as InboxMessageWire;
+  const reply = (to: { host: string; session: string } | null) => ({ id: 'msg_r', author: { kind: 'person' }, reply_to: 'msg_a', to }) as unknown as InboxMessageWire;
+
+  test('"What <agent> got" names the agent the message named, not its host', () => {
+    expect(replyAgentName(reply({ host: 'cloud-grok', session: 'cloud.bbbb' }), [asked], (host, session) => addressedHostName(host, session, [asked]))).toBe('Test Agent B');
+  });
+
+  test('a reply to another session is still named by its host', () => {
+    expect(replyAgentName(reply({ host: 'cloud-grok', session: 'cloud.cccc' }), [asked], (host, session) => addressedHostName(host, session, [asked]))).toBe('Grok Bot');
   });
 });
