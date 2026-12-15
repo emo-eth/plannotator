@@ -75,6 +75,7 @@ import { registerInboxSnoozeTool, type InboxSnoozeMcpContext } from "./inbox-mcp
 import { registerInboxRenameTool, type InboxRenameMcpContext } from "./inbox-mcp-rename";
 import { registerInboxMoveTool, type InboxMoveMcpContext } from "./inbox-mcp-move";
 import { registerInboxLifecycleTool, type InboxLifecycleMcpContext } from "./inbox-mcp-lifecycle";
+import { INBOX_EVENTS_EXTENSION, registerInboxEvents } from "./inbox-mcp-events";
 import { registerInboxAddRuleTool, type InboxAddRuleMcpContext } from "./inbox-dont-ask";
 import { registerInboxHelpTool, type InboxHelpMcpContext } from "./inbox-mcp-help";
 import { farReplyRefusal, farThreadRead, farThreadWords, type InboxFarReadMcpContext } from "./inbox-mcp-far-read";
@@ -1432,8 +1433,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
   const clock = () => context.now?.() ?? Date.now();
   const server = new McpServer(
     { name: "plannotator-inbox", version: "1.0.0" },
-    { instructions: inboxMcpInstructions(context.inboxReminder?.() ?? null, inboxMcpTierOf(context.mcpClient), context.words?.()), capabilities: { tools: {} } },
+    {
+      instructions: inboxMcpInstructions(context.inboxReminder?.() ?? null, inboxMcpTierOf(context.mcpClient), context.words?.()),
+      // MCP Events (SEP-3415, fork GRO-327): `inbox.reply`, the person's replies to a session (inbox-mcp-events.ts).
+      capabilities: { tools: {}, extensions: { [INBOX_EVENTS_EXTENSION]: {} } },
+    },
   );
+  registerInboxEvents(server, store, clock);
   // Every tool's result carries a Tidy waiting on an agent no connection wakes (MCP only), once, at its end, and, for an
   // agy CLI conversation nothing wakes yet, the command that links it, first (inbox-mcp-antigravity-link.ts).
   // Its input is read with the slips agents make mended first (`id` for thread_id, ...: inbox-mcp-mend.ts).
