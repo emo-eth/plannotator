@@ -345,6 +345,17 @@ test.skipIf(!hasDom)('a pick holds in an empty box, and after its words are dele
   expect(named(again)).toBe('Pi');
 });
 
+test.skipIf(!hasDom)('a newest message that names another agent for its replies (`for_agent`, GRO-545): the box names that agent before Send, and the Reply arrow on it too', async () => {
+  const forClaude = { host: 'claude-code', session: 'ses_claude', name: 'Claude Code' };
+  const t = growing(message(M1, CLAUDE, 41), message(M2, PI, 45, { for_agent: forClaude }));
+  const el = await render(t.thread);
+  await openBox(el);
+  expect(named(el)).toBe('Claude Code');
+  act(() => (el.querySelector(`[data-message-article="${M2}"] button[aria-label="Reply"]`) as HTMLButtonElement).click());
+  await settle();
+  expect(named(el)).toBe('Claude Code');
+});
+
 test.skipIf(!hasDom)('the Reply arrow on a message is a pick: a newer agent message does not take it back', async () => {
   const t = growing(message(M1, CLAUDE, 41), message(M2, PI, 45));
   const el = await render(t.thread);

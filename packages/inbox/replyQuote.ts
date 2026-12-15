@@ -80,7 +80,8 @@ export function arrowReply(
   quoted: boolean,
 ): { quote: InboxReplyQuote | null | undefined; aim: string | null } {
   const quote = words ? { of: message.id, words } : arrowQuotesWhole(messages, message.id) ? { of: message.id } : quoted ? null : undefined;
-  return { quote, aim: message.author.kind === 'agent' ? (message.author.session ?? null) : null };
+  // A message naming the agent its replies go to (`for_agent`): the arrow aims at that agent.
+  return { quote, aim: message.author.kind === 'agent' ? (message.for_agent?.session ?? message.author.session ?? null) : null };
 }
 
 /**
