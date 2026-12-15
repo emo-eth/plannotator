@@ -201,6 +201,7 @@ describe("Mistral Vibe routines", () => {
       reply_to: run1.id,
       author: { kind: "agent", host: "mistral-vibe", session: run1Session, name: "Vibe" },
       body: "All checks green.",
+      applied: [{ pick: `${question.id}/${question.q.key}`, link: "https://example.com/proof" }],
     });
     expect(t.scheduled.get(record.id).runs[0]).toMatchObject({ run: 1, outcome: "replied" });
 
