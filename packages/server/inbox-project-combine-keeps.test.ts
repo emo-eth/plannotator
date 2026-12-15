@@ -2,9 +2,10 @@
  * What combining projects keeps (GRO-377). Rename's "Combine" and Tidy both send
  * `POST /api/inbox/projects/:id/combine` (packages/inbox/projectWrites.ts), so this is the path a rename takes.
  * What can regress: a combine that drops or moves a thread's messages, cards, Priority or reply draft; an undo
- * that does not give them back; and a reply after a combine or its undo waking another cloud agent than the one
- * that asked (a reply wakes its asker; GRO-480 took project-owner routing out). Combine and undo write nothing on
- * the agents file.
+ * that does not give them back; and which cloud agent a reply wakes once two projects are one. A reply wakes the
+ * cloud agent that asked (its session is the thread's author), whatever project the thread sits in, so combining
+ * projects never changes who is woken. GRO-324's project owner routing was reverted by
+ * https://github.com/emo-eth/plannotator/pull/11. Combine and undo write nothing on the agents file.
  */
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InboxAuthor } from "@plannotator/core/inbox-types";
 import { InboxStore } from "@plannotator/shared/inbox/store";
-import { cloudAgentsPath, createInboxCloudAgents, type InboxCloudAgent } from "./inbox-cloud-agents";
+import { cloudAgentsPath, createInboxCloudAgents } from "./inbox-cloud-agents";
 import { createInboxCloudWake } from "./inbox-cloud-wake";
 
 const cleanup: (() => void | Promise<void>)[] = [];
@@ -21,7 +22,6 @@ afterEach(async () => {
 });
 
 const STUDIO = { kind: "agent", host: "omp", session: "ses_studio", name: "studio" } as const satisfies InboxAuthor;
-const authored = (agent: InboxCloudAgent) => ({ kind: "agent" as const, host: "cloud", session: agent.session, name: agent.name });
 
 function world() {
   const root = mkdtempSync(join(tmpdir(), "plannotator-combine-keeps-"));
@@ -88,26 +88,42 @@ test("a combine keeps every thread's messages, card, Priority and draft, through
   expect(snapshot(w.store(), inA.root.id, inA.card.id)).toEqual({ messages: 3, project: a.id, card: [inA.root.id], cardProject: a.id, priority: true, draft: "Half a reply to Alpha work" });
 });
 
-test("after a combine, and after its undo, a reply wakes the agent that asked and no other; the agents file is untouched", async () => {
+const authored = (agent: { session: string; name: string }) => ({ kind: "agent", host: "cloud", session: agent.session, name: agent.name }) as const satisfies InboxAuthor;
+
+test("after a combine a reply still wakes the agent that asked, in either project, and only that one", async () => {
   const w = world();
   const a = w.store().ensureProject({ name: "alpha", root: join(w.root, "alpha") });
   const b = w.store().ensureProject({ name: "bravo", root: join(w.root, "bravo") });
   const bravoBot = (await w.agents.pair({ name: "bravobot", preset: "other", url: "https://hooks.example.invalid/bravobot", key: "k" })).agent;
   const alphaBot = (await w.agents.pair({ name: "alphabot", preset: "other", url: "https://hooks.example.invalid/alphabot", key: "k" })).agent;
-  w.store().sendMessage({ project_id: b.id, author: authored(bravoBot), subject: "Other work", body: "In bravo." });
-  const asked = w.store().sendMessage({ project_id: a.id, author: authored(alphaBot), subject: "Status", body: "Shipped." }).message;
+  const askedInB = w.store().sendMessage({ project_id: b.id, author: authored(bravoBot), subject: "Status", body: "Shipped." }).message;
+  const askedInA = w.store().sendMessage({ project_id: a.id, author: authored(alphaBot), subject: "Plan", body: "Ready?" }).message;
   const agentsFile = readFileSync(cloudAgentsPath(w.dataDir), "utf8");
 
   w.store().combineProject(a.id, b.id);
   expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).toBe(agentsFile);
-  w.store().sendReply(asked.id, { idempotency_key: "k-1", words: "Thanks." });
-  await w.wakeOnce();
-  expect(new Set(w.woken)).toEqual(new Set(["alphabot"]));
 
-  w.woken.length = 0;
+  w.store().sendReply(askedInB.id, { idempotency_key: "k-1", words: "Thanks." });
+  w.store().sendReply(askedInA.id, { idempotency_key: "k-2", words: "Yes." });
+  await w.wakeOnce();
+  expect([...w.woken].sort()).toEqual(["alphabot", "bravobot"]);
+});
+
+test("undo writes nothing on the agents file, and a reply in alpha still wakes only the agent that asked there", async () => {
+  const w = world();
+  const a = w.store().ensureProject({ name: "alpha", root: join(w.root, "alpha") });
+  const b = w.store().ensureProject({ name: "bravo", root: join(w.root, "bravo") });
+  const bravoBot = (await w.agents.pair({ name: "bravobot", preset: "other", url: "https://hooks.example.invalid/bravobot", key: "k" })).agent;
+  const alphaBot = (await w.agents.pair({ name: "alphabot", preset: "other", url: "https://hooks.example.invalid/alphabot", key: "k" })).agent;
+  const asked = w.store().sendMessage({ project_id: a.id, author: authored(alphaBot), subject: "Status", body: "Shipped." }).message;
+  w.store().sendMessage({ project_id: b.id, author: authored(bravoBot), subject: "Other", body: "Unanswered." });
+  const agentsFile = readFileSync(cloudAgentsPath(w.dataDir), "utf8");
+
+  w.store().combineProject(a.id, b.id);
   w.store().combineProject(a.id, null);
   expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).toBe(agentsFile);
-  w.store().sendReply(asked.id, { idempotency_key: "k-2", words: "And after the undo." });
+
+  w.store().sendReply(asked.id, { idempotency_key: "k-1", words: "Thanks." });
   await w.wakeOnce();
-  expect(new Set(w.woken)).toEqual(new Set(["alphabot"]));
+  expect(w.woken).toEqual(["alphabot"]);
 });

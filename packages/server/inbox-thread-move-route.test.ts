@@ -2,8 +2,9 @@
  * Move to project… through the Inbox's real door: `POST /api/inbox/threads/:id/project` on a running Inbox (temp data
  * dir, loopback), with the official MCP client as the agent. What can regress: the route skipping a guard the other
  * window writes have (another site, another session's tab, a GET), a missing thread or project being taken, a reply id
- * or a swarm's ghost thread moving, a move that does not change where the row lives, and, after a move, a reply waking
- * another cloud agent than the one that asked (a reply wakes its asker; GRO-480 took project-owner routing out).
+ * or a swarm's ghost thread moving, a move that does not change where the row lives, and, after a move, a person's
+ * reply not waking the cloud agent that asked (GRO-324's project owner routing is reverted, PR #11: the asker is woken,
+ * whichever project the thread is in, and nobody else is).
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -157,13 +158,12 @@ function wakeWorld() {
 }
 
 describe("a moved thread's cloud wake", () => {
-  test("a person's reply after the move wakes the agent that asked, not another agent in the new project", async () => {
+  test("a person's reply after the move wakes the agent that asked, not the new project's other agent", async () => {
     const w = wakeWorld();
     const alpha = await w.pair("alphabot");
-    const bravo = await w.pair("bravobot");
+    await w.pair("bravobot");
     const from = w.project("alpha");
     const to = w.project("bravo");
-    w.store.sendMessage({ project_id: to.id, author: w.authored(bravo), subject: "Other work", body: "In bravo." });
     const asked = w.store.sendMessage({ project_id: from.id, author: w.authored(alpha), subject: "Status", body: "Shipped it." }).message;
     expect(w.store.moveThread(asked.thread_id, to.id).moved).toBe(true);
 
@@ -171,8 +171,9 @@ describe("a moved thread's cloud wake", () => {
     const reply = w.store.sendReply(asked.id, { idempotency_key: "after-the-move", words: "After the move." }).reply;
     await wake.sweep();
     await wake.sweep();
-    // Only the asker hears, however often the sweep runs.
+    // Only the agent that asked hears, however often the sweep runs.
     expect(new Set(w.woken)).toEqual(new Set(["alphabot"]));
+    expect(w.woken.length).toBeGreaterThan(0);
     expect(w.store.message(reply.id)!.cloud_wake).toMatchObject({ state: "started", name: "alphabot" });
   });
 });
