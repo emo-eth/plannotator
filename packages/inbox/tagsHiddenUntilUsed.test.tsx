@@ -33,7 +33,7 @@ const tag = (id: string, name: string, by: 'person' | 'agent' = 'person'): Inbox
 const RELEASE = tag('ini_release', 'Release');
 const CARD_ONLY = tag('ini_card', 'Spring tides', 'agent');
 const row = (id: string, project: string, tags: string[] = []) =>
-  ({ thread_id: id, subject: `Fix the berth scheduler ${id}`, section: 'new', unseen: 0, answered_not_sent: false, resolved_at: null, read_at: null, project: { id: `prj_${project}`, name: project }, tags }) as unknown as InboxListRow;
+  ({ thread_id: id, subject: `Fix the berth scheduler ${id}`, section: 'new', unseen: 0, answered_not_sent: false, resolved_at: null, read_at: null, questions: { open: 0 }, last_at: '2026-10-20T00:00:00Z', project: { id: `prj_${project}`, name: project }, tags }) as unknown as InboxListRow;
 const project = (name: string, tags?: string[]) =>
   ({ id: `prj_${name}`, name, key: name, root: `/src/${name}`, created_at: '2026-11-01T00:00:00.000Z', threads: 1, unread: 0, listed: 1, archived: 0, ...(tags ? { tags } : {}) }) as ProjectFolder;
 const MACHINES: MachinesModel = { self: null, all: [], linked: [], names: new Map(), away: new Set() };

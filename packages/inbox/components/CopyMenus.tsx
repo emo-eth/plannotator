@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
+import { cloneElement, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import type { InboxMessageWire, InboxThread } from '@plannotator/core/inbox-types';
 import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
@@ -36,6 +36,7 @@ import { MoveProjectItem, ThreadMoveHost } from './MoveProjectDialog';
 import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
 import type { ThreadPriorityItems } from '../priority';
 import { useSharedAuthorName } from '../thread/authorNameContext';
+import { LIFECYCLE_ACTS, LifecycleContext, threadLifecycleActs } from '../lifecycleMenu';
 
 /**
  * Copy a message, copy a thread (design record "inbox-copy-message", option
@@ -371,6 +372,9 @@ export function ThreadMore(
   // Priority level's list, swapped in the same way (GRO-244).
   const [levelView, setLevelView] = useState(false);
   const levels = priority?.levels;
+  // Mark finished … Clear state (GRO-509) follow Archive thread, for the row's state now.
+  const lifecycleHost = useContext(LifecycleContext);
+  const states = threadLifecycleActs(lifecycleHost, thread.thread_id, open);
   // Only a new request opens it: the menu mounting again (J/K into a thread) keeps it shut.
   const seenRequest = useRef(snoozeRequest);
   useEffect(() => {
@@ -713,18 +717,26 @@ export function ThreadMore(
                 )}
                 {!phone && <TickRailMenuItem threadId={thread.thread_id} />}
                 <CoordinatorMenuItem thread={thread} />
-                {archive && (
+                {(archive || states) && (
                   <>
                     <Menu.Separator className="ib-pm-sep" />
-                    <Menu.Item
-                      className="ib-pmi"
-                      label={archive.archived ? 'Unarchive thread' : 'Archive thread'}
-                      onClick={archive.onToggle}
-                      data-thread-archive-item=""
-                    >
-                      <Icon name="archive" size={15} />
-                      {archive.archived ? 'Unarchive thread' : 'Archive thread'}
-                    </Menu.Item>
+                    {archive && (
+                      <Menu.Item
+                        className="ib-pmi"
+                        label={archive.archived ? 'Unarchive thread' : 'Archive thread'}
+                        onClick={archive.onToggle}
+                        data-thread-archive-item=""
+                      >
+                        <Icon name="archive" size={15} />
+                        {archive.archived ? 'Unarchive thread' : 'Archive thread'}
+                      </Menu.Item>
+                    )}
+                    {states?.acts.map((act) => (
+                      <Menu.Item key={act} className="ib-pmi" label={LIFECYCLE_ACTS[act].label} onClick={() => void lifecycleHost?.mark(states.row, act)} data-thread-lifecycle-item={act}>
+                        <Icon name={LIFECYCLE_ACTS[act].icon} size={15} />
+                        {LIFECYCLE_ACTS[act].label}
+                      </Menu.Item>
+                    ))}
                   </>
                 )}
               </PhoneMenuSheet>

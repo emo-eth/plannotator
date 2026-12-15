@@ -181,7 +181,7 @@ test('the row menu: Snooze swaps the menu for its times; Tomorrow moves the thre
   await shot(page, 'toast-light.png');
   await toast(page).locator('[data-toast-undo]').click();
   await expect(row(page, threads.refund)).toBeVisible();
-  expect(await groupOf(page, threads.refund)).toBe('waiting');
+  expect(await groupOf(page, threads.refund)).toBe('needs');
   await expect(band(page)).toHaveCount(0);
   await expect(inboxCount(page)).toHaveText('4');
   expect(world.errors).toEqual([]);
@@ -275,7 +275,7 @@ test("the header's ⋯ Snooze: Pick a time, two lists by mouse, wheel and keys; 
   await expect(toast(page)).toContainText('Unsnoozed');
   await page.locator('section.ib-pane').getByRole('button', { name: 'Close the thread' }).click();
   await expect(band(page)).toHaveCount(0);
-  expect(await groupOf(page, threads.release)).toBe('waiting');
+  expect(await groupOf(page, threads.release)).toBe('needs');
   expect(world.errors).toEqual([]);
 });
 

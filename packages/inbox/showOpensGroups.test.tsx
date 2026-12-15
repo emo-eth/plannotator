@@ -72,12 +72,12 @@ function row(id: string, section: InboxSectionId, at = LONG_AGO): InboxListRow {
   } as InboxListRow;
 }
 
-const LABELS: Partial<Record<InboxListGroupId, string>> = { holding: 'Holding up work', waiting: 'Waiting on you', quiet: 'Quiet' };
+const LABELS: Partial<Record<InboxListGroupId, string>> = { needs: 'Needs you', new: 'New since you looked', quiet: 'Quiet' };
 const section = (id: InboxListGroupId, threads: InboxListRow[]): InboxListSection => ({ id, label: LABELS[id]!, threads });
 
 /** On screen: one row in each group. The latest read: a new agent thread waiting on the person. */
-const SHOWN = [section('holding', [row('t_hold', 'holding')]), section('waiting', [row('t_wait', 'waiting')]), section('quiet', [row('t_quiet', 'quiet')])];
-const LATEST = [section('holding', [row('t_hold', 'holding')]), section('waiting', [row('t_new', 'waiting', NOW), row('t_wait', 'waiting')]), section('quiet', [row('t_quiet', 'quiet')])];
+const SHOWN = [section('needs', [row('t_hold', 'holding'), row('t_wait', 'waiting')]), section('new', [row('t_seen', 'new')]), section('quiet', [row('t_quiet', 'quiet')])];
+const LATEST = [section('needs', [row('t_hold', 'holding'), row('t_new', 'waiting', NOW), row('t_wait', 'waiting')]), section('new', [row('t_seen', 'new')]), section('quiet', [row('t_quiet', 'quiet')])];
 
 /** The list as App holds it: the notice names the groups Show's rows land in, and Show adopts the latest read. */
 function HeldList() {
@@ -115,37 +115,37 @@ const drawn = (threadId: string) => host!.querySelector(`[data-thread-id="${thre
 const show = () => act(() => host!.querySelector<HTMLButtonElement>('[data-inbox-notice]')!.click());
 
 test.skipIf(!hasDom)('Show opens a closed group its new row lands in, and the row is on screen', () => {
-  // The person closed Waiting on you; Quiet is closed by default.
-  stored.set(LIST_GROUPS_COOKIE, 'waiting:1762400000000');
+  // The person closed Needs you; Quiet is closed by default.
+  stored.set(LIST_GROUPS_COOKIE, 'needs:1762400000000');
   draw();
-  expect(isOpen('waiting')).toBe(false);
+  expect(isOpen('needs')).toBe(false);
   expect(isOpen('quiet')).toBe(false);
-  expect(isOpen('holding')).toBe(true);
+  expect(isOpen('new')).toBe(true);
   expect(drawn('t_new')).toBe(false);
 
   show();
   expect(host!.querySelector('[data-inbox-notice]')).toBeNull();
-  expect(isOpen('waiting')).toBe(true);
+  expect(isOpen('needs')).toBe(true);
   expect(drawn('t_new')).toBe(true);
   // The groups no new row lands in stay as they were.
   expect(isOpen('quiet')).toBe(false);
-  expect(isOpen('holding')).toBe(true);
+  expect(isOpen('new')).toBe(true);
 
   // Opened as a click on its header opens it: this browser's choice, still open after a reload.
-  expect(stored.get(LIST_GROUPS_COOKIE) ?? '').not.toContain('waiting');
+  expect(stored.get(LIST_GROUPS_COOKIE) ?? '').not.toContain('needs');
   act(() => root?.unmount());
   host?.remove();
   draw();
-  expect(isOpen('waiting')).toBe(true);
+  expect(isOpen('needs')).toBe(true);
   expect(isOpen('quiet')).toBe(false);
 });
 
 test.skipIf(!hasDom)('the List view opens no group on Show and draws the new row', () => {
-  stored.set(LIST_GROUPS_COOKIE, 'waiting:1762400000000');
+  stored.set(LIST_GROUPS_COOKIE, 'needs:1762400000000');
   writeListView('list');
   draw();
-  expect(group('waiting')).toBeNull();
+  expect(group('needs')).toBeNull();
   show();
   expect(drawn('t_new')).toBe(true);
-  expect(stored.get(LIST_GROUPS_COOKIE)).toBe('waiting:1762400000000');
+  expect(stored.get(LIST_GROUPS_COOKIE)).toBe('needs:1762400000000');
 });
