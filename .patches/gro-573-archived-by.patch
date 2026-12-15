@@ -321,7 +321,7 @@ index 57fc704a0e..02672d6871 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 33ea4eb0fe..b3005c5387 100644
+index c68b3e5a5c..a6d57e4398 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -101,6 +101,7 @@ import {
@@ -332,7 +332,7 @@ index 33ea4eb0fe..b3005c5387 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7337,9 +7338,11 @@ export class InboxStore {
+@@ -7354,9 +7355,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -345,7 +345,7 @@ index 33ea4eb0fe..b3005c5387 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7352,7 +7355,7 @@ export class InboxStore {
+@@ -7369,7 +7372,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -354,7 +354,7 @@ index 33ea4eb0fe..b3005c5387 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7366,6 +7369,7 @@ export class InboxStore {
+@@ -7383,6 +7386,7 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -362,7 +362,7 @@ index 33ea4eb0fe..b3005c5387 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -7488,6 +7492,13 @@ export class InboxStore {
+@@ -7505,6 +7509,13 @@ export class InboxStore {
      );
    }
  
