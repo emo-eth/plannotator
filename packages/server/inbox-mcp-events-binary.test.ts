@@ -15,6 +15,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { inboxScratch, removeInboxScratch, rememberInboxOf, scratchEnv } from "../../tests/e2e/inbox-scratch";
 import { until } from "../../tests/helpers/inbox-agent-door-world";
+import { stopInboxesUnderWhenGone } from "../../tests/helpers/inbox-process";
 
 const repo = resolve(import.meta.dir, "../..");
 const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, ".local/plannotator"));
@@ -30,6 +31,7 @@ const streams: AbortController[] = [];
 beforeAll(async () => {
   if (!existsSync(binary)) return;
   const root = inboxScratch("plannotator-inbox-events-");
+  stopInboxesUnderWhenGone(root);
   env = { PATH: process.env.PATH ?? "", ...scratchEnv(root), PLANNOTATOR_UPDATE_CHECK: "0", PLANNOTATOR_INBOX_PHONES: "0", PLANNOTATOR_TEST_SANDBOX: root };
   project = join(root, "home");
   const started = spawnSync(binary, ["inbox", "--background"], { env, encoding: "utf8", timeout: 60_000 });
