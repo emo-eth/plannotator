@@ -1,5 +1,5 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index bfc259284b..e5663f7c08 100644
+index 888c394fb1..3096d29615 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
 @@ -1825,6 +1825,8 @@ export interface InboxWakeContext {
@@ -139,295 +139,6 @@ index 8d41363704..dcf7ccfd32 100644
      messages: input.items.map((item) => ({ id: item.id, at: item.at, body: item.body, files: item.files, ...(item.coordinator ? { coordinator: item.coordinator } : {}) })),
    };
  }
-diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 82af059b2c..125a2eee9a 100644
---- a/packages/core/inbox-types.ts
-+++ b/packages/core/inbox-types.ts
-@@ -2190,6 +2190,26 @@ export interface InboxQuestionRecord {
-   attachment?: InboxQuestionAttachment | null;
-   /** The person's "Don't ask again" (`InboxDontAsk`). Absent or null: not ticked (every record written before it). */
-   dont_ask?: InboxDontAsk | null;
-+  /**
-+   * The agent's applied or blocked result for the sent pick (fork GRO-569, `core/inbox-pick-ledger.ts`): written only by
-+   * the Inbox when it accepts an agent's reply naming the pick in send_message's `applied` or `blocked`. It holds for the
-+   * pick its `reply_id` carried; a pick sent again (a new reply) is back in the thread's ledger. Absent or null: none.
-+   */
-+  pick_result?: InboxPickResult | null;
-+}
-+
-+/** An approved pick's result (`InboxQuestionRecord.pick_result`). */
-+export interface InboxPickResult {
-+  outcome: "applied" | "blocked";
-+  /** `applied`: the http(s) URL of the proof (a PR, a commit, a ticket comment, a changed file). Null when blocked. */
-+  link: string | null;
-+  /** `blocked`: the one outside thing that stops it. Null when applied. */
-+  by: string | null;
-+  /** The agent's reply that named it. */
-+  message_id: string;
-+  /** The person's reply that carried the pick (the record's `sent_reply_id` then). */
-+  reply_id: string;
-+  at: string;
- }
- 
- /**
-diff --git a/packages/core/package.json b/packages/core/package.json
-index 0be6b2b8af..d1d1d3aed1 100644
---- a/packages/core/package.json
-+++ b/packages/core/package.json
-@@ -85,6 +85,7 @@
-     "./inbox-hermes": "./inbox-hermes.ts",
-     "./inbox-project-labels": "./inbox-project-labels.ts",
-     "./inbox-questions": "./inbox-questions.ts",
-+    "./inbox-pick-ledger": "./inbox-pick-ledger.ts",
-     "./inbox-decisions": "./inbox-decisions.ts",
-     "./inbox-reask": "./inbox-reask.ts",
-     "./inbox-file-question-twin": "./inbox-file-question-twin.ts",
-diff --git a/packages/server/inbox-assistant-relay.ts b/packages/server/inbox-assistant-relay.ts
-index c9fc9b99fb..84f9962b6a 100644
---- a/packages/server/inbox-assistant-relay.ts
-+++ b/packages/server/inbox-assistant-relay.ts
-@@ -43,6 +43,8 @@ interface RelayInput {
-   priority?: AgentPriorityInput;
-   attachments?: readonly unknown[];
-   answered_in_reply?: readonly unknown[];
-+  applied?: unknown;
-+  blocked?: unknown;
-   done?: unknown;
-   supersedes?: unknown;
-   steps?: unknown;
-@@ -51,7 +53,7 @@ interface RelayInput {
- }
- 
- /** Fields that act on cards, files or the thread's state: a passed-on message carries the person's words only. */
--const NOT_PASSED_ON = ["attachments", "answered_in_reply", "done", "supersedes", "steps", "branch", "pulls"] as const;
-+const NOT_PASSED_ON = ["attachments", "answered_in_reply", "applied", "blocked", "done", "supersedes", "steps", "branch", "pulls"] as const;
- 
- /** The cloud hosts whose pairings are the person's assistant (a role comes from the kind, so from its host too). */
- const ASSISTANT_HOSTS = new Set<string>(INBOX_CLOUD_PRESETS.filter((preset) => inboxCloudPresetRole(preset) === "assistant").map((preset) => INBOX_CLOUD_HOSTS[preset]));
-diff --git a/packages/server/inbox-cloud-wake.ts b/packages/server/inbox-cloud-wake.ts
-index 2fcc1bae65..7bfac8f76d 100644
---- a/packages/server/inbox-cloud-wake.ts
-+++ b/packages/server/inbox-cloud-wake.ts
-@@ -156,6 +156,7 @@ export function createInboxCloudWake(options: {
-       thread: { id: threadId, subject: thread.thread_name || thread.subject || "", url: options.threadUrl(threadId) },
-       items: items.map(wakeItem),
-       open: { questions: context.open_questions, actions: context.open_actions },
-+      ledger: context.ledger,
-     });
-     const sent = await postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
-     const done = now();
-diff --git a/packages/server/inbox-far-tags.ts b/packages/server/inbox-far-tags.ts
-index 45efd45195..75fd77eefb 100644
---- a/packages/server/inbox-far-tags.ts
-+++ b/packages/server/inbox-far-tags.ts
-@@ -79,7 +79,7 @@ export interface FarReplyInput {
-  * names a path there); farSendMessage makes it `approval` again. A field not listed here is dropped, so an older
-  * Plannotator, which lists none of this, shows that file as an ordinary attachment.
-  */
--const FAR_SEND_FIELDS = ["body", "subject", "thread", "reply_to", "idempotency_key", "attachments", "approval_index", "supersedes", "done", "answered_in_reply", "priority", "pulls", "steps", "branch"] as const;
-+const FAR_SEND_FIELDS = ["body", "subject", "thread", "reply_to", "idempotency_key", "attachments", "approval_index", "supersedes", "done", "answered_in_reply", "applied", "blocked", "priority", "pulls", "steps", "branch"] as const;
- 
- const isMachineId = (value: unknown): value is string => typeof value === "string" && /^ibx_[0-9A-HJKMNP-TV-Z]{26}$/.test(value);
- const shortText = (value: unknown, max: number): string | null => (typeof value === "string" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null);
-diff --git a/packages/server/inbox-far-wakes.ts b/packages/server/inbox-far-wakes.ts
-index 9194e3d720..31b70c127e 100644
---- a/packages/server/inbox-far-wakes.ts
-+++ b/packages/server/inbox-far-wakes.ts
-@@ -105,6 +105,9 @@ export function farWakeCommand(raw: unknown, ids: { reply_id: string; thread_id:
- const count = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
- const isoTime = (value: unknown): string | null => (typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : null);
- 
-+/** The longest ledger block a far wake keeps: the cloud wake's own text limit, which a ledger can never reach in practice. */
-+const FAR_LEDGER_MAX = 60_000;
-+
- /** The wake's details line as the thread's computer counted it, each field checked; null when it does not read. */
- function farWakeContext(raw: unknown): InboxWakeContext | null {
-   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-@@ -114,6 +117,8 @@ function farWakeContext(raw: unknown): InboxWakeContext | null {
-   const actions = count(c.open_actions);
-   if (messages === null || questions === null || actions === null) return null;
-   const out: InboxWakeContext = { messages, open_questions: questions, open_actions: actions };
-+  // The thread's ledger, the Inbox's own multi-line block (inbox-pick-ledger.ts): kept whole, never cut. One that does not read is left off.
-+  if (typeof c.ledger === "string" && c.ledger.length <= FAR_LEDGER_MAX && c.ledger.trim() !== "" && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(c.ledger)) out.ledger = c.ledger;
-   if (isoTime(c.last_agent_at)) out.last_agent_at = isoTime(c.last_agent_at)!;
-   const to = c.replying_to as Record<string, unknown> | undefined;
-   if (to && typeof to === "object" && isInboxId("msg", to.id) && isoTime(to.at)) {
-diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index 57fc704a0e..7a2b5c575f 100644
---- a/packages/server/inbox-mcp.ts
-+++ b/packages/server/inbox-mcp.ts
-@@ -712,6 +712,8 @@ export type AgentSendInput = {
-   /** Its own action items of the thread the agent saw done (`<message id>/<key>`, or `<message id>`). */
-   done?: string[];
-   answered_in_reply?: { question: string; reply?: string; quote?: string }[];
-+  applied?: { pick: string; link: string }[];
-+  blocked?: { pick: string; by: string }[];
-   /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
-   priority?: AgentPriorityInput;
-   /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
-@@ -1099,6 +1101,9 @@ export async function sendAgentMessage(
-       supersedes: input.supersedes ?? null,
-       done: input.done ?? null,
-       ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
-+      applied: input.applied,
-+      blocked: input.blocked,
-+      assistant: !!context.assistant,
-       ...(wakes ? { wakes: true } : {}),
-       ...(input.for_agent ? { for_agent: input.for_agent } : {}),
-     });
-@@ -1467,6 +1472,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
-           // One file the person approves (inbox-attachment-approval.ts): added to attachments when missing.
-           approval: z.string().optional().describe(INBOX_APPROVAL_FIELD_DESCRIPTION),
-           answered_in_reply: z.array(z.object({ question: z.string(), reply: z.string().optional(), quote: z.string().optional() }).strict()).optional().describe(INBOX_ANSWERED_IN_REPLY_DESCRIPTION),
-+          applied: z.array(z.object({ pick: z.string(), link: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one."),
-+          blocked: z.array(z.object({ pick: z.string(), by: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied."),
-           // A thread's PRs (approval "inbox-pr-binding"): added to the thread the message lands in. Always on.
-           pulls: PULLS_FIELD.optional(),
-           // The person's Priority: the agent marks or unmarks the thread (inbox-mcp-priority.ts). Always on.
-diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 5c77fb068e..3d82b58cba 100644
---- a/packages/shared/inbox/connection.ts
-+++ b/packages/shared/inbox/connection.ts
-@@ -1870,6 +1870,8 @@ export interface InboxWakeContext {
-   /** What waits on the person in the thread, as read_thread's header lists it. */
-   open_questions: number
-   open_actions: number
-+  /** Approved picks still waiting in this thread, formatted by the Inbox. */
-+  ledger?: string
-   /** When the session this goes to last wrote in the thread. Absent when it never did. */
-   last_agent_at?: string
-   /** The session's own message the person answered, only when it is not the session's latest. */
-@@ -2680,10 +2682,21 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown;
-   return { ...command, context, body: body === '' ? command.body : body }
- }
- 
-+/**
-+ * The ledger block the Inbox put in a wake's context (`InboxWakeContext.ledger`), as the lines that follow the first
-+ * line, each ending in a newline; '' when the thread has no approved pick waiting. Its words are the Inbox's own.
-+ */
-+function wakeLedgerBlock(context: unknown): string {
-+  if (!context || typeof context !== 'object' || !('ledger' in context)) return ''
-+  const ledger = context.ledger
-+  return typeof ledger === 'string' && ledger.trim() !== '' ? `${ledger.trim()}\n` : ''
-+}
-+
- /**
-  * The turn a reply or a message becomes: `Plannotator Inbox: <title> (<id>)`
-  * (the title is the command's `subject`, or `a reply` / `a message` without
-- * one), the fixed instruction line for its type (a reply, a New message, or a
-+ * one), the thread's ledger (`context.ledger`: the approved picks not applied
-+ * yet, the Inbox's own block, on every wake but a hand-away notice), the fixed instruction line for its type (a reply, a New message, or a
-  * thread the person started; on a redirected reply, the line
-  * saying so under it; on a launched session's first wake, `inboxLaunchedLines`
-  * after the naming line), the details and Replying to lines when the Inbox sent
-@@ -2756,6 +2769,7 @@ export function inboxWakeText(
-   const thread = wakeThreadId(command.thread_id)
-   const facts = details ? `\n${details}${target ? `\n${target}` : ''}` : thread ? `\n[Thread ${thread}]` : ''
-   const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || (command.type === 'message' ? 'a message' : 'a reply')
-+  const ledger = wakeLedgerBlock(context)
-   // The thread was handed to another session: the notice alone.
-   if (command.handed_away && typeof command.handed_away === 'object') {
-     const to = wakeName(command.handed_away.to) || 'another agent'
-@@ -2764,15 +2778,15 @@ export function inboxWakeText(
-   // Handed this thread: it is this session's now; read it first.
-   if (command.handoff && typeof command.handoff === 'object') {
-     const from = wakeName(command.handoff.from) || 'another agent'
--    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
-+    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
-   }
-   // Tagged into a thread another session owns: what it is, then read the thread first.
-   if (command.tagged && typeof command.tagged === 'object') {
-     const owner = wakeName(command.tagged.owner) || 'another agent'
-     if (command.added === true) {
--      return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
-+      return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
-     }
--    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
-+    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
-   }
-   const others = Array.isArray(command.also_tagged)
-     ? command.also_tagged
-@@ -2803,7 +2817,7 @@ export function inboxWakeText(
-   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
-   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
-   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
--  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
-+  return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
- }
- 
- /**
-diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 33ea4eb0fe..d8596ad17e 100644
---- a/packages/shared/inbox/store.ts
-+++ b/packages/shared/inbox/store.ts
-@@ -40,6 +40,7 @@ import {
-   type InboxAnswerRefusal,
-   type ParsedInboxQuestion,
- } from "@plannotator/core/inbox-questions";
-+import { inboxPickLedger, inboxLedgerRefusal, inboxPickResultOf, inboxLedgerWakeText, normalizeInboxPickResults } from "@plannotator/core/inbox-pick-ledger";
- import type { InboxPictureItPage } from "@plannotator/core/picture-it-page";
- import { withoutInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
- import { inboxStoredSkips, inboxSupersedeSkipState, type InboxStoredMessage, type InboxSupersedeSkip } from "./supersede-skips";
-@@ -369,6 +370,9 @@ export interface InboxSendInput {
-    */
-   done?: readonly string[] | null;
-   answered_in_reply?: unknown;
-+  applied?: unknown;
-+  blocked?: unknown;
-+  assistant?: boolean;
-   /**
-    * The send came through a connection that wakes its session with the
-    * person's reply (the Claude Code mod, Pi, OpenCode 2): kept on the message
-@@ -2653,6 +2657,13 @@ export class InboxStore {
-    */
-   private readonly stillOpenWritten = new Map<string, { line: string; at: number }>();
- 
-+  /** The thread's approved picks not yet applied, from its question records in thread order. */
-+  pickLedger(threadId: string) {
-+    return inboxPickLedger(this.threadMessages(threadId).flatMap((message) =>
-+      this.questionRecords(message.id).map((record) => ({ record, closed: this.closedByArchive(message) })),
-+    ));
-+  }
-+
-   /**
-    * What a wake's details line says about the thread `message` is in, for the
-    * session it goes to (approval "inbox-wake-context"): one pass over the
-@@ -2695,6 +2706,7 @@ export class InboxStore {
-       messages,
-       open_questions,
-       open_actions,
-+      ...(message.author.kind === "person" ? { ledger: inboxLedgerWakeText(this.pickLedger(message.thread_id)) } : {}),
-       ...(latest ? { last_agent_at: latest.created_at } : {}),
-       ...(target ? { replying_to: { id: target.id, at: target.created_at, ...inboxWakeQuote(target.body, this.questionRecords(target.id)) } } : {}),
-       ...(stillOpen ? { still_open_line: stillOpen.line, still_open_at: stillOpen.at } : {}),
-@@ -5745,6 +5757,13 @@ export class InboxStore {
-     // question of this message has (inboxFileQuestionKey), numbered within its file.
-     const fileQuestions = this.fileQuestionsOf(input.attachments ?? [], input.attachment_questions ?? [], parsed, actions.map((a) => a.key));
-     // Two choices that read the same would be one answer for both (inbox-choice-twins.ts).
-+    const ledger = threadId ? this.pickLedger(threadId) : [];
-+    const results = normalizeInboxPickResults(input.assistant || ledger.length === 0 ? undefined : input.applied, input.assistant || ledger.length === 0 ? undefined : input.blocked);
-+    if (!results.ok) throw new InboxError(results.code, results.reason);
-+    if (!input.assistant && ledger.length > 0) {
-+      const refusal = inboxLedgerRefusal(ledger, { cards: [...parsed, ...fileQuestions.map((f) => f.question)], supersedes, results: results.value, checked: true });
-+      if (refusal) throw new InboxError(refusal.code, refusal.message);
-+    }
-     const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
-     if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
-     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
-@@ -5793,6 +5812,13 @@ export class InboxStore {
-       ...(skipped.length > 0 ? { supersede_skipped: skipped } : {}),
-     };
-     this.appendMessage(message, at);
-+    if (!input.assistant && ledger.length > 0) {
-+      for (const entry of [...results.value.applied, ...results.value.blocked]) {
-+        const pick = ledger.find((candidate) => candidate.id === entry.pick)!;
-+        const record = this.questions.get(pick.id)!;
-+        this.appendQuestion({ ...record, pick_result: inboxPickResultOf(pick, entry, id, at) }, at);
-+      }
-+    }
-     for (const question of parsed) {
-       this.appendQuestion(
-         {
 diff --git a/packages/core/inbox-pick-ledger.ts b/packages/core/inbox-pick-ledger.ts
 new file mode 100644
 index 0000000000..0241d094e3
@@ -658,3 +369,292 @@ index 0000000000..0241d094e3
 +    ? { outcome: "applied", link: entry.link, by: null, message_id: messageId, reply_id: pick.reply_id, at }
 +    : { outcome: "blocked", link: null, by: entry.by, message_id: messageId, reply_id: pick.reply_id, at };
 +}
+diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
+index 82af059b2c..125a2eee9a 100644
+--- a/packages/core/inbox-types.ts
++++ b/packages/core/inbox-types.ts
+@@ -2190,6 +2190,26 @@ export interface InboxQuestionRecord {
+   attachment?: InboxQuestionAttachment | null;
+   /** The person's "Don't ask again" (`InboxDontAsk`). Absent or null: not ticked (every record written before it). */
+   dont_ask?: InboxDontAsk | null;
++  /**
++   * The agent's applied or blocked result for the sent pick (fork GRO-569, `core/inbox-pick-ledger.ts`): written only by
++   * the Inbox when it accepts an agent's reply naming the pick in send_message's `applied` or `blocked`. It holds for the
++   * pick its `reply_id` carried; a pick sent again (a new reply) is back in the thread's ledger. Absent or null: none.
++   */
++  pick_result?: InboxPickResult | null;
++}
++
++/** An approved pick's result (`InboxQuestionRecord.pick_result`). */
++export interface InboxPickResult {
++  outcome: "applied" | "blocked";
++  /** `applied`: the http(s) URL of the proof (a PR, a commit, a ticket comment, a changed file). Null when blocked. */
++  link: string | null;
++  /** `blocked`: the one outside thing that stops it. Null when applied. */
++  by: string | null;
++  /** The agent's reply that named it. */
++  message_id: string;
++  /** The person's reply that carried the pick (the record's `sent_reply_id` then). */
++  reply_id: string;
++  at: string;
+ }
+ 
+ /**
+diff --git a/packages/core/package.json b/packages/core/package.json
+index 0be6b2b8af..d1d1d3aed1 100644
+--- a/packages/core/package.json
++++ b/packages/core/package.json
+@@ -85,6 +85,7 @@
+     "./inbox-hermes": "./inbox-hermes.ts",
+     "./inbox-project-labels": "./inbox-project-labels.ts",
+     "./inbox-questions": "./inbox-questions.ts",
++    "./inbox-pick-ledger": "./inbox-pick-ledger.ts",
+     "./inbox-decisions": "./inbox-decisions.ts",
+     "./inbox-reask": "./inbox-reask.ts",
+     "./inbox-file-question-twin": "./inbox-file-question-twin.ts",
+diff --git a/packages/server/inbox-assistant-relay.ts b/packages/server/inbox-assistant-relay.ts
+index c9fc9b99fb..84f9962b6a 100644
+--- a/packages/server/inbox-assistant-relay.ts
++++ b/packages/server/inbox-assistant-relay.ts
+@@ -43,6 +43,8 @@ interface RelayInput {
+   priority?: AgentPriorityInput;
+   attachments?: readonly unknown[];
+   answered_in_reply?: readonly unknown[];
++  applied?: unknown;
++  blocked?: unknown;
+   done?: unknown;
+   supersedes?: unknown;
+   steps?: unknown;
+@@ -51,7 +53,7 @@ interface RelayInput {
+ }
+ 
+ /** Fields that act on cards, files or the thread's state: a passed-on message carries the person's words only. */
+-const NOT_PASSED_ON = ["attachments", "answered_in_reply", "done", "supersedes", "steps", "branch", "pulls"] as const;
++const NOT_PASSED_ON = ["attachments", "answered_in_reply", "applied", "blocked", "done", "supersedes", "steps", "branch", "pulls"] as const;
+ 
+ /** The cloud hosts whose pairings are the person's assistant (a role comes from the kind, so from its host too). */
+ const ASSISTANT_HOSTS = new Set<string>(INBOX_CLOUD_PRESETS.filter((preset) => inboxCloudPresetRole(preset) === "assistant").map((preset) => INBOX_CLOUD_HOSTS[preset]));
+diff --git a/packages/server/inbox-cloud-wake.ts b/packages/server/inbox-cloud-wake.ts
+index 2fcc1bae65..7bfac8f76d 100644
+--- a/packages/server/inbox-cloud-wake.ts
++++ b/packages/server/inbox-cloud-wake.ts
+@@ -156,6 +156,7 @@ export function createInboxCloudWake(options: {
+       thread: { id: threadId, subject: thread.thread_name || thread.subject || "", url: options.threadUrl(threadId) },
+       items: items.map(wakeItem),
+       open: { questions: context.open_questions, actions: context.open_actions },
++      ledger: context.ledger,
+     });
+     const sent = await postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
+     const done = now();
+diff --git a/packages/server/inbox-far-tags.ts b/packages/server/inbox-far-tags.ts
+index 45efd45195..75fd77eefb 100644
+--- a/packages/server/inbox-far-tags.ts
++++ b/packages/server/inbox-far-tags.ts
+@@ -79,7 +79,7 @@ export interface FarReplyInput {
+  * names a path there); farSendMessage makes it `approval` again. A field not listed here is dropped, so an older
+  * Plannotator, which lists none of this, shows that file as an ordinary attachment.
+  */
+-const FAR_SEND_FIELDS = ["body", "subject", "thread", "reply_to", "idempotency_key", "attachments", "approval_index", "supersedes", "done", "answered_in_reply", "priority", "pulls", "steps", "branch"] as const;
++const FAR_SEND_FIELDS = ["body", "subject", "thread", "reply_to", "idempotency_key", "attachments", "approval_index", "supersedes", "done", "answered_in_reply", "applied", "blocked", "priority", "pulls", "steps", "branch"] as const;
+ 
+ const isMachineId = (value: unknown): value is string => typeof value === "string" && /^ibx_[0-9A-HJKMNP-TV-Z]{26}$/.test(value);
+ const shortText = (value: unknown, max: number): string | null => (typeof value === "string" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null);
+diff --git a/packages/server/inbox-far-wakes.ts b/packages/server/inbox-far-wakes.ts
+index 9194e3d720..31b70c127e 100644
+--- a/packages/server/inbox-far-wakes.ts
++++ b/packages/server/inbox-far-wakes.ts
+@@ -105,6 +105,9 @@ export function farWakeCommand(raw: unknown, ids: { reply_id: string; thread_id:
+ const count = (value: unknown): number | null => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null);
+ const isoTime = (value: unknown): string | null => (typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : null);
+ 
++/** The longest ledger block a far wake keeps: the cloud wake's own text limit, which a ledger can never reach in practice. */
++const FAR_LEDGER_MAX = 60_000;
++
+ /** The wake's details line as the thread's computer counted it, each field checked; null when it does not read. */
+ function farWakeContext(raw: unknown): InboxWakeContext | null {
+   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+@@ -114,6 +117,8 @@ function farWakeContext(raw: unknown): InboxWakeContext | null {
+   const actions = count(c.open_actions);
+   if (messages === null || questions === null || actions === null) return null;
+   const out: InboxWakeContext = { messages, open_questions: questions, open_actions: actions };
++  // The thread's ledger, the Inbox's own multi-line block (inbox-pick-ledger.ts): kept whole, never cut. One that does not read is left off.
++  if (typeof c.ledger === "string" && c.ledger.length <= FAR_LEDGER_MAX && c.ledger.trim() !== "" && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(c.ledger)) out.ledger = c.ledger;
+   if (isoTime(c.last_agent_at)) out.last_agent_at = isoTime(c.last_agent_at)!;
+   const to = c.replying_to as Record<string, unknown> | undefined;
+   if (to && typeof to === "object" && isInboxId("msg", to.id) && isoTime(to.at)) {
+diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
+index 57fc704a0e..7a2b5c575f 100644
+--- a/packages/server/inbox-mcp.ts
++++ b/packages/server/inbox-mcp.ts
+@@ -712,6 +712,8 @@ export type AgentSendInput = {
+   /** Its own action items of the thread the agent saw done (`<message id>/<key>`, or `<message id>`). */
+   done?: string[];
+   answered_in_reply?: { question: string; reply?: string; quote?: string }[];
++  applied?: { pick: string; link: string }[];
++  blocked?: { pick: string; by: string }[];
+   /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
+   priority?: AgentPriorityInput;
+   /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
+@@ -1099,6 +1101,9 @@ export async function sendAgentMessage(
+       supersedes: input.supersedes ?? null,
+       done: input.done ?? null,
+       ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
++      applied: input.applied,
++      blocked: input.blocked,
++      assistant: !!context.assistant,
+       ...(wakes ? { wakes: true } : {}),
+       ...(input.for_agent ? { for_agent: input.for_agent } : {}),
+     });
+@@ -1467,6 +1472,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+           // One file the person approves (inbox-attachment-approval.ts): added to attachments when missing.
+           approval: z.string().optional().describe(INBOX_APPROVAL_FIELD_DESCRIPTION),
+           answered_in_reply: z.array(z.object({ question: z.string(), reply: z.string().optional(), quote: z.string().optional() }).strict()).optional().describe(INBOX_ANSWERED_IN_REPLY_DESCRIPTION),
++          applied: z.array(z.object({ pick: z.string(), link: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that you did it: [{ pick: \"<message id>/<key>\", link: \"<http(s) URL of the proof: PR, commit, ticket comment, changed file>\" }]. Name every ledger pick; the Inbox refuses a reply that leaves one out or re-asks one."),
++          blocked: z.array(z.object({ pick: z.string(), by: z.string() }).strict()).optional().describe("Approved picks of this thread's ledger that one outside thing stops: [{ pick: \"<message id>/<key>\", by: \"<the one outside thing that stops it, one line>\" }]. Name every ledger pick not applied."),
+           // A thread's PRs (approval "inbox-pr-binding"): added to the thread the message lands in. Always on.
+           pulls: PULLS_FIELD.optional(),
+           // The person's Priority: the agent marks or unmarks the thread (inbox-mcp-priority.ts). Always on.
+diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
+index 4780bc2981..1475a2271c 100644
+--- a/packages/shared/inbox/connection.ts
++++ b/packages/shared/inbox/connection.ts
+@@ -1870,6 +1870,8 @@ export interface InboxWakeContext {
+   /** What waits on the person in the thread, as read_thread's header lists it. */
+   open_questions: number
+   open_actions: number
++  /** Approved picks still waiting in this thread, formatted by the Inbox. */
++  ledger?: string
+   /** When the session this goes to last wrote in the thread. Absent when it never did. */
+   last_agent_at?: string
+   /** The session's own message the person answered, only when it is not the session's latest. */
+@@ -2680,10 +2682,21 @@ export function inboxWakeCommand<T extends { body: string; thread_id?: unknown;
+   return { ...command, context, body: body === '' ? command.body : body }
+ }
+ 
++/**
++ * The ledger block the Inbox put in a wake's context (`InboxWakeContext.ledger`), as the lines that follow the first
++ * line, each ending in a newline; '' when the thread has no approved pick waiting. Its words are the Inbox's own.
++ */
++function wakeLedgerBlock(context: unknown): string {
++  if (!context || typeof context !== 'object' || !('ledger' in context)) return ''
++  const ledger = context.ledger
++  return typeof ledger === 'string' && ledger.trim() !== '' ? `${ledger.trim()}\n` : ''
++}
++
+ /**
+  * The turn a reply or a message becomes: `Plannotator Inbox: <title> (<id>)`
+  * (the title is the command's `subject`, or `a reply` / `a message` without
+- * one), the fixed instruction line for its type (a reply, a New message, or a
++ * one), the thread's ledger (`context.ledger`: the approved picks not applied
++ * yet, the Inbox's own block, on every wake but a hand-away notice), the fixed instruction line for its type (a reply, a New message, or a
+  * thread the person started; on a redirected reply, the line
+  * saying so under it; on a launched session's first wake, `inboxLaunchedLines`
+  * after the naming line), the details and Replying to lines when the Inbox sent
+@@ -2756,6 +2769,7 @@ export function inboxWakeText(
+   const thread = wakeThreadId(command.thread_id)
+   const facts = details ? `\n${details}${target ? `\n${target}` : ''}` : thread ? `\n[Thread ${thread}]` : ''
+   const subject = (command.subject ?? '').replace(/\s+/g, ' ').trim() || (command.type === 'message' ? 'a message' : 'a reply')
++  const ledger = wakeLedgerBlock(context)
+   // The thread was handed to another session: the notice alone.
+   if (command.handed_away && typeof command.handed_away === 'object') {
+     const to = wakeName(command.handed_away.to) || 'another agent'
+@@ -2764,15 +2778,15 @@ export function inboxWakeText(
+   // Handed this thread: it is this session's now; read it first.
+   if (command.handoff && typeof command.handoff === 'object') {
+     const from = wakeName(command.handoff.from) || 'another agent'
+-    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
++    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_HANDOFF_INSTRUCTION}\n${inboxHandoffLine(from, command.id)}${facts}\n\n${body}${closing}`
+   }
+   // Tagged into a thread another session owns: what it is, then read the thread first.
+   if (command.tagged && typeof command.tagged === 'object') {
+     const owner = wakeName(command.tagged.owner) || 'another agent'
+     if (command.added === true) {
+-      return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
++      return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_ADDED_INSTRUCTION}\n${inboxAddedLine(owner, command.id)}${facts}\n\n${body}${closing}`
+     }
+-    return `Plannotator Inbox: ${subject} (${command.id})\n${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
++    return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${INBOX_TAGGED_INSTRUCTION}\n${inboxTaggedLine(owner, command.id)}${facts}\n\n${body}${closing}`
+   }
+   const others = Array.isArray(command.also_tagged)
+     ? command.also_tagged
+@@ -2803,7 +2817,7 @@ export function inboxWakeText(
+   const naming = command.name_thread === true ? `\n${INBOX_NAME_THREAD_LINE}` : ''
+   // A session the Inbox launched, on its first wake: where the person reads, and (in a project folder) other agents.
+   const launched = inboxLaunchedLines(command.launched).map((line) => `\n${line}`).join('')
+-  return `Plannotator Inbox: ${subject} (${command.id})\n${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
++  return `Plannotator Inbox: ${subject} (${command.id})\n${ledger}${instruction}${redirected}${also}${naming}${launched}${facts}\n\n${body}${closing}`
+ }
+ 
+ /**
+diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
+index c68b3e5a5c..f9185a16d9 100644
+--- a/packages/shared/inbox/store.ts
++++ b/packages/shared/inbox/store.ts
+@@ -40,6 +40,7 @@ import {
+   type InboxAnswerRefusal,
+   type ParsedInboxQuestion,
+ } from "@plannotator/core/inbox-questions";
++import { inboxPickLedger, inboxLedgerRefusal, inboxPickResultOf, inboxLedgerWakeText, normalizeInboxPickResults } from "@plannotator/core/inbox-pick-ledger";
+ import type { InboxPictureItPage } from "@plannotator/core/picture-it-page";
+ import { withoutInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
+ import { inboxStoredSkips, inboxSupersedeSkipState, type InboxStoredMessage, type InboxSupersedeSkip } from "./supersede-skips";
+@@ -369,6 +370,9 @@ export interface InboxSendInput {
+    */
+   done?: readonly string[] | null;
+   answered_in_reply?: unknown;
++  applied?: unknown;
++  blocked?: unknown;
++  assistant?: boolean;
+   /**
+    * The send came through a connection that wakes its session with the
+    * person's reply (the Claude Code mod, Pi, OpenCode 2): kept on the message
+@@ -2653,6 +2657,13 @@ export class InboxStore {
+    */
+   private readonly stillOpenWritten = new Map<string, { line: string; at: number }>();
+ 
++  /** The thread's approved picks not yet applied, from its question records in thread order. */
++  pickLedger(threadId: string) {
++    return inboxPickLedger(this.threadMessages(threadId).flatMap((message) =>
++      this.questionRecords(message.id).map((record) => ({ record, closed: this.closedByArchive(message) })),
++    ));
++  }
++
+   /**
+    * What a wake's details line says about the thread `message` is in, for the
+    * session it goes to (approval "inbox-wake-context"): one pass over the
+@@ -2695,6 +2706,7 @@ export class InboxStore {
+       messages,
+       open_questions,
+       open_actions,
++      ...(message.author.kind === "person" ? { ledger: inboxLedgerWakeText(this.pickLedger(message.thread_id)) } : {}),
+       ...(latest ? { last_agent_at: latest.created_at } : {}),
+       ...(target ? { replying_to: { id: target.id, at: target.created_at, ...inboxWakeQuote(target.body, this.questionRecords(target.id)) } } : {}),
+       ...(stillOpen ? { still_open_line: stillOpen.line, still_open_at: stillOpen.at } : {}),
+@@ -5745,6 +5757,13 @@ export class InboxStore {
+     // question of this message has (inboxFileQuestionKey), numbered within its file.
+     const fileQuestions = this.fileQuestionsOf(input.attachments ?? [], input.attachment_questions ?? [], parsed, actions.map((a) => a.key));
+     // Two choices that read the same would be one answer for both (inbox-choice-twins.ts).
++    const ledger = threadId ? this.pickLedger(threadId) : [];
++    const results = normalizeInboxPickResults(input.assistant || ledger.length === 0 ? undefined : input.applied, input.assistant || ledger.length === 0 ? undefined : input.blocked);
++    if (!results.ok) throw new InboxError(results.code, results.reason);
++    if (!input.assistant && ledger.length > 0) {
++      const refusal = inboxLedgerRefusal(ledger, { cards: [...parsed, ...fileQuestions.map((f) => f.question)], supersedes, results: results.value, checked: true });
++      if (refusal) throw new InboxError(refusal.code, refusal.message);
++    }
+     const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
+     if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
+     const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
+@@ -5794,6 +5813,13 @@ export class InboxStore {
+       ...(skipped.length > 0 ? { supersede_skipped: skipped } : {}),
+     };
+     this.appendMessage(message, at);
++    if (!input.assistant && ledger.length > 0) {
++      for (const entry of [...results.value.applied, ...results.value.blocked]) {
++        const pick = ledger.find((candidate) => candidate.id === entry.pick)!;
++        const record = this.questions.get(pick.id)!;
++        this.appendQuestion({ ...record, pick_result: inboxPickResultOf(pick, entry, id, at) }, at);
++      }
++    }
+     for (const question of parsed) {
+       this.appendQuestion(
+         {
