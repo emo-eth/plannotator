@@ -240,3 +240,19 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - v0.29.32 notes (merge `0fc5c5c`): one conflict, `packages/server/inbox.ts`: the capability agent takes this entry's `agentResolveProject` and upstream's `settingsModel("local", false)` (v0.29.32 removed its `capable` parameter). The patch is made again against `v0.29.32`, after the eight patches above (7 files). It does not apply alone (`apps/hook/server/cli.ts` context needs the earlier patches).
 - verify: `bun run typecheck`; `u2-scratch bun test packages/server/inbox-canonical-projects.test.ts apps/hook/server/inbox-projects-command.test.ts packages/server/inbox-worktree-projects.test.ts packages/server/inbox-project-root.test.ts`.
 - retire-if: upstream adds a project allowlist or stops making projects from agent paths.
+
+## gro-327-mcp-events: the Inbox's MCP server sends `inbox.reply` events (MCP Events, SEP-3415)
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-327. The listener on the pit side is https://linear.app/emo-eth/issue/GRO-570.
+- intent: An MCP client (a harness) can subscribe to a session's replies and start a turn when the person replies, with no Inbox-specific long poll.
+- rationale: James (2026-12-14): "Build it into pit and the Plannotator fork". MCP Events (https://modelcontextprotocol.io/seps/3415-events-extension) is the protocol's way to carry the wake; the harness still starts the turn.
+- behaviour:
+  - `initialize` advertises `extensions: { "io.modelcontextprotocol/events": {} }`. `events/list` lists one event, `inbox.reply`, with `push` and `poll` delivery (no webhook: `/mcp` has no authenticated principal).
+  - Arguments: `agent_session` (required), `thread_id` (optional). The event fires once per person's message whose recipient is that session: its `to` (so `for_agent` routing holds), else the author of the message it answers. Card answers sent with the reply ride the same event.
+  - `eventId` is the reply's message id; the cursor is the store's log position. A retried Send, reads, delivery marks and edits fire nothing.
+  - `plannotator inbox mcp` (stdio) streams `events/stream` notifications as they come and ends a stream on `notifications/cancelled`.
+  - Contract for clients: `docs/inbox-mcp-events.md`.
+- scope: `packages/server/inbox-mcp-events.ts` (new), `packages/server/inbox-mcp.ts`, `apps/hook/server/inbox-mcp-shim.ts`, `docs/inbox-mcp-events.md`, tests `packages/server/inbox-mcp-events.test.ts`, `packages/server/inbox-mcp-events-binary.test.ts`.
+- commits: `git log origin/main..feat/gro-327-mcp-events` (branch `feat/gro-327-mcp-events`).
+- reconstruct: `git apply --3way .patches/gro-327-mcp-events.patch` on fork main after `gro-527-for-agent`, then `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts` (no wire change today).
+- verify: `u2-scratch bun test packages/server/inbox-mcp-events.test.ts`; with a built binary, `PLANNOTATOR_E2E_BINARY=<binary> u2-scratch bun test packages/server/inbox-mcp-events-binary.test.ts`.
+- retire-if: upstream ships MCP Events for Inbox replies; then keep upstream's and drop this entry.
