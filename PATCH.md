@@ -66,7 +66,8 @@ Build name: the fork's version string is set only at build time, `--define __CLI
   - `tests/inbox-size-ceilings.json`: each ceiling equals the merged file's size.
   - The mod tool list and the phone contract are regenerated, not merged by hand.
   - Compiled-binary e2e: `tests/e2e/inbox-copy-message.spec.ts` and `inbox-request-guide.spec.ts` list the thread header menu's items and did not have this entry's Mark finished, Mark rejected and Mark stalled (after Archive thread). Fork `main` has the same two specs. They now list them.
-  The patch file is made again from `7c4aaa4` with the two e2e spec fixes (133 files). Applied after the seven patches above to a clean `v0.29.32`, it gives this branch apart from the no-patch files.
+  - Upstream's new test in `packages/inbox/reaskAll.test.ts` ("a row whose only open item is a file to approve is left out", v0.29.28's approval gate) asks for Re-ask on the `waiting` band. This entry offers Re-ask only on the Needs you band (`REASK_GROUPS`), so CI unit-3 failed on it. The test now asks on `needs`; it checks the same approval rule.
+  The patch file is made again from `7c4aaa4` with the two e2e spec fixes and the Re-ask test (133 files). Applied after the seven patches above to a clean `v0.29.32`, it gives this branch apart from the no-patch files.
 - retire-if: upstream adds thread lifecycle states or an action-first default view.
 
 ## ci-released-tags-from-upstream: the heavy-mod CI lane reads two release tags from upstream

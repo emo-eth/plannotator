@@ -1064,7 +1064,7 @@ index 27f25895bc4a7b8b8d152fd233bac940ab52fa77..8d922c9dd1d5828f26081ee012ea7506
          "@plannotator/markdown-editor": "^0.5.0",
          "@plannotator/web-highlighter": "^0.8.2",
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index e738d46784efe987d54ea9dbfa965d6f8d46b1ea..cceb7eba8519652f1f76a253bd63db493891d218 100644
+index a80b7f3c7736d523e8cd61b0efb467912f72f595..7d2e34a2861b64bdc05f9fb8ce185ed1c77afca2 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -238,6 +238,14 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
@@ -4744,7 +4744,7 @@ index 075762285c260d23f31e94f56dabebcfc09fc2b3..718511653e2ac5defcd59c1e12fc0179
  const hasDom = typeof document !== 'undefined';
  const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
 diff --git a/packages/inbox/reaskAll.test.ts b/packages/inbox/reaskAll.test.ts
-index 942f02f8a4068bd79693bce08f63be2653dc8bef..8b757cd1345c20bf65af02c9d4f42c2036a6035d 100644
+index 942f02f8a4068bd79693bce08f63be2653dc8bef..6313a489a19300f97a6bf6ca40a9d3f6c4ba0200 100644
 --- a/packages/inbox/reaskAll.test.ts
 +++ b/packages/inbox/reaskAll.test.ts
 @@ -1,6 +1,6 @@
@@ -4755,7 +4755,7 @@ index 942f02f8a4068bd79693bce08f63be2653dc8bef..8b757cd1345c20bf65af02c9d4f42c20
   * takes only rows with a question open that were not asked again already; one press is one key for every thread; a
   * linked machine's row is no part of it (never offered on, written or counted); the toast counts each agent once and
   * says how many could not be reached (a note that failed beside one written included); the live region says
-@@ -21,15 +21,15 @@ const row = (id: string, section: InboxListGroupId, over: Partial<InboxListRow>
+@@ -21,27 +21,27 @@ const row = (id: string, section: InboxListGroupId, over: Partial<InboxListRow>
  const band = (id: InboxListGroupId, threads: InboxListRow[]): InboxListSection => ({ id, label: id, threads }) as InboxListSection;
  
  describe('which rows Re-ask all takes', () => {
@@ -4775,7 +4775,14 @@ index 942f02f8a4068bd79693bce08f63be2653dc8bef..8b757cd1345c20bf65af02c9d4f42c20
      expect(offersRowReask(row('d', 'waiting'), 'new')).toBe(false);
    });
  
-@@ -41,7 +41,7 @@ describe('which rows Re-ask all takes', () => {
+   test('a row whose only open item is a file to approve is left out: Re-ask would ask nothing for it', () => {
+     const gated = row('g', 'waiting', { questions: { ...open(1), approvals: 1 } });
+-    expect(offersRowReask(gated, 'waiting')).toBe(false);
+-    expect(offersRowReask(row('h', 'waiting', { questions: { ...open(2), approvals: 1 } }), 'waiting')).toBe(true);
+-    expect(bandMenuActions(band('waiting', [gated]))).not.toContain('reask');
++    expect(offersRowReask(gated, 'needs')).toBe(false);
++    expect(offersRowReask(row('h', 'waiting', { questions: { ...open(2), approvals: 1 } }), 'needs')).toBe(true);
++    expect(bandMenuActions(band('needs', [gated]))).not.toContain('reask');
    });
  
    test('the picks offer Re-ask only when every picked thread has a question open', () => {
@@ -6893,6 +6900,19 @@ index cfa5825c92efc3c97c4bdcc96f95096e7e42d0c0..5b78d4dd62ec3f4d867e954e6a188eec
    await shot('07-agent-reply-back');
    await page.locator(`.ib-lbody [data-thread-id="${threads.build}"]`).click();
    const pane = page.locator('section.ib-pane');
+diff --git a/tests/e2e/inbox-copy-message.spec.ts b/tests/e2e/inbox-copy-message.spec.ts
+index edc044a8bd3756ca72e5ca35db9062185a9cc8e7..719e94729d5fb4430e880f529ca599496baeec71 100644
+--- a/tests/e2e/inbox-copy-message.spec.ts
++++ b/tests/e2e/inbox-copy-message.spec.ts
+@@ -224,7 +224,7 @@ test("the header's ⋯: Copy thread copies every message, the answer on its ques
+   // Off a phone Snooze is the header's clock (approval "inbox-thread-header"), not in this menu.
+   // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
+   // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread']);
++  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread', 'Mark finished', 'Mark rejected', 'Mark stalled']);
+   await shot(page, 'desktop-light-thread-menu-open.png');
+   await threadMenu(page).locator('[data-copy-item="thread"]').click();
+   await expect(toast(page)).toContainText('Thread copied');
 diff --git a/tests/e2e/inbox-lifecycle.spec.ts b/tests/e2e/inbox-lifecycle.spec.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f34e8cb898f92bb0406755467423603f41242539
@@ -7750,6 +7770,19 @@ index bf5bf4c93ace1bd332b8d6b478b476fbdeb5c2f3..959556941304728a94a254d9e96fe33e
    await expect(archived(threads.docs)).toHaveCount(0);
    expect(world.errors).toEqual([]);
  });
+diff --git a/tests/e2e/inbox-request-guide.spec.ts b/tests/e2e/inbox-request-guide.spec.ts
+index 29ece81b489aac8301eb8284ffc6fed4ef6bf56c..faf77b29bc79710670aa86f588753efdbe0a2133 100644
+--- a/tests/e2e/inbox-request-guide.spec.ts
++++ b/tests/e2e/inbox-request-guide.spec.ts
+@@ -137,7 +137,7 @@ test('the item sits above Archive; a click puts the request in the thread, Queue
+   await expect(threadMenu(page)).toBeVisible();
+   // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
+   // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread']);
++  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread', 'Mark finished', 'Mark rejected', 'Mark stalled']);
+   await requestItem(page).hover();
+   await shot(page, 'desktop-light-menu-open.png');
+   await requestItem(page).click();
 diff --git a/tests/e2e/inbox-row-menu.spec.ts b/tests/e2e/inbox-row-menu.spec.ts
 index 2660ca2bbda0a6dfc3094b9a755316578e1e9268..8c0663a63933442f6a8ecf502fa8bade4c235732 100644
 --- a/tests/e2e/inbox-row-menu.spec.ts
@@ -8004,29 +8037,3 @@ index 12a23e1785d7766738ef14d7302aa1d03567cd68..840ccbebc81adfed79936e0b6d7febdd
 -  "packages/inbox/accountsSection.test.tsx":     1272
 +  "packages/inbox/accountsSection.test.tsx": 1272
  }
-diff --git a/tests/e2e/inbox-copy-message.spec.ts b/tests/e2e/inbox-copy-message.spec.ts
-index edc044a8bd3756ca72e5ca35db9062185a9cc8e7..719e94729d5fb4430e880f529ca599496baeec71 100644
---- a/tests/e2e/inbox-copy-message.spec.ts
-+++ b/tests/e2e/inbox-copy-message.spec.ts
-@@ -224,7 +224,7 @@ test("the header's ⋯: Copy thread copies every message, the answer on its ques
-   // Off a phone Snooze is the header's clock (approval "inbox-thread-header"), not in this menu.
-   // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
-   // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread']);
-+  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread', 'Mark finished', 'Mark rejected', 'Mark stalled']);
-   await shot(page, 'desktop-light-thread-menu-open.png');
-   await threadMenu(page).locator('[data-copy-item="thread"]').click();
-   await expect(toast(page)).toContainText('Thread copied');
-diff --git a/tests/e2e/inbox-request-guide.spec.ts b/tests/e2e/inbox-request-guide.spec.ts
-index 29ece81b489aac8301eb8284ffc6fed4ef6bf56c..faf77b29bc79710670aa86f588753efdbe0a2133 100644
---- a/tests/e2e/inbox-request-guide.spec.ts
-+++ b/tests/e2e/inbox-request-guide.spec.ts
-@@ -137,7 +137,7 @@ test('the item sits above Archive; a click puts the request in the thread, Queue
-   await expect(threadMenu(page)).toBeVisible();
-   // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
-   // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread']);
-+  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread', 'Mark finished', 'Mark rejected', 'Mark stalled']);
-   await requestItem(page).hover();
-   await shot(page, 'desktop-light-menu-open.png');
-   await requestItem(page).click();
