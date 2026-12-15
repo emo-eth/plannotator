@@ -402,6 +402,8 @@ export function raceWhat(host: string | null, sent: { went: number; total: numbe
  * only then can the person confuse the two. An Oh My Pi session is named so from the thread's messages (`addressedHostName`).
  */
 export function redirectedName(to: { host: string; session: string }, asked: InboxMessageWire | undefined, messages: readonly InboxMessageWire[] = []): string {
+  // A reply to the agent the asked message named for its replies (`for_agent`, fork GRO-527): that agent's name.
+  if (asked?.for_agent?.session === to.session) return asked.for_agent.name;
   const name = addressedHostName(to.host, to.session, messages);
   if (!asked || asked.author.kind !== 'agent') return name;
   const sameHost = asked.author.host !== null && addressedHostName(asked.author.host, asked.author.session, [asked, ...messages]) === name;

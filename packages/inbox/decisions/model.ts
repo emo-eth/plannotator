@@ -7,8 +7,8 @@
  * answered through the existing reply route, one reply per agent session per
  * thread (`sendTargetsOf`); what is not answered stays open.
  */
-import type { InboxDecision, InboxListRow, InboxMessageWire, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
-import { readInboxQuestionKind, inboxAgentName } from '@plannotator/core/inbox-types';
+import type { InboxDecision, InboxListRow, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
+import { readInboxQuestionKind, inboxAgentName, inboxReplyGroupKey } from '@plannotator/core/inbox-types';
 import type { QuestionAnswer } from '@plannotator/core/question-block';
 import { INBOX_STOPPED_REPLY_TEXT } from '@plannotator/core/inbox-delivery-line';
 import { sendTargetsOf, type SendTarget } from '../sendTargets';
@@ -79,12 +79,6 @@ export function keepWatched(all: readonly InboxDecision[], watch: DecisionWatch)
 /** The send group: one reply per agent session per thread (server's `inboxDecisionGroupKey`). */
 export function groupKeyOf(decision: Pick<InboxDecision, 'session' | 'thread'>): string {
   return `${decision.session.key}\u0001${decision.thread.id}`;
-}
-
-/** An agent message's session key, as the projection writes it (`s:<host>\0<session>`, or `m:<message id>`). */
-export function sessionKeyOfMessage(message: InboxMessageWire): string {
-  if (message.author.kind !== 'agent' || !message.author.session) return `m:${message.id}`;
-  return `s:${message.author.host ?? ''}\u0000${message.author.session}`;
 }
 
 /** An action item (its Done and Can't do it go through the actions route, not a reply). */
@@ -267,7 +261,7 @@ export function groupKeys(state: QueueState): string[] {
  * thread's own Send.
  */
 export function groupSendTargets(thread: InboxThread, sessionKey: string): SendTarget[] {
-  return sendTargetsOf(thread).filter((t) => sessionKeyOfMessage(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
+  return sendTargetsOf(thread).filter((t) => inboxReplyGroupKey(t.message) === sessionKey && (t.questions.length > 0 || t.skip.length > 0 || t.actions.length > 0));
 }
 
 // ─────────────────────────────── Chips ───────────────────────────────
