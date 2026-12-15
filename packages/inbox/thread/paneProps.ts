@@ -15,6 +15,7 @@ import type { TagOption } from '../tags';
 import type { Signal } from '../signal';
 import type { ThreadPullReview } from '../threadPulls/ThreadPulls';
 import type { OpenFileRef } from '../components/ReferencedFilePane';
+import type { QuestionsExtra } from './questionsOnlyModel';
 
 export interface ThreadPaneProps {
   inReviews?: boolean;
@@ -90,6 +91,13 @@ export interface ThreadPaneProps {
   /** The reply box's + → Canvas (null: no canvas here), and the thread header's canvas button (canvas/useThreadCanvas.tsx). */
   onOpenCanvas?: (() => void) | null;
   sketchHeader?: ReactNode;
+  coordinatorChat?: boolean;
+  /** The coordinator chat's face, at the feed's foot while it works. */
+  runLead?: ReactNode;
+  /** More cards for "Only the questions" (thread/questionsOnlyModel.ts `QuestionsExtra`): a coordinator's passed-up items. */
+  questionsExtra?: QuestionsExtra | null;
+  coordinatorWorker?: boolean;
+  onPaneFocus?: () => void;
   /** What `sketchHeader` draws, as a key: a phone's header gives way again when it changes (a coordinator's face and name swapped in). */
   sketchHeaderKey?: string;
   /** A name for an agent session's messages, ahead of every other (a coordinator's chat: its agent's sessions read as the coordinator). */
@@ -100,6 +108,11 @@ export interface ThreadPaneProps {
    * beyond the coordinator. Null: an ordinary thread's tags.
    */
   tagSeam?: ((options: TagOption[]) => TagOption[]) | null;
+  /**
+   * New message… on a message's author name (parts/AuthorNameMenu.tsx): New message with that agent in To, as the
+   * sidebar agent row's menu opens it. `linked`: To lists linked machines' agents. Null: not offered.
+   */
+  onMessageAgent?: { open: (session: string, opener: HTMLElement) => void; linked: boolean } | null;
   backLabel?: string;
   fileBackLabel?: string;
   cardChip?: ReactNode;

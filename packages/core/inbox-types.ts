@@ -18,9 +18,10 @@ import type { InboxReviewAnchor, InboxReviewBatch, InboxReviewLive, InboxReviewR
 import type { QuestionAnswer, QuestionKind } from "./question-block";
 import type { InboxAnnotationRecord, InboxAttachment, InboxAttachmentKind, InboxInlineImage, InboxLiveSiteRef } from "./inbox-attachments";
 import type { InboxDeliverNowBy, InboxRowDelivery } from "./inbox-delivery";
-import type { InboxSwarmRecord, InboxThreadSwarm } from "./inbox-swarm-types";
+import type { InboxSwarmRecord, InboxThreadGhost, InboxThreadSwarm } from "./inbox-swarm-types";
 import type { InboxCard } from "./inbox-cards";
 import type { InboxCloudWake } from "./inbox-cloud";
+import { isInboxStartInOwn, type InboxOwnRunLink, type InboxStartInOwn } from "./inbox-own-start";
 import type { InboxSteps } from "./inbox-steps";
 import type { InboxThreadPull, InboxThreadPullsSummary } from "./inbox-thread-pulls";
 import type { InboxInitiative } from "./inbox-initiatives";
@@ -28,11 +29,12 @@ import type { InboxRowLifecycle } from "./inbox-lifecycle";
 import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } from "./inbox-scheduled-types";
 import type { InboxListRowSuper, InboxSuperEventMeta } from "./inbox-super-types";
 import type { InboxPictureItPage } from "./picture-it-page";
-import type { InboxReviewVerdictRecord } from "./inbox-review";
+import type { InboxAttachmentVerdictRecord, InboxReviewVerdictRecord } from "./inbox-review";
 import type { InboxReviewSource } from "./inbox-reviews";
 import type { InboxTidyMark } from "./inbox-tidy";
 import type { InboxLaunchChoices } from "./inbox-launch-choice";
 import type { InboxRowSnooze } from "./inbox-snooze";
+import type { InboxRowDone } from "./inbox-done";
 import type { InboxSentFrom } from "./inbox-sent-from";
 import { INBOX_CODEX_QUEUE_MIN_VERSION } from "./inbox-codex";
 import { INBOX_QWEN_WAKE_MIN_VERSION } from "./inbox-qwen";
@@ -53,6 +55,8 @@ export * from "./inbox-t3";
 export * from "./inbox-antigravity";
 // The Board's cards (approval "inbox-board"), the same way.
 export * from "./inbox-cards";
+// The Board's columns as the person names them (window only; agents see the five states), the same way.
+export * from "./inbox-board-columns";
 // Thread steps (approval "inbox-thread-steps"), the same way.
 export * from "./inbox-steps";
 // The Board's initiatives (approval "board-initiatives"), the same way.
@@ -61,6 +65,8 @@ export * from "./inbox-tag-colours";
 // Removing an agent from a thread (approval "inbox-remove-agent-from-thread"), the same way.
 export * from "./inbox-removed";
 export * from "./inbox-words-target";
+// The Done pile, the same way.
+export * from "./inbox-done";
 import type { InboxRemoval } from "./inbox-removed";
 // The surface bridge's messages (the phone, PLAN step S1), the same way.
 export * from "./inbox-surface-bridge";
@@ -358,6 +364,26 @@ export function inboxSavedResume(launch: { adopted_session?: string; session_ref
   return !!launch?.adopted_session && !launch.session_ref;
 }
 
+/**
+ * The person's assistant's words passed on to a thread's owner (`coordinator_note.kind` `assistant`, server
+ * inbox-assistant-relay.ts): an Inbox note, never the person's answer, that still shows its delivery like a reply.
+ */
+export function isInboxAssistantRelay(message: { author: { kind: string }; coordinator_note?: { kind: string } | null }): boolean {
+  return message.author.kind === "person" && message.coordinator_note?.kind === "assistant";
+}
+
+/**
+ * A reply that closes the question or settles the plan, but the person did not write it: no look, act or send of theirs.
+ */
+export function isInboxCoordinatorReply(message: { author: { kind: string }; coordinator_note?: { kind: string } | null }): boolean {
+  return message.author.kind === "person" && (message.coordinator_note?.kind === "answer" || message.coordinator_note?.kind === "plan");
+}
+
+/** A coordinator's id starts `coo_`. Picks stored before pickers had an id have none. */
+export function isInboxCoordinatorPick(picker: { id?: unknown } | null | undefined): boolean {
+  return typeof picker?.id === "string" && picker.id.startsWith("coo_");
+}
+
 /** The hosts whose names the Inbox knows, keyed by `author.host`. */
 /**
  * One of the Inbox's own notes to the asking agent: Mark read's set-aside
@@ -366,7 +392,8 @@ export function inboxSavedResume(launch: { adopted_session?: string; session_ref
  * (`tidy`), or a routine's skip line (`scheduled_run` with no `run`). They are stored as
  * the person's messages so they reach the agent like any reply, but they are
  * not the person's reply and not a look: the list's `sent`, `unseen`, the
- * look boundary and "came back" all read past them.
+ * look boundary and "came back" all read past them. So are the person's
+ * assistant's words passed on to a thread's owner (`isInboxAssistantRelay`).
  */
 export function isInboxNote(message: {
   author: { kind: string };
@@ -386,6 +413,8 @@ export function isInboxNote(message: {
       !!message.ship_note ||
       message.coordinator_note?.kind === "tell" ||
       message.coordinator_note?.kind === "watch" ||
+      message.coordinator_note?.kind === "switch" ||
+      message.coordinator_note?.kind === "assistant" ||
       !!message.moved_note ||
       (!!message.scheduled_run && message.scheduled_run.run === undefined) ||
       (message.reopened?.length ?? 0) > 0 ||
@@ -412,13 +441,15 @@ export function inboxPersonAnsweredSince(
     not_marked?: readonly string[] | null;
     ack_of?: string | null;
     tidy?: InboxTidyMark | null;
+    coordinator_note?: { kind: string } | null;
   }[],
   since: string,
 ): boolean {
   const after = Date.parse(since) || 0;
   return messages.some(
     (message) =>
-      (message.author.kind === "person" && !isInboxNote(message) && Date.parse(message.created_at) >= after) ||
+      // Their coordinator's answer or plan press is not the person answering (`isInboxCoordinatorReply`).
+      (message.author.kind === "person" && !isInboxNote(message) && !isInboxCoordinatorReply(message) && Date.parse(message.created_at) >= after) ||
       (message.author.kind === "agent" && message.ack != null && Date.parse(message.ack.at) >= after),
   );
 }
@@ -503,6 +534,12 @@ export const INBOX_DECISION_ASK_BLOCK = [
   INBOX_DECISION_ASK_CLOSE,
 ].join("\n");
 
+/**
+ * The host a message the Inbox assistant could not place is addressed to (server inbox-assistant-wire.ts): no session
+ * ever takes it, so it waits for the person, who sends it on with Send to another session.
+ */
+export const INBOX_ASSISTANT_WAITING_HOST = "inbox-assistant";
+
 export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
   "claude-code": "Claude Code",
   claude: "Claude Code",
@@ -530,6 +567,8 @@ export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
   "cloud-muse": "Muse by Meta",
   "cloud-hermes": "Hermes Agent server",
   "cloud-openclaw": "OpenClaw server",
+  "cloud-dot": "ChatGPT dot",
+  "cloud-devin": "Devin",
 };
 
 /**
@@ -552,7 +591,8 @@ export function inboxAgentRuntimeOf(host: string | null | undefined, pluginHost:
  */
 export function inboxHostName(host: string, runtime?: unknown): string {
   const id = inboxAgentRuntimeOf(host, runtime) ?? host;
-  return INBOX_HOST_NAMES[id] ?? host;
+  // Not an agent (so not in INBOX_HOST_NAMES, every agent's name): the Inbox assistant's could-not-place threads.
+  return INBOX_HOST_NAMES[id] ?? (id === INBOX_ASSISTANT_WAITING_HOST ? "Inbox assistant" : host);
 }
 
 /** An agent's own name that its host alone would not give ("Oh My Pi" on a `pi` session): the window shows that name. */
@@ -589,6 +629,19 @@ export const INBOX_MCP_WAKING_HOSTS: readonly string[] = ["codex", "qwen", "t3",
 
 /** The first version of each agent MCP alone wakes that can be woken. */
 export const INBOX_MCP_WAKE_MIN_VERSIONS: Readonly<Record<string, string>> = { codex: INBOX_CODEX_QUEUE_MIN_VERSION, qwen: INBOX_QWEN_WAKE_MIN_VERSION };
+
+/**
+ * Why an open thread's owner can't take an Ask AI question now (`ask_reason` on `GET …/ask`, beside `can_ask` false):
+ * the Inbox has no live connection to its session, the session has ended, or it can't be asked from here (an agent
+ * that never answers live, or a connected session that can't: no `ask` in its polls, or live on a linked computer).
+ * Absent from an older Inbox.
+ */
+export type InboxAskReason = "not_connected" | "session_ended" | "agent_cannot_answer";
+export interface InboxAskReasonField {
+  ask_reason?: InboxAskReason;
+  /** Whether the owner's kind of agent can answer Ask at all (the server's `hostAnswers`); absent from an older Inbox. */
+  ask_possible?: boolean;
+}
 
 /** How the person sees an agent: the name it gave, else its host's name, else "An agent". */
 export function inboxAgentName(author: { kind: string; host?: string | null; name?: string | null } | null | undefined): string {
@@ -738,8 +791,33 @@ export interface InboxMessage {
    * "You", and the agent's wake says it is the coordinator's, naming its agent from `host` (inbox.ts). `watch`: the
    * Inbox's own note in the coordinator's chat, to its agent, saying which of its threads changed (an Inbox note the
    * window does not draw; server inbox-coordinator-watch.ts).
+   *
+   * `assistant`: the person's paired assistant (a ChatGPT dot) passed the person's words on into a thread another
+   * session owns (server inbox-assistant-relay.ts): an Inbox note to that owner, delivered and woken as a tell is;
+   * `coordinator` is then the assistant's session, `name` its pairing's name and `host` its cloud host. Kept on this
+   * field so a client that predates the kind still names it, never "You".
+   *
+   * `switch`: the person gave the coordinator's chat to another agent (server inbox-coordinator-switch.ts): the Inbox's
+   * note that tells that agent to catch up, addressed to it (`to`), with the `launch` that starts it when it is a new
+   * one. The chat moves by this message's `handoff`, which the store writes at once for an agent already running and,
+   * for a new one, as it records the note delivered: until then the chat is still its former agent's.
+   *
+   * `answer` and `plan`: the coordinator answered for the person through their own Send. Not an Inbox note, so it closes
+   * the question and settles the plan; `isInboxCoordinatorReply` keeps it from reading as the person's.
    */
-  coordinator_note?: { coordinator: string; name: string; host: string | null; kind: "start" | "send" | "tell" | "watch" };
+  coordinator_note?: { coordinator: string; name: string; host: string | null; kind: "start" | "send" | "tell" | "watch" | "assistant" | "switch" | "answer" | "plan" };
+  /**
+   * On an agent's message in a coordinator's chat written by a session that is not its agent while that agent runs
+   * (stamped as it is written, server inbox-mcp.ts): words in the chat, never a claim on it. The thread's owner and the
+   * person's next words pass over it (`inboxHolderOf`, `inboxWordsDefault`).
+   */
+  coordinator_guest?: true;
+  /**
+   * The person's own message, placed by the Inbox assistant (experimental switch `assistant`, server
+   * inbox-assistant-router.ts): `placed` true, it went where the assistant chose, for `why`; false, the assistant could
+   * not place it (`why` says what went wrong) and it waits for the person. The body is the person's, as they wrote it.
+   */
+  routed_by?: { why: string; placed: boolean };
   /**
    * On the Inbox's note to an agent whose questions another session moved
    * (resolve_message's `moved_to`, the owner 2026-11-21: "The Inbox tells it,
@@ -905,6 +983,21 @@ export interface InboxMessage {
    */
   swarm_plan?: true;
   /**
+   * On the person's reply that answered an agent's `:::plan` block (core inbox-plan-block.ts): which plan, Start /
+   * Send back / Start anyway, its version, how many comments went with it, and (Start) whether its steps became the
+   * agent's checklist. The card's state is read from it. Written only by the store's Send. Absent otherwise. Additive.
+   */
+  plan_result?: {
+    message_id: string;
+    outcome: "start" | "send_back" | "start_anyway";
+    version: number;
+    comments: number;
+    checklist?: boolean;
+    /** The key decisions the person switched (core inbox-plan-decisions.ts); absent for none. */
+    decisions?: { key: number; title: string; from: string; to: string }[];
+    at: string;
+  };
+  /**
    * A guided review this message carries (submit_guide, PLAN step 5): the
    * snapshot is a content-addressed blob, `inbox/blobs/<sha256>`. Absent on
    * every other message and on records older than step 5.
@@ -929,6 +1022,12 @@ export interface InboxMessage {
    * Absent on every other message.
    */
   review_verdict?: InboxReviewVerdictRecord;
+  /**
+   * On the person's reply that gave a verdict on a file the agent asked to approve (Approve or Send Feedback in the
+   * file's header): which file, the bytes answered, the verdict and how many comments rode it. Only the person's
+   * window (or their phone, or a linked computer's window) writes it. Absent on every other message.
+   */
+  attachment_verdict?: InboxAttachmentVerdictRecord;
   /**
    * The reviews (message ids) whose diff comments this person's reply carried
    * (code review in the Inbox), whichever message the reply answers. Set by
@@ -1200,6 +1299,11 @@ export interface InboxSkillReaction {
 export interface InboxHandoff {
   /** The session that owned the thread before; null when there was none. */
   from: { host: string | null; session: string } | null;
+  /**
+   * A coordinator's switch only (`coordinator_note` `switch`): the session its new agent goes by now, when that is not
+   * the message's `to`: its conversation went on under a new id, or the app that runs it (T3 Code) names it otherwise.
+   */
+  as?: { host: string | null; session: string };
   /** The readable label the person picked for the new owner ("Claude Code (herdr)"). */
   label?: string | null;
   at: string;
@@ -1476,8 +1580,9 @@ export interface InboxAddressee {
  * session of, one per line: Claude Code (`claude --bg`), Pi (`pi --mode rpc`, owned by the Inbox), Oh My Pi
  * (`omp --mode rpc`, owned by the Inbox; its sessions poll as host `pi`), Codex (`codex app-server`, owned by the
  * Inbox), OpenCode 2 (`opencode2 serve`, owned by the Inbox), Mistral Vibe (`vibe-acp`, owned by the Inbox),
- * Antigravity (`agy acp`, owned by the Inbox; macOS and Linux). Each but Oh My Pi, Mistral Vibe and Antigravity can
- * also start in Rex or in T3 Code instead of in the background (Settings → Agents' "Start new agents in": `rex`, `t3`).
+ * Antigravity (`agy acp`, owned by the Inbox; macOS and Linux), Muse Code (`muse acp`, owned by the Inbox; macOS and
+ * Linux). Each but Oh My Pi, Mistral Vibe, Antigravity and Muse Code can also start in
+ * Rex or in T3 Code instead of in the background (Settings → Agents' "Start new agents in": `rex`, `t3`).
  */
 export type InboxLaunchAgent =
   | "claude-code"
@@ -1486,7 +1591,8 @@ export type InboxLaunchAgent =
   | "codex"
   | "opencode"
   | "mistral-vibe"
-  | "antigravity";
+  | "antigravity"
+  | "muse";
 
 /** One Codex usage limit (`account/rateLimits/read`): how much of it is used, its length, and when it resets. */
 export interface InboxCodexLimit {
@@ -1504,6 +1610,27 @@ export interface InboxCodexLimit {
  */
 export type InboxCodexAccount =
   | { state: "signed_in"; kind: "chatgpt" | "api_key" | "other"; plan: string | null; limits: InboxCodexLimit[] | null }
+  | { state: "signed_out" }
+  | { state: "missing" }
+  | { state: "unknown" };
+
+/** One window of OpenCode Go's allowance: `5h` (Go's rolling window), `week` or `month`. */
+export interface InboxOpenCodeLimit {
+  window: "5h" | "week" | "month";
+  used_percent: number;
+  /** Go refuses requests until this window resets. */
+  limited: boolean;
+  /** ISO time, or null. */
+  resets_at: string | null;
+}
+
+/**
+ * Settings → Agents' OpenCode usage line (`GET /api/inbox/opencode/usage`), read from OpenCode itself: signed in to
+ * an OpenCode Console workspace (with Go's limits when the workspace has Go, else none), not signed in to one, no
+ * OpenCode 2 found, or not readable now. `read_at` is when OpenCode answered. Never a workspace id, name or key.
+ */
+export type InboxOpenCodeUsage =
+  | { state: "signed_in"; go: boolean; limits: InboxOpenCodeLimit[]; read_at: string }
   | { state: "signed_out" }
   | { state: "missing" }
   | { state: "unknown" };
@@ -1531,6 +1658,13 @@ export interface InboxLaunchRecord {
   session?: string;
   /** The folder it runs in: the project root, or the scratch folder the Inbox made (its real path). */
   folder: string;
+  /**
+   * More project folders the session may read and write besides `folder` (a coordinator's ticked projects), as real
+   * paths. File access only: it still runs in `folder`, and nothing of theirs (hooks, settings, instructions) loads.
+   * Read again at every start and restart: one added opens at the next. One taken out closes in Claude Code only; a
+   * Codex or Antigravity session keeps a folder it started with.
+   */
+  also_folders?: string[];
   /** A new scratch folder (`<scratch root>/<slug>`): Delete purges and removes it. Never a project folder. */
   scratch: boolean;
   /**
@@ -1769,6 +1903,12 @@ export interface InboxRun {
   trust?: { warning: string | null };
   /** `claude attach <ref>` from the folder, for Copy; null before the session exists. */
   attach_command: string | null;
+  /** `working`: when the agent last wrote anything (null: nothing since its process started). Absent: its host can't tell. Additive. */
+  last_output_at?: string | null;
+  /** `working`: known silent: the host tells its output, no call is open, and nothing came for `INBOX_RUN_SILENT_AFTER_MS` or more. Additive. */
+  silent?: true;
+  /** With `silent`: the moment the quiet began (the later of `last_output_at` and the turn's start), which the line counts N from. Additive. */
+  silent_since?: string;
   /** `failed`, in a folder the Send made (Create a folder): that folder as the person knows it (`~/…`); the line says it was made and stays (E8). */
   made_folder?: string;
   /** A launch that clones first (E1-E11): the repo, the percent once git says one (after a few seconds), why it failed, and what it brings. */
@@ -1797,6 +1937,12 @@ export interface InboxRun {
    * this computer). Absent: not an Orca start. Additive.
    */
   orca?: { started?: true; unavailable?: true; refused?: true; missing?: true };
+  /**
+   * Started by the person's own start command (`to.launch.start_in: "own:<name>"`, server inbox-own-start.ts): `link`
+   * says where it is, `stop_command` whether Stop runs one; `cause` (failed) is the command's last stderr line;
+   * `launch_id` is the start's own id (`own_<16 hex>`), stopped through `/api/inbox/launch/own_<16 hex>/stop`. Additive.
+   */
+  own?: { name: string; link: InboxOwnRunLink; stop_command: boolean };
 }
 
 /** How a person's reply or New message reached an agent session (`InboxMessage.delivery`). */
@@ -1816,6 +1962,8 @@ export interface InboxDelivery {
    * held the turn, so it went in when the turn ended). Absent otherwise.
    */
   into_turn?: boolean;
+  /** How many messages went in as that one turn, this one among them (approval "inbox-send-all"). Absent: it went in alone. */
+  together?: number;
 }
 
 // ─────────────────────────────── Guided reviews (step 5) ───────────────────────────────
@@ -1902,10 +2050,19 @@ export interface InboxQuestionContract {
   stakes?: string;
   /** `Shows:` — the one picture (`image`) or file (`link`) the decision is about, its src as written. */
   shows?: { kind: "image" | "link"; label: string; src: string };
+  /**
+   * Every `Shows:` line in order, the first being `shows`, each with its reason (`why`) and the moment it names in
+   * seconds (`at`): the things to look at. Present only when it says more than `shows` (two or more, or a reason).
+   */
+  looks?: { kind: "image" | "link"; label: string; src: string; why?: string; at?: number }[];
   /** `Why:` — why the recommendation. */
   why?: string;
   /** `Reversible: no — <why>`: the answer cannot be taken back. Absent means reversible. */
   reversible?: { value: false; why: string | null };
+  /** `Goal:` — what the person wants from this, one line. */
+  goal?: string;
+  /** `Assumes: a; b; c` — what the recommendation takes for granted (1 to 3 items). */
+  assumes?: string[];
   /** `Prototype:` at the block's own indent: one page every option shows (approval "inbox-question-tradeoffs"), as written. */
   prototype?: { target: string; label?: string };
   /**
@@ -2031,6 +2188,8 @@ export interface InboxQuestionRecord {
    * written before this field).
    */
   attachment?: InboxQuestionAttachment | null;
+  /** The person's "Don't ask again" (`InboxDontAsk`). Absent or null: not ticked (every record written before it). */
+  dont_ask?: InboxDontAsk | null;
 }
 
 /**
@@ -2186,6 +2345,21 @@ export interface InboxQuestion extends InboxQuestionContract {
   action_result?: InboxActionResult | null;
   /** A question inside an attached Markdown file (`InboxQuestionRecord.attachment`). Absent: a question of the body, or an older Inbox. */
   attachment?: InboxQuestionAttachment | null;
+  /** The person's "Don't ask again" on this question (`InboxQuestionRecord.dont_ask`). Absent or null: not ticked. */
+  dont_ask?: InboxDontAsk | null;
+}
+
+/**
+ * "Don't ask again" on an answered question card: the person does not want to be asked this kind of question again.
+ * `reply_id` is the person's reply (or note) that told the asking agent, null while the tick waits in the draft;
+ * the agent's `add_rule` with that reply's id saves one rule, once. `rule` is the line added to the person's
+ * "Rules for your agents" (by the agent, or written by the person), with the rule slots it went into, so Undo
+ * takes it out of exactly those.
+ */
+export interface InboxDontAsk {
+  at: string;
+  reply_id: string | null;
+  rule: { text: string; by: "agent" | "person"; at: string; slots: ("shared" | InboxPromptHost)[] } | null;
 }
 
 /**
@@ -2232,6 +2406,8 @@ export interface InboxDecision {
 }
 
 export interface InboxDecisionsModel {
+  /** Snoozed workers included only for their coordinator disclosures. Keep them out of ordinary counts. */
+  snoozed_workers?: string[];
   serverSession: string;
   cursor: number;
   /** In queue order: each session's decisions together, a thread at a time, the most blocked session first, Stopped first. */
@@ -2248,6 +2424,8 @@ export interface InboxQuestionSummary {
   prompt: string | null;
   /** How many of `open` are action items (`kind: "action"`): the row reads "1 action item". Absent from an older Inbox. */
   actions?: number;
+  /** How many of `open` are files the agent asked to approve that wait: the row reads "1 file to approve". Absent: none. */
+  approvals?: number;
   /**
    * Action items the person marked Done or Can't do it that wait in their
    * reply draft, the agent still stopped on them (approval
@@ -2525,6 +2703,12 @@ export interface InboxListRow extends InboxThreadSummary {
    * A thread whose open PRs are all hidden is left out of that list (it stays in search and in Reviews' Hidden).
    */
   hide_pulls?: string[];
+  /**
+   * The thread's work ended (core inbox-done.ts): every PR merged or closed, or every checklist step done or dropped;
+   * how and when, and `back` once someone wrote after. The window draws it in the Done band (`inboxRowInDone`). Only on
+   * the list model the window and the phone read; absent otherwise, and from an older Inbox.
+   */
+  done?: InboxRowDone;
 
   /**
    * Agent messages after the person's last look (a reply of theirs counts as
@@ -2590,6 +2774,11 @@ export interface InboxListRow extends InboxThreadSummary {
    * otherwise, and from an older Inbox.
    */
   guide_unanswered?: true;
+  /**
+   * An agent's `:::plan` waits on the person (core `inboxPlanWaiting`: the newest plan, not started or sent back,
+   * no reply since): the row sits in Waiting on you as an open question would. Absent otherwise, and from an older Inbox.
+   */
+  plan_waiting?: true;
   /**
    * On a thread the person started (`started_by_person`): the agent session
    * it is addressed to now (the root's `to`, which "Send to another session"
@@ -2701,11 +2890,13 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
 export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
 
 /**
- * A group the list draws: a section, the Priority group above them all (`INBOX_PRIORITY_GROUP`), or the Snoozed band
- * under Quiet (`INBOX_SNOOZED_BAND`). The server places no row in either: the window draws them from the row. The
- * window's Archived group under them all (approval "inbox-archived-group") reads its own rows, never the list's.
+ * A group the list draws: a section, Needs you (the one queue Stopped on you, Holding up work and Waiting on you are
+ * drawn in, `INBOX_NEEDS_GROUP`), the Priority group above them all (`INBOX_PRIORITY_GROUP`), the Snoozed band under
+ * Quiet (`INBOX_SNOOZED_BAND`), or the Done band under it (`INBOX_DONE_BAND`). The server places no row in any of them:
+ * the window draws them from the row. The window's Archived group under them all (approval "inbox-archived-group")
+ * reads its own rows, never the list's. `landed`: a curated super thread's "Landed as they are".
  */
-export type InboxListGroupId = InboxSectionId | "needs" | "snoozed" | "priority" | "archived";
+export type InboxListGroupId = InboxSectionId | "needs" | "snoozed" | "done" | "priority" | "archived" | "landed";
 
 /**
  * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
@@ -2866,6 +3057,8 @@ export interface InboxThread {
   resolved_at: string | null;
   /** The window's read only, with the experimental switch `swarm` on: the thread's swarm (inbox-swarm-types.ts). */
   swarm?: InboxThreadSwarm;
+  /** The window's read only: a thread that is no swarm, with two or more agents: its agents' ghost thread (inbox-swarm-types.ts). */
+  ghost?: InboxThreadGhost;
   /**
    * The window's read only (`GET /api/inbox/threads/:id`): the seq of the
    * archive line of a resolved thread, null for an open one. A message whose
@@ -4096,21 +4289,29 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * line); Board on 18,465 → 19,366. The description stays under Claude Code's 2,048 characters: 2,037, 2,039 with the
  * Board. Tokens scaled at each entry's own bytes per token as stated before (3.72 and 3.66): 4,679 and 5,287. Not
  * measured on the real Pi (that test starts an Inbox and Pi; CI runs it).
- * send_message's `priority` taking a level (0 to 3) as well as true/false (GRO-244): measured on the real Pi, +228
- * bytes on its own (16,536 → 16,764 before steps were in every entry). On top of the steps entry: 17,619, Board on
- * 19,594. Tokens scaled at each entry's own bytes per token: 4,740 and 5,350.
- * The `thread_state` action (GRO-509; no line in the description, INBOX_AGENT_ACTIONS_NO_LINE): measured on the real Pi,
- * 17,619 → 18,742 bytes (the entry as the tool builds it from the default tool list grew 435 of that; the rest was
- * drift already in the entry and under the 5% bound). Board on the same +1,123: 20,717. Tokens scaled at each entry's
- * own bytes per token: 5,042 and 5,657.
- * send_message's `for_agent` (fork GRO-527): +165 bytes on the entry as the tool builds it from a real Inbox's tool
- * list (Pi's request shape), 18,261 → 18,426, and the same with the Board on, 20,236 → 20,401. Not measured on the
- * real Pi. On top of the stated sizes: 18,907, Board on 20,882. Tokens scaled at each entry's own bytes per token:
- * 5,087 and 5,702.
+ * The `Goal:` / `Assumes:` and `Details:` sentences and the new `Shows:` clause on send_message's body (owner-approved
+ * words, 2026-12-09, PR #4835): re-measured on the entry as the tool builds it from the bundled default list (Pi's
+ * request shape), 18,316 bytes (the branch had drifted to 17,707; the words are +609: Goal/Assumes +258, Details +301,
+ * Shows +50), description unchanged at 2,037 characters. The Board entry is not measured here (it needs a live Inbox):
+ * the same +925 on 19,366, 20,291. Tokens scaled as before (3.72, 3.66).
+ * The plan card sentence, the Don't-ask-again `add_rule` action and the `approval` field (2026-12-10): CI measured
+ * the entry on the real Pi at 19,281 bytes (5.3% over 18,316). The Board entry is not measured (it needs a live
+ * Inbox): the same +965 on 20,291, 21,256. Tokens scaled at each entry's own bytes per token as before (3.72, 3.66),
+ * rounded to the nearest 10: 5,180 and 5,810.
+ * Fork (GRO-244): send_message's `priority` taking a level (0 to 3) as well as true/false, measured on the real Pi at
+ * +228 bytes on its own (16,536 → 16,764 before steps were in every entry). On top of upstream's 19,281 and 21,256:
+ * 19,509 and 21,484. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,240 and 5,870.
+ * Fork (GRO-527): send_message's `for_agent`, +165 bytes on the entry as the tool builds it from a real Inbox's tool
+ * list (Pi's request shape), and the same with the Board on. Not measured on the real Pi. On top of the sizes above:
+ * 19,674 and 21,649. Tokens scaled at the same bytes per token, rounded to the nearest 10: 5,290 and 5,930.
+ * Fork (GRO-509): the `thread_state` action (no line in the description, INBOX_AGENT_ACTIONS_NO_LINE), +435 bytes on
+ * the entry as the tool builds it from the default tool list, measured on the real Pi by GRO-509. On top of the sizes
+ * above: 20,109 and 22,084. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,410
+ * and 6,030.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 18907, tokens: 5087 };
+const INBOX_TOOL_COST_NOW = { bytes: 20109, tokens: 5410 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20882, tokens: 5702 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 22084, tokens: 6030 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,
@@ -4357,10 +4558,14 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * up/down on its threads only with it; a machine without it keeps one level.
  * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
  * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
+ * `cards-move`: its door takes `cards/move`, select mode's bulk move (every one or none). To a machine without it the
+ * Board sends each card's own `cards/:id` move, which its outbox holds while it sleeps (packages/inbox/board/bulkMove.ts).
+ * `plan-decisions`: its reply route takes a plan card's switched key decisions (`plan.decisions`). A press carrying a
+ * switch to a machine without it is refused here, nothing sent (server inbox-plan-decisions-far.ts).
  * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
  * so that window offers Move to project… on them.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "thread-project"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "thread-project"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
@@ -4448,6 +4653,8 @@ export type InboxDraftStatus = "live" | "ended" | "none";
 
 /** One live session as compose lists it (`GET /api/inbox/sessions`). */
 export interface InboxComposeSession {
+  /** A coordinator launched this session. New message offers it only in search. */
+  coordinator_started?: true;
   session: string;
   host: string;
   started_at: string;
@@ -4687,6 +4894,12 @@ export interface InboxAgentsGroup {
    * agent's `status_mark`. On this Inbox's own group only; absent when off, and from an older Inbox. Additive.
    */
   status_marks?: true;
+  /**
+   * The agents past the cap that a coordinator works with: its chat's and its threads'. Only in the list this
+   * Inbox's own windows read while the `coordinator` switch is on (never a phone's or a linked computer's), for what
+   * draws a coordinator (agentsList.ts `withPastCap`); never among the sidebar's 40. Absent when none. Additive.
+   */
+  past_cap?: InboxAgent[];
 }
 
 /** A press of Trust and start, on `POST /api/inbox/messages`'s `to.launch.trust`: what the person was offered. The press is the consent. */
@@ -4773,11 +4986,28 @@ export interface InboxComposeLaunch {
  * message's "Starts in" for one message (`POST /api/inbox/messages` `to.launch.start_in`; a draft's `start_in`).
  * `inbox`: in the background.
  */
-export type InboxStartIn = "inbox" | InboxStartInPlace;
+export type InboxStartIn = "inbox" | InboxStartInPlace | InboxStartInOwn;
 export type InboxStartInPlace = "orca" | "rex" | "t3";
+export type { InboxStartInOwn } from "./inbox-own-start";
+// The own start commands' names, limits and words, through this module (no export of their own in core's map).
+export {
+  isInboxStartInOwn,
+  inboxOwnStartName,
+  inboxOwnStartNameOk,
+  inboxOwnRunWords,
+  inboxOwnStopTip,
+  inboxOwnStartNothing,
+  INBOX_OWN_STARTS_MAX,
+  INBOX_OWN_START_NAME_MAX,
+  INBOX_OWN_START_ARGS_MAX,
+  INBOX_OWN_START_ARG_MAX,
+  INBOX_OWN_START_TIMEOUT_MS,
+  type InboxOwnRunLink,
+} from "./inbox-own-start";
 /** The places besides the background, in the order New message lists them: a new runtime is one more entry here. */
 export const INBOX_START_IN_PLACES: readonly InboxStartInPlace[] = ["orca", "rex", "t3"];
-export const isInboxStartIn = (value: unknown): value is InboxStartIn => value === "inbox" || (INBOX_START_IN_PLACES as readonly unknown[]).includes(value);
+/** `own:<name>`: an entry of config.json's `inboxStarts` (inbox-own-start.ts), never Settings → Agents' setting. */
+export const isInboxStartIn = (value: unknown): value is InboxStartIn => value === "inbox" || (INBOX_START_IN_PLACES as readonly unknown[]).includes(value) || isInboxStartInOwn(value);
 
 /**
  * `InboxComposeLaunch.start_in`: the machine's own choice in Settings → Agents (`default`), and each place with the
@@ -4790,6 +5020,8 @@ export interface InboxComposeStartIn {
   places: { id: InboxStartInPlace; agents: InboxLaunchAgent[]; here: boolean | null }[];
   /** This Inbox lists each runtime's own places when asked (`GET /api/inbox/launch/places`). Absent from an older Inbox: New message offers only the default place. */
   lists?: true;
+  /** config.json's `inboxStarts` (issue #4209): the person's own start commands, by name, for any agent. Absent: none. */
+  own?: { id: InboxStartInOwn; name: string }[];
 }
 
 /**
@@ -5038,6 +5270,19 @@ export interface InboxVoiceKeyState {
 }
 
 export type InboxLinearKeyState = InboxVoiceKeyState;
+
+/**
+ * Settings → Accounts → Plannotator (`GET /api/inbox/account`): this computer's sign-in to a Plannotator account.
+ * Never the key. `relay_needs_sign_in`: the relay refused a cloud agent for want of this computer's pass. `note`: what
+ * the last sign-out disconnected. `relay_conflict`: the words for a mailbox tied to another account (a claim's 409).
+ * `off`: signing in is off and this computer is not signed in: no row (the POST routes are absent then, 404).
+ */
+export type InboxAccountView =
+  | { state: "off" }
+  | { state: "signed_out"; error: string | null; relay_needs_sign_in: boolean; note?: string }
+  | { state: "signing_in"; flow: "browser"; error: null }
+  | { state: "signing_in"; flow: "code"; user_code: string; verification_uri: string; verification_uri_complete: string; error: null }
+  | { state: "signed_in"; name: string; email: string; computer: string; error: string | null; relay_conflict?: string };
 
 /** Settings → Voice (`GET /api/inbox/settings` `voice`). */
 export interface InboxVoiceSettings {

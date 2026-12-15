@@ -178,9 +178,29 @@ function mergeInboxPromptConfig(current: unknown, partial: unknown): PromptConfi
   return withoutUndefined(merged) as PromptConfig["inbox"];
 }
 
+/**
+ * An external presenter (packages/shared/presenter.ts): an executable that
+ * shows a session URL in its own surface (a terminal host's browser pane)
+ * instead of the default browser.
+ */
+export interface PresenterConfig {
+  /** Executable implementing Plannotator's JSON presenter protocol. */
+  command: string;
+  /**
+   * "herdr" (the default) only enables the presenter inside a Herdr pane.
+   * "always" enables it in every environment.
+   */
+  when?: "herdr" | "always";
+}
+
 export interface PlannotatorConfig {
   displayName?: string;
   diffOptions?: DiffOptions;
+  /**
+   * Optional external presenter. The executable receives one JSON request on
+   * stdin and returns one JSON response on stdout. Hand-edited only.
+   */
+  presenter?: PresenterConfig;
   /** The plan / annotate Display settings and the markdown selection mode. */
   displayOptions?: DisplayOptions;
   /** Saved review defaults for a VCS other than Git (today: `jj`). Unknown keys are kept. */
@@ -674,9 +694,9 @@ export interface PlannotatorConfig {
    */
   inboxMarkReadWarning?: boolean;
   /**
-   * The thread's message rail (packages/inbox/parts/ThreadTickRail.tsx): shown unless false. False once the person
-   * hid it (its right-click menu, the thread's ⋯ menu, or the rail's one-time tip). Written by those
-   * (`POST /api/inbox/settings` `{ thread_ticks: { on } }`), read on every request.
+   * The thread's message rail (packages/inbox/parts/ThreadTickRail.tsx): off unless true. True once the person showed
+   * it from the thread's ⋯ menu (or Undo on a hide); false once they hid it (its right-click menu, the ⋯ menu). Written
+   * by those (`POST /api/inbox/settings` `{ thread_ticks: { on } }`), read on every request.
    */
   inboxThreadTicks?: boolean;
   /**
@@ -770,27 +790,6 @@ export interface PlannotatorConfig {
    * canvas is kept. Written by `POST /api/inbox/settings` `{ canvas: { on } }` (`plannotator inbox capability canvas`).
    */
   inboxCanvas?: boolean;
-  /**
-   * Plans in the Inbox (packages/shared/plans/switch.ts): the plan library of every plan plan review handled. Off
-   * unless the person turns it on (`plannotator plans`, or `POST /api/inbox/settings` `{ plans: { on } }` from the
-   * window); `plannotator plans off` turns it off and keeps the library. Off: no `/api/plans` route, no import and
-   * no read of the library. Read on every request.
-   */
-  inboxPlans?: boolean;
-  /** The Spaces home's view, the person's choice (`POST /api/plans/view`): "cards" unless they chose "list". */
-  inboxSpacesView?: "cards" | "list";
-  /**
-   * Share this space (packages/shared/spaces/): the Share button on a plan's page in the Inbox, which puts a copy of
-   * the plan in a hosted space. Off unless set to `true` here (config only: no Settings row, no command); it also
-   * needs `inboxPlans`, and `PLANNOTATOR_SHARE=disabled` (or `share: "disabled"`) turns it off with every other
-   * share. Off: no share route, no button, no call to any host.
-   */
-  inboxSpaceShare?: boolean;
-  /**
-   * The Spaces origin a plan is shared to (`resolveSpacesUrl` in packages/shared/spaces/url.ts). Overridden by the
-   * PLANNOTATOR_SPACES_URL env var. `https`, or `http` on this computer only.
-   */
-  spacesUrl?: string;
   /**
    * System in the Inbox (approval "system-inbox"): a drawing of each project's code, kept current by an agent.
    * Shown only while Code review is on. Off unless turned on; config only until Settings → Capabilities' switch
@@ -892,17 +891,15 @@ export interface PlannotatorConfig {
     launch_tip?: { shownAt?: string; key?: string; launchedAt?: string };
     /** The Sidebar tip (packages/shared/inbox/sidebar-tip.ts): held while unseen, stamped once seen, outside the line. */
     sidebar_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number };
-    /** The Group tip (packages/shared/inbox/band-tip.ts): stamped once when shown, or when a band's menu was opened first. */
-    band_tip?: { shownAt?: string; key?: string; usedAt?: string };
     /** The Swarm tip (packages/shared/inbox/swarm-tip.ts): stamped once when shown, outside the line. */
     swarm_tip?: { shownAt?: string; key?: string };
     /** The Search tip (packages/shared/inbox/search-tip.ts): stamped once when shown, outside the line. */
     search_tip?: { shownAt?: string; key?: string };
     /**
-     * The message rail tip (packages/shared/inbox/ticks-tip.ts): stamped once when shown, outside the line.
-     * `hiddenAt`: the person hid the rail before it ever showed, so it never will.
+     * The message rail pointer at the thread's ⋯ (packages/shared/inbox/ticks-tip.ts): stamped once when shown, outside
+     * the line. (An earlier tip beside the rail kept `ticks_tip`, read by nothing now.)
      */
-    ticks_tip?: { shownAt?: string; key?: string; hiddenAt?: string; heldKey?: string; heldAt?: string; holds?: number };
+    rail_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number };
     /** The "Update Claude Code" dialog (packages/shared/inbox/old-claude-code.ts): stamped once when shown, outside the line. */
     old_claude_code?: { shownAt?: string; key?: string; version?: string };
   };
@@ -1021,6 +1018,11 @@ export interface PlannotatorConfig {
    * the background.
    */
   inboxLaunch?: { enabled?: boolean; fullPermissions?: boolean; model?: string; settingsFile?: string; scratchDir?: string; startIn?: "inbox" | "rex" | "t3" | "orca" };
+  /**
+   * New message's own start commands (issue #4209, config only): `[{ name, start, stop? }]`, each command a list of
+   * strings run without a shell. Read and checked by packages/server/inbox-own-start.ts `readInboxStarts`.
+   */
+  inboxStarts?: unknown;
   /**
    * Inject a Plannotator Flavored Markdown reminder into every EnterPlanMode
    * call so the agent is aware it can enrich plans with code-file links,
@@ -3070,6 +3072,10 @@ export const EXPERIMENTAL_FEATURES = {
   coordinator: "coordinator",
   "thread-pane": "threadPane",
   super: "super",
+  // The Inbox assistant (docs/agent-guides/inbox-assistant.md): Settings → Capabilities → Experimental, this computer's own.
+  assistant: "assistant",
+  // Local spaces (docs/agent-guides/inbox-spaces.md): hidden, no Settings row; this computer's own.
+  spaces: "spaces",
 } as const;
 
 export type ExperimentalFeature = keyof typeof EXPERIMENTAL_FEATURES;
@@ -3735,6 +3741,23 @@ export function resolveForgejoToken(
     }
   }
   return null;
+}
+
+/**
+ * The hosts (`host`, or `host:port`) of the https Forgejo / Gitea origins a token is configured for, the same
+ * sources `resolveForgejoToken` reads: the only Forgejo hosts the Inbox ever asks about a pull request (#4700). An
+ * http origin is left out: a pull request's link, and so its key, is always https.
+ */
+export function forgejoTokenHosts(config: PlannotatorConfig, env: Record<string, string | undefined> = process.env): Set<string> {
+  const hosts = new Set<string>();
+  const add = (origin: string | undefined) => {
+    const normalized = origin ? normalizeForgejoOrigin(origin) : null;
+    if (normalized?.startsWith("https://") && resolveForgejoToken(config, normalized, env)) hosts.add(normalized.slice("https://".length));
+  };
+  add(env.PLANNOTATOR_FORGEJO_URL?.trim());
+  const tokens = config.forgejoTokens;
+  if (tokens && typeof tokens === "object" && !Array.isArray(tokens)) for (const key of Object.keys(tokens)) add(key);
+  return hosts;
 }
 
 /**

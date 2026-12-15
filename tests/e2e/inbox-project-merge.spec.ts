@@ -1,7 +1,8 @@
 /**
  * Merge into… (GRO-377), in a real browser against the compiled binary. The project's ⋯ offers it after Rename…,
- * a picker of the other projects, then a confirm that names the thread count and, when the two have different
- * cloud owners, who keeps the project. Confirm is the existing combine. Undo is the toast's. Do not run this
+ * a picker of the other projects, then a confirm that names the thread count. Since the GRO-324 revert
+ * (https://github.com/emo-eth/plannotator/pull/11) pairing sets no project, so no cloud agent owns one and the
+ * confirm names no owners, even for agents paired with a `project_id`. Confirm is the existing combine. Undo is the toast's. Do not run this
  * spec here: build the binary first (see inbox.spec.ts), then `bun run test:e2e:inbox`.
  *
  * PNGs land in .local/proof/project-merge/ (1440×900 @2x).
@@ -105,7 +106,7 @@ test.afterAll(async () => {
   }
 });
 
-test('Merge into… lists the other projects, names the count and the owners, and Undo splits them', async () => {
+test('Merge into… lists the other projects, names the count, and Undo splits them', async () => {
   const { page, ids } = world;
   await row(page, 'docs-site').locator('.ib-pmore').click();
   await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…', 'Merge into…']);
@@ -126,7 +127,8 @@ test('Merge into… lists the other projects, names the count and the owners, an
   const listed = (await get('/api/inbox/projects')).projects.find((project: { id: string }) => project.id === ids.site);
   await expect(page.locator('[data-project-merge-confirm]')).toHaveText(`Merge docs-site into docs? docs-site's ${listed.threads} threads move to docs.`);
   await expect(page.locator('[data-owners-read]')).toHaveCount(1);
-  await expect(page.locator('[data-project-merge-owners]')).toHaveText("bravobot owns docs and keeps it; alphabot stops waking for docs-site's threads.");
+  // Paired with a project_id, but pairing keeps none (GRO-480): no owner sentence.
+  await expect(page.locator('[data-project-merge-owners]')).toHaveCount(0);
   await page.screenshot({ path: join(proofDir, '02-confirm.png') });
 
   await page.locator('[data-project-merge-go]').click();

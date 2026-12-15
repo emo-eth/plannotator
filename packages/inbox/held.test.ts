@@ -192,7 +192,8 @@ describe('settleOwn', () => {
     const shown = six({ new: [r('gone', 'new', 1), r('kept', 'new', 2)] });
     const latest = six({ new: [r('kept', 'new', 2)] });
     const settled = settleOwn(shown, latest);
-    expect(settled.map((s) => s.id)).toEqual(['priority', 'needs', 'new', 'sent', 'quiet', 'snoozed']);
+    expect(settled.map((s) => s.id)).toEqual(['priority', 'needs', 'new', 'sent', 'quiet', 'snoozed', 'done']);
+
     expect(ids(settled)).toEqual({ new: ['kept'] });
   });
 
@@ -571,7 +572,7 @@ describe('the Snoozed band', () => {
   test("an agent's message in a snoozed thread is never news; its return is, and waits behind \"N new\" in the band", () => {
     const a = row('a', 'billing-svc', '2026-10-07T10:00:00Z', 'agent');
     const shown = model([], [asleep(a)]);
-    expect(shown.map((s) => s.id)).toEqual(['priority', 'needs', 'snoozed']);
+    expect(shown.map((s) => s.id)).toEqual(['priority', 'needs', 'snoozed', 'done']);
     // The agent asks again while it sleeps: nothing to show.
     const asked = model([], [asleep({ ...a, last_at: '2026-10-07T11:00:00Z', last_agent_at: '2026-10-07T11:00:00Z' } as InboxListRow)]);
     expect(heldNotice(shown, asked).count).toBe(0);

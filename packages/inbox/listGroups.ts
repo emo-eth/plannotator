@@ -3,11 +3,11 @@
  * "inbox-list-groups-close"). Which groups are closed is this browser's own
  * choice, kept as the sidebar's sections are (sidebarSections.ts): a cookie
  * through `storage`, never a setting, never synced. No entry for a group: its
- * default, Quiet and the Snoozed band closed, every other group open.
+ * default, Quiet and the Snoozed and Done bands closed, every other group open.
  *
  * A closed group keeps the time it was closed, so the list can tell when
- * something new came into it since (its count goes bold). Quiet and Snoozed,
- * closed by default, count from when this page loaded.
+ * something new came into it since (its count goes bold). Quiet and the
+ * Snoozed and Done bands, closed by default, count from when this page loaded.
  */
 import { useState, useSyncExternalStore } from 'react';
 import type { InboxListGroupId } from '@plannotator/core/inbox-types';
@@ -17,8 +17,9 @@ export const LIST_GROUPS_COOKIE = 'plannotator-inbox-list-groups';
 
 // The groups the list draws. Needs you stands for Stopped on you, Holding up work and Waiting on you (held.ts `listGroups`):
 // a cookie entry for one of those is ignored. Tagged you (drawn only from a Spaces server) folds like any group and starts open.
-const GROUPS: readonly InboxListGroupId[] = ['priority', 'needs', 'tagged', 'new', 'sent', 'quiet', 'snoozed'];
-const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed']);
+const GROUPS: readonly InboxListGroupId[] = ['priority', 'needs', 'tagged', 'new', 'sent', 'quiet', 'snoozed', 'done', 'landed'];
+const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'done']);
+
 const PAGE_LOADED = Date.now();
 
 /** A group's state: open, or closed since a time (ms). */

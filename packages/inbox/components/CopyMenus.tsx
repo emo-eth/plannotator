@@ -35,6 +35,7 @@ import { startThreadRename, useThreadRenameHost } from '../thread/threadRename';
 import { MoveProjectItem, ThreadMoveHost } from './MoveProjectDialog';
 import { PriorityLevelItem, PriorityLevels } from './PriorityLevelMenu';
 import type { ThreadPriorityItems } from '../priority';
+import { useSharedAuthorName } from '../thread/authorNameContext';
 import { LIFECYCLE_ACTS, LifecycleContext, threadLifecycleActs } from '../lifecycleMenu';
 
 /**
@@ -63,15 +64,17 @@ export interface CopyMenuHost {
 }
 
 /** The message as the toast and the menu's name say it: "Claude Code, 7:34 PM" (`short`: a long agent name cut, for the toast). */
-function who(message: InboxMessageWire, short = false): string {
-  const name = copyAuthor(message);
+function who(message: InboxMessageWire, short = false, shared: (message: InboxMessageWire) => string | null = () => null): string {
+  const name = shared(message) ?? copyAuthor(message);
   return `${short ? shortAgentName(name) : name}, ${whenTime(message.created_at)}`;
 }
 
 function useCopies(host: () => CopyMenuHost) {
+  // In a thread with more than one agent, the author as the thread names it ("Claude Code 2"; thread/authorNames.tsx).
+  const shared = useSharedAuthorName();
   const say = (ok: boolean, lead: string, detail: string, speech?: string) =>
     host().onToast?.(ok ? { icon: 'check', lead, detail, ...(speech && speech !== `${lead}. ${detail}` ? { speech } : {}) } : { icon: 'warn', lead: "Couldn't copy" });
-  const named = (lead: string, message: InboxMessageWire) => say(true, lead, who(message, true), `${lead}. ${who(message)}`);
+  const named = (lead: string, message: InboxMessageWire) => say(true, lead, who(message, true, shared), `${lead}. ${who(message, false, shared)}`);
   const subject = () => `“${host().thread.subject ?? '(no subject)'}”`;
   return {
     message: (message: InboxMessageWire) => void copyMarkdown(messageMarkdown(message)).then((ok) => (ok ? named('Message copied', message) : say(false, '', ''))),
@@ -93,6 +96,7 @@ function useCopies(host: () => CopyMenuHost) {
  */
 export function MessageMenuItems({ message, newest, takeBack, live, phone }: { message: InboxMessageWire; newest: { readonly current: CopyMenuHost }; takeBack: (() => void) | null; live: boolean; phone: boolean }) {
   const copies = useCopies(() => newest.current);
+  const shared = useSharedAuthorName();
   const react = newest.current.react;
   const saved = useSavedReactions();
   const reacts = !!react && live && react.offered(message) && offeredCells(saved, react.plain()).length > 0;
@@ -102,7 +106,7 @@ export function MessageMenuItems({ message, newest, takeBack, live, phone }: { m
     <>
       {/* The popup is named already (aria-label): the title is for the eye only, on a phone's sheet. */}
       <div className="ib-pm-title" aria-hidden="true">
-        {copyAuthor(message)} · {whenTime(message.created_at)}
+        {shared(message) ?? copyAuthor(message)} · {whenTime(message.created_at)}
       </div>
       {reacts && (
         <>
@@ -187,7 +191,7 @@ export function MessageMenu(props: {
   const [open, setOpen] = useState(false);
   const onTakeBack = open ? (props.takeBackOf?.() ?? null) : null;
   const arm = useMessageArm();
-  const named = who(message);
+  const named = who(message, false, useSharedAuthorName());
   // Shift+F10 or the context-menu key on the message's head (approval "inbox-keyboard-keys-2026-11-07", item 6): its
   // ⋯ menu opens, focus on the first item, as a row's and a card's menus open by key.
   const menuPopup = useRef<HTMLDivElement>(null);
@@ -345,6 +349,11 @@ export function ThreadMore(
      */
     postDecisions?: { post: (ref: string) => void; addPullThenPost: () => void };
     launch?: ThreadMoreLaunch | null;
+    /** On phones these coordinator chat actions move here to keep room for the title and Threads. */
+    chatActions?: {
+      artifacts: { label: string; open: () => void } | null;
+      fold: { allOpen: boolean; toggle: () => void } | null;
+    };
   },
 ) {
   const { thread, phone, pin, priority, markRead, markUnread, archive, snooze, snoozeRequest = 0, requestGuide, addPull, postDecisions, launch } = props;
@@ -650,6 +659,17 @@ export function ThreadMore(
                   </>
                 )}
                 <PaneMenuItems />
+                {props.chatActions?.artifacts && (
+                  <Menu.Item className="ib-pmi" label={props.chatActions.artifacts.label} onClick={props.chatActions.artifacts.open}>
+                    <Icon name="artifacts" size={15} />{props.chatActions.artifacts.label}
+                  </Menu.Item>
+                )}
+                {props.chatActions?.fold && (
+                  <Menu.Item className="ib-pmi" label={props.chatActions.fold.allOpen ? 'Fold the earlier messages' : 'Expand all messages'} onClick={props.chatActions.fold.toggle}>
+                    <Icon name={props.chatActions.fold.allOpen ? 'fold' : 'unfold'} size={15} />
+                    {props.chatActions.fold.allOpen ? 'Fold the earlier messages' : 'Expand all messages'}
+                  </Menu.Item>
+                )}
                 {phone && <PaneMenuItem trigger={ref} />}
                 {phone && <QuestionsOnlyMenuItem trigger={ref} />}
                 {lead}

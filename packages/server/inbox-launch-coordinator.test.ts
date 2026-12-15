@@ -173,6 +173,27 @@ test("the person's own Stop still reads as theirs, a coordinator's stop after it
   await expect(launch.stopThread("msg_nothing")).rejects.toThrow(/did not start/);
 });
 
+for (const restarted of [false, true]) {
+  test(`two replies wait at the person's Stop and they take back the newer${restarted ? ", after an Inbox restart" : ""}: the older is still held, and nothing starts until they write again`, async () => {
+    const { store, clock, thread, fresh, personStop, fake } = await started();
+    clock.now += 1_000;
+    store.sendReply(thread.id, { words: "Also check refunds.", idempotency_key: "reply-older" });
+    clock.now += 1_000;
+    const newer = store.sendReply(thread.id, { words: "And the totals.", idempotency_key: "reply-newer" }).reply;
+    await personStop();
+    clock.now += 10 * 60_000;
+    const now = restarted ? fresh() : { host: fake };
+    const starts = () => now.host.calls.filter((call) => call.startsWith("resume") || call.startsWith("start ")).length;
+    const before = starts();
+    store.takeBack(newer.id);
+    await Bun.sleep(150);
+    expect(starts()).toBe(before);
+    clock.now += 1_000;
+    store.sendReply(thread.id, { words: "Go on.", idempotency_key: "reply-go" });
+    await until(() => now.host.calls.includes("resume f1"));
+  });
+}
+
 test("the person's Stop outlives an Inbox restart: still theirs, a coordinator still refused, the reply it held still held", async () => {
   const { store, clock, thread, fresh, personStop } = await started();
   // A reply of theirs waits when they press Stop: it is held for their next reply, never a start of its own.
@@ -403,7 +424,7 @@ function watchOver(w: Awaited<ReturnType<typeof started>>) {
     clearTimer: () => {},
   });
   restore.push(() => watch.close());
-  w.hooks.onStart = (threadId) => watch.chatStarted(threadId);
+  w.hooks.onStart = (threadId) => watch.agentStarted(threadId);
   return { watch, c, coordinators };
 }
 
@@ -465,4 +486,51 @@ test("the person stopped the coordinator's session: the watch writes nothing and
   await Bun.sleep(20);
   expect(watchNotes()).toBe(before);
   expect(startsOf(w.fake.calls)).toEqual(["start Ledger rounding bug", "resume f1"]);
+});
+
+/** The person's assistant's words passed on to the session (inbox-assistant-relay.ts), as the relay stores them. */
+const assistantNote = (w: Awaited<ReturnType<typeof started>>) =>
+  w.store.tellAsCoordinator(w.thread.id, { body: "Also cover refunds.", to: { host: FAKE, session: "session-f1" }, coordinator_note: { coordinator: "cloud.0123456789ab", name: "Charlie's dot", host: "cloud-dot", kind: "assistant" } })!;
+
+test("a session the person stopped is never started again by their assistant's note: it waits for the person's own reply", async () => {
+  const w = await started();
+  await w.personStop();
+  w.clock.now += 1_000;
+  const note = assistantNote(w);
+  w.launch.threadRun(w.thread.id);
+  await Bun.sleep(150);
+  w.launch.threadRun(w.thread.id);
+  expect(startsOf(w.fake.calls)).toEqual(["start Ledger rounding bug"]);
+  expect(w.launch.threadRun(w.thread.id)!.run).toMatchObject({ state: "stopped", stopped_by_person: true });
+  // The person's own reply starts it again, and the note goes with it.
+  w.clock.now += 1_000;
+  w.store.sendReply(w.thread.id, { words: "Go on.", idempotency_key: "reply-after-note" });
+  await until(() => w.fake.calls.includes("resume f1"));
+  expect(w.store.pendingReplies("session-f1").map((m) => m.id)).toContain(note.id);
+});
+
+test("a session that merely ended is started again by the assistant's note, as by the person's reply", async () => {
+  const w = await started();
+  w.fake.ended("session-f1");
+  w.clock.now += 10 * 60_000;
+  assistantNote(w);
+  await until(() => w.fake.calls.includes("resume f1"));
+});
+
+test("the person's Stop still holds the assistant's note after an Inbox restart: only their own reply starts it again", async () => {
+  const w = await started();
+  await w.personStop();
+  w.clock.now += 10 * 60_000;
+  const after = w.fresh();
+  w.clock.now += 1_000;
+  const note = assistantNote(w);
+  after.launch.threadRun(w.thread.id);
+  await Bun.sleep(150);
+  after.launch.threadRun(w.thread.id);
+  expect(after.host.calls.filter((call) => call.startsWith("resume") || call.startsWith("start"))).toEqual([]);
+  expect(after.launch.threadRun(w.thread.id)!.run).toMatchObject({ state: "stopped", stopped_by_person: true });
+  w.clock.now += 1_000;
+  w.store.sendReply(w.thread.id, { words: "Go on.", idempotency_key: "reply-after-restart" });
+  await until(() => after.host.calls.includes("resume f1"));
+  expect(w.store.pendingReplies("session-f1").map((m) => m.id)).toContain(note.id);
 });

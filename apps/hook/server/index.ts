@@ -167,21 +167,6 @@ import { exitWhenParentGone } from "./orphan-plan-review";
 import { cliReviewAgentWatch, endReviewWhenAgentGone, noTabMsFromEnv } from "./review-agent-watch";
 import { reviewT3Wake } from "./review-t3-wake";
 import { parseModPlanInput, readModPlanRevision, writeModPlanRevisionAck } from "./claude-mod-plan";
-import { INBOX_SESSION_HOST_NAMES, inboxHostSessionFromEnv } from "./inbox-mcp-shim";
-import { isInboxSessionId } from "@plannotator/core/inbox-types";
-import { plansOn } from "@plannotator/shared/plans/switch";
-
-/**
- * The agent session a plan review is for, recorded with its history version (the Spaces home's "<agent> is working"),
- * only while Plans is on (off, plan review writes nothing new): the session this process runs in (its session tag or
- * host marker), else Claude Code's own `session_id` from the hook's event; null when neither is known (never guessed).
- */
-function planHistoryAgent(claudeSession?: unknown): { host: string; session: string; name: string | null } | null {
-  if (!plansOn()) return null;
-  const own = inboxHostSessionFromEnv(process.env);
-  if (own) return own;
-  return isInboxSessionId(claudeSession) ? { host: "claude-code", session: claudeSession, name: INBOX_SESSION_HOST_NAMES["claude-code"] ?? null } : null;
-}
 import { LIVE_APP_REMOTE_MESSAGE, LIVE_APP_REQUIRES_URL_MESSAGE } from "@plannotator/shared/live-probe";
 // Bridge sources for live app sessions: the CLI supplies them so
 // @plannotator/server never imports @plannotator/ui (mirrors the existing
@@ -201,7 +186,7 @@ import {
 import { buildReviewOutput, supportsReviewApprovalNotes } from "./review-output";
 import { registerSession, unregisterSession, listSessions, listInProcessSessions, type SessionInfo } from "@plannotator/server/sessions";
 import { enableAutoUpdateNotice, isManagedBinary, runUpdateHost, scheduleAutoUpdateCheck, updatePrepareInvocation } from "@plannotator/server/auto-update";
-import { openBrowser, openBrowserDetached } from "@plannotator/server/browser";
+import { openBrowser } from "@plannotator/server/browser";
 import { inlineHtmlLocalAssets } from "@plannotator/server/html-assets";
 import { installAgentTerminalRuntime } from "@plannotator/server/agent-terminal-runtime";
 import { installCallFlowRuntime } from "@plannotator/shared/call-flow";
@@ -270,8 +255,8 @@ import {
 } from "./cli";
 import { exitOnUnknownSubcommand } from "./unknown-subcommand";
 import { completeAnnotateCommand } from "./annotate-command";
-import { ensureInboxRunning, inboxRemoteOpenHint, runInboxCommand, selfCommand as inboxSelfCommand } from "./inbox-command";
-import { runPlansCommand } from "./plans-command";
+import { createSignalExit } from "./server-shutdown";
+import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand } from "./inbox-command";
 import { runCardCommand } from "./card-command";
 import { inboxHelpTopic } from "./inbox-help-before-after";
 import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
@@ -450,22 +435,6 @@ let rawArgs = argsAfterOrigin.args;
     process.exit(0);
   }
 }
-// `plannotator plans …`: Plans' switch and list (plans-command.ts; unreleased, HIDDEN_SUBCOMMANDS). Bare `plans`
-// turns Plans on and opens the Inbox on its Plans page; `plans off` turns it off; anything else runs only while it
-// is on (off, one line naming `plannotator plans`, exit 1, nothing started). Before the strict-annotate parse.
-{
-  const args = rawArgs;
-  if (args[0] === "plans") {
-    process.exit(
-      await runPlansCommand(args.slice(1), {
-        dataDir: getPlannotatorDataDir(),
-        ensureInbox: () => ensureInboxRunning(getPlannotatorDataDir()),
-        openUrl: (url) => openBrowserDetached(url, { isRemote: isRemoteSession() }),
-        remoteHint: inboxRemoteOpenHint,
-      }),
-    );
-  }
-}
 {
   const args = rawArgs;
   if (args[0] === "diagram") {
@@ -604,6 +573,49 @@ let rawArgs = argsAfterOrigin.args;
     );
   }
 }
+// `plannotator inbox ghost --thread <id> [--to <name>] "<text>"`: an agent's words in a thread's ghost thread (inbox-ghost-command.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "ghost") {
+    const ghostDataDir = getPlannotatorDataDir();
+    const { runInboxGhostCommand } = await import("./inbox-ghost-command");
+    process.exit(await runInboxGhostCommand(args.slice(2), { env: process.env, askAiChild: isAskAiChild(process.env), ensureRunning: () => ensureInboxRunning(ghostDataDir) }));
+  }
+}
+// `plannotator inbox bring|quiet <event-id> --why "..."`: Super Threads reading-agent verdicts (inbox-super-verdict-command.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && (args[1] === "bring" || args[1] === "quiet")) {
+    const superDataDir = getPlannotatorDataDir();
+    const { runInboxSuperVerdictCommand } = await import("./inbox-super-verdict-command");
+    process.exit(
+      await runInboxSuperVerdictCommand(args[1], args.slice(2), {
+        cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
+        env: process.env,
+        askAiChild: isAskAiChild(process.env),
+        ensureRunning: () => ensureInboxRunning(superDataDir),
+      }),
+    );
+  }
+}
+// `plannotator inbox composio <run> list|run …`: a scheduled watch's app tools, through the Inbox (inbox-super-composio-command.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "composio") {
+    const superDataDir = getPlannotatorDataDir();
+    const { runInboxSuperComposioCommand } = await import("./inbox-super-composio-command");
+    process.exit(await runInboxSuperComposioCommand(args.slice(2), { askAiChild: isAskAiChild(process.env), ensureRunning: () => ensureInboxRunning(superDataDir) }));
+  }
+}
+// `plannotator inbox assistant <ticket> …`: the Inbox assistant's one decision (inbox-assistant-command.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "assistant") {
+    const assistantDataDir = getPlannotatorDataDir();
+    const { runInboxAssistantCommand } = await import("./inbox-assistant-command");
+    process.exit(await runInboxAssistantCommand(args.slice(2), { ensureRunning: () => ensureInboxRunning(assistantDataDir) }));
+  }
+}
 // `plannotator inbox coordinator <verb>`: a coordinator chat's agent, a thin client over the Inbox's `/api/inbox/coordinator` (inbox-coordinator-command.ts).
 {
   const args = rawArgs;
@@ -665,6 +677,23 @@ let rawArgs = argsAfterOrigin.args;
         saveTheme: (theme) => saveConfig({ theme }),
       }),
     );
+  }
+}
+// `plannotator login | logout | whoami`: this computer's sign-in to a Plannotator account (account-command.ts;
+// unreleased, HIDDEN_SUBCOMMANDS). Before the strict-annotate parse: they take their own flags, and their own --help.
+{
+  const args = rawArgs;
+  if (args[0] === "login" || args[0] === "logout" || args[0] === "whoami") {
+    const { runAccountCommand } = await import("./account-command");
+    process.exit(await runAccountCommand(args[0], args.slice(1), { dataDir: getPlannotatorDataDir(), env: process.env }));
+  }
+}
+// `plannotator space <action>`: the hosted service's agent tools (space-command.ts; unreleased, HIDDEN_SUBCOMMANDS).
+{
+  const args = rawArgs;
+  if (args[0] === "space") {
+    const { runSpaceCommand } = await import("./space-command");
+    process.exit(await runSpaceCommand(args.slice(1), { dataDir: getPlannotatorDataDir(), env: process.env, version: getCliVersion() ?? "dev" }));
   }
 }
 // `plannotator feedback --stdin`: the person's feedback about Plannotator,
@@ -1333,8 +1362,14 @@ function registerCliSession(info: SessionInfo): void {
 // actually exists (enableTailscaleServe in
 // packages/server/tailscale-serve.ts), which is the only case where terminal
 // close would otherwise leak tailnet state.
-process.once("SIGINT", () => process.exit(130));
-process.once("SIGTERM", () => process.exit(143));
+//
+// A session shown by an external presenter (packages/shared/presenter.ts)
+// has its presentation dismissed first, bounded (server-shutdown.ts); with
+// none open the first signal exits at once, as before. A second signal
+// always exits at once, which keeps the force-quit escape hatch.
+const signalExit = createSignalExit({ exit: (code) => process.exit(code) });
+process.on("SIGINT", () => void signalExit("SIGINT"));
+process.on("SIGTERM", () => void signalExit("SIGTERM"));
 
 // Check if URL sharing is enabled (default: true)
 const sharingEnabled = resolveSharingEnabled(loadConfig());
@@ -1541,9 +1576,7 @@ if (args[0] === "sessions") {
     bundle,
     origin: detectedOrigin,
     htmlContent: planHtmlContent(),
-    onReady: (url, isRemote, port) => {
-      handleGoalSetupServerReady(url, isRemote, port);
-    },
+    onReady: (url, isRemote, port) => handleGoalSetupServerReady(url, isRemote, port),
   });
 
   registerCliSession({
@@ -1558,7 +1591,9 @@ if (args[0] === "sessions") {
 
   const result = await server.waitForDecision();
   await Bun.sleep(800);
-  server.stop();
+  // Awaited: an external presentation (packages/shared/presenter.ts) closes
+  // before the process exits.
+  await server.stop();
 
   if (result.exit) {
     console.log(JSON.stringify({ decision: "dismissed", stage: bundle.stage }));
@@ -1964,6 +1999,7 @@ if (args[0] === "sessions") {
     liveReviewKey: liveSession ? { key: liveSession.key, title: liveSession.title } : null,
     rawPatch,
     gitRef,
+    patchCwd: reviewArgs.patchFile ? process.env.PLANNOTATOR_CWD || process.cwd() : undefined,
     error: diffError,
     origin: detectedOrigin,
     project: reviewProject,
@@ -2006,7 +2042,7 @@ if (args[0] === "sessions") {
         await handleTailscaleReady(port, reviewArgs.guide);
         return;
       }
-      handleReviewServerReady(url, isRemote, port);
+      await handleReviewServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled && rawPatch) {
         await writeRemoteShareLink(rawPatch, shareBaseUrl, "review changes", "diff only").catch(() => {});
@@ -2042,8 +2078,8 @@ if (args[0] === "sessions") {
   // Give browser time to receive response and update UI
   await Bun.sleep(1500);
 
-  // Cleanup
-  server.stop();
+  // Cleanup (awaited: an external presentation closes before the exit)
+  await server.stop();
 
   if (liveSession) {
     const words = reviewLiveDecisionWords(result);
@@ -2324,7 +2360,7 @@ if (args[0] === "sessions") {
         await handleTailscaleReady(port);
         return;
       }
-      handleAnnotateServerReady(url, isRemote, port);
+      await handleAnnotateServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
         if (rawHtml) {
@@ -2669,7 +2705,7 @@ if (args[0] === "sessions") {
         await handleTailscaleReady(port);
         return;
       }
-      handleAnnotateServerReady(url, isRemote, port);
+      await handleAnnotateServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
         await writeRemoteShareLink(annotatedMessage.text, shareBaseUrl, "annotate", "message only").catch(() => {});
@@ -2691,7 +2727,7 @@ if (args[0] === "sessions") {
 
   await Bun.sleep(1500);
 
-  server.stop();
+  await server.stop();
 
   publishHostResult(annotateHostResult(result, { kind: "last", origin: detectedOrigin }));
   emitAnnotateOutcome(result, { runtime: detectedOrigin });
@@ -2724,9 +2760,7 @@ if (args[0] === "sessions") {
     sharingEnabled,
     shareBaseUrl,
     htmlContent: planHtmlContent(),
-    onReady: (url, isRemote, port) => {
-      handleServerReady(url, isRemote, port);
-    },
+    onReady: (url, isRemote, port) => handleServerReady(url, isRemote, port, { kind: "archive" }),
   });
 
   registerCliSession({
@@ -2742,7 +2776,7 @@ if (args[0] === "sessions") {
   await server.waitForDone!();
 
   await Bun.sleep(500);
-  server.stop();
+  await server.stop();
   process.exit(0);
 
 } else if (args[0] === "opencode-plan") {
@@ -2777,7 +2811,6 @@ if (args[0] === "sessions") {
   const bridgePasteApiUrl = getBridgePasteApiUrl(input);
   const server = await startPlannotatorServer({
     plan: planContent,
-    historyAgent: planHistoryAgent(),
     origin: "opencode",
     // The plugin's submit_plan executor turns an approval's feedback into the
     // approved-with-notes prompt (every plugin version that calls this).
@@ -2857,7 +2890,6 @@ if (args[0] === "sessions") {
   const planProject = (await detectProjectName()) ?? "_unknown";
   const server = await startPlannotatorServer({
     plan: planContent,
-    historyAgent: planHistoryAgent(),
     origin: "dsh",
     // The plugin steers the approved-with-notes message dsh-plan composes
     // into the agent after approving.
@@ -3073,6 +3105,7 @@ if (args[0] === "sessions") {
     agentPresence: agentWatch ? () => agentWatch.presence() : undefined,
     rawPatch,
     gitRef,
+    patchCwd: reviewArgs.patchFile ? process.env.PLANNOTATOR_CWD || process.cwd() : undefined,
     error: diffError,
     origin: "opencode",
     liveReviewAgent: reviewLiveTargetOfOpenCode(input.inboxSession),
@@ -3108,9 +3141,7 @@ if (args[0] === "sessions") {
     diagramEngine: loadEmbeddedDiagramEngine,
     semDiff: loadEmbeddedSemDiff,
     opencodeClient: makeOpenCodeBridgeClient(input.agents),
-    onReady: (url, isRemote, port) => {
-      handleReviewServerReady(url, isRemote, port);
-    },
+    onReady: (url, isRemote, port) => handleReviewServerReady(url, isRemote, port),
   });
 
   registerCliSession({
@@ -3133,7 +3164,7 @@ if (args[0] === "sessions") {
   const result = await server.waitForDecision();
   stopAgentWatch();
   await Bun.sleep(1500);
-  server.stop();
+  await server.stop();
 
   console.log(JSON.stringify({
     decision: result.exit
@@ -3225,9 +3256,7 @@ if (args[0] === "sessions") {
       isRemote: isRemoteSession(),
     }),
     htmlContent: planHtmlContent(),
-    onReady: (url, isRemote, port) => {
-      handleAnnotateServerReady(url, isRemote, port);
-    },
+    onReady: (url, isRemote, port) => handleAnnotateServerReady(url, isRemote, port),
   });
 
   registerCliSession({
@@ -3242,7 +3271,7 @@ if (args[0] === "sessions") {
 
   const result = await server.waitForDecision();
   await Bun.sleep(1500);
-  server.stop();
+  await server.stop();
 
   emitOpenCodeAnnotateOutcome(result);
   process.exit(0);
@@ -3283,14 +3312,13 @@ if (args[0] === "sessions") {
 
   const server = await startPlannotatorServer({
     plan: planContent,
-    historyAgent: planHistoryAgent(),
     origin: "copilot-cli",
     sharingEnabled,
     shareBaseUrl,
     pasteApiUrl,
     htmlContent: planHtmlContent(),
     onReady: async (url, isRemote, port) => {
-      handleServerReady(url, isRemote, port);
+      await handleServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
         await writeRemoteShareLink(planContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
@@ -3310,7 +3338,7 @@ if (args[0] === "sessions") {
 
   const result = await server.waitForDecision();
   await Bun.sleep(1500);
-  server.stop();
+  await server.stop();
 
   // Output Copilot CLI permission decision format
   if (result.approved) {
@@ -3395,7 +3423,7 @@ if (args[0] === "sessions") {
     }),
     htmlContent: planHtmlContent(),
     onReady: async (url, isRemote, port) => {
-      handleAnnotateServerReady(url, isRemote, port);
+      await handleAnnotateServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
         await writeRemoteShareLink(msg.text, shareBaseUrl, "annotate", "message only").catch(() => {});
@@ -3415,7 +3443,7 @@ if (args[0] === "sessions") {
 
   const result = await server.waitForDecision();
   await Bun.sleep(1500);
-  server.stop();
+  await server.stop();
 
   emitAnnotateOutcome(result, { runtime: "copilot-cli" });
   process.exit(0);
@@ -3473,7 +3501,6 @@ if (args[0] === "sessions") {
   setServerReadyTarget(input.planFilePath);
   const server = await startPlannotatorServer({
     plan: input.plan,
-    historyAgent: planHistoryAgent(),
     origin: "claude-code",
     planFilePath: input.planFilePath,
     permissionMode: input.permissionMode,
@@ -3489,7 +3516,7 @@ if (args[0] === "sessions") {
     pasteApiUrl,
     htmlContent: planHtmlContent(),
     onReady: async (url, isRemote, port) => {
-      handleServerReady(url, isRemote, port);
+      await handleServerReady(url, isRemote, port);
       if (isRemote && sharingEnabled) {
         await writeRemoteShareLink(input.plan, shareBaseUrl, "review the plan", "plan only").catch(() => {});
       }
@@ -3525,7 +3552,7 @@ if (args[0] === "sessions") {
   const result = await server.waitForDecision();
   if (revisionTimer) clearInterval(revisionTimer);
   await Bun.sleep(1500);
-  server.stop();
+  await server.stop();
 
   // updatePlan refuses once a decision is claimed, so `currentPlan` is the
   // exact text the reviewer decided on.
@@ -3613,14 +3640,13 @@ if (args[0] === "sessions") {
     const planProject = (await detectProjectName()) ?? "_unknown";
     const server = await startPlannotatorServer({
       plan: latestPlan.text,
-      historyAgent: planHistoryAgent(),
       origin: "codex",
       sharingEnabled,
       shareBaseUrl,
       pasteApiUrl,
       htmlContent: planHtmlContent(),
       onReady: async (url, isRemote, port) => {
-        handleServerReady(url, isRemote, port);
+        await handleServerReady(url, isRemote, port);
 
         if (isRemote && sharingEnabled) {
           await writeRemoteShareLink(latestPlan.text, shareBaseUrl, "review the plan", "plan only").catch(() => {});
@@ -3640,7 +3666,7 @@ if (args[0] === "sessions") {
 
     const result = await server.waitForDecision();
     await Bun.sleep(1500);
-    server.stop();
+    await server.stop();
 
     if (result.approved) {
       console.log("{}");
@@ -3684,14 +3710,13 @@ if (args[0] === "sessions") {
     const vibePlanProject = (await detectProjectName()) ?? "_unknown";
     const vibeServer = await startPlannotatorServer({
       plan: vibePlanContent,
-      historyAgent: planHistoryAgent(),
       origin: "mistral-vibe",
       sharingEnabled,
       shareBaseUrl,
       pasteApiUrl,
       htmlContent: planHtmlContent(),
       onReady: async (url, isRemote, port) => {
-        handleServerReady(url, isRemote, port);
+        await handleServerReady(url, isRemote, port);
         if (isRemote && sharingEnabled) {
           await writeRemoteShareLink(vibePlanContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
         }
@@ -3710,7 +3735,7 @@ if (args[0] === "sessions") {
 
     const vibeResult = await vibeServer.waitForDecision();
     await Bun.sleep(1500);
-    vibeServer.stop();
+    await vibeServer.stop();
 
     if (vibeResult.approved) {
       console.log(JSON.stringify({ decision: "allow" }));
@@ -3798,7 +3823,6 @@ if (args[0] === "sessions") {
   // Start the plan review server
   const server = await startPlannotatorServer({
     plan: planContent,
-    historyAgent: planHistoryAgent(!isQwen && !isGemini && detectedOrigin === "claude-code" ? event.session_id : undefined),
     origin: isQwen ? "qwen-code" : isGemini ? "gemini-cli" : detectedOrigin,
     // No approvalNotesSupported: Claude Code's PermissionRequest allow carries
     // no message, Gemini CLI shows a systemMessage to the person, not the
@@ -3822,7 +3846,7 @@ if (args[0] === "sessions") {
     pasteApiUrl,
     htmlContent: planHtmlContent(),
     onReady: async (url, isRemote, port) => {
-      handleServerReady(url, isRemote, port);
+      await handleServerReady(url, isRemote, port);
 
       if (isRemote && sharingEnabled) {
         await writeRemoteShareLink(planContent, shareBaseUrl, "review the plan", "plan only").catch(() => {});
@@ -3846,8 +3870,8 @@ if (args[0] === "sessions") {
   // Give browser time to receive response and update UI
   await Bun.sleep(1500);
 
-  // Cleanup
-  server.stop();
+  // Cleanup (awaited: an external presentation closes before the exit)
+  await server.stop();
 
   // Output decision in the appropriate format for the harness
   if (isZcode) {

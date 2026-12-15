@@ -11,8 +11,9 @@
  * "Claude Code (plannotator)" in another one, and a number after those when
  * two would still read the same.
  */
+import { formerAgents, isSwitchNote } from './thread/switchNotes';
 import { isInboxPermissionSession } from '@plannotator/core/inbox-permission';
-import { INBOX_ANTIGRAVITY_HOST, inboxActiveHandoff, inboxRemovedNow, type InboxMessageWire, type InboxParticipant, type InboxTag, type InboxThread } from '@plannotator/core/inbox-types';
+import { INBOX_ANTIGRAVITY_HOST, inboxActiveHandoff, inboxHandoffOwner, inboxRemovedNow, type InboxMessageWire, type InboxParticipant, type InboxTag, type InboxThread } from '@plannotator/core/inbox-types';
 import { sanitizeMentionLabel, type MentionPerson } from '@plannotator/ui/utils/mentions';
 import { agentName, namesList } from '@plannotator/ui/components/inbox-thread/reply';
 import type { TagMode, TaggableModel, TaggableSession } from './api';
@@ -244,7 +245,9 @@ export function effectiveTagMode(tagged: readonly TagOption[], chosen: TagMode):
  * Its `to` owns the thread now. Null: no hand-off. The rule is core's (inbox-words-target.ts), shared with Grid's Nudge.
  */
 export function activeHandoff(thread: InboxThread): InboxMessageWire | null {
-  return inboxActiveHandoff(thread.messages);
+  const held = inboxActiveHandoff(thread.messages);
+  // A coordinator given to another agent reads as that agent's chat, not as a thread handed on (thread/switchNotes.ts).
+  return held && isSwitchNote(held) ? null : held;
 }
 
 /** The name a hand-off's new owner reads by: the label the person picked, else its agent's name. */
@@ -348,17 +351,21 @@ export function messageTags(message: InboxMessageWire): InboxTag[] {
 /**
  * The agent sessions a thread involves, in order of first appearance (the
  * row's `participants`, worked out the same way for the thread head). An
- * agent the person removed is not one until they write to it again (core inbox-removed.ts).
+ * agent the person removed is not one until they write to it again (core inbox-removed.ts); `everyone`: one too (the
+ * sessions a thread's names are numbered over, thread/threadNames.ts).
  */
-export function threadParticipants(thread: InboxThread): InboxParticipant[] {
+export function threadParticipants(thread: InboxThread, everyone = false): InboxParticipant[] {
   const out: InboxParticipant[] = [];
-  const removed = inboxRemovedNow(thread.messages);
+  const removed = everyone ? new Map() : inboxRemovedNow(thread.messages);
+  // A coordinator's chat given to another agent: the one it was taken from is not in it any more (thread/switchNotes.ts).
+  const former = everyone ? new Set<string>() : formerAgents(thread.messages);
   const add = (host: string | null, session: string | null | undefined, name?: string | null) => {
-    if (!session || isInboxPermissionSession(session) || removed.has(session) || out.some((p) => p.session === session)) return;
+    if (!session || isInboxPermissionSession(session) || removed.has(session) || former.has(session) || out.some((p) => p.session === session)) return;
     out.push({ host, session, ...(name ? { name } : {}) });
   };
   for (const message of thread.messages) {
     if (message.author.kind === 'agent') add(message.author.host ?? null, message.author.session, message.author.name);
+    else if (isSwitchNote(message)) { const to = inboxHandoffOwner(message); add(to?.host ?? null, to?.session); }
     else if (message.started_by_person && message.to) add(message.to.host, message.to.session);
     for (const tag of messageTags(message)) add(tag.host, tag.session, tag.name);
   }
@@ -382,11 +389,12 @@ export function sentRecipientsWords(recipients: readonly { host: string | null; 
 
 /**
  * A Sent row whose latest message only its tagged agents get (no owner among `recipients`, the core's `inboxTagsOnly`:
- * Swarm's Add an agent): "To <them>", never the thread's first agent. Null for any other row.
+ * Swarm's Add an agent): "To <them>", never the thread's first agent. Null for any other row. `nameOf`: a session's
+ * own name where the row has one (rowParts.tsx `countWords`), else its agent's.
  */
-export function tagsOnlyToWords(recipients: readonly { host: string | null; name?: string | null; owner: boolean }[] | null | undefined): string | null {
+export function tagsOnlyToWords(recipients: readonly { host: string | null; session?: string; name?: string | null; owner: boolean }[] | null | undefined, nameOf: (session: string | undefined) => string | null = () => null): string | null {
   if (!recipients || recipients.length === 0 || recipients.some((r) => r.owner)) return null;
-  return `To ${namesList(recipients.map((r) => agentName(r.host, r.name)))}`;
+  return `To ${namesList(recipients.map((r) => nameOf(r.session) ?? agentName(r.host, r.name)))}`;
 }
 
 /**
@@ -405,13 +413,15 @@ export function sendTagsByTarget(
   options: readonly TagOption[] | null,
   /** The reply box line's mode, for the agents tagged in the words (a comment's tag is an Ask). */
   wordMode: TagMode = 'ask',
+  /** Agents picked under the "to" list's "Add an agent" (thread/replyAddAgent.ts): added, as "Add instead" adds. */
+  added: ReadonlySet<string> = new Set(),
 ): Map<string, TagToSend[]> {
   const out = new Map<string, TagToSend[]>();
   for (const t of targets) out.set(t.id, []);
   const last = targets.at(-1);
   if (!last || !options) return out;
   const ids = [...wordTags, ...targets.flatMap((t) => commentTags.get(t.id) ?? [])];
-  const modes = new Map(wordMode === 'ask' ? [] : wordTags.map((id) => [id, wordMode] as const));
+  const modes = new Map<string, TagMode>([...(wordMode === 'ask' ? [] : wordTags.map((id) => [id, wordMode] as const)), ...[...added].map((id) => [id, 'add'] as const)]);
   out.set(last.id, tagsToSend(ids, options, last.owner, modes));
   return out;
 }

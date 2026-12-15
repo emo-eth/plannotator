@@ -33,7 +33,7 @@ describe('Needs you', () => {
     const rows = [r('w-old', 'waiting', 1), r('w-new', 'waiting', 9), r('h', 'holding', 2), r('s-old', 'stopped', 3), r('s-new', 'stopped', 4), r('n', 'new', 5)];
     const model = server(...rows);
     const list = listGroups({ sections: model });
-    expect(list.map((s) => s.id)).toEqual(['priority', 'needs', 'new', 'sent', 'quiet', 'snoozed']);
+    expect(list.map((s) => s.id)).toEqual(['priority', 'needs', 'new', 'sent', 'quiet', 'snoozed', 'done']);
     expect(list[1]!.label).toBe('Needs you');
     expect(ids(list)).toEqual(['needs:s-new,s-old,h,w-new,w-old', 'new:n']);
     const drawn = list[1]!.threads;
