@@ -17,8 +17,8 @@ export const LIST_GROUPS_COOKIE = 'plannotator-inbox-list-groups';
 
 // The groups the list draws. Needs you stands for Stopped on you, Holding up work and Waiting on you (held.ts `listGroups`):
 // a cookie entry for one of those is ignored. Tagged you (drawn only from a Spaces server) folds like any group and starts open.
-const GROUPS: readonly InboxListGroupId[] = ['priority', 'needs', 'tagged', 'new', 'sent', 'quiet', 'snoozed', 'done', 'landed'];
-const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'done']);
+const GROUPS: readonly InboxListGroupId[] = ['priority', 'needs', 'tagged', 'new', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed'];
+const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'shipping', 'done']);
 
 const PAGE_LOADED = Date.now();
 

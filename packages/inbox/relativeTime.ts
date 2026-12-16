@@ -57,8 +57,10 @@ function subscribe(listener: () => void): () => void {
 
 const idle = () => () => {};
 const snapshot = () => now;
+// A static render (renderToStaticMarkup) has no subscription to bring `now` up to date: it reads the time itself.
+const serverSnapshot = () => Date.now();
 
 /** The shared minute clock's time; `active` false subscribes nothing (a clock-form row starts no timer). */
 export function useRelativeClock(active: boolean): number {
-  return useSyncExternalStore(active ? subscribe : idle, snapshot, snapshot);
+  return useSyncExternalStore(active ? subscribe : idle, snapshot, serverSnapshot);
 }

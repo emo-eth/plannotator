@@ -150,6 +150,35 @@ test.skipIf(!hasDom)('local and linked step events update only the named worker,
   }
 });
 
+test.skipIf(!hasDom)('a crowded strip uses a unique project or the differing task while keeping full worker names', async () => {
+  const { CoordinatorTabs } = await import('./CoordinatorTabs');
+  const a = line('msg_a', 'Check keyboard access for settings', {});
+  const b = line('msg_b', 'Check keyboard access for reports', {});
+  const remote = line('msg_c', 'Check keyboard access for settings', {});
+  remote.machine = 'Studio';
+  remote.row = { ...remote.row, project: { ...remote.row.project, id: 'prj_ferry', name: 'Ferry' } };
+  const lines = linesOf([a, b, remote, QUIET]);
+  const c = { ...coordinator(), managed: lines.lines.map(l => l.entry) };
+  const chat = { thread_id: c.thread_id, messages: [] } as unknown as import('@plannotator/core/inbox-types').InboxThread;
+  const dock = (id: string | null) => <CoordinatorTabs coordinator={c} thread={chat} phone={false} compact={false} visible lines={lines}
+    target={id ? { id } : null} show={() => {}} onBack={() => {}} onCompact={() => {}} onWorkerFocus={() => {}} workerFocus={false} openOutside={() => {}} />;
+  await render(dock(null));
+  expect(rowButton(QUIET.id)!.querySelector('[data-name-detail]')).toBeNull();
+  expect(rowButton(remote.id)!.querySelector('.ib-name-project')?.textContent).toContain('Ferry');
+  expect(rowButton(remote.id)!.title).toContain(remote.row.thread_name!);
+  expect(rowButton(b.id)!.querySelector('[data-name-detail]')?.textContent?.trim()).toBe('reports');
+  const tab = (id: string) => document.querySelector(`.ib-co-tabs [role="tab"][data-key="${id}"]`)!;
+  await rerender(dock(a.id));
+  expect(tab(a.id).querySelector('[data-tab-detail]')).toBeNull();
+  await rerender(dock(remote.id));
+  expect(tab(remote.id).querySelector('[data-tab-detail]')?.textContent).toBe('Ferry');
+  await rerender(dock(b.id));
+  expect(tab(a.id).querySelector('[data-tab-detail]')?.textContent).toBe('settings');
+  expect(tab(b.id).querySelector('[data-tab-detail]')?.textContent).toBe('reports');
+  expect(tab(b.id).textContent).toContain(b.row.thread_name!);
+  expect(document.querySelector(`[aria-label="Close ${b.row.thread_name}"]`)).not.toBeNull();
+});
+
 test.skipIf(!hasDom)('a hidden panel catches up once and a late reply cannot resurrect a cleared checklist', async () => {
   const { CoordinatorTabs } = await import('./CoordinatorTabs');
   const { createStepsBus } = await import('../steps/useThreadSteps');
@@ -562,4 +591,22 @@ test.skipIf(!hasDom)('a launched worker on a linked computer keeps the same name
   expect(boat!.textContent).toBe(plain!.textContent);
   expect(boat!.title).toBe(plain!.title);
   expect(boat!.querySelectorAll('[aria-label="On boat"]')).toHaveLength(1);
+});
+
+test.skipIf(!hasDom)('only the open worker spells out its run location, with cloud taking precedence over the original computer', async () => {
+  const { CoordinatorList } = await import('./CoordinatorList');
+  watch();
+  const workers = [
+    { runsIn: 'the background' }, { runsIn: 'Rex' }, { runsIn: 'Conductor' }, { cloud: 'boat' as const }, {}, {},
+  ].map((place, i) => ({
+    ...line('worker' + i, 'Worker ' + i, { agent: { ...PAGE.thread.agent!, ...place } }),
+    machine: [2, 3, 4].includes(i) ? 'Studio' : null,
+  }));
+  await render(<CoordinatorList coordinator={coordinator()} lines={linesOf(workers)} onOpen={() => {}} />);
+  const where = () => host!.querySelector('.ib-co-runs')?.textContent;
+  expect(where()).toBeUndefined();
+  for (const [i, worker] of workers.entries()) {
+    await act(async () => rowButton(worker.id)!.click());
+    expect(where()).toBe(['In the background on this computer', 'In Rex', 'In Conductor on Studio', 'On boat', 'On Studio', undefined][i]);
+  }
 });
