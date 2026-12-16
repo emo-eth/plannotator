@@ -205,10 +205,10 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index d39e76d6f9..41c17293de 100644
+index 28a3c6a084..07af64f2cf 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -228,6 +228,7 @@ import { footAck } from '../thread/footAck';
+@@ -229,6 +229,7 @@ import { footAck } from '../thread/footAck';
  import { ClosedReplyButtons } from '../thread/ClosedReplyButtons';
  import { threadChipName } from '../threadChip';
  import { OpenQuestionsButton } from './OpenQuestions';
@@ -216,7 +216,7 @@ index d39e76d6f9..41c17293de 100644
  import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
  import { useTextUnderFoot } from '../footLine';
  import { usePhoneFootFit } from '../thread/phoneFootFit';
-@@ -5203,6 +5204,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, c
+@@ -5200,6 +5201,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
