@@ -287,3 +287,12 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - rollback: `git revert` the merge commit of this pull request (or `git apply -R .patches/gro-573-archived-by.patch`), then `bun scripts/mobile/all.ts`. Records written with `resolved_by` still read: the field is ignored by code without this entry.
 - verify: `bun run typecheck`; `u2-scratch bun test packages/server/inbox-archived-by.test.ts`; `bun scripts/mobile/check.ts`.
 - retire-if: upstream records who archived a thread; then keep upstream's and drop this entry.
+
+## relative-clock-static-render: a static render of a row reads the time now, not the shared minute clock's last tick
+
+- behaviour: `useRelativeClock` (`packages/inbox/relativeTime.ts`) gives `useSyncExternalStore` a server snapshot of `Date.now()`. Before, a static render (`renderToStaticMarkup`) read the module's `now`, which only a live subscription moves. So a row drawn more than a minute after the module loaded showed old minutes.
+- why: upstream's `packages/inbox/waitingRow.test.tsx` (v0.29.34) failed on fork CI (unit-7): "7 min" where "8 min" was expected, because earlier files in the same process loaded the module minutes before. A test that waits 31 s before `waitingRow.test.tsx` in one process reproduces it locally without this change and passes with it.
+- scope: `packages/inbox/relativeTime.ts`.
+- base: `v0.29.34`. Patch: `.patches/relative-clock-static-render.patch` (applies alone).
+- verify: `bun test packages/inbox/waitingRow.test.tsx`.
+- retire-if: upstream gives the clock a server snapshot or otherwise refreshes `now` for static renders.
