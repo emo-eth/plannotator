@@ -16,7 +16,7 @@ import { expectFocusOn } from '../../tests/helpers/focus';
 const hasDom = typeof document !== 'undefined';
 const { ProjectRow } = (hasDom ? await import('./components/ProjectRow') : {}) as typeof import('./components/ProjectRow');
 
-const SITE = { id: 'prj_site', name: 'docs-site', root: '/code/docs-site', slug: 'docs-site', key: 'k', created_at: '2026-10-31T00:00:00Z' } as unknown as ProjectFolder;
+const SITE = { id: 'prj_site', name: 'docs-site', root: '/code/docs-site', slug: 'docs-site', key: 'k', created_at: '2026-10-31T00:00:00Z', threads: 4 } as unknown as ProjectFolder;
 const DOCS = { id: 'prj_docs', name: 'docs', root: '/code/docs' };
 const CODE = { id: 'prj_code', name: 'acme · code', root: '/code/acme' };
 const SPACES = { id: 'prj_spaces', name: 'acme · workspaces', root: '/workspaces/acme' };
@@ -44,8 +44,8 @@ const clash = () => document.querySelector<HTMLElement>('[data-project-clash]');
 const cancel = () => document.querySelector<HTMLButtonElement>('[data-project-combine-cancel]');
 const combineFor = (id: string) => document.querySelector<HTMLButtonElement>(`[data-project-combine="${id}"]`);
 
-/** The row with the given other projects, its field open through ⋯ and Rename…. */
-async function openField(others: readonly LabeledProject[], combine: ((into: LabeledProject) => Promise<boolean>) | null = async (into) => {
+/** The row with the given other projects and its ⋯ menu open. */
+async function openMenu(others: readonly LabeledProject[], combine: ((into: LabeledProject) => Promise<boolean>) | null = async (into) => {
   combined.push(into.id);
   return true;
 }) {
@@ -82,12 +82,30 @@ async function openField(others: readonly LabeledProject[], combine: ((into: Lab
     more.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
     more.click();
   });
+}
+
+async function openField(others: readonly LabeledProject[], combine?: ((into: LabeledProject) => Promise<boolean>) | null) {
+  await openMenu(others, combine);
   const item = document.querySelector<HTMLElement>('[data-project-action="rename"]')!;
   await act(async () => {
     item.click();
   });
   expect(field()).not.toBeNull();
 }
+
+test.skipIf(!hasDom)('Merge into… names the source thread count and Cancel leaves both projects alone', async () => {
+  await openMenu([DOCS, CODE, SPACES]);
+  await act(async () => document.querySelector<HTMLElement>('[data-project-action="merge"]')!.click());
+  const dialog = document.querySelector<HTMLElement>('[data-dialog="project-merge"]')!;
+  const choices = dialog.querySelectorAll<HTMLButtonElement>('[data-project-merge]');
+  expect([...choices].map((button) => button.textContent)).toEqual(['docs', 'acme · code', 'acme · workspaces']);
+  await act(async () => choices[2]!.click());
+  expect(dialog.textContent).toContain('4 threads');
+  expect(dialog.querySelector('h2')!.textContent).toContain(SPACES.name);
+  await act(async () => dialog.querySelector<HTMLButtonElement>('.ib-acts-row button')!.click());
+  expect([saved, combined]).toEqual([[], []]);
+  expectFocusOn(document.querySelector('[data-pmore]'), 'the project ⋯ button');
+});
 
 /** Types as a person does: React's own value setter, then the input event. */
 async function type(text: string) {
@@ -221,6 +239,11 @@ test.skipIf(!hasDom)('the project\'s own name opens no warning, even when anothe
   await key(field()!, 'Enter');
   expect(field()).toBeNull();
   expect([saved, combined]).toEqual([[], []]);
+});
+
+test.skipIf(!hasDom)('a window without Combine has no Merge into…', async () => {
+  await openMenu([DOCS], null);
+  expect(document.querySelector('[data-project-action="merge"]')).toBeNull();
 });
 
 test.skipIf(!hasDom)('without Combine (a window that cannot combine) a name saves as it always did', async () => {

@@ -675,6 +675,12 @@ html[data-pn-inbox] [data-skill-human-only-notice] > p { padding-left: 0; }
 .pn-inbox .ib-proj-clash .ib-btn { flex: none; min-width: 0; max-width: 100%; }
 .pn-inbox .ib-proj-clash .ib-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ib-proj-clash .ib-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Merge into…: the projects scroll, the title and Cancel stay put. */
+.ib-pmg :is(h2, .ib-sum) { overflow-wrap: anywhere; }
+.ib-pmg-list { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; }
+.pn-inbox .ib-pmg-list .ib-btn { flex: none; min-width: 0; }
+.pn-inbox .ib-pmg-list .ib-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.ib-pmg-list .ib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Pinned threads (approval "inbox-pinned-threads", variant Count): between Inbox / Drafts and Projects, with the
    Projects label's style. A row: the agent's mark, the subject, then the state (a Stopped / Holds N pill in the
    badges' tints, the open questions, a dot for news, the archive glyph for an archived thread). ⋯ is the project

@@ -15,6 +15,7 @@ import { useProjectTagSwap } from './ProjectTagMenu';
 import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 import { LazyBlockBoundary } from '@plannotator/ui/components/LazyBlockBoundary';
 import { Failed, lazyPart } from '../lazyParts';
+import { ProjectMergeDialog } from './ProjectMergeDialog';
 
 // Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
 const IconDialogPart = lazyPart(async () => ({ default: (await import('./ProjectIconDialog')).ProjectIconDialog }));
@@ -46,7 +47,7 @@ export interface ProjectRowProps {
   announce?: (text: string) => void;
   /** This machine's other projects: a typed name that is one of theirs asks to combine (`projectNameMatches`). */
   others?: readonly LabeledProject[];
-  /** The warning's Combine: this project goes into `into`. Resolves true once the list shows it. Absent: no warning. */
+  /** Merge into… and the rename warning's Combine. Resolves true once the list shows the combined project. */
   onCombine?: (into: LabeledProject) => Promise<boolean>;
   /**
    * Set icon… (this machine's projects, only while Settings → Rows shows project marks): a picked picture file, null to
@@ -82,20 +83,21 @@ export interface ProjectRowProps {
  * saved. Reset name, offered only once a name is set, goes back to the
  * folder's name. Focus goes back to ⋯ after Enter, Escape or Reset name; a
  * click elsewhere keeps focus where it landed.
+ *
+ * Merge into… picks another project, then asks before combining them, just as Rename… does.
  */
 export function ProjectRow(props: ProjectRowProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  // Set icon…'s dialog (ProjectIconDialog.tsx), open over the window.
-  const [iconOpen, setIconOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState<'picture' | 'merge' | null>(null);
   // A fresh boundary per open after its chunk failed to load (SearchHost.tsx's pattern).
   const [iconAttempt, setIconAttempt] = useState(0);
   // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
   useEffect(() => {
     if ((menuOpen || contextOpen) && props.onPicture) void IconDialogPart.preload().catch(() => undefined);
   }, [menuOpen, contextOpen, props.onPicture]);
-  // Set icon… was picked: the closing menu leaves focus where it is (the dialog takes it, then gives it back to ⋯).
+  // The closing menu leaves focus alone when a dialog takes it, then gives it back to ⋯.
   const toDialog = useRef(false);
   const more = useRef<HTMLButtonElement>(null);
   // Rename… was picked: the closing menu leaves focus alone (the field takes it) instead of giving it to ⋯.
@@ -139,14 +141,15 @@ export function ProjectRow(props: ProjectRowProps) {
       rename={onRename !== undefined}
       named={typeof project.display_name === 'string' && project.display_name !== ''}
       picture={projectMarks && props.onPicture ? (hasSetPicture(project.id) ? 'set' : 'none') : null}
+      merge={props.onCombine !== undefined}
       onAction={(action) => {
         setMenuOpen(false);
         setContextOpen(false);
-        if (action === 'picture') {
+        if (action === 'picture' || action === 'merge') {
           // ⋯ takes focus first, so the dialog gives it back when it closes.
           more.current?.focus({ preventScroll: true });
           toDialog.current = true;
-          if (props.onPicture) setIconOpen(true);
+          setDialogOpen(action);
           return;
         }
         if (action === 'unpicture') {
@@ -240,18 +243,20 @@ export function ProjectRow(props: ProjectRowProps) {
   );
   // Beside the row, never inside it: the row's hover and right-click stay the row's.
   const onPicture = props.onPicture;
-  const closeIcon = () => {
+  const closeDialog = () => {
     toDialog.current = false;
-    setIconOpen(false);
+    setDialogOpen(null);
   };
   // Its chunk could not load: the dialog closes, focus goes back to ⋯, and the next open asks for the chunk again.
   const iconFailed = () => {
     IconDialogPart.retry();
     setIconAttempt((n) => n + 1);
-    closeIcon();
+    closeDialog();
     more.current?.focus();
   };
-  const dialog = iconOpen && onPicture && (
+  const dialog = dialogOpen === 'merge' && props.onCombine ? (
+    <ProjectMergeDialog project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeDialog} backTo={() => more.current} />
+  ) : dialogOpen === 'picture' && onPicture && (
     <LazyBlockBoundary key={iconAttempt} fallback={() => <Failed run={iconFailed} />}>
     <Suspense fallback={null}>
     <IconDialogPart.Part
@@ -263,11 +268,11 @@ export function ProjectRow(props: ProjectRowProps) {
       onOwn={() =>
         pickPicture((file) => {
           // The dialog closes without onClose: the menus' Escape gives focus back to ⋯ again.
-          closeIcon();
+          closeDialog();
           void onPicture(file);
         })
       }
-      onClose={closeIcon}
+      onClose={closeDialog}
       backTo={() => more.current}
     />
     </Suspense>
@@ -299,12 +304,12 @@ export function ProjectRow(props: ProjectRowProps) {
 }
 
 /** The menu's own items beside the batches: Rename… and Reset name stay in the row. */
-type ProjectMenuAction = ProjectAction | 'rename' | 'reset' | 'picture' | 'unpicture';
+type ProjectMenuAction = ProjectAction | 'rename' | 'reset' | 'picture' | 'unpicture' | 'merge';
 
 /**
  * The items, no descriptions: the two batches, then Add tag (ProjectTagMenu.tsx: the tags swap in place), then (this
- * machine's projects) Rename… and, once a name is set, Reset name. The phone's sheet draws its title (the project)
- * above them.
+ * machine's projects) Rename… and, once a name is set, Reset name, then Merge into… when Combine is offered. The
+ * phone's sheet draws its title (the project) above them.
  */
 function ProjectMenuItems(props: {
   projectId: string;
@@ -312,6 +317,8 @@ function ProjectMenuItems(props: {
   readable: boolean;
   rename: boolean;
   named: boolean;
+  /** Merge into… is offered (this machine, and Combine is wired). */
+  merge: boolean;
   /** Set icon… is offered (null: not; "set": a picture is set, so it can also be taken away). */
   picture: 'none' | 'set' | null;
   onAction: (action: ProjectMenuAction) => void;
@@ -373,6 +380,15 @@ function ProjectMenuItems(props: {
               Reset name
             </Menu.Item>
           )}
+        </>
+      )}
+      {props.merge && (
+        <>
+          {!props.rename && <Menu.Separator className="ib-pm-sep" />}
+          <Menu.Item className="ib-pmi" label="Merge into…" onClick={() => onAction('merge')} data-project-action="merge">
+            <Icon name="folder" size={15} />
+            Merge into…
+          </Menu.Item>
         </>
       )}
     </>

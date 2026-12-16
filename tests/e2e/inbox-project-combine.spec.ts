@@ -5,6 +5,7 @@
  * "docs-site" are two repositories they see as one; acme, billing-svc and
  * ledger-api are each cloned twice; web-app and field-notes stand alone.
  *
+ *  - Merge into…: pick another project, confirm the thread count, Undo;
  *  - the rename warning: Cancel changes nothing, Combine folds the two, the
  *    toast's Undo and its Z key split them, keyboard only;
  *  - one project everywhere: the sidebar, its list, the rows, search, a reload;
@@ -246,6 +247,7 @@ test('keyboard only: Enter combines, Escape cancels, Z undoes, focus lands on th
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-project-action="read"]')).toBeFocused();
   await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await expect(page.locator('[data-project-action="rename"]')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(field(page)).toBeFocused();
@@ -258,6 +260,7 @@ test('keyboard only: Enter combines, Escape cancels, Z undoes, focus lands on th
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-project-action="read"]')).toBeFocused();
   await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await expect(page.locator('[data-project-action="rename"]')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(field(page)).toBeFocused();
@@ -278,6 +281,40 @@ test('keyboard only: Enter combines, Escape cancels, Z undoes, focus lands on th
   await page.keyboard.press('z');
   await expect(row(page, 'docs-site')).toBeVisible();
   await expect(live(page)).toHaveText('Combine undone.');
+});
+
+test('Merge into…: the other projects scroll, Escape cancels, Merge and Undo keep the threads', async () => {
+  const { page, threads, ids } = world;
+  await page.goto(world.url);
+  const site = row(page, 'docs-site');
+  const more = site.locator('.ib-pmore');
+  const dialog = page.locator('[data-dialog="project-merge"]');
+  await more.click();
+  await menu(page).getByRole('menuitem', { name: 'Merge into…' }).click();
+  const choices = dialog.locator('[data-project-merge]');
+  await expect(choices.first()).toBeFocused();
+  await expect(dialog.locator(`[data-project-merge="${ids.site}"]`)).toHaveCount(0);
+  const list = dialog.locator('.ib-pmg-list');
+  expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await choices.last().scrollIntoViewIfNeeded();
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+
+  await site.locator('.ib-proj').click({ button: 'right' });
+  await menu(page).getByRole('menuitem', { name: 'Merge into…' }).click();
+  await dialog.getByRole('button', { name: 'docs', exact: true }).click();
+  await expect(dialog).toHaveAccessibleName('Merge docs-site into docs?');
+  await expect(dialog).toContainText(/1 thread\b/);
+  await expect(dialog.getByRole('button', { name: 'Merge' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(toast(page)).toContainText('Combined into docs');
+  await expect(site).toHaveCount(0);
+  await expect(row(page, 'docs').locator('.ib-pmore')).toBeFocused();
+  await expect.poll(() => rowProject(page, threads.site)).toBe('docs');
+  await toast(page).getByRole('button', { name: 'Undo' }).click();
+  await expect(site).toBeVisible();
+  await expect.poll(() => rowProject(page, threads.site)).toBe('docs-site');
 });
 
 test('one project everywhere: its list, the thread, search, the menu and a reload', async () => {
@@ -310,7 +347,7 @@ test('one project everywhere: its list, the thread, search, the menu and a reloa
   // The ⋯ menu of a combined project is any project's: undoing later is the agent's, not the window's.
   await page.goto(world.url);
   await row(page, 'docs').locator('.ib-pmore').click({ force: true });
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…', 'Merge into…']);
   await page.keyboard.press('Escape');
   await expect.poll(() => rowProject(page, threads.docs)).toBe('docs');
 });

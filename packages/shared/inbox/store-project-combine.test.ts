@@ -124,6 +124,20 @@ describe("combine and undo", () => {
     expect(say(store, docs.id, "Mine.", { thread: "search" }).thread_id).not.toBe(named.thread_id);
   });
 
+  test("Priority and a reply draft stay with the thread through a combine, reload and undo", () => {
+    const { store, site, docs, dir } = open();
+    const id = say(store, site.id, "Review the landing page.").thread_id;
+    store.setPriority(id, true);
+    store.saveReplyDraft(id, { body: "Half a reply", base: null });
+    for (const into of [docs.id, null]) {
+      store.combineProject(site.id, into);
+      const reader = InboxStore.open(dir);
+      expect(reader.thread(id)!.project.id).toBe(into ?? site.id);
+      expect(reader.priorities().threads.map((entry) => entry.thread_id)).toContain(id);
+      expect(reader.replyDraft(id)?.body).toBe("Half a reply");
+    }
+  });
+
   test("a combine and an undo are safe to repeat: no second line, and a combine answers the same", () => {
     const { store, docs, site } = open();
     store.combineProject(site.id, docs.id);

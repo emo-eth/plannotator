@@ -119,7 +119,7 @@ test('the keyboard reaches ⋯, Enter opens the menu, Escape gives focus back', 
   const menu = page.locator('[data-project-menu]');
   await expect(menu).toBeVisible();
   // No tag used yet in this Inbox: Add tag waits in a thread's ⋯ (inbox-thread-tags.spec.ts).
-  await expect(menu.getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…', 'Merge into…']);
   await expect(menu.getByRole('menuitem').first()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
