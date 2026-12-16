@@ -1055,6 +1055,27 @@ test.skipIf(!hasDom)('a type change on its way draws the last answer as it was a
   expect(groupHeadings()).toEqual(['Threads', 'Messages12', 'Files60', 'Actions']);
 });
 
+const radio = (value: string) => host!.querySelector<HTMLInputElement>(`[data-search-sort] input[value="${value}"]`)!;
+
+test.skipIf(!hasDom)('Best match leads with open messages when all matching threads are archived', async () => {
+  respond = async (call) => call.url.searchParams.get('q') ? answer({
+    q: 'rate', recent: null, totals: totals({ threads: 1, messages: 1 }),
+    groups: {
+      threads: [threadRow('msg_t1', 'Rate limit', { archived: true })],
+      messages: [messageRow('msg_m1', 'msg_t2', 'rate limit note')],
+    },
+  }) : answer({});
+  await render();
+  await type('rate');
+  await waitFor(() => resultRows().length === 2);
+  expect(groupHeadings()).toEqual(['Messages', 'Threads']);
+  expect(resultRows()[1]!.textContent).toContain('Archived');
+  expect(input().getAttribute('aria-activedescendant')).toBe(resultRows()[0]!.id);
+  await act(async () => { radio('newest').click(); });
+  await waitFor(() => groupHeadings()[0] === 'Threads');
+  await act(async () => { radio('best').click(); });
+});
+
 test.skipIf(!hasDom)('Best match | Newest: shown for words, asks again in the order picked, Show all keeps it, and the pick is remembered at the next open', async () => {
   const { SEARCH_SORT_COOKIE } = await import('./search/searchSort');
   const { storage, setStorageBackend, resetStorageBackend } = await import('@plannotator/ui/utils/storage');
@@ -1070,7 +1091,6 @@ test.skipIf(!hasDom)('Best match | Newest: shown for words, asks again in the or
       return q ? results(q) : answer({});
     };
     const sortSwitch = () => host!.querySelector<HTMLElement>('[data-search-sort]');
-    const radio = (value: string) => host!.querySelector<HTMLInputElement>(`[data-search-sort] input[value="${value}"]`)!;
     await renderTyped(true);
     // No words: nothing to order, no switch.
     expect(sortSwitch()).toBeNull();
