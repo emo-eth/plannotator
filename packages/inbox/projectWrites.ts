@@ -8,7 +8,7 @@ import { errorToast } from './toastError';
 import type { InboxToastModel } from './components/Toast';
 import type { ListModel } from './api';
 
-interface ProjectWritesHost {
+export interface ProjectWritesHost {
   showToast: (toast: Omit<InboxToastModel, 'id'>) => void;
   dismissToast: () => void;
   refreshList: (adopt: boolean) => Promise<unknown>;

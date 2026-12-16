@@ -77,12 +77,12 @@ test("read_thread's id reads as message_id, only when neither thread_id nor mess
 test("a thread action's id reads as thread_id (the same id twice is one); a routine's or card's id stays its own", () => {
   const schema = (properties: string[]) => ({ type: "object", properties: Object.fromEntries(properties.map((name) => [name, { type: "string" }])) });
   const among: InboxToolInfo[] = [
-    ...["steps", "snooze_thread", "rename_thread", "thread_pulls"].map((name) => ({ name, description: name, inputSchema: schema(["thread_id", "until"]) })),
+    ...["steps", "snooze_thread", "rename_thread", "move_thread", "thread_pulls"].map((name) => ({ name, description: name, inputSchema: schema(["thread_id", "until"]) })),
     { name: "read_thread", description: "Read.", inputSchema: schema(["thread_id", "message_id"]) },
     { name: "routine", description: "Routines.", inputSchema: schema(["op", "id", "thread_id"]) },
     { name: "card", description: "Cards.", inputSchema: schema(["op", "card_id", "thread_id"]) },
   ];
-  for (const action of ["steps", "snooze_thread", "rename_thread", "thread_pulls"]) {
+  for (const action of ["steps", "snooze_thread", "rename_thread", "move_thread", "thread_pulls"]) {
     expect(inboxToolCall({ action, id: "msg_01", until: "x" }, among, filled)).toEqual({ name: action, arguments: { thread_id: "msg_01", until: "x" } });
     expect(inboxToolCall({ action, id: "msg_01", thread_id: "msg_01" }, among, filled)).toEqual({ name: action, arguments: { thread_id: "msg_01" } });
     expect(errorOf({ action, id: "msg_01", thread_id: "msg_02" }, among)).toContain(`${action} takes no "id"`);

@@ -21,6 +21,7 @@ export const ROUTES: readonly { method: "GET" | "POST"; path: RegExp }[] = [
   { method: "GET", path: /^\/api\/inbox\/projects$/ },
   { method: "GET", path: /^\/api\/inbox\/tidy\?surface=list$/ },
   { method: "POST", path: new RegExp(`^/api/inbox/projects/${ID}/combine$`) },
+  { method: "POST", path: new RegExp(`^/api/inbox/threads/${ID}/project$`) },
   { method: "POST", path: /^\/api\/inbox\/icon-animate$/ },
   // `plannotator inbox export-decisions`: the download. Not `--pr`: posting on a pull request is the person's, through their own account.
   { method: "GET", path: new RegExp(`^/api/inbox/threads/${ID}/decisions\\?[A-Za-z0-9_=&%.+/-]*$`) },

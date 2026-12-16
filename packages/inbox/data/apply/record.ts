@@ -72,6 +72,8 @@ export function applyRecord(model: HeldThread, event: InboxEvent): RecordOutcome
       if (record.ack || before?.ack) return REREAD;
     }
     if (record.id === thread.thread_id && before && (record.subject ?? null) !== (before.subject ?? null)) return REREAD;
+    // A move changes the project and the base paths of earlier messages, not just this root.
+    if (record.id === thread.thread_id && before && record.project_id !== before.project_id) return REREAD;
     // Where the thread's questions moved, gained or dropped: the read serves that thread's name and whether it is open.
     if (record.id === thread.thread_id && before && (record.moved_to?.thread_id ?? null) !== (before.moved_to?.thread_id ?? null)) return REREAD;
     // Who the thread's agents are: the read serves its ghost thread (the Ghost button) from them.

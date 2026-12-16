@@ -1,14 +1,16 @@
 /**
  * `plannotator inbox projects …` (approval "project-combine"): a person asks an
  * agent to clean up their Inbox projects, and the agent lists them, combines
- * one into another, and undoes a combine later. A command and not a tool: every
- * tool's text costs every agent tokens in every session, and this runs seldom.
+ * one into another, moves one thread to another project, and undoes a combine
+ * later. Moving a thread is also available as the move_thread tool.
  *
  * A thin client over the routes the window uses on this computer's listener
  * (`GET /api/inbox/projects`, `GET /api/inbox/tidy`, `POST
- * /api/inbox/projects/:id/combine`), starting a stopped Inbox detached as
- * `plannotator card` does. The rules live once, in the store. A combine remembers
- * nothing here, so an undo works from any session, at any time.
+ * /api/inbox/projects/:id/combine`, `POST /api/inbox/threads/:id/project`),
+ * starting a stopped Inbox detached as `plannotator card` does. The rules live
+ * once, in the store. A combine remembers nothing here, so an undo works from
+ * any session, at any time; a move answers its `from`, so its undo is a move
+ * back.
  *
  * stdout: a text answer, or JSON with --json. A refusal goes to stderr as
  * `<code>: <message>` and exits 1; bad usage exits 2.
@@ -29,6 +31,7 @@ const TIDY_POLL_MS = 100;
 export type ParsedProjectsCommand =
   | { ok: true; op: "list" }
   | { ok: true; op: "combine"; project: string; into: string }
+  | { ok: true; op: "move"; thread: string; to: string }
   | { ok: true; op: "undo"; project: string }
   | { ok: false; error: string };
 
@@ -40,20 +43,23 @@ export function parseProjectsCommand(argv: readonly string[]): ParsedProjectsCom
     if (project === undefined || project.startsWith("--") || more.length > 0) return { ok: false, error: "inbox projects undo takes one project id." };
     return { ok: true, op, project };
   }
-  if (op !== "combine") return { ok: false, error: `Unknown inbox projects command: ${op}` };
+  if (op !== "combine" && op !== "move") return { ok: false, error: `Unknown inbox projects command: ${op}` };
   const positional: string[] = [];
-  let into: string | null = null;
+  const flag = op === "combine" ? "--into" : "--to";
+  let target: string | null = null;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i]!;
-    if (arg === "--into") {
-      if (into !== null) return { ok: false, error: "--into given twice." };
-      into = rest[++i] ?? null;
-      if (into === null) return { ok: false, error: "--into takes a project id." };
+    if (arg === flag) {
+      if (target !== null) return { ok: false, error: `${flag} given twice.` };
+      target = rest[++i] ?? null;
+      if (target === null) return { ok: false, error: `${flag} takes a project id.` };
     } else if (arg.startsWith("--")) return { ok: false, error: `Unknown inbox projects option: ${arg}` };
     else positional.push(arg);
   }
-  if (positional.length !== 1 || into === null) return { ok: false, error: "inbox projects combine needs: <project id> --into <project id>." };
-  return { ok: true, op, project: positional[0]!, into };
+  if (positional.length !== 1 || target === null) {
+    return { ok: false, error: op === "combine" ? "inbox projects combine needs: <project id> --into <project id>." : "inbox projects move needs: <thread id> --to <project id>." };
+  }
+  return op === "combine" ? { ok: true, op, project: positional[0]!, into: target } : { ok: true, op, thread: positional[0]!, to: target };
 }
 
 interface Member {
@@ -123,9 +129,13 @@ export async function runInboxProjectsCommand(argv: readonly string[], deps: Pro
     return 2;
   }
   // A name is the likely slip: the list prints both, and only an id is one project for sure.
-  const notAnId = (parsed.op === "combine" ? [parsed.project, parsed.into] : parsed.op === "undo" ? [parsed.project] : []).find((id) => !isInboxId("prj", id));
+  const notAnId = (parsed.op === "combine" ? [parsed.project, parsed.into] : parsed.op === "undo" ? [parsed.project] : parsed.op === "move" ? [parsed.to] : []).find((id) => !isInboxId("prj", id));
   if (notAnId !== undefined) {
     err(`validation_error: ${notAnId} is not a project id. Run '${self} inbox projects' for the ids (prj_…).\n`);
+    return 1;
+  }
+  if (parsed.op === "move" && !isInboxId("msg", parsed.thread)) {
+    err(`validation_error: ${parsed.thread} is not a thread id (msg_…).\n`);
     return 1;
   }
   const print = (json: unknown, text: string) => out(deps.json ? `${JSON.stringify(json, null, 2)}\n` : text);
@@ -174,11 +184,28 @@ export async function runInboxProjectsCommand(argv: readonly string[], deps: Pro
       return 0;
     }
 
-    const { project } = parsed;
     /** The project that shows `id`: itself, or the one it is combined into. */
     const headOf = (id: string) => folders.find((folder) => folder.id === id || folder.combined?.some((member) => member.id === id));
+    const project = parsed.op === "move" ? parsed.to : parsed.project;
     const head = headOf(project);
     const name = head?.id === project ? head.name : (head?.combined?.find((member) => member.id === project)?.name ?? project);
+    if (parsed.op === "move") {
+      const answer = await request(`/api/inbox/threads/${encodeURIComponent(parsed.thread)}/project`, { project_id: parsed.to });
+      const moved = answer.body as { thread_id?: unknown; from?: unknown; to?: unknown; moved?: unknown } | null;
+      if (answer.status !== 200 || !moved || typeof moved.thread_id !== "string" || typeof moved.from !== "string" || typeof moved.to !== "string" || typeof moved.moved !== "boolean") {
+        // The id was well formed, so `not_found` (not `project_not_found`) means no such route: an Inbox from before moving.
+        const code = answer.body?.code;
+        if (typeof code !== "string" || code === "not_found") return refused("not_supported", "This Plannotator Inbox is older than this command and cannot move a thread. Tell the person to update it.");
+        return refused(code, String(answer.body?.error ?? "The thread did not move."));
+      }
+      if (!moved.moved) {
+        await print(moved, `The thread is already in ${name}. Nothing changed.\n`);
+        return 0;
+      }
+      await print(moved, `Moved the thread to ${name}. To undo: ${self} inbox projects move ${moved.thread_id} --to ${moved.from}\n`);
+      return 0;
+    }
+
     const into = parsed.op === "combine" ? parsed.into : null;
     if (into !== null && into !== project && head && head.id !== project && head.id === headOf(into)?.id) {
       await print({ project: head, changed: false }, `${name} is already in ${head.name}. Nothing changed.\n`);

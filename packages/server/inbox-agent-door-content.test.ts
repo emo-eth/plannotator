@@ -679,6 +679,7 @@ const DOOR_ACTIONS: Record<string, { paths: boolean; localhost: boolean; exec: b
   resolve_message: { paths: false, localhost: false, exec: false, places: [] },
   snooze_thread: { paths: false, localhost: false, exec: false, places: [] },
   rename_thread: { paths: false, localhost: false, exec: false, places: [] },
+  move_thread: { paths: false, localhost: false, exec: false, places: [] },
   add_rule: { paths: false, localhost: false, exec: false, places: [] }, // the Inbox's own rules, only for a "Don't ask again" the session's own question asked
   thread_pulls: { paths: false, localhost: false, exec: false, places: ["project_path"] },
   get_guide_brief: { paths: false, localhost: false, exec: false, places: [] },
@@ -697,6 +698,7 @@ const DOOR_ROUTES = [
   "GET ^\\/api\\/inbox\\/projects$",
   "GET ^\\/api\\/inbox\\/tidy\\?surface=list$",
   "POST ^/api/inbox/projects/[A-Za-z0-9_-]{1,80}/combine$",
+  "POST ^/api/inbox/threads/[A-Za-z0-9_-]{1,80}/project$",
   "POST ^\\/api\\/inbox\\/icon-animate$",
   "GET ^/api/inbox/threads/[A-Za-z0-9_-]{1,80}/decisions\\?[A-Za-z0-9_=&%.+/-]*$",
   "GET ^\\/api\\/inbox\\/capability$",

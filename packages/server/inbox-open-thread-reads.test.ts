@@ -177,6 +177,8 @@ describe("every write that changes the open thread reads it; another thread's wr
     expect((await write(s, () => s.store.ensureProject({ name: "web", root: join(s.root, "elsewhere/web") }), "thread")).changed).toBe(true);
     expect((await write(s, () => s.store.renameProject(s.web.id, "Website"), "thread")).changed).toBe(true);
     await write(s, () => s.store.renameProject(s.api.id, "Backend"), "thread");
+    expect((await write(s, () => s.store.moveThread(s.open.thread_id, s.api.id), "thread")).changed).toBe(true);
+    expect((await write(s, () => s.store.moveThread(s.open.thread_id, s.web.id), "thread")).changed).toBe(true);
     await write(s, () => s.store.combineProject(s.api.id, s.web.id), "thread");
     // Combined the other way: the open thread's project goes into another, and its header reads that one's name.
     await write(s, () => s.store.combineProject(s.api.id, null), "thread");

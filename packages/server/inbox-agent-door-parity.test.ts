@@ -315,6 +315,9 @@ describe("the window routes a paired agent's commands use", () => {
     const got = await w.call("route", { method: "GET", path: "/api/inbox/projects" });
     expect(w.error(got)).toBeNull();
     expect(got.structuredContent).toMatchObject({ status: 200, body: JSON.stringify({ ok: true }) });
+    const move = { method: "POST", path: "/api/inbox/threads/msg_1/project", body: { project_id: w.ledger.id } };
+    expect(w.error(await w.call("route", move))).toBeNull();
+    expect(seen.at(-1)).toEqual(move);
     expect(w.error(await w.call("route", { method: "POST", path: "/api/inbox/settings", body: { rows: ["subject"] } }))).toBeNull();
     expect(seen.at(-1)).toEqual({ method: "POST", path: "/api/inbox/settings", body: { rows: ["subject"], rows_by: { host: "cloud", session: w.agent.session } } });
     const before = seen.length;

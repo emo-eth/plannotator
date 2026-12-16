@@ -3112,3 +3112,97 @@ describe("linked machines through the forward, over the tailnet", () => {
     }
   }, 60_000);
 });
+
+describe("an agent's move_thread of a linked machine's thread", () => {
+  const dirs: string[] = [];
+  const sandboxWas = process.env.PLANNOTATOR_TEST_SANDBOX;
+  beforeAll(() => {
+    process.env.PLANNOTATOR_TEST_SANDBOX = "1";
+  });
+  afterAll(() => {
+    if (sandboxWas === undefined) delete process.env.PLANNOTATOR_TEST_SANDBOX;
+    else process.env.PLANNOTATOR_TEST_SANDBOX = sandboxWas;
+    for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  });
+  const scratch = (prefix: string) => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+    dirs.push(dir);
+    return dir;
+  };
+  const start = (dataDir: string) => startInboxServer({ dataDir, binaryPath: null, phones: false, tailscale: scriptedTailscale().run });
+  const mcp = async (port: number) => {
+    const client = new Client({ name: "inbox-machines-move", version: "1.0.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+    return client;
+  };
+  type Moved = { isError?: boolean; content: { text: string }[]; structuredContent?: Json };
+  const call = async (client: Client, args: Json) => (await client.callTool({ name: "move_thread", arguments: { agent_session: "ses_a", agent_host: "claude-code", ...args } })) as Moved;
+
+  test("the agent on A moves B's thread into another of B's projects: B writes it, A has nothing", async () => {
+    const a = await start(scratch("plannotator-move-agent-a-"));
+    const b = await start(scratch("plannotator-move-agent-b-"));
+    const clients: Client[] = [];
+    try {
+      const offered = (await (await fetch(`http://127.0.0.1:${b.port}/api/inbox/machines/offer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json()) as Json;
+      const linked = await fetch(`http://127.0.0.1:${a.port}/api/inbox/machines/link`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ link: offered.link, address: `http://127.0.0.1:${b.port}`, back: `http://127.0.0.1:${a.port}` }) });
+      expect(linked.status).toBe(201);
+      const onB = await mcp(b.port);
+      const onA = await mcp(a.port);
+      clients.push(onA, onB);
+      const folder = scratch("plannotator-move-agent-project-");
+      const sent = (await onB.callTool({ name: "send_message", arguments: { project_path: folder, agent_session: "ses_b", body: "Tide notes", thread: "Harbor tides" } })) as { structuredContent: { thread_id: string; project: { id: string } } };
+      const thread = sent.structuredContent.thread_id;
+      const from = sent.structuredContent.project.id;
+      const to = b.store.ensureProject({ name: "Everywhere", root: scratch("plannotator-move-agent-target-") });
+      // A's list learns of B's thread before its agent can move it.
+      await waitFor("B's thread on A", async () => JSON.stringify(((await (await fetch(`http://127.0.0.1:${a.port}/api/inbox/threads?archived=exclude&machines=1`)).json()) as Json).sections.flatMap((section: Json) => section.threads)).includes(thread));
+
+      const moved = await call(onA, { thread_id: thread, project_id: to.id });
+      expect(moved.isError).toBeUndefined();
+      expect(moved.structuredContent).toMatchObject({ thread_id: thread, from, to: to.id, moved: true });
+      expect(moved.content[0]!.text).toMatch(new RegExp(`^Moved thread ${thread} to ${to.id} on .+\\.$`));
+      expect(b.store.message(thread)!.project_id).toBe(to.id);
+      expect(a.store.message(thread)).toBeNull();
+    } finally {
+      for (const client of clients) await client.close().catch(() => {});
+      a.stop();
+      b.stop();
+    }
+  }, 120_000);
+
+  test("a linked machine too old to take it: refused in plain words, nothing sent", async () => {
+    const OLD = "ibx_01K00000000000000000000013";
+    const thread = "msg_01K00000000000000000000013";
+    const seen: string[] = [];
+    const door = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      idleTimeout: 0,
+      fetch(req) {
+        const route = new URL(req.url).pathname.replace("/api/inbox/device/", "");
+        seen.push(`${req.method} ${route}`);
+        if (route === "health") return Response.json({ ok: true, inbox_id: OLD, machine_links: 1, version: "0.28.45" });
+        if (route === "events") return new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(`event: hello\ndata: {"cursor":0}\n\n`)) }), { headers: { "Content-Type": "text/event-stream" } });
+        if (route === "threads") return Response.json({ cursor: 0, sections: [{ id: "new", threads: [{ thread_id: thread, project: { id: "prj_x" }, resolved_at: null }] }], projects: [], marks: ["thread-name"] });
+        return Response.json({ code: "device_route_not_found", error: "Not a phone route." }, { status: 404 });
+      },
+    });
+    const dataDir = scratch("plannotator-move-agent-older-");
+    mkdirSync(join(dataDir, "inbox"), { recursive: true });
+    const links = [{ id: OLD, name: "Mini 4", token: "tok_0", transport: { kind: "tailnet", url: `http://127.0.0.1:${door.port}` }, device_id: null, linked_at: "2026-10-30T00:00:00Z" }];
+    writeFileSync(join(dataDir, "inbox", "machines.json"), JSON.stringify({ v: 1, self: { id: "ibx_01K00000000000000000000010" }, links }), { mode: 0o600 });
+    const inbox = await start(dataDir);
+    const client = await mcp(inbox.port);
+    try {
+      await waitFor("the older machine's list", async () => ((await (await fetch(`http://127.0.0.1:${inbox.port}/api/inbox/machines`)).json()) as Json).machines.some((m: Json) => m.id === OLD && m.list_cursor !== null));
+      const refused = await call(client, { thread_id: thread, project_id: "prj_01K00000000000000000000014" });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toBe("machine_needs_update: Update Plannotator on Mini 4: it cannot move threads to another project yet. Nothing changed.");
+      expect(seen.some((line) => line.endsWith("/project"))).toBe(false);
+    } finally {
+      await client.close().catch(() => {});
+      inbox.stop();
+      door.stop(true);
+    }
+  }, 60_000);
+});

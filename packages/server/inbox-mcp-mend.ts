@@ -15,7 +15,7 @@
 import * as z from "zod";
 
 /** The tools whose `thread_id` also takes `id`. */
-export const INBOX_THREAD_ID_ALIAS_TOOLS: ReadonlySet<string> = new Set(["read_thread", "steps", "snooze_thread", "rename_thread", "thread_pulls"]);
+export const INBOX_THREAD_ID_ALIAS_TOOLS: ReadonlySet<string> = new Set(["read_thread", "steps", "snooze_thread", "rename_thread", "move_thread", "thread_pulls"]);
 
 /** A tool call's arguments with the slips above mended; anything else is returned as it came. */
 export function mendInboxToolInput(tool: string, input: unknown): unknown {

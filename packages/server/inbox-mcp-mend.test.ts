@@ -61,7 +61,7 @@ async function world() {
 const text = (result: Result) => result.content.map((part) => part.text).join("\n");
 
 describe("`id` is read as thread_id on the thread tools", () => {
-  test("read_thread, steps, snooze_thread, rename_thread and thread_pulls each act on the thread `id` names", async () => {
+  test("every thread tool acts on the thread `id` names", async () => {
     const w = await world();
     // Two threads alike: each tool acts on one through `id` and on the other through thread_id, and says the same.
     const { thread_id } = await w.send("ses_a", { subject: "Retry worker", body: "The worker is built." });
@@ -71,6 +71,7 @@ describe("`id` is read as thread_id on the thread tools", () => {
       steps: { steps: [{ step: "Ship the worker", status: "doing" }], agent_session: "ses_a" },
       snooze_thread: { until: null },
       rename_thread: { subject: "The retry worker on a Stripe 409" },
+      move_thread: { project_id: w.store.ensureProject({ name: "worker", root: "/worker" }).id },
       thread_pulls: {},
     };
     for (const [tool, args] of Object.entries(asked)) {
@@ -102,7 +103,7 @@ describe("`id` is read as thread_id on the thread tools", () => {
   test("the listed tools name no `id` on any thread tool, and a routine's own `id` is never read as a thread", async () => {
     const w = await world();
     const { tools } = await w.client.listTools();
-    for (const name of ["read_thread", "steps", "snooze_thread", "rename_thread", "thread_pulls"]) {
+    for (const name of ["read_thread", "steps", "snooze_thread", "rename_thread", "move_thread", "thread_pulls"]) {
       const tool = tools.find((candidate) => candidate.name === name)!;
       expect({ name, id: "id" in (tool.inputSchema.properties ?? {}), thread_id: "thread_id" in (tool.inputSchema.properties ?? {}) }).toEqual({ name, id: false, thread_id: true });
     }

@@ -18,6 +18,7 @@ import { stubbedAgentClis } from "../../../tests/helpers/agent-cli-guard";
 import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
 import { type InboxEntry, inboxEntryOf, mustSignalInbox, stopInboxesUnder, stopInboxesUnderWhenGone, stopProvenInboxes, waitGone } from "../../../tests/helpers/inbox-process";
 import { NO_BROWSER } from "../../../tests/helpers/no-browser";
+import { INBOX_PROJECTS_USAGE } from "./cli";
 import { formatInboxHelp } from "./inbox-help";
 import { parseProjectsCommand, runInboxProjectsCommand } from "./inbox-projects-command";
 
@@ -277,10 +278,62 @@ describe("plannotator inbox projects", () => {
   test("every projects command the agents' guide names is one the parser takes", () => {
     const guide = formatInboxHelp({ command: ["plannotator"], dataDir: "/data", board: false });
     // Command lines only: the usage's description column follows two spaces.
-    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").trim());
+    const lines = [...guide.matchAll(/^ *plannotator inbox projects(?: (?! )(.*))?$/gm)].map((match) => (match[1] ?? "").replace("[--json]", "").replaceAll("<project id>", "prj_x").replaceAll("<thread id>", "msg_x").trim());
     const named = new Set(lines.map((line) => parseProjectsCommand(line === "" ? [] : line.split(/\s+/))).map((parsed) => (parsed.ok ? parsed.op : parsed.error)));
-    expect([...named].sort()).toEqual(["combine", "list", "undo"]);
+    expect([...named].sort()).toEqual(["combine", "list", "move", "undo"]);
   });
+
+  test("parses a move, and the usage prints it", () => {
+    expect(parseProjectsCommand(["move", "msg_a", "--to", "prj_b"])).toEqual({ ok: true, op: "move", thread: "msg_a", to: "prj_b" });
+    for (const argv of [["move"], ["move", "msg_a"], ["move", "--to", "prj_b"], ["move", "msg_a", "--to"], ["move", "msg_a", "msg_b", "--to", "prj_b"], ["move", "msg_a", "--to", "prj_b", "--force"], ["move", "msg_a", "--to", "prj_b", "--to", "prj_c"]]) {
+      expect(parseProjectsCommand(argv).ok).toBe(false);
+    }
+    expect(INBOX_PROJECTS_USAGE).toContain("plannotator inbox projects move <thread id> --to <project id>");
+  });
+
+  test("moves a thread to another project, says how to undo, and the undo comes back", async () => {
+    const { box, docs, site, docsThread } = await seeded();
+    const run = await projects(box, ["move", docsThread, "--to", site]);
+    expect(run.stderr).toBe("");
+    expect(run.code).toBe(0);
+    expect(run.stdout).toContain("Moved the thread to docs-site. To undo: ");
+    expect(run.stdout).toContain(`inbox projects move ${docsThread} --to ${docs}`);
+    expect(await listedIn(box, site)).toContain(docsThread);
+    expect(await listedIn(box, docs)).not.toContain(docsThread);
+
+    const again = await projects(box, ["move", docsThread, "--to", site]);
+    expect(again.code).toBe(0);
+    expect(again.stdout).toBe("The thread is already in docs-site. Nothing changed.\n");
+    const asJson = await projects(box, ["move", docsThread, "--to", site, "--json"]);
+    expect(asJson.code).toBe(0);
+    expect(JSON.parse(asJson.stdout)).toEqual({ thread_id: docsThread, from: site, to: site, moved: false });
+
+    const undone = await projects(box, ["move", docsThread, "--to", docs]);
+    expect(undone.code).toBe(0);
+    expect(undone.stdout).toContain("Moved the thread to docs. To undo: ");
+    expect(await listedIn(box, docs)).toContain(docsThread);
+    expect(await listedIn(box, site)).not.toContain(docsThread);
+  }, 30_000);
+
+  test("a refusal never reads as done, and an Inbox older than the route says so", async () => {
+    const { box, docs, site, docsThread } = await seeded();
+    const missing = "msg_01M8MZMFB6QGC79A3JXQPM1BAD";
+    const unknown = await projects(box, ["move", missing, "--to", site]);
+    expect([unknown.code, unknown.stdout]).toEqual([1, ""]);
+    expect(unknown.stderr).toStartWith("thread_not_found:");
+    const nobody = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";
+    const noProject = await projects(box, ["move", docsThread, "--to", nobody]);
+    expect(noProject.code).toBe(1);
+    expect(noProject.stderr).toStartWith("project_not_found:");
+    // A name for an id, the likely slip, points at the ids.
+    expect((await projects(box, ["move", "release", "--to", site])).stderr).toStartWith("validation_error:");
+    expect((await projects(box, ["move", docsThread, "--to", "docs-site"])).stderr).toStartWith("validation_error:");
+    expect(await listedIn(box, docs)).toContain(docsThread);
+
+    const older = await against({ "/api/inbox/projects": () => Response.json({ serverSession: "s", projects: [{ id: docs, name: "docs", root: "/a", threads: 1 }] }) }, ["move", docsThread, "--to", site]);
+    expect(older.code).toBe(1);
+    expect(older.stderr).toStartWith("not_supported:");
+  }, 30_000);
 
   const FROM = "prj_01ARZ3NDEKTSV4RRFFQ69G5FAV";
   const INTO = "prj_01BX5ZZKBKACTAV9WEVGEMMVRZ";

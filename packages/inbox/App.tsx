@@ -200,6 +200,7 @@ import { InboxToast, type InboxToastModel, toastSpeech } from './components/Toas
 import { saveTour as saveTourChange, TOUR_DECIDED_COOKIE } from './tour/saveTour';
 import { focusFirst, landFocusAfterTour } from './focusLanding';
 import { projectWrites } from './projectWrites';
+import { ThreadMoveHost } from './components/MoveProjectDialog';
 import { priorityWrites } from './priorityWrites';
 import { snoozeWrites } from './snoozeWrites';
 import { agentWrites, type AgentDeleteAsk } from './agentWrites';
@@ -3080,7 +3081,8 @@ function Inbox() {
     });
   };
 
-  const { renameProject, renameAgent, setProjectPicture, combineProjects } = projectWrites({ showToast, dismissToast, refreshList, say, latestRef });
+  const projectHost = { showToast, dismissToast, refreshList, say, latestRef };
+  const { renameProject, renameAgent, setProjectPicture, combineProjects } = projectWrites(projectHost);
 
   /** The sidebar agent's Delete … session…, asked in place (AgentDeleteDialog): its threads as the list holds them then. */
   const [agentDelete, setAgentDelete] = useState<AgentDeleteAsk | null>(null);
@@ -5657,6 +5659,7 @@ function Inbox() {
         />
       )}
       {routinesDialog}{workDecisionsDialog}<SuperDialogHost onToast={(next) => (next ? showToast(next) : dismissToast())} />
+      <ThreadMoveHost {...projectHost} />
       {gridNoticeDialog}
       {personalAgentsReveal.stage === 'open' && (
         <PersonalAgentsIntro phone={phone} banner={personalAgentsBanner === true} close={personalAgentsReveal.close} />

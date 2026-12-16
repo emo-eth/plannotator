@@ -186,6 +186,7 @@ describe("the window's list read, only what changed", () => {
       ["a new project", () => void (ids.other = store.sendMessage({ project_id: store.ensureProject({ name: "ops", root: "/work/ops" }).id, author: agent("ses_g"), body: "Disk at 80%." }).message.id)],
       ["a project of the same folder name (labels change)", () => void store.sendMessage({ project_id: store.ensureProject({ name: "api", root: "/other/api" }).id, author: agent("ses_h"), body: "Same name, other folder." })],
       ["a project renamed", () => void store.renameProject(web, "website")],
+      ["one thread moved to another project", () => void store.moveThread(ids.fresh, web)],
       ["a project's threads moved into another (combine)", () => void store.combineProject(web, api)],
       ["the person starts a thread to a session", () => void (ids.mine = store.startPersonThread({ project_id: api, body: "Can you look at the flaky test?", to: { host: "claude-code", session: "ses_y" }, idempotency_key: "start-1" }).message.id)],
       ["the person's thread moved to another session", () => void store.readdressMessage(ids.mine, { host: "claude-code", session: "ses_z" })],

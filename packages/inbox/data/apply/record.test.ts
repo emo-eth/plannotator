@@ -28,6 +28,7 @@ const rows: Row[] = [
     expect(after.applied).toEqual({ msg_N: 11 });
   }],
   ['a record the read already has (a replay) changes nothing', message(9, msg('msg_N')), 'none'],
+  ['a move to another project needs the thread and all its messages again', message(11, msg(T, { project_id: 'prj_other' }), false), 'reread'],
   ['a later line of a reply keeps its seq and comment count', message(12, msg('msg_R', { author: person, delivered_at: at } as never), false), (after) => {
     const reply = after.thread.messages[1]!;
     expect([reply.seq, reply.sent_annotations, (reply as { delivered_at?: string }).delivered_at]).toEqual([5, 2, at]);

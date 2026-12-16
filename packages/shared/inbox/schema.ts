@@ -28,6 +28,10 @@
  *     blobs/<sha256>                  the bytes of each attachment as sent
  *     seq.json                         the highest seq ever written (kept
  *                                      across a deletion, so seq never repeats)
+ *     thread-move.json                 a Move to project in progress (the
+ *                                      thread's ids, both folders): written
+ *                                      first, finished by the next read,
+ *                                      then removed
  *
  * Every line is `{ v, seq, at, kind, id, record }`: a full snapshot of one
  * record. The last line per id is current; nothing is rewritten in place.
