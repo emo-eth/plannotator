@@ -307,8 +307,8 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - status: proposed. https://linear.app/emo-eth/issue/GRO-652
 - intent: Keep archived results available without putting them above open work.
 - rationale: Best match used archive status only to break ties after match quality and title.
-- behaviour: Best match puts open results first within each group. Newest and status filters do not change.
-- scope: `packages/shared/inbox/search.ts` and `search.test.ts`.
+- behaviour: Best match puts open results first within each group and moves archived-only groups below groups with open matches. Newest and status filters do not change.
+- scope: `packages/shared/inbox/search.ts`, `packages/inbox/search/SearchPalette.tsx` and their tests.
 - base: `v0.29.36`. Patch: `.patches/gro-652-archived-search-rank.patch` (applies alone).
 - verify: `bun test packages/shared/inbox/search.test.ts packages/server/inbox-search-sort.test.ts` and `DOM_TESTS=1 bun test packages/inbox/searchPalette.test.tsx`.
 - retire-if: upstream ranks open matches before archived matches by default.
