@@ -239,6 +239,7 @@ import {
   DATA_DIR_COMMAND_USAGE,
   formatInteractiveNoArgClarification,
   formatSubcommandHelp,
+  INBOX_PAIRED_CALL_USAGE,
   formatTopLevelHelp,
   formatVersion,
   getCliVersion,
@@ -259,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand } 
 import { runCardCommand } from "./card-command";
 import { inboxHelpTopic } from "./inbox-help-before-after";
 import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
+import { resolveInboxAgentSelection } from "./inbox-agent-profile";
+import { runInboxPairCommand } from "./inbox-pair-command";
 import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
 import { runRoutineCommand } from "./routine-command";
 import { runInboxStepsCommand } from "./inbox-steps-command";
@@ -353,6 +356,21 @@ const modPlanReviewSwitch = scrubModSessionEnv();
 // env prefix. Read only in the first position, and removed before every
 // subcommand parser sees the arguments.
 const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(2));
+if (rawArgs[0] === "inbox" && rawArgs[1] === "pair") {
+  process.exit(await runInboxPairCommand(rawArgs.slice(2), getPlannotatorDataDir()));
+}
+// Take --agent before each command reads its own arguments. Give only that command
+// the pairing: nothing this process starts should inherit a profile's secret.
+const selection = resolveInboxAgentSelection(rawArgs, process.env);
+if (!selection.ok) {
+  process.stderr.write(`${selection.code}: ${selection.message}\n`);
+  process.exit(selection.exit);
+}
+if (selection.pairedHelp) {
+  await writeWholeToStdout(`${INBOX_PAIRED_CALL_USAGE}\n`);
+  process.exit(0);
+}
+const pairedEnv = selection.pairing ? { ...process.env, PLANNOTATOR_PAIRING: selection.pairing } : process.env;
 // The Board's cards from a shell (unreleased, HIDDEN_SUBCOMMANDS): a thin
 // client over the Inbox's `card` tool, starting a stopped Inbox like the shim.
 // Before the strict-annotate parse, which takes `--json` and other flags for itself.
@@ -363,7 +381,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runCardCommand(args.slice(1), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         ensureRunning: () => ensureInboxRunning(cardDataDir),
       }),
     );
@@ -440,7 +458,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runInboxCallCommand(args.slice(2), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         dataDir: callDataDir,
         ensureRunning: () => ensureInboxRunning(callDataDir),
@@ -471,7 +489,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runRoutineCommand(args.slice(1), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(routineDataDir),
       }),
@@ -486,7 +504,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runInboxPullsCommand(args.slice(2), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(pullsDataDir),
       }),
@@ -500,7 +518,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
   if (args[0] === "inbox" && args[1] === "export-decisions") {
     const exportDataDir = getPlannotatorDataDir();
     // A paired cloud agent's machine has no Inbox: the person's, through the agent door (inbox-call-command.ts).
-    const pairedRoute = process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(exportDataDir) ? inboxPairedRouteFetch({ env: process.env }) : null;
+    const pairedRoute = selection.pairing || (process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(exportDataDir)) ? inboxPairedRouteFetch({ env: pairedEnv }) : null;
     if (pairedRoute && "code" in pairedRoute) {
       process.stderr.write(`${pairedRoute.code}: ${pairedRoute.message}\n`);
       process.exit(1);
@@ -522,7 +540,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runInboxCapabilityCommand(args.slice(2), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(capabilityDataDir),
       }),
@@ -537,7 +555,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runInboxSwarmCommand(args.slice(2), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(swarmDataDir),
       }),
@@ -609,7 +627,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     const canvasDataDir = getPlannotatorDataDir();
     process.exit(
       await runInboxCanvasCommand(args.slice(2), {
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(canvasDataDir),
       }),
@@ -624,7 +642,7 @@ const { args: rawArgs, origin: originFlag } = takeOriginFlag(process.argv.slice(
     process.exit(
       await runInboxStepsCommand(args.slice(2), {
         cwd: process.env.PLANNOTATOR_CWD || process.cwd(),
-        env: process.env,
+        env: pairedEnv,
         askAiChild: isAskAiChild(process.env),
         ensureRunning: () => ensureInboxRunning(stepsDataDir),
       }),
@@ -1254,7 +1272,7 @@ if (args[0] === "install-runtime") {
 // (inbox/inbox.json). Dispatched before the session registry and the
 // auto-update trigger below, which belong to review sessions.
 if (args[0] === "inbox") {
-  await runInboxCommand(args.slice(1), { htmlContent: inboxHtmlContent, json: jsonFlag });
+  await runInboxCommand(args.slice(1), { htmlContent: inboxHtmlContent, json: jsonFlag, profileEnv: selection.pairing ? pairedEnv : undefined });
 }
 
 if (isInteractiveNoArgInvocation(args, process.stdin.isTTY)) {

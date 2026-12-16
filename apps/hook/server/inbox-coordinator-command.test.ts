@@ -350,6 +350,8 @@ describe("run", () => {
     const paired = harness();
     expect(await runInboxCoordinatorCommand(["list"], { ...paired.deps, env: { PLANNOTATOR_PAIRING: "x" } })).toBe(1);
     expect(paired.err[0]).toStartWith("not_on_this_computer: ");
+    expect(await runInboxCoordinatorCommand(["list"], { ...paired.deps, env: { PLANNOTATOR_AGENT: "nightly" } })).toBe(1);
+    expect(paired.err[1]).toStartWith("not_on_this_computer: ");
     const bare = harness();
     expect(await runInboxCoordinatorCommand(["list"], { ...bare.deps, env: {} })).toBe(1);
     expect(bare.err[0]).toStartWith("session_unknown: ");

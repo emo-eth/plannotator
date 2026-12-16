@@ -730,8 +730,11 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
 const INBOX_PAIRED_CALL_ACTIONS = INBOX_AGENT_CALL_ACTIONS;
 
 export const INBOX_PAIRED_CALL_USAGE = [
-  "Usage, as a paired cloud agent (PLANNOTATOR_PAIRING is set):",
-  "  plannotator inbox call <action> [<json> | -]",
+  "Usage, as a paired cloud agent:",
+  "  plannotator inbox call <action> [--agent <name>] [<json> | -]",
+  "",
+  "Use PLANNOTATOR_PAIRING, or save the string once with 'plannotator inbox pair --agent <name>'",
+  "on stdin. Then pass --agent <name> or set PLANNOTATOR_AGENT. The flag wins.",
   "",
   "Talks to the person's Plannotator Inbox as the cloud agent the pairing string names, through",
   "the Inbox's relay, sealed end to end. You can read, search and write in every thread of every",
@@ -816,6 +819,7 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox capability [<capability> on|off] [--thread <id>]",
   "  plannotator inbox pulls ls|add|rm [--session <id>] <thread> [<ref>... | --all]",
   "  plannotator inbox export-decisions --thread <id> [--format md|html] [--out <file>] [--pr <ref>]",
+  "  plannotator inbox pair --agent <name> < pairing-file",
   "  plannotator inbox link --offer [--tailscale] | link <code> | link --list",
   "  plannotator inbox unlink <machine>",
   "  plannotator inbox --notes <ids>",
@@ -872,6 +876,8 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox export-decisions",
   "                                  A thread's decisions as a file; --pr puts them on",
   "                                  one of its PRs, updated in place when run again.",
+  "  plannotator inbox pair          Save a cloud agent's pairing from stdin. Select",
+  "                                  it with --agent <name> or PLANNOTATOR_AGENT.",
   "  plannotator inbox connection    The Inbox connection for an agent plugin written in",
   "                                  another language (Hermes Agent's): JSON lines on",
   "                                  stdin and stdout. Started by that plugin, never by you.",

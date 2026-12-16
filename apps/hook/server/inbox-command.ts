@@ -853,6 +853,8 @@ function usageError(message: string): never {
 }
 
 export interface InboxCommandAssets {
+  /** An explicitly selected profile goes through the agent door even when the Inbox is on here. */
+  profileEnv?: Record<string, string | undefined>;
   /**
    * Reads the built window (`apps/hook/dist/inbox.html`), embedded by the binary. A function because
    * only serving needs the page, and every agent session keeps an `inbox mcp` process running.
@@ -961,7 +963,9 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
 
   // A paired cloud agent's machine (PLANNOTATOR_PAIRING) has no Inbox of its own: these reach the person's Inbox
   // through the agent door instead, and work as they do on that computer (inbox-call-command.ts `inboxPairedRouteFetch`).
-  const pairedRoute = (args[0] === "projects" || args[0] === "rows" || args[0] === "icon") && process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(dataDir) ? inboxPairedRouteFetch({ env: process.env }) : null;
+  const windowCommand = args[0] === "projects" || args[0] === "rows" || args[0] === "icon";
+  const pairedRoute = windowCommand && (assets.profileEnv || (process.env.PLANNOTATOR_PAIRING && !isInboxTurnedOn(dataDir)))
+    ? inboxPairedRouteFetch({ env: assets.profileEnv ?? process.env }) : null;
   if (pairedRoute && "code" in pairedRoute) {
     process.stderr.write(`${pairedRoute.code}: ${pairedRoute.message}\n`);
     process.exit(1);

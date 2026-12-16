@@ -575,7 +575,7 @@ export async function runInboxCoordinatorCommand(argv: readonly string[], deps: 
     return 2;
   }
   if (deps.askAiChild) return refused("inbox_off", "The Plannotator Inbox is off in an agent that Plannotator's Ask AI started.");
-  if (deps.env.PLANNOTATOR_PAIRING) return refused("not_on_this_computer", "The coordinator's commands work only for an agent on the person's own computer, not through a pairing.");
+  if (deps.env.PLANNOTATOR_PAIRING || deps.env.PLANNOTATOR_AGENT) return refused("not_on_this_computer", "The coordinator's commands work only for an agent on the person's own computer, not through a pairing.");
   const caller = inboxCallerOf(parsed.session, deps.env);
   // Reading a coordinator by name needs no session; one the shell names twice over, or not at all, is left out.
   const open = outside || parsed.call.of !== undefined || parsed.call.verb === "make";

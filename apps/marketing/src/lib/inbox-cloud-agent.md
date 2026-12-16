@@ -16,19 +16,22 @@ In every run where `plannotator --version` fails, run:
 
 Check: `plannotator --version` prints a version.
 
-## 2. Keep the pairing string as `PLANNOTATOR_PAIRING`
+## 2. Keep the pairing string
 
-Every `plannotator inbox call` reads the pairing string from the environment variable `PLANNOTATOR_PAIRING`.
+Every `plannotator inbox call` reads the pairing string from `PLANNOTATOR_PAIRING` or from a named profile of yours on this computer.
 
-- **Claude Code routine:** the person put it in the routine's cloud environment already. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
-- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once in a file only you can read, outside any repository, without printing it:
+- **Claude Code routine:** the person put it in the routine's cloud environment already as `PLANNOTATOR_PAIRING`. Check with `test -n "$PLANNOTATOR_PAIRING" && echo set`. If it is not set, tell the person: "Add the PLANNOTATOR_PAIRING line from Plannotator's Settings to this routine's cloud environment (Environment variables), then run the routine again." Then stop.
+- **Grok Bot, or any other agent:** if your platform keeps secrets as environment variables for every run, store it there as `PLANNOTATOR_PAIRING`. Otherwise save it once as a named profile. Choose a different name for each agent, for example `nightly` (1 to 64 letters, digits, `-` or `_`, starting with a letter or digit). Supply the whole string on stdin, never as an argument. Use a shell that does not save this input in its history or logs:
 
-      umask 077; mkdir -p ~/.config/plannotator
-      printf '%s' 'plannotator-pairing-2.(the whole string)' > ~/.config/plannotator/pairing
+      plannotator inbox pair --agent nightly <<'PAIRING'
+      plannotator-pairing-2.(the whole string)
+      PAIRING
 
-  and start every run with:
+  This prints only the name and path. Run it again with the same name to replace a pairing. Then pass `--agent nightly` on each call or start each run with:
 
-      export PLANNOTATOR_PAIRING="$(cat ~/.config/plannotator/pairing)"
+      export PLANNOTATOR_AGENT=nightly
+
+  The flag wins over the variable. Do not also set `PLANNOTATOR_PAIRING`. Set `PLANNOTATOR_DATA_DIR` before pairing and on each run if you need a separate, persistent folder outside the repository. Profiles prevent mix-ups, not access by other agents running as the same OS user. For that, use separate OS accounts or isolated storage.
 
 ## 3. Check the setup
 
@@ -42,6 +45,10 @@ Otherwise it prints one line `<code>: <what is wrong>`:
 
 | Code | What it means and what to do |
 |---|---|
+| `agent_not_paired` | Check the name and data directory. Pair that name before using it. |
+| `agent_conflict` | Use a named profile or `PLANNOTATOR_PAIRING`, not both. |
+| `agent_profile_unsafe` | The profile must be a private, regular file (0600 on Unix), not a link. |
+| `agent_profile_invalid` | Pair again with the whole string. |
 | `invalid_pairing` | The string is cut off or changed, or has spaces or line breaks in it. Ask the person to copy it again, whole. |
 | `pairing_removed` | The person removed you, or made a new pairing. Ask them for the new one (Settings, Cloud agents, New pairing). |
 | `pairing_without_relay` | The string was made while their computer could not reach the relay. Ask them for a new pairing. |
