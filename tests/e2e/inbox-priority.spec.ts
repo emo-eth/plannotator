@@ -48,6 +48,8 @@ test.beforeAll(async () => {
   for (const [i, subject] of ['Release notes draft', 'Install page links fixed', 'Changelog drafted'].entries()) news.push(await send(subject, `${subject}. Nothing to answer.`, `ses_priority_${i}`));
   const ask = await send('Which search index should the docs use?', ASK, 'ses_priority_ask');
   world = { url: started.stdout.trim().replace(/\/$/, ''), agent, ask, news };
+  // The notifications banner appears late and moves every row: the drag test measures rows first.
+  await fetch(`${world.url}/api/inbox/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notifications: { dismissed: true } }) });
 });
 
 test.afterAll(async () => {
@@ -117,6 +119,50 @@ for (const scheme of ['light', 'dark'] as const)
     expect(errors).toEqual([]);
     await context.close();
   });
+
+test('desktop: drag within Priority, Undo, and keep the order across reload', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  await page.goto(world.url);
+  for (const id of [world.ask, world.news[0]]) {
+    await expect(row(page, id)).toBeVisible();
+    await row(page, id).click({ button: 'right' });
+    await menu(page).locator('[data-row-action="priority-add"]').click();
+    await expect(group(page, 'priority').locator(`[data-thread-id="${id}"]`)).toBeVisible();
+  }
+  const rows = group(page, 'priority').locator('[data-thread-id]');
+  const first = await rows.nth(0).getAttribute('data-thread-id');
+  const second = await rows.nth(1).getAttribute('data-thread-id');
+  expect(first).toBeTruthy();
+  expect(second).toBeTruthy();
+  const drag = async () => {
+    const from = (await row(page, first!).boundingBox())!;
+    const to = (await row(page, second!).boundingBox())!;
+    await page.mouse.move(from.x + 60, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 72, from.y + from.height / 2 + 6, { steps: 3 });
+    await expect(page.locator('[data-thread-ghost]').last()).toBeVisible();
+    await page.mouse.move(to.x + 60, to.y + to.height * 0.9, { steps: 12 });
+    await expect(row(page, second!)).toHaveAttribute('data-priority-insert', 'after');
+    await page.mouse.up();
+  };
+  await drag();
+  await expect(rows.nth(0)).toHaveAttribute('data-thread-id', second!);
+  await expect(toast(page)).toContainText('Moved down in Priority');
+  await toast(page).locator('[data-toast-undo]').click();
+  await expect(rows.nth(0)).toHaveAttribute('data-thread-id', first!);
+  await drag();
+  await expect(rows.nth(0)).toHaveAttribute('data-thread-id', second!);
+  await page.reload();
+  await expect(rows.nth(0)).toHaveAttribute('data-thread-id', second!);
+  await expect(rows.nth(1)).toHaveAttribute('data-thread-id', first!);
+  for (const id of [first!, second!]) {
+    await row(page, id).click({ button: 'right' });
+    await menu(page).locator('[data-row-action="priority-remove"]').click();
+    await expect(group(page, 'priority').locator(`[data-thread-id="${id}"]`)).toHaveCount(0);
+  }
+  await context.close();
+});
 
 for (const scheme of ['light', 'dark'] as const)
   test(`iPhone 15 (WebKit, ${scheme}): a held row's sheet adds it to Priority; the toast's Undo takes it out`, async () => {

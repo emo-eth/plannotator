@@ -2036,13 +2036,13 @@ describe("a star or Priority on a linked machine's thread lives on that machine 
       // Added from A: one copy, on B, and A's answer comes after its list of B was read.
       const added = await forward(a.port, bId, `threads/${one}/priority`, { priority: true });
       expect(added.status).toBe(200);
-      expect(((await added.json()) as Json).before).toEqual({ at: null, off_at: null });
+      expect(((await added.json()) as Json).before).toEqual({ at: null, off_at: null, level: null, rank: null });
       expect(b.store.priorities().threads.map((e) => e.thread_id)).toEqual([one]);
       expect(a.store.priorities().threads).toEqual([]);
       expect(existsSync(join(dataA, "inbox", "priority.json"))).toBe(false);
       const first = b.store.priorities().threads[0]!.at;
-      expect(await priorityOn(a.port, one)).toEqual({ person: true, at: first, ask: null });
-      expect(await priorityOn(b.port, one)).toEqual({ person: true, at: first, ask: null });
+      expect(await priorityOn(a.port, one)).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
+      expect(await priorityOn(b.port, one)).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
 
       // Removed in B's own window: A's list follows (`event: priority` on B's stream), with no write of A's.
       expect((await post(b.port, `/api/inbox/threads/${one}/priority`, { priority: false })).status).toBe(200);

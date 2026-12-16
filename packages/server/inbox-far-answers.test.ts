@@ -112,6 +112,19 @@ describe("an agent's answer in another computer's thread", () => {
     expect(older.sent).toHaveLength(1);
   });
 
+  test("an agent's first Priority level goes as the level to a computer that lists `priority-levels`, as `true` to an older one", async () => {
+    const newer = laptop(writes, { priorityLevels: () => true });
+    await farAgentReply(newer.deps, { body: "Blocked on you.", reply_to: THREAD, agent_session: "ses_one", idempotency_key: "p-1", priority: 0 }, next, undefined);
+    expect((newer.sent[0]!.body.args as { priority?: unknown }).priority).toBe(0);
+    const older = laptop(writes, { priorityLevels: () => false });
+    await farAgentReply(older.deps, { body: "Blocked on you.", reply_to: THREAD, agent_session: "ses_one", idempotency_key: "p-1", priority: 0 }, next, undefined);
+    expect((older.sent[0]!.body.args as { priority?: unknown }).priority).toBe(true);
+    // A retry under the same key after it updated is the first send, not a reused key.
+    older.deps.priorityLevels = () => true;
+    await farAgentReply(older.deps, { body: "Blocked on you.", reply_to: THREAD, agent_session: "ses_one", idempotency_key: "p-1", priority: 0 }, next, undefined);
+    expect(older.sent).toHaveLength(1);
+  });
+
   test("held while the thread's computer was away and refused there later: the window is told; refused while the agent waited: it is not", async () => {
     const refuses = (): OutboxAnswer => ({ status: 404, body: { code: "message_not_found", error: "No message." } });
     const { deps, outbox, state } = laptop(refuses);

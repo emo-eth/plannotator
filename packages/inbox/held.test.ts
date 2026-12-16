@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
+import { priorityMovePlace } from './priority';
 import { addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
 
 /** A row drawn archived on screen: the held rules still take one (the person's own archive leaves at once, archiveLeave.ts). */
@@ -692,6 +693,43 @@ describe('the Priority group', () => {
     expect(settlesOnBack(inPriority, { ...a, priority: on(6) })).toBe(false);
     // Waiting on the person, drawn in Priority: that is its place, not another group.
     expect(settlesOnBack(inPriority, { ...a, section: 'stopped', priority: on(6) })).toBe(false);
+  });
+
+  test('Move up and down never send a thread id from another machine as the place', () => {
+    const a = r('a', 'waiting', 3, { priority: on(3) });
+    const b = r('b', 'new', 2, { priority: on(2), machine: 'other' });
+    const c = r('c', 'quiet', 1, { priority: on(1) });
+    const shown = listGroups({ sections: six(a, b, c) });
+    expect(priorityMovePlace(shown, 'a', 'down')).toEqual({ after: 'c' });
+    expect(priorityMovePlace(shown, 'c', 'up')).toEqual({ before: 'a' });
+    expect(priorityMovePlace(shown, 'b', 'up')).toBeNull();
+    expect(priorityMovePlace(shown, 'b', 'down')).toBeNull();
+  });
+
+  test("levels: Priority is drawn by level, then the person's place; another tab's level or move reorders it", () => {
+    const ranked = (level: 0 | 1 | 2 | 3, rank: number) => ({ person: true, at: at(1), ask: null, level, rank }) as const;
+    // Newest activity would draw c, b, a; the person's order is a (P0), then c and b in P1 as they placed them.
+    const a = r('a', 'waiting', 1, { priority: ranked(0, 0) });
+    const b = r('b', 'new', 5, { priority: ranked(1, 1) });
+    const c = r('c', 'quiet', 9, { priority: ranked(1, 0) });
+    const shown = listGroups({ sections: six(a, b, c) });
+    expect(ids(shown)).toEqual(['priority:a,c,b']);
+    // Another tab moved b up past c, and set a to P2: both rows move, and c with them (its rank changed).
+    const latest = listGroups({ sections: six({ ...a, priority: ranked(2, 0) }, { ...b, priority: ranked(1, 0) }, { ...c, priority: ranked(1, 1) }) });
+    const moving = priorityChangedRows(shown, latest);
+    expect(moving.sort()).toEqual(['a', 'b', 'c']);
+    const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
+    expect(ids(next)).toEqual(['priority:b,c,a']);
+    // The thread menu on a phone: the row updates in place until Back uncovers the list.
+    const covered = refreshHeldRows(shown, latest);
+    const moved = latest[0]!.threads.find((row) => row.thread_id === 'a')!;
+    expect(settlesOnBack(covered, moved)).toBe(true);
+    expect(ids(settleThread(covered, latest, 'a'))).toEqual(['priority:b,c,a']);
+    expect(settlesOnBack(next, moved)).toBe(false);
+    expect(priorityChangedRows(next, latest)).toEqual([]);
+    // A row from an older Inbox (no level) sits at the default level, after the ranked rows there.
+    const old = r('old', 'waiting', 12, { priority: on(2) });
+    expect(ids(listGroups({ sections: six(a, b, c, old) }))).toEqual(['priority:a,c,b,old']);
   });
 });
 

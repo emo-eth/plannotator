@@ -254,14 +254,14 @@ describe("snooze", () => {
     await snooze(server, a.thread_id, later(800));
     // Snoozed: in the band (the window draws it there, not in Priority), its priority kept.
     const snoozed = (await list(server)).snoozed!.find((r) => r.thread_id === a.thread_id)!;
-    expect(snoozed.priority).toEqual({ person: true, at: first, ask: null });
+    expect(snoozed.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
     let back = await list(server);
     for (let i = 0; i < 40 && back.snoozed!.length > 0; i++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       back = await list(server);
     }
     expect(back.snoozed).toEqual([]);
-    expect(back.sections.flatMap((s) => s.threads).find((r) => r.thread_id === a.thread_id)!.priority).toEqual({ person: true, at: first, ask: null });
+    expect(back.sections.flatMap((s) => s.threads).find((r) => r.thread_id === a.thread_id)!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
   });
 
   test("a time gone by is refused; Unsnooze ends it", async () => {

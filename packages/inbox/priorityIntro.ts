@@ -11,7 +11,7 @@
  *  - No thread open, off a phone: the right-click menu of the thread last opened.
  *  - No thread open, on a phone: that thread opens again, then its ⋯ sheet.
  */
-import { INBOX_SECTIONS, inboxRowArchived, type InboxListRow } from '@plannotator/core/inbox-types';
+import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_SECTIONS, inboxRowArchived, type InboxListRow } from '@plannotator/core/inbox-types';
 import { REVEAL_TIMES } from './reveal';
 import { snoozeIntroWaits } from './snoozeIntroRows';
 
@@ -65,7 +65,7 @@ export interface PriorityIntroPicture {
 export function priorityIntroPicture(rows: readonly InboxListRow[], target: string | null): PriorityIntroPicture | null {
   const aimed = rows.find((row) => row.thread_id === target) ?? rows.find(waits);
   if (!aimed) return null;
-  const landed: InboxListRow = { ...aimed, priority: { person: true, at: new Date().toISOString(), ask: null } };
+  const landed: InboxListRow = { ...aimed, priority: { person: true, at: new Date().toISOString(), ask: null, level: INBOX_PRIORITY_DEFAULT_LEVEL, rank: 0 } };
   const next = rows.find((row) => row.thread_id !== aimed.thread_id && waits(row));
   const label = next ? INBOX_SECTIONS.find((section) => section.id === next.section)?.label : undefined;
   return { landed, below: next && label ? { row: next, label } : null };

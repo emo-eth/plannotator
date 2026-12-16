@@ -4,7 +4,7 @@ import { inboxListShortcuts } from '../shortcuts/list.shortcuts';
 import { shortcutAria, useShortcutAria, withShortcut } from '../shortcuts/hint';
 import { inboxThreadShortcuts } from '../shortcuts/thread.shortcuts';
 import { inboxAppShortcuts } from '../shortcuts/app.shortcuts';
-import type { InboxListGroupId, InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
+import { inboxRowArchived, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
 import { useQueueBar, type ListQueue } from '../decisions/useQueueBar';
 import { QueueStart } from '../decisions/entry';
 import { foldedBand } from '../held';
@@ -19,7 +19,6 @@ import { notePressPointer, pressRow } from '../starPress';
 import { ListColumnEdge } from '../shell/ListColumnEdge';
 import { SidebarTrigger, useSidebar } from '../shell/sidebar';
 import { useNarrowerThan } from '../narrower';
-import { inboxRowArchived } from '@plannotator/core/inbox-types';
 import { rowLabel, scheduledLook, scheduledOf, ScheduledTile, SuperCount, superLook, superOf, SuperTile, useScheduled, useSuperOn } from '../scheduled/rowLook';
 import { HeldNoticeLine, HeldNoticeSaid, HoldViewOnBar, noticeLines, type ListNotice } from './HeldNoticeLine';
 import { listBarShows } from '../listNewState';
@@ -36,6 +35,7 @@ import { useDesktopHeadFold } from '../shell/DesktopRail';
 import { ListHeadSearchCompose } from '../parts/ListHeadSearchCompose';
 import { ListFilterButton, ViewSwitchBar, ListViewSaid, useTitleFilterList, type ListFilterSource } from './ListFilter';
 import { machineTakes, type MachinesModel } from '../machines';
+import { priorityOrder, type PriorityOrderWrites } from '../priority';
 import { listLookClasses, useListLook } from '../listLook';
 import { flatRows, useListSections, useListView, type ListPlaces, type ListSort } from '../listView';
 import { useStarredAbove } from '../starredPills';
@@ -163,11 +163,10 @@ export interface InboxListProps {
    * agent): each lights up briefly where it landed (`data-lit`, inbox.css).
    */
   lit?: ReadonlySet<string>;
-  /**
-   * The row's right-click menu (Copy link, Copy thread ID, Mark read or
-   * Mark unread, Archive). Absent: no menu, the browser's own.
-   */
+  /** A row's right-click menu. Absent: the browser's own. */
   onRowAction?: (row: InboxListRow, action: RowMenuAction) => unknown;
+  /** Priority level and place writes (the row menu's P0 to P3, Move up / down, a drag in Priority). Absent: none. */
+  priorityWrites?: PriorityOrderWrites;
   /** The picks' actions (bulkWrites.ts): rows can be picked, from the row menu, the ⋮ or ⌘ / Shift and a click. Absent: no picking. */
   bulk?: BulkWrites;
   /** A press on a starred row's star. Absent (an older Inbox keeps no pins): the star is only a mark. */
@@ -1083,6 +1082,7 @@ export function InboxList(props: InboxListProps) {
           onSnoozeBlocked={props.onSnoozeBlocked}
           pinnedOf={props.pinned ? (row) => (!props.machines || machineTakes(row, props.machines, 'star') ? props.pinned!.has(row.thread_id) : null) : undefined}
           prioritizesOf={props.machines ? (row) => machineTakes(row, props.machines!, 'priority') : undefined}
+          priorityOrder={priorityOrder(sections, props.machines, props.priorityWrites)}
           onTarget={(id) => setMenuRow(id)}
           onAction={(row, action) => onRowAction?.(row, action)}
           disabled={!onRowAction}

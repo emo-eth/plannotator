@@ -66,23 +66,23 @@ describe("the person's Priority", () => {
 
     const added = await priority(server, a.thread_id, { priority: true });
     expect(added.status).toBe(200);
-    expect(((await added.json()) as Json).before).toEqual({ at: null, off_at: null });
+    expect(((await added.json()) as Json).before).toEqual({ at: null, off_at: null, level: null, rank: null });
     const row = (await rowOf(server, a.thread_id))!;
-    expect(row.priority).toEqual({ person: true, at: expect.any(String), ask: null });
+    expect(row.priority).toEqual({ person: true, at: expect.any(String), ask: null, level: 1, rank: 0 });
     expect(row.section).toBe(section);
     expect((await rowOf(server, b.thread_id))!.priority).toBeNull();
     const first = row.priority!.at;
 
     const removed = (await (await priority(server, a.thread_id, { priority: false })).json()) as Json;
-    expect(removed.before).toEqual({ at: first, off_at: null });
+    expect(removed.before).toEqual({ at: first, off_at: null, level: 1, rank: 0 });
     expect((await rowOf(server, a.thread_id))!.priority).toBeNull();
 
     // Undo writes back exactly the `before` it was handed.
     expect((await priority(server, a.thread_id, { restore: removed.before })).status).toBe(200);
-    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null });
+    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
     // The person writes in the thread: the add stays.
     expect((await post(server, `/api/inbox/messages/${a.message_id}/reply`, { idempotency_key: "r1", words: "Pagefind." })).status).toBe(200);
-    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null });
+    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
   });
 
   test("an archive drops the add (an archived row carries none); Archive's Undo puts it back with its first time", async () => {
@@ -98,7 +98,7 @@ describe("the person's Priority", () => {
     // The window's Undo: unarchive, then the restore.
     expect((await post(server, `/api/inbox/messages/${a.thread_id}/resolve`, { resolved: false })).status).toBe(200);
     expect((await priority(server, a.thread_id, { restore: { at: first, off_at: null } })).status).toBe(200);
-    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null });
+    expect((await rowOf(server, a.thread_id))!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
   });
 
   test("an add drops an `off` the file holds; a remove keeps it; read again at a restart", async () => {
@@ -112,11 +112,11 @@ describe("the person's Priority", () => {
     servers.push(again);
     expect((await rowOf(again, threadId))!.priority).toBeNull();
     const before = (await (await priority(again, threadId, { priority: true })).json()) as Json;
-    expect(before.before).toEqual({ at: null, off_at: "2026-11-12T09:00:00.000Z" });
+    expect(before.before).toEqual({ at: null, off_at: "2026-11-12T09:00:00.000Z", level: null, rank: null });
     expect(JSON.parse(readFileSync(file, "utf8")).off).toEqual([]);
     // Undo of that add writes the `off` back.
     await priority(again, threadId, { restore: before.before });
-    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ v: 1, threads: [], off: [{ thread_id: threadId, at: "2026-11-12T09:00:00.000Z" }] });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ v: 2, threads: [], off: [{ thread_id: threadId, at: "2026-11-12T09:00:00.000Z" }] });
   });
 
   test("guards: another site, a stale tab, an unknown thread, a reply's id and a bad body are refused", async () => {
@@ -230,7 +230,7 @@ describe("the person's Priority", () => {
     const added = await door(`threads/${a.thread_id}/priority`, { method: "POST", body: { priority: true, idempotency_key: "k1" } });
     expect(added.status).toBe(200);
     const first = (await doorRow()).priority!.at;
-    expect(server.store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first }]);
+    expect(server.store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first, level: 1 }]);
 
     const removed = (await (await door(`threads/${a.thread_id}/priority`, { method: "POST", body: { priority: false, idempotency_key: "k2" } })).json()) as Json;
     expect(removed.before.at).toBe(first);
@@ -243,5 +243,69 @@ describe("the person's Priority", () => {
     expect((await doorRow()).priority!.at).toBe(first);
     const noKey = await door(`threads/${a.thread_id}/priority`, { method: "POST", body: { priority: false } });
     expect(noKey.status).toBe(422);
+  });
+
+  test("levels and places through the window's route: the row's level and rank, the Undo, and the guards", async () => {
+    const { server, send } = await setup();
+    const a = await send("Ship the fix", "ses_a");
+    const b = await send("Bundle size report", "ses_b");
+    const c = await send("Release notes draft", "ses_c");
+    const place = async (id: string) => {
+      const p = (await rowOf(server, id))!.priority;
+      return p ? [p.level, p.rank] : null;
+    };
+    // A level on a thread not in Priority adds it there; the answer says it was not in it.
+    const added = (await (await priority(server, a.thread_id, { level: 2 })).json()) as Json;
+    expect(added.before).toEqual({ at: null, off_at: null, level: null, rank: null });
+    expect(await place(a.thread_id)).toEqual([2, 0]);
+    expect((await priority(server, b.thread_id, { level: 0 })).status).toBe(200);
+    expect((await priority(server, c.thread_id, { priority: true })).status).toBe(200);
+    expect([await place(b.thread_id), await place(c.thread_id), await place(a.thread_id)]).toEqual([[0, 0], [1, 0], [2, 0]]);
+
+    // Move a up, just before c: it takes c's level (P1) and comes first in it. Its Undo puts it back at P2.
+    const moved = (await (await priority(server, a.thread_id, { place: { before: c.thread_id } })).json()) as Json;
+    expect(moved.before).toEqual({ at: expect.any(String), off_at: null, level: 2, rank: 0 });
+    expect([await place(a.thread_id), await place(c.thread_id)]).toEqual([[1, 0], [1, 1]]);
+    expect((await priority(server, a.thread_id, { restore: moved.before })).status).toBe(200);
+    expect([await place(c.thread_id), await place(a.thread_id)]).toEqual([[1, 0], [2, 0]]);
+
+    // A place beside a thread not in Priority (it left in another window) is refused, and nothing moves.
+    expect((await priority(server, b.thread_id, { priority: false })).status).toBe(200);
+    const gone = await priority(server, a.thread_id, { place: { after: b.thread_id } });
+    expect(gone.status).toBe(409);
+    expect(((await gone.json()) as Json).code).toBe("priority_place_gone");
+    expect(await place(a.thread_id)).toEqual([2, 0]);
+
+    // One field at a time, each checked.
+    for (const body of [{ level: 5 }, { level: "1" }, { place: { up: c.thread_id } }, { level: 1, priority: true }, {}]) {
+      const refused = await priority(server, a.thread_id, body);
+      expect(refused.status).toBe(422);
+    }
+  });
+
+  test("an agent's first level over MCP: the row's level, the person's level wins later, and a level out of range is refused", async () => {
+    const { dataDir, server, client } = await setup();
+    const project = join(dataDir, "..", "docs");
+    const send = async (body: string, extra: Record<string, unknown>) =>
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, ...extra } })) as {
+        content: { text: string }[];
+        isError?: boolean;
+        structuredContent: { thread_id: string; priority?: boolean; priority_level?: number };
+      };
+    const first = await send("Prod deploy is blocked on your call.", { subject: "Deploy blocked", priority: 0 });
+    expect(first.structuredContent).toMatchObject({ priority: true, priority_level: 0 });
+    const threadId = first.structuredContent.thread_id;
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ person: true, level: 0, rank: 0 });
+
+    // The person moves it to P2 in the window: the agent's next level does not move it back.
+    expect((await priority(server, threadId, { level: 2 })).status).toBe(200);
+    const later = await send("Still blocked.", { reply_to: threadId, priority: 0 });
+    expect(later.content[0]!.text).toContain("It stays P2");
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ level: 2 });
+
+    // The schema refuses a level outside 0 to 3: no message, no Priority change.
+    const bad = await send("Nope.", { reply_to: threadId, priority: 7 });
+    expect(bad.isError).toBe(true);
+    expect((await rowOf(server, threadId))!.priority).toMatchObject({ level: 2 });
   });
 });

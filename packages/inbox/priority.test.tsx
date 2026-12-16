@@ -8,12 +8,14 @@
  * and Archive's Undo brings it back; an older Inbox (rows without a
  * `priority` key) shows no item and no group; a Stopped thread in Priority is
  * drawn once with its marks, the Stopped header no longer counts it and the
- * sidebar count does not change; and a project's page whose rows hold no
- * Priority row draws no Priority group.
+ * sidebar count does not change; a project's page whose rows hold no
+ * Priority row draws no Priority group; and an agent's first level
+ * (send_message `priority: 0`) draws its chip, never over the person's level.
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
+import type { FileSink } from 'bun';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -75,7 +77,24 @@ function withoutPriority(value: unknown): unknown {
   return out;
 }
 
-const TESTS = 7;
+const TESTS = 9;
+
+/** The server's stdout after its first line: each stdin command's answer, one JSON line. */
+let replies: ReadableStreamDefaultReader<Uint8Array> | null = null;
+let buffered = '';
+async function command<T>(value: unknown): Promise<T> {
+  (child!.stdin as FileSink).write(`${JSON.stringify(value)}\n`);
+  (child!.stdin as FileSink).flush();
+  while (!buffered.includes('\n')) {
+    const { value: chunk, done } = await replies!.read();
+    if (done) throw new Error('the Inbox stopped');
+    buffered += new TextDecoder().decode(chunk);
+  }
+  const at = buffered.indexOf('\n');
+  const line = buffered.slice(0, at);
+  buffered = buffered.slice(at + 1);
+  return JSON.parse(line) as T;
+}
 
 beforeAll(async () => {
   if (!hasDom) return;
@@ -89,17 +108,18 @@ beforeAll(async () => {
     stdout: 'pipe',
     stderr: 'inherit',
   });
-  const lines = (child.stdout as ReadableStream<Uint8Array>).getReader();
-  let line = '';
-  while (!line.includes('\n')) {
-    const { value, done } = await lines.read();
+  replies = (child.stdout as ReadableStream<Uint8Array>).getReader();
+  while (!buffered.includes('\n')) {
+    const { value, done } = await replies.read();
     if (done) throw new Error('the Inbox did not start');
-    line += new TextDecoder().decode(value);
+    buffered += new TextDecoder().decode(value);
   }
-  const started = JSON.parse(line.trim()) as { port: number; worlds: World[] };
+  const at = buffered.indexOf('\n');
+  const started = JSON.parse(buffered.slice(0, at).trim()) as { port: number; worlds: World[] };
+  buffered = buffered.slice(at + 1);
   port = started.port;
   worlds = started.worlds;
-});
+}, 60_000);
 
 afterAll(async () => {
   if (!hasDom) return;
@@ -234,7 +254,7 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its 
 
   await undo();
   await until(() => drawnIn(ids.waiting) === 'priority', 'the row back in Priority');
-  expect((await serverRow(ids.waiting))!.priority).toEqual({ person: true, at: first, ask: null });
+  expect((await serverRow(ids.waiting))!.priority).toEqual({ person: true, at: first, ask: null, level: 1, rank: 0 });
   await until(() => live().includes('Back in Priority.'), 'the live line');
 });
 
@@ -296,4 +316,80 @@ test.skipIf(!hasDom)("a project's page whose rows hold no Priority row draws no 
   await renderApp(`#project=${ids.project}`);
   expect(groups()[0]).toBe('priority');
   expect(drawnIn(ids.waiting)).toBe('priority');
+});
+
+test.skipIf(!hasDom)("Priority level in the row menu: a level reorders the group and draws the chip; Move up takes the row above's level; Undo puts it back", async () => {
+  await addOnServer(ids.waiting);
+  await addOnServer(ids.stopped);
+  // Earlier tests share this Inbox and leave their threads in Priority: the group starts empty here, so it is this test's alone.
+  const { serverSession, sections } = await serverList();
+  for (const row of sections.flatMap((s) => s.threads)) {
+    if (row.priority && row.thread_id !== ids.waiting && row.thread_id !== ids.stopped) await loopback(`/api/inbox/threads/${row.thread_id}/priority`, 'POST', JSON.stringify({ serverSession, priority: false }));
+  }
+  await renderApp();
+  const priorityRows = () => [...(header('priority')?.querySelectorAll('[data-thread-id]') ?? [])].map((el) => el.getAttribute('data-thread-id'));
+  const chip = (id: string) => rowButton(id)?.querySelector('.ib-plevel')?.textContent ?? null;
+  expect(priorityRows()).toEqual([ids.waiting, ids.stopped]);
+  expect([chip(ids.waiting), chip(ids.stopped)]).toEqual(['P1', 'P1']);
+
+  // P0 on the second row: it comes first, with its chip, and the toast says the level.
+  await openMenu(ids.stopped);
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-item]')!.click());
+  await until(() => !!menu()?.querySelector('[data-priority-levels]'), 'the levels');
+  expect([...menu()!.querySelectorAll('[data-priority-level-choice]')].map((el) => el.textContent?.trim())).toEqual(['P0Urgent', 'P1High', 'P2Normal', 'P3Low']);
+  expect(menu()!.querySelector('[data-priority-level-on]')!.getAttribute('data-priority-level-choice')).toBe('1');
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-choice="0"]')!.click());
+  await until(() => priorityRows()[0] === ids.stopped, 'the row first in Priority');
+  expect(chip(ids.stopped)).toBe('P0');
+  await until(() => toast()?.textContent?.includes('Priority P0 · Urgent') === true, 'the toast');
+  expect((await serverRow(ids.stopped))!.priority).toMatchObject({ level: 0, rank: 0 });
+
+  // Move up on the P1 row: just before the P0 row, taking P0.
+  await openMenu(ids.waiting);
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-item]')!.click());
+  await until(() => !!menu()?.querySelector('[data-priority-move="up"]'), 'Move up');
+  expect(menu()!.querySelector('[data-priority-move="down"]')).toBeNull();
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-move="up"]')!.click());
+  await until(() => priorityRows()[0] === ids.waiting, 'the row moved up');
+  expect([chip(ids.waiting), chip(ids.stopped)]).toEqual(['P0', 'P0']);
+  await until(() => toast()?.textContent?.includes('Moved up in Priority') === true, 'the toast');
+
+  await undo();
+  await until(() => priorityRows()[0] === ids.stopped, 'the row back in its place');
+  expect(chip(ids.waiting)).toBe('P1');
+  expect((await serverRow(ids.waiting))!.priority).toMatchObject({ level: 1, rank: 0 });
+  await until(() => live().includes('Put back in its place.'), 'the live line');
+});
+
+test.skipIf(!hasDom)("an agent's first level shows as the row's chip; once the person sets a level, the agent's next level leaves it", async () => {
+  const { serverSession, sections } = await serverList();
+  for (const row of sections.flatMap((s) => s.threads)) {
+    if (row.priority) await loopback(`/api/inbox/threads/${row.thread_id}/priority`, 'POST', JSON.stringify({ serverSession, priority: false }));
+  }
+  // The agent asks with P0 through send_message (the Inbox's own MCP).
+  const sent = await command<{ mcpSent: { priority_level?: number } }>({ mcpSend: { reply_to: ids.waiting, session: 'ses_level', body: 'Deploy is blocked on your call.', priority: 0 } });
+  expect(sent.mcpSent.priority_level).toBe(0);
+  await renderApp();
+  const chip = () => rowButton(ids.waiting)?.querySelector('.ib-plevel')?.textContent ?? null;
+  await until(() => drawnIn(ids.waiting) === 'priority', 'the row in Priority');
+  expect(chip()).toBe('P0');
+
+  // The person picks P2 from the row menu.
+  await openMenu(ids.waiting);
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-item]')!.click());
+  await until(() => !!menu()?.querySelector('[data-priority-levels]'), 'the levels');
+  expect(menu()!.querySelector('[data-priority-level-on]')!.getAttribute('data-priority-level-choice')).toBe('0');
+  await act(async () => menu()!.querySelector<HTMLElement>('[data-priority-level-choice="2"]')!.click());
+  await until(() => chip() === 'P2', 'the P2 chip');
+
+  // The agent says P0 again: the person's P2 stays, on the server and on screen after a fresh read.
+  const again = await command<{ mcpSent: { priority_level?: number; priority_level_kept?: boolean } }>({ mcpSend: { reply_to: ids.waiting, session: 'ses_level', body: 'Still blocked.', priority: 0 } });
+  expect(again.mcpSent).toMatchObject({ priority_level: 2, priority_level_kept: true });
+  expect((await serverRow(ids.waiting))!.priority).toMatchObject({ level: 2 });
+  act(() => root?.unmount());
+  host?.remove();
+  resetListReads();
+  await renderApp();
+  await until(() => drawnIn(ids.waiting) === 'priority', 'the row in Priority again');
+  expect(chip()).toBe('P2');
 });

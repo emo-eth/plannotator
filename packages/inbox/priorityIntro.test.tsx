@@ -108,6 +108,7 @@ describe.skipIf(!hasDom)('the dialog', () => {
       const groups = [...art.querySelectorAll<HTMLElement>('.ib-group')];
       expect(groups[0]!.dataset.sectionId).toBe('priority');
       expect(groups[0]!.textContent).toContain('Subject msg_b');
+      expect(groups[0]!.querySelector('[data-priority-level]')?.textContent).toBe('P1');
       expectFocusOn(d.querySelector('[data-priority-intro-try]'), 'Try it');
       expect([...d.querySelectorAll('.ib-lo-acts button')].map((b) => b.textContent)).toEqual([PRIORITY_INTRO_COPY.gotIt, PRIORITY_INTRO_COPY.tryIt]);
     });
