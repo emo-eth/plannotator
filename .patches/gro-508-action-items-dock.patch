@@ -205,7 +205,7 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 9081bb606e..caf3b37094 100644
+index afefaf3f99..c5963bb91f 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -231,6 +231,7 @@ import { footAck } from '../thread/footAck';
