@@ -1321,10 +1321,10 @@ packages/ui/components/Viewer.commentWithin.test.tsx
 packages/ui/components/CodeFilePopout.lineWidgets.test.tsx
 packages/ui/components/html-viewer/HtmlViewer.markers.test.tsx
 packages/inbox/runLineSteps.test.tsx
-packages/inbox/actionItemsDock.test.tsx
-packages/inbox/lifecycleMenu.test.tsx
-packages/inbox/lifecycleTabs.test.tsx
 packages/inbox/subagents.test.tsx
 packages/ui/components/html-viewer/pageFilesGuard.test.ts
 packages/inbox/liveAgainWins.test.tsx
 packages/inbox/views/pageDrawnFold.test.tsx
+packages/inbox/actionItemsDock.test.tsx
+packages/inbox/lifecycleMenu.test.tsx
+packages/inbox/lifecycleTabs.test.tsx

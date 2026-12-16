@@ -4606,10 +4606,16 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * What to decide and what to ask, reworded, and the `Decided:` line (2026-12-15), with what main had added since:
  * measured on the entry a running Inbox builds, 20,378 bytes, 22,353 with the Board on; not measured on the real Pi.
  * Tokens scaled as before: 5,480 and 6,110.
- * Fork (GRO-244, GRO-527, GRO-509): send_message's `priority` levels (+228 bytes), its `for_agent` (+165) and the
- * `thread_state` action (+435), +828 bytes in all as measured on earlier entries (GRO-244 and GRO-509 on the real Pi,
- * GRO-527 on the entry a running Inbox builds). On top of the sizes above: 21,206 and 23,181. Tokens scaled at the same
- * bytes per token (3.72, 3.66), rounded to the nearest 10: 5,700 and 6,330.
+ * Fork (GRO-244): send_message's `priority` taking a level (0 to 3) as well as true/false, measured on the real Pi at
+ * +228 bytes on its own (16,536 → 16,764 before steps were in every entry). On top of upstream's 20,378 and 22,353:
+ * 20,606 and 22,581. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,540 and 6,170.
+ * Fork (GRO-527): send_message's `for_agent`, +165 bytes on the entry as the tool builds it from a real Inbox's tool
+ * list (Pi's request shape), and the same with the Board on. Not measured on the real Pi. On top of the sizes above:
+ * 20,771 and 22,746. Tokens scaled at the same bytes per token, rounded to the nearest 10: 5,580 and 6,210.
+ * Fork (GRO-509): the `thread_state` action (no line in the description, INBOX_AGENT_ACTIONS_NO_LINE), +435 bytes on
+ * the entry as the tool builds it from the default tool list, measured on the real Pi by GRO-509. On top of the sizes
+ * above: 21,206 and 23,181. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,700
+ * and 6,330.
  */
 const INBOX_TOOL_COST_NOW = { bytes: 21206, tokens: 5700 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
