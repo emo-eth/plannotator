@@ -321,10 +321,10 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 8b506f19f9..0c56362833 100644
+index fbb0e10b61..cd32e3be77 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -302,6 +302,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
+@@ -303,6 +303,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
  import { isRemoteSessionEnv } from "@plannotator/shared/remote-session";
  import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
  import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, type InboxGitRunner } from "./inbox-project-root";
@@ -332,7 +332,7 @@ index 8b506f19f9..0c56362833 100644
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -963,6 +964,8 @@ export interface InboxServerOptions {
+@@ -965,6 +966,8 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
@@ -341,7 +341,7 @@ index 8b506f19f9..0c56362833 100644
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -1117,6 +1120,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1119,6 +1122,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -349,7 +349,7 @@ index 8b506f19f9..0c56362833 100644
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2327,6 +2331,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2333,6 +2337,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -371,7 +371,7 @@ index 8b506f19f9..0c56362833 100644
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2368,7 +2387,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2374,7 +2393,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      subagentThread: (session, id) => subagents.threadOf(session, id),
      subagentDirect: (session) => subagents.direct(session),
      baseUrl: agentBaseUrl,
@@ -380,7 +380,7 @@ index 8b506f19f9..0c56362833 100644
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2487,7 +2506,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2493,7 +2512,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
@@ -389,7 +389,7 @@ index 8b506f19f9..0c56362833 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      set: async (key, on) => {
        // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
-@@ -9258,6 +9277,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9266,6 +9285,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json({ serverSession, cursor: store.cursor(), items: joinLooks([own, ...far.parts], only, url.searchParams.get("good") === "1"), away: far.away });
        }
        if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });

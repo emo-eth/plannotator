@@ -475,7 +475,7 @@ index 7c7233bf3a..ad8ac902b1 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index e4f6200b08..bbad5eef78 100644
+index 23e71aaa34..0daf113bc3 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -354,6 +354,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -1964,10 +1964,10 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 66cd9bff20..e51d7bcc90 100644
+index 25745bce0b..ea80a0ca8f 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2446,6 +2446,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2452,6 +2452,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // A thread only a linked machine holds goes through the window's own forward (inbox-machines.ts).
      snoozeOnMachine: async (threadId, until) => (machines ? machines.snoozeThread(threadId, until) : null),
      renameOnMachine: async (threadId, input) => (machines ? machines.renameThread(threadId, input) : null),
@@ -1975,7 +1975,7 @@ index 66cd9bff20..e51d7bcc90 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -11139,6 +11140,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -11147,6 +11148,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renamed);
        }
  
@@ -2754,7 +2754,7 @@ index 0000000000..8cb72e5b3d
 +  });
 +});
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 3626bdeb97..e2007b0c54 100644
+index 3062d7f878..8184fb3008 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -262,7 +262,7 @@ import {
@@ -2766,7 +2766,7 @@ index 3626bdeb97..e2007b0c54 100644
  import {
    inboxHashtags,
    inboxInitiativeBareName,
-@@ -1232,6 +1232,12 @@ export class InboxStore {
+@@ -1235,6 +1235,12 @@ export class InboxStore {
    private readonly replyDraftListeners = new Set<(threadId: string) => void>();
    /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
    private reloads = 0;
@@ -2779,7 +2779,7 @@ index 3626bdeb97..e2007b0c54 100644
    /**
     * Counts every change to what the list rows read (`listRow`): a line affecting multiple rows, a question or annotation put
     * back, a reply draft saved or dropped, a re-read, the live sessions handed in. `listRows()` keeps its last
-@@ -1302,7 +1308,58 @@ export class InboxStore {
+@@ -1305,7 +1311,59 @@ export class InboxStore {
      } catch {
        // Best effort (Windows, a filesystem without modes).
      }
@@ -2797,6 +2797,7 @@ index 3626bdeb97..e2007b0c54 100644
 +    this.projectLabels = null;
 +    this.projectGroups = null;
 +    this.messages.clear();
++    this.deliveryCandidates.clear();
 +    this.launchedRootIds.clear();
 +    this.launchesSeq++;
 +    this.switchNotes.clear();
@@ -2838,7 +2839,7 @@ index 3626bdeb97..e2007b0c54 100644
      this.seq = Math.max(this.seq, contents.seqFloor);
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
-@@ -5515,12 +5572,88 @@ export class InboxStore {
+@@ -5524,12 +5582,88 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2928,7 +2929,7 @@ index 3626bdeb97..e2007b0c54 100644
    private applyAndTell(line: InboxLine): void {
      this.apply(line);
      for (const listener of this.listeners) {
-@@ -8577,6 +8710,8 @@ export class InboxStore {
+@@ -8586,6 +8720,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2937,7 +2938,7 @@ index 3626bdeb97..e2007b0c54 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -8634,6 +8769,9 @@ export class InboxStore {
+@@ -8643,6 +8779,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2947,7 +2948,7 @@ index 3626bdeb97..e2007b0c54 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -8643,6 +8781,56 @@ export class InboxStore {
+@@ -8652,6 +8791,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -3004,7 +3005,7 @@ index 3626bdeb97..e2007b0c54 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -8723,55 +8911,7 @@ export class InboxStore {
+@@ -8732,56 +8921,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
@@ -3019,6 +3020,7 @@ index 3626bdeb97..e2007b0c54 100644
 -    this.projectLabels = null;
 -    this.projectGroups = null;
 -    this.messages.clear();
+-    this.deliveryCandidates.clear();
 -    this.launchedRootIds.clear();
 -    this.launchesSeq++;
 -    this.switchNotes.clear();

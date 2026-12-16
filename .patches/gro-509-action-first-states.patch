@@ -979,7 +979,7 @@ index 6d0688371c..0a79eb5074 100644
  - **Storage.** `inbox/priority.json`, `{ v: 2, threads: [{ thread_id, at, level }], off: [{ thread_id, at }] }`, 0600, written whole (temp, then rename), removed when both lists are empty; outside the event log (no line, no seq; `InboxStore.setPriority` / `setPriorityLevel` / `placePriority` / `restorePriority` / `priorities()`, `onPriorityChange`). `level` is 0 to 3 (P0 Urgent, P1 High, P2 Normal, P3 Low; `INBOX_PRIORITY_LEVELS`). `threads` is the person's order: sorted by level, and within a level in the order the person placed them; the array order is the rank, so no rank number is stored. A v1 file (`{ v: 1, threads: [{ thread_id, at }] }`) is read with every add at P1 (`INBOX_PRIORITY_DEFAULT_LEVEL`), in the order the list drew them (newest activity first), and written back as v2 at load; nothing is lost. A newer file is refused (`409 priority_newer`); an unreadable one is set aside as `priority.json.unreadable-<ms>`. At every load an entry whose thread is gone is dropped and the file written back. `off` records a Remove for its Undo; no rule for agents reads it. An add drops the thread's `off` entry.
  - **Drag to reorder** (GRO-244; James, 2026-12-01: "Add drag-to-reorder in addition to Move up / Move down"; `components/listDrops.tsx` `registerCombine`, fed `PriorityOrder` from `priority.ts` through the row menu). On a computer, one carried Priority row let go on the top or bottom 20% of another Priority row (same machine, one that takes `priority-levels`) goes just before or after it: the same `{ place }` write as Move up / Move down, with the same toast and Undo ("Moved up" or "Moved down" by where the other row is drawn, not by before/after), and it takes that row's level. A 2 px accent line on the row's edge (`data-priority-insert`) shows where it lands, and the ghost and live region say "Move before/after <title>". The middle 60% stays Combine's (500 ms hold). While a Priority row is carried (two or more in Priority), the top edge's Priority place does not show: it sat over the group's first row and hid it as a target. Letting go where the row already is writes nothing. Picked rows, rows outside Priority and phones get no reorder. Keyboard users keep Move up / Move down in the row menu (Shift+F10). Tests: the DOM test `packages/inbox/priorityDrag.test.tsx` and the drag case in `tests/e2e/inbox-priority.spec.ts` (a real mouse, Undo, the order after a reload).
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index bbad5eef78..7d90ac1230 100644
+index 0daf113bc3..0186f4c913 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -327,7 +327,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -1519,7 +1519,7 @@ index 0d524e18ae..b15394e5f1 100644
  export const rowWaits = (group: InboxListGroupId): boolean => group === INBOX_PRIORITY_GROUP.id || inboxGroupWaitsOnPerson(group);
  
 diff --git a/packages/inbox/api.ts b/packages/inbox/api.ts
-index c0057e2c43..3322127819 100644
+index e66d07a8c5..e788033b00 100644
 --- a/packages/inbox/api.ts
 +++ b/packages/inbox/api.ts
 @@ -11,6 +11,7 @@ export type { StartThreadInput };
@@ -1530,7 +1530,7 @@ index c0057e2c43..3322127819 100644
  import { inboxCommentPicture, type DecisionDataSummary, type InboxActionOutcome, type InboxAgentFaceChange, type InboxComposeSession, type InboxPriorityBefore, type InboxPriorityLevel, type InboxPriorityPlace, type InboxPullAsk, type InboxPullRiskAuto, type InboxFileContents, type InboxPullDetailsAnswer, type InboxPullDiffAnswer, type InboxPullDiffScope, type InboxPullRiskAnswer, type InboxPullRiskModels, type InboxPullsAnswer, type InboxReviewChanges, type InboxReviewChangesAnswer, type InboxReviewLinkAnswer, type InboxReviewsAnswer, type InboxTidyPlan, type InboxTidyRun, type InboxActivityModel, type InboxAskReasonField } from '@plannotator/core/inbox-types';
  import type { FaviconStyle } from '@plannotator/core/favicon';
  import type { InboxAttachmentVerdictReply, InboxAttachmentViewDigest, InboxShowMeTarget } from '@plannotator/core/inbox-review';
-@@ -1147,9 +1148,12 @@ export const inboxApi = {
+@@ -1148,9 +1149,12 @@ export const inboxApi = {
        learnMachines(model);
        return model;
      }),
@@ -2313,6 +2313,22 @@ index 484bbd7524..76bda566ce 100644
      gcTime: 0,
      enabled: ask.merged && query.data === undefined,
    });
+diff --git a/packages/inbox/decisionMode.test.tsx b/packages/inbox/decisionMode.test.tsx
+index 678d27cab8..5f0aad3b1b 100644
+--- a/packages/inbox/decisionMode.test.tsx
++++ b/packages/inbox/decisionMode.test.tsx
+@@ -331,8 +331,9 @@ test.skipIf(!hasDom)('on by default with no global way in; the Capabilities swit
+   expect((await api<InboxDecisionsModel>('/api/inbox/decisions')).decisions).toHaveLength(3);
+   await settle();
+   expect(el.querySelector('[data-decide-nav]')).toBeNull();
+-  // Even folding the only group with waiting questions must not add an entry above the list.
+-  act(() => el.querySelector<HTMLButtonElement>('[data-section-id="stopped"] .ib-band')!.click());
++  // Even folding the only group with waiting questions must not add an entry above the list (fork GRO-509: Stopped
++  // on you is drawn inside the Needs you group).
++  act(() => el.querySelector<HTMLButtonElement>('[data-section-id="needs"] .ib-band')!.click());
+   await settle();
+   expect(el.querySelector('[data-decide-head], [data-decision-pill]')).toBeNull();
+   expect([...el.querySelectorAll('button')].some((b) => /^Decide\b/.test(b.textContent?.trim() ?? ''))).toBe(false);
 diff --git a/packages/inbox/eventFrames.ts b/packages/inbox/eventFrames.ts
 index 2a5160346a..35dbe50b43 100644
 --- a/packages/inbox/eventFrames.ts
@@ -5884,10 +5900,10 @@ index dfe722e425..04ccdab13b 100644
    'packages/server/inbox-cloud-accounts.ts',
    'packages/server/inbox-account-routes.ts',
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 143b448541..8b506f19f9 100644
+index f0d9adf1e4..fbb0e10b61 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -415,6 +415,7 @@ import { createInboxPins } from "./inbox-pins";
+@@ -416,6 +416,7 @@ import { createInboxPins } from "./inbox-pins";
  import { createInboxActedRoute } from "./inbox-acted";
  import { createInboxActed, laterActed } from "@plannotator/shared/inbox/acted";
  import { createInboxPriority } from "./inbox-priority";
@@ -5895,7 +5911,7 @@ index 143b448541..8b506f19f9 100644
  import { priorityIntroOpen, priorityIntroUnused, priorityIntroUsed } from "./inbox-priority-intro";
  import { createInboxThreadTags } from "./inbox-thread-tags";
  import { createInboxTagsUsed, inboxTagsUsedIn, isInboxTagUse } from "./inbox-tags-used";
-@@ -1179,6 +1180,8 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1181,6 +1182,8 @@ const ERROR_STATUS: Record<string, number> = {
    // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts), and a move beside a thread that left Priority.
    priority_newer: 409,
    priority_place_gone: 409,
@@ -5904,7 +5920,7 @@ index 143b448541..8b506f19f9 100644
    // Attachments and annotations (step 2).
    attachment_not_found: 404,
    attachment_missing: 404,
-@@ -1663,6 +1666,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -1669,6 +1672,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const pullHiddenListeners = new Set<() => void>();
    /** The person's Priority changed (inbox-priority.ts): the windows' streams say `event: priority`. */
    const priorityListeners = new Set<() => void>();
@@ -5913,7 +5929,7 @@ index 143b448541..8b506f19f9 100644
    /** Grid's looks changed (inbox-grid-seen.ts): the windows' streams say `event: grid-seen`. */
    const gridSeenListeners = new Set<() => void>();
    /** The pinned artifacts changed (inbox-artifact-pins.ts): the windows' streams say `event: artifact-pins`. */
-@@ -2448,6 +2453,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2454,6 +2459,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // A thread only a linked machine holds goes through the window's own forward (inbox-machines.ts).
      snoozeOnMachine: async (threadId, until) => (machines ? machines.snoozeThread(threadId, until) : null),
      renameOnMachine: async (threadId, input) => (machines ? machines.renameThread(threadId, input) : null),
@@ -5922,7 +5938,7 @@ index 143b448541..8b506f19f9 100644
      moveOnMachine: async (threadId, projectId) => (machines ? machines.moveThread(threadId, projectId) : null),
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
-@@ -2707,7 +2714,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2713,7 +2720,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // Launched threads (only while launch is on): "Starting" / "Working", and a session blocked on a prompt in Stopped on you.
      // Resolved once per list: off, it is the identity and no row costs anything. Only this Inbox's own rows: a linked
      // machine's launches are that machine's to decorate.
@@ -5932,7 +5948,7 @@ index 143b448541..8b506f19f9 100644
      const withPlanLimit = planLimitDecorator();
      // Snoozes, by this reader's clock now (core inbox-snooze.ts): a row past its time stands as a return, in every mode.
      // Applied after the launch decoration, so a launched row keeps its run word and section under a snooze.
-@@ -3211,9 +3219,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -3217,9 +3225,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      const projectFilter = projectFilterOf(url);
      const offset = queryCount(url, "offset", 0, 0, Number.MAX_SAFE_INTEGER);
      const limit = queryCount(url, "limit", INBOX_ARCHIVED_PAGE, 1, INBOX_ARCHIVED_PAGE_MAX);
@@ -5950,7 +5966,7 @@ index 143b448541..8b506f19f9 100644
        const entry = counts.get(row.project.id) ?? { id: row.project.id, name: row.project.name, archived: 0 };
        entry.archived += 1;
        counts.set(row.project.id, entry);
-@@ -3242,7 +3256,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -3248,7 +3262,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const mergedArchivedModel = async (url: URL) => {
      const own = archivedModel(url, true);
      const ask = archivedAskOf(own.project || null, !!own.project && !!store.project(own.project), machines.projectOwner);
@@ -5960,7 +5976,7 @@ index 143b448541..8b506f19f9 100644
      const page = mergeArchived(own, far, (id) => store.message(id) !== null);
      if (!page.threads.some((row) => row.machine)) return page;
      // A far row's tags read as the merged list's, as listModel's far rows do.
-@@ -5423,6 +5438,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -5429,6 +5444,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          // is read again. Windows, and a linked machine that asks (`priority=1`, as `pins=1`).
          const onPriority = () => send(`event: priority\ndata: {}\n\n`);
          if (windowId || url.searchParams.get("priority") === "1") priorityListeners.add(onPriority);
@@ -5970,7 +5986,7 @@ index 143b448541..8b506f19f9 100644
          // Grid's looks changed (inbox-grid-seen.ts): the list reads `grid_seen` again. Windows, and a linked machine that asks.
          // A window hears it only while Grid is on here; a linked machine asks only while Grid is on there.
          const gridSeenAsked = url.searchParams.get("grid-seen") === "1";
-@@ -5585,6 +5603,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -5591,6 +5609,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
            pinListeners.delete(onPins);
            pullHiddenListeners.delete(onPullsHidden);
            priorityListeners.delete(onPriority);
@@ -5978,7 +5994,7 @@ index 143b448541..8b506f19f9 100644
            gridSeenListeners.delete(onGridSeen);
            offSpaces();
            threadTagListeners.delete(onThreadTags);
-@@ -8274,6 +8293,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8280,6 +8299,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const pins = createInboxPins({ store, serverSession, readBody: (req) => readBody(req), json });
    // The person's Add to Priority and Remove from Priority (packages/server/inbox-priority.ts).
    const priority = createInboxPriority({ store, serverSession, readBody: (req) => readBody(req), json });
@@ -5987,7 +6003,7 @@ index 143b448541..8b506f19f9 100644
    // Tags on threads (packages/server/inbox-thread-tags.ts).
    const threadTags = createInboxThreadTags({ store, serverSession, readBody: (req) => readBody(req), json });
    const projectTagsRoute = createInboxProjectTagsRoute({ tags: projectTags, serverSession, readBody: (req) => readBody(req), json });
-@@ -8359,6 +8380,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8365,6 +8386,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      markPriorityUsed();
      for (const listener of priorityListeners) listener();
    });
@@ -5997,7 +6013,7 @@ index 143b448541..8b506f19f9 100644
    const stopThreadTagEvents = store.onThreadTagsChange(() => {
      for (const listener of threadTagListeners) listener();
    });
-@@ -10855,6 +10879,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -10863,6 +10887,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        // Add to Priority and Remove from Priority.
        const prioritized = await priority.route(req, url);
        if (prioritized) return prioritized;
@@ -6007,7 +6023,7 @@ index 143b448541..8b506f19f9 100644
        // Tags on threads (approval "inbox-thread-tags"): Add tag, untick, Remove from.
        const threadTagged = await threadTags.route(req, url);
        if (threadTagged) return threadTagged;
-@@ -12359,6 +12386,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12367,6 +12394,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      stopPinEvents();
      stopDeletionEvents();
      stopPriorityEvents();
@@ -6457,7 +6473,7 @@ index 68dfac9806..74c0066f59 100644
          for (const id of world.ids) expect(reopened.message(id)).toEqual(world.store.message(id));
        }),
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 32414c6714..3ed815c689 100644
+index ffbe09fecd..ddfbadc238 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -220,6 +220,8 @@ import { checkInboxPinOrder, checkInboxPinRestore, readInboxPins, writeInboxPins
@@ -6469,7 +6485,7 @@ index 32414c6714..3ed815c689 100644
  import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, movePriorityEntry, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
  import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
  import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
-@@ -1179,6 +1181,13 @@ export class InboxStore {
+@@ -1182,6 +1184,13 @@ export class InboxStore {
    private priorityState: InboxPriorityState = { threads: [], off: [] };
    /** Told when the person's Priority changes (no store line is written for it). */
    private readonly priorityListeners = new Set<() => void>();
@@ -6483,7 +6499,7 @@ index 32414c6714..3ed815c689 100644
    private readonly deletionListeners = new Set<() => void>();
    /** The Board's cards, by id (approval "inbox-board"). Read by nothing that routes or lists threads. */
    private readonly cards = new Map<string, InboxCard>();
-@@ -1382,6 +1391,7 @@ export class InboxStore {
+@@ -1386,6 +1395,7 @@ export class InboxStore {
      this.loadArtifactPins();
      this.loadSnoozes();
      this.loadPriority();
@@ -6491,7 +6507,7 @@ index 32414c6714..3ed815c689 100644
      this.loadThreadTags();
    }
  
-@@ -2244,6 +2254,124 @@ export class InboxStore {
+@@ -2254,6 +2264,124 @@ export class InboxStore {
      }
    }
  
@@ -6616,7 +6632,7 @@ index 32414c6714..3ed815c689 100644
    /** A thread's reply draft was saved or deleted: its row's `unsent` (and section) changed with no store line. */
    onReplyDraftChange(listener: (threadId: string) => void): () => void {
      this.replyDraftListeners.add(listener);
-@@ -3511,7 +3639,12 @@ export class InboxStore {
+@@ -3521,7 +3649,12 @@ export class InboxStore {
          }
        }
        if (!same) memo = null;
@@ -6630,7 +6646,7 @@ index 32414c6714..3ed815c689 100644
      } else memo = null;
      // Keep checking every presence dependency of the retained rows, and
      // record dependencies introduced by the new messages as well.
-@@ -3519,10 +3652,10 @@ export class InboxStore {
+@@ -3529,10 +3662,10 @@ export class InboxStore {
      const calls: PresenceCalls = memo?.calls ?? new Map();
      const build = () => {
        if (!memo) return this.buildRows(filter);
@@ -6643,7 +6659,7 @@ index 32414c6714..3ed815c689 100644
        }
        return rows.sort(newestRowFirst);
      };
-@@ -3544,6 +3677,12 @@ export class InboxStore {
+@@ -3554,6 +3687,12 @@ export class InboxStore {
      return rows.slice();
    }
  
@@ -6656,7 +6672,7 @@ index 32414c6714..3ed815c689 100644
    /** `listRows` built from the store, every row worked out again. */
    private buildRows(filter: { projectId?: string | null; session?: string | null }): InboxListRow[] {
      // One index of the sent comments for this build, made on first need (`sentCommentWords`).
-@@ -3557,6 +3696,7 @@ export class InboxStore {
+@@ -3567,6 +3706,7 @@ export class InboxStore {
  
    private buildRowsOnce(filter: { projectId?: string | null; session?: string | null }): InboxListRow[] {
      const out: InboxListRow[] = [];
@@ -6664,7 +6680,7 @@ index 32414c6714..3ed815c689 100644
      for (const [threadId, members] of this.threadMembers) {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) continue;
-@@ -3570,7 +3710,7 @@ export class InboxStore {
+@@ -3580,7 +3720,7 @@ export class InboxStore {
          if (!took) continue;
        }
        const row = this.listRow(threadId);
@@ -6673,7 +6689,7 @@ index 32414c6714..3ed815c689 100644
      }
      return out.sort(newestRowFirst);
    }
-@@ -3594,9 +3734,10 @@ export class InboxStore {
+@@ -3604,9 +3744,10 @@ export class InboxStore {
        if (threadId) threads.add(threadId);
      }
      const out: InboxListRow[] = [];
@@ -6685,7 +6701,7 @@ index 32414c6714..3ed815c689 100644
      }
      return out;
    }
-@@ -7692,8 +7833,14 @@ export class InboxStore {
+@@ -7702,8 +7843,14 @@ export class InboxStore {
        if (!resolved) this.withdrawMovedNotes(root.id, null);
      }
      if (resolved && by === "person") this.endSnooze(root.id);
@@ -7936,19 +7952,3 @@ index 0000000000..1724b2cc60
 +import { chooseLifecycleTabForTests } from '../../packages/inbox/lifecycleView';
 +
 +chooseLifecycleTabForTests('all');
-diff --git a/packages/inbox/decisionMode.test.tsx b/packages/inbox/decisionMode.test.tsx
-index 678d27cab8..5f0aad3b1b 100644
---- a/packages/inbox/decisionMode.test.tsx
-+++ b/packages/inbox/decisionMode.test.tsx
-@@ -331,8 +331,9 @@ test.skipIf(!hasDom)('on by default with no global way in; the Capabilities swit
-   expect((await api<InboxDecisionsModel>('/api/inbox/decisions')).decisions).toHaveLength(3);
-   await settle();
-   expect(el.querySelector('[data-decide-nav]')).toBeNull();
--  // Even folding the only group with waiting questions must not add an entry above the list.
--  act(() => el.querySelector<HTMLButtonElement>('[data-section-id="stopped"] .ib-band')!.click());
-+  // Even folding the only group with waiting questions must not add an entry above the list (fork GRO-509: Stopped
-+  // on you is drawn inside the Needs you group).
-+  act(() => el.querySelector<HTMLButtonElement>('[data-section-id="needs"] .ib-band')!.click());
-   await settle();
-   expect(el.querySelector('[data-decide-head], [data-decision-pill]')).toBeNull();
-   expect([...el.querySelectorAll('button')].some((b) => /^Decide\b/.test(b.textContent?.trim() ?? ''))).toBe(false);

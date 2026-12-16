@@ -213,7 +213,7 @@ index 0a3e68c64d..5961832e8b 100644
              patchQuestions, onPickSaves, afterWrite, rowPatches, decideInThread, decideQuestion, searchLanding, decideLanding, landed, canvasReply, setCanvasReply,
              seenOnSight, trackLook, panesOnScreen, setOpenThreadCovered, listTitle, setThreadFull, leaveFull, showToast,
 diff --git a/packages/inbox/api.ts b/packages/inbox/api.ts
-index 4924b2f317..c0057e2c43 100644
+index d02a44eccb..e66d07a8c5 100644
 --- a/packages/inbox/api.ts
 +++ b/packages/inbox/api.ts
 @@ -11,7 +11,7 @@ export type { StartThreadInput };
@@ -1543,7 +1543,7 @@ index 52351ec1c7..f2cf1985a8 100644
            onUnsnooze={host.snoozeOn && rowSnoozes({ machine: machineOf(thread.thread_id) ?? undefined }, machines) ? () => void host.unsnooze(thread) : undefined}
            snoozeBlocked={(() => {
 diff --git a/packages/inbox/thread/paneProps.ts b/packages/inbox/thread/paneProps.ts
-index b51f81a509..28f17198d2 100644
+index 03e28fc392..5986aa4a0e 100644
 --- a/packages/inbox/thread/paneProps.ts
 +++ b/packages/inbox/thread/paneProps.ts
 @@ -10,6 +10,7 @@ import type { ReuseSource } from '../reuse';
@@ -2153,7 +2153,7 @@ index 760a5e25b4..6dcd592379 100644
  
    test("a time gone by is refused; Unsnooze ends it", async () => {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 446435b531..66cd9bff20 100644
+index 554011acbc..25745bce0b 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -123,6 +123,7 @@ import {
@@ -2164,7 +2164,7 @@ index 446435b531..66cd9bff20 100644
    type InboxMessage,
    type InboxSentFrom,
    type InboxProject,
-@@ -1175,8 +1176,9 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1177,8 +1178,9 @@ const ERROR_STATUS: Record<string, number> = {
    // Snoozes (packages/shared/inbox/snoozes.ts): a time gone by, and a file from a newer Plannotator.
    snooze_past: 409,
    snoozes_newer: 409,
@@ -2175,7 +2175,7 @@ index 446435b531..66cd9bff20 100644
    // Attachments and annotations (step 2).
    attachment_not_found: 404,
    attachment_missing: 404,
-@@ -2690,11 +2692,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2696,11 +2698,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // One pass over the store feeds both the folders' counts and the sections.
      // `pinned_at`, `snoozed` and `priority` (additive) on the window's and the phone's rows only: never on anything an agent reads.
      const pinnedAt = new Map(store.pins().map((pin) => [pin.thread_id, pin.pinned_at]));
@@ -2645,7 +2645,7 @@ index 5399e66ec4..ace9742146 100644
 +  });
  });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 7c9ca8e21b..3626bdeb97 100644
+index 7cb6501275..3062d7f878 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -98,6 +98,8 @@ import {
@@ -2666,7 +2666,7 @@ index 7c9ca8e21b..3626bdeb97 100644
  import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
  import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
  import { INBOX_CARD_PR_HINT } from "./cards";
-@@ -2036,83 +2038,145 @@ export class InboxStore {
+@@ -2045,83 +2047,145 @@ export class InboxStore {
      }
    }
  
