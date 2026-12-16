@@ -1,5 +1,5 @@
 diff --git a/apps/mobile/contract/schema/wire.schema.json b/apps/mobile/contract/schema/wire.schema.json
-index fab612797f..3c055c6415 100644
+index 4d7203d3e4..0e117de7cb 100644
 --- a/apps/mobile/contract/schema/wire.schema.json
 +++ b/apps/mobile/contract/schema/wire.schema.json
 @@ -5880,6 +5880,58 @@
@@ -62,7 +62,7 @@ index fab612797f..3c055c6415 100644
            "anyOf": [
              {
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 8731fccc6b..e4296811b8 100644
+index 4e54cd53e2..294db1ca03 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -705,6 +705,13 @@ export interface InboxReplyViewing {
@@ -234,7 +234,7 @@ index 0000000000..3537365241
 +  });
 +});
 diff --git a/packages/server/inbox-mcp-read.ts b/packages/server/inbox-mcp-read.ts
-index 9bbba0d046..674d101bd0 100644
+index 5f304634e9..432bd641bb 100644
 --- a/packages/server/inbox-mcp-read.ts
 +++ b/packages/server/inbox-mcp-read.ts
 @@ -40,7 +40,7 @@
@@ -246,7 +246,7 @@ index 9bbba0d046..674d101bd0 100644
  import type { QuestionAnswer } from "@plannotator/core/question-block";
  import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
  import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
-@@ -271,6 +271,8 @@ export interface ThreadWindowResult {
+@@ -273,6 +273,8 @@ export interface ThreadWindowResult {
      subject: string | null;
      thread_name: string | null;
      resolved_at: string | null;
@@ -255,7 +255,7 @@ index 9bbba0d046..674d101bd0 100644
      /** An archived thread whose questions an agent moved to another thread (resolve_message's moved_to). Absent otherwise. */
      moved_to?: InboxMovedTo;
      project: { id: string; name: string; root: string };
-@@ -804,6 +806,7 @@ export function windowedThread(
+@@ -813,6 +815,7 @@ export function windowedThread(
        subject: thread.subject,
        thread_name: thread.thread_name,
        resolved_at: thread.resolved_at,
@@ -263,7 +263,7 @@ index 9bbba0d046..674d101bd0 100644
        ...(movedTo ? { moved_to: movedTo } : {}),
        project: { id: thread.project.id, name: thread.project.name, root: thread.project.root },
        message_count: all.length,
-@@ -959,19 +962,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
+@@ -969,19 +972,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
    return lines.join("\n");
  }
  
@@ -293,7 +293,7 @@ index 9bbba0d046..674d101bd0 100644
      result.url,
    ].filter((part): part is string => part !== null);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index d645026fff..db1b9d9a64 100644
+index fe964ab5f4..3a955d1950 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -316,6 +316,8 @@ export const SEND_ROUTING_FIELDS = {
@@ -318,7 +318,7 @@ index d645026fff..db1b9d9a64 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index ddfbadc238..bd76b4fcca 100644
+index 8c66cf8421..ebe364dadd 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -109,6 +109,7 @@ import {
@@ -329,7 +329,7 @@ index ddfbadc238..bd76b4fcca 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7804,9 +7805,11 @@ export class InboxStore {
+@@ -7808,9 +7809,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -342,7 +342,7 @@ index ddfbadc238..bd76b4fcca 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7819,7 +7822,7 @@ export class InboxStore {
+@@ -7823,7 +7826,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -351,7 +351,7 @@ index ddfbadc238..bd76b4fcca 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7833,6 +7836,8 @@ export class InboxStore {
+@@ -7837,6 +7840,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -360,7 +360,7 @@ index ddfbadc238..bd76b4fcca 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -7955,6 +7960,13 @@ export class InboxStore {
+@@ -7959,6 +7964,13 @@ export class InboxStore {
      );
    }
  

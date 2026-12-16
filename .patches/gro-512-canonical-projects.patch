@@ -321,10 +321,10 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index fbb0e10b61..cd32e3be77 100644
+index 12c41e3c69..ae996ae338 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -303,6 +303,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
+@@ -302,6 +302,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
  import { isRemoteSessionEnv } from "@plannotator/shared/remote-session";
  import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
  import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, type InboxGitRunner } from "./inbox-project-root";
@@ -389,7 +389,7 @@ index fbb0e10b61..cd32e3be77 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      set: async (key, on) => {
        // Swarm is an experimental switch: saved as `experimental: { swarm }`, as its Settings row saves it.
-@@ -9266,6 +9285,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9340,6 +9359,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json({ serverSession, cursor: store.cursor(), items: joinLooks([own, ...far.parts], only, url.searchParams.get("good") === "1"), away: far.away });
        }
        if (path === "/api/inbox/projects" && req.method === "GET") return json({ serverSession, cursor: store.cursor(), projects: projectFolders() });
@@ -406,7 +406,7 @@ index fbb0e10b61..cd32e3be77 100644
        // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
        // Thread names go only into this answer: nothing is written or logged.
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index 8c0cceceda..955297cc5a 100644
+index b91616f622..36ac4c296b 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -693,6 +693,13 @@ export interface PlannotatorConfig {

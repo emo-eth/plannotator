@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index ad8ac902b1..6d0688371c 100644
+index b32807ea0f..366d50b51f 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -121,6 +121,7 @@
@@ -618,10 +618,10 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index dff1a6644b..6985a5f29d 100644
+index eb346b8103..4e7ccf6610 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -407,6 +407,7 @@ packages/inbox/replyDraftFiles.test.tsx
+@@ -408,6 +408,7 @@ packages/inbox/replyDraftFiles.test.tsx
  packages/inbox/skipNote.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
@@ -881,14 +881,14 @@ index 7f3483bdfc..a890f81953 100644
    await page.screenshot({ path: join(proofDir, '05-phone-menu.png') });
    await page.locator('[data-project-action="rename"]').tap();
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 1488cce7f0..b897138c29 100644
+index 2add825c18..e3a3781b02 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -215,6 +215,7 @@
-   "inbox-project-combine.spec.ts": 21,
-   "inbox-project-labels.spec.ts": 1,
-   "inbox-project-menu.spec.ts": 5,
+@@ -225,6 +225,7 @@
+   "inbox-project-combine.spec.ts": 25,
+   "inbox-project-labels.spec.ts": 3,
+   "inbox-project-menu.spec.ts": 7,
 +  "inbox-project-merge.spec.ts": 2,
-   "inbox-project-rename.spec.ts": 11,
-   "inbox-project-tags.spec.ts": 2,
-   "inbox-projects-sort.spec.ts": 9,
+   "inbox-project-rename.spec.ts": 12,
+   "inbox-project-tags.spec.ts": 4,
+   "inbox-projects-sort.spec.ts": 11,
