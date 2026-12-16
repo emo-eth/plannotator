@@ -296,3 +296,13 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - base: `v0.29.34`. Patch: `.patches/relative-clock-static-render.patch` (applies alone).
 - verify: `bun test packages/inbox/waitingRow.test.tsx`.
 - retire-if: upstream gives the clock a server snapshot or otherwise refreshes `now` for static renders.
+
+## ci-zizmor-e2e-blame-path: zizmor's `github-env` finding on upstream's new `e2e-blame.yml` is suppressed with its reason
+
+- status: active. Added by the GRO-283 v0.29.34 pull request.
+- intent: the fork's code scanning check (zizmor) passes on a merge that brings in upstream's `.github/workflows/e2e-blame.yml`.
+- rationale: the file is new in v0.29.34. zizmor flags its ripgrep step's write to `GITHUB_PATH`. The folder is the job's own `$RUNNER_TEMP/rg`, it holds a sha256-checked tarball, and the workflow checks out main only, so the write runs no attacker code.
+- behaviour: one `# zizmor: ignore[github-env]` comment on that step's `run: |` line. No workflow behaviour changes.
+- scope: `.github/workflows/e2e-blame.yml`. No patch file (CI file).
+- verify: `uvx zizmor --offline .github/workflows/e2e-blame.yml` reports no findings.
+- retire-if: upstream adds the ignore or drops the `GITHUB_PATH` write.
