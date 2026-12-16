@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.36` (`f27259b19c3c5062b1d24b90b1b3c631e34d4eed`), merged with a normal merge commit (`95da1f1`) for https://linear.app/emo-eth/issue/GRO-283, on top of the earlier `v0.29.17` through `v0.29.24` merges, `v0.29.27` (`76ed8c8`), `v0.29.32` (`bde617b`), `v0.29.33` (`ec28fcb`), `v0.29.34` (`ef32c24`) and `v0.29.35` (`a241f14`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-509-action-first-states`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`. Apply all twelve in order to a clean `v0.29.36`, then run `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-509-action-first-states`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-652-archived-search-rank`. Apply all thirteen in order to a clean `v0.29.36`, then run `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
 
 v0.29.36 round: upstream refreshed its browser test timings. The only merge conflict was in `tests/e2e/shard-times.json`. Keep upstream's times and add the six fork specs in their own patches: thread move, project merge, layout, action items dock, lifecycle and screenshot baselines. The other hunks applied with `git apply --3way`. Nothing retired: the new `/ship` command replaces upstream's Ship it controls, not the fork's thread states or action items dock. Coordinator rule filtering and Codex discovery do not replace the pairing or reply routing changes.
 
@@ -301,6 +301,17 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - base: `v0.29.36`. Patch: `.patches/relative-clock-static-render.patch` (applies alone).
 - verify: `bun test packages/inbox/waitingRow.test.tsx`.
 - retire-if: upstream gives the clock a server snapshot or otherwise refreshes `now` for static renders.
+
+## gro-652-archived-search-rank: Open matches first in Inbox search
+
+- status: proposed. https://linear.app/emo-eth/issue/GRO-652
+- intent: Keep archived results available without putting them above open work.
+- rationale: Best match used archive status only to break ties after match quality and title.
+- behaviour: Best match puts open results first within each group. Newest and status filters do not change.
+- scope: `packages/shared/inbox/search.ts` and `search.test.ts`.
+- base: `v0.29.36`. Patch: `.patches/gro-652-archived-search-rank.patch` (applies alone).
+- verify: `bun test packages/shared/inbox/search.test.ts packages/server/inbox-search-sort.test.ts` and `DOM_TESTS=1 bun test packages/inbox/searchPalette.test.tsx`.
+- retire-if: upstream ranks open matches before archived matches by default.
 
 ## ci-zizmor-e2e-blame-path: zizmor's `github-env` finding on upstream's new `e2e-blame.yml` is suppressed with its reason
 

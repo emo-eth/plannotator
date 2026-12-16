@@ -1,0 +1,59 @@
+diff --git a/packages/shared/inbox/search.test.ts b/packages/shared/inbox/search.test.ts
+index 704ac0faf5..3c263b06a4 100644
+--- a/packages/shared/inbox/search.test.ts
++++ b/packages/shared/inbox/search.test.ts
+@@ -1,7 +1,7 @@
+ /**
+  * Inbox search's index on a real store in a temp dir: what is indexed and
+- * where it groups, ranking (phrase, whole word, prefix; title before body;
+- * open before archived; the current project wins ties only; newest first),
++ * where it groups, ranking (open before archived; phrase, whole word, prefix;
++ * title before body; the current project wins ties only; newest first),
+  * filters (project, status, from), archived labels, non-Latin text, the
+  * index following the store's lines (a send, a pick, an archive, a replaced
+  * question's subject, a deletion), and a build in slices that
+@@ -313,6 +313,16 @@ describe("ranking", () => {
+     expect(search(index, "rate limit").groups!.threads!.map((t) => t.title)).toEqual(["Rate limit decided"]);
+   });
+ 
++  test("an open prefix match beats an archived whole word even on the first page", async () => {
++    const store = open();
++    const project = store.ensureProject({ name: "api", root: "/w/api" });
++    const active = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deployments", thread: "a", body: "Deployments today." }).message;
++    const archived = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deploy", thread: "b", body: "Deploy today." }).message;
++    store.resolveThread(archived.id, true);
++    const index = await built(store);
++    expect(threadIds(search(index, "deploy", { limit: 1 }))).toEqual([active.id]);
++    expect(threadIds(search(index, "deploy"))).toEqual([active.id, archived.id]);
++  });
+   test("open before archived of the same quality; archived rows carry the label", async () => {
+     const store = open();
+     const project = store.ensureProject({ name: "api", root: "/w/api" });
+diff --git a/packages/shared/inbox/search.ts b/packages/shared/inbox/search.ts
+index be0ae15387..a0cc5c2bc1 100644
+--- a/packages/shared/inbox/search.ts
++++ b/packages/shared/inbox/search.ts
+@@ -26,9 +26,9 @@
+  * quotes must stand together, in order, in one field (`parseInboxSearchQuery`):
+  * the terms are intersected first, then each candidate's token sequence is
+  * checked for the phrase. Ranking inside a
+- * group: the match tier (the terms as a phrase, then every term as a whole
+- * word, then the last as a prefix; inside a tier a match in title fields
+- * first), then open before archived, then the project the person searches
++ * group: open before archived, then the match tier (the terms as a phrase,
++ * then every term as a whole word, then the last as a prefix; inside a tier
++ * a match in title fields first), then the project the person searches
+  * from (ties only, never a filter), then the newest.
+  */
+ 
+@@ -1138,8 +1138,9 @@ export class InboxSearchIndex {
+       if (tagged && !(doc.threadId && tagged.has(doc.threadId))) return null;
+       return { group, facts };
+     };
++    // The match tier uses two bits. Put open matches above all archived tiers.
+     const score = (tier: number, title: boolean, archived: boolean, current: boolean, at: number): number =>
+-      ((((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
++      ((((archived ? 0 : 4) + tier) * 4 + (title ? 2 : 0) + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
+ 
+     if (terms.length === 0) {
+       // Filters with no words: the matching threads, newest first.
