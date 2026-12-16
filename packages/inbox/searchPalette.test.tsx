@@ -42,6 +42,8 @@ import { tooltipOf } from './testing/tooltip';
 import type { SearchPaletteProps } from './search/SearchPalette';
 import { expectFocusOn } from '../../tests/helpers/focus';
 
+import { storage, setStorageBackend, resetStorageBackend } from '@plannotator/ui/utils/storage';
+
 const hasDom = typeof document !== 'undefined';
 const { default: SearchPalette } = (hasDom ? await import('./search/SearchPalette') : {}) as typeof import('./search/SearchPalette');
 const { searchHitRanges } = (hasDom ? await import('./search/highlight') : {}) as typeof import('./search/highlight');
@@ -1071,14 +1073,19 @@ test.skipIf(!hasDom)('Best match leads with open messages when all matching thre
   expect(groupHeadings()).toEqual(['Messages', 'Threads']);
   expect(resultRows()[1]!.textContent).toContain('Archived');
   expect(input().getAttribute('aria-activedescendant')).toBe(resultRows()[0]!.id);
-  await act(async () => { radio('newest').click(); });
-  await waitFor(() => groupHeadings()[0] === 'Threads');
-  await act(async () => { radio('best').click(); });
+  const kept = new Map<string, string>();
+  setStorageBackend({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
+  try {
+    await act(async () => { radio('newest').click(); });
+    await waitFor(() => groupHeadings()[0] === 'Threads');
+    expect(groupHeadings()).toEqual(['Threads', 'Messages']);
+  } finally {
+    resetStorageBackend();
+  }
 });
 
 test.skipIf(!hasDom)('Best match | Newest: shown for words, asks again in the order picked, Show all keeps it, and the pick is remembered at the next open', async () => {
   const { SEARCH_SORT_COOKIE } = await import('./search/searchSort');
-  const { storage, setStorageBackend, resetStorageBackend } = await import('@plannotator/ui/utils/storage');
   // The pick persists through Plannotator's storage (cookies in the app); a map stands in for them here.
   const kept = new Map<string, string>();
   setStorageBackend({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
