@@ -124,7 +124,7 @@ index bd138e48a1..a77580aba4 100644
  }
  
 diff --git a/apps/hook/server/inbox-command.ts b/apps/hook/server/inbox-command.ts
-index 7ed805c153..1d7a60624f 100644
+index c84eb04ccf..e8ea051532 100644
 --- a/apps/hook/server/inbox-command.ts
 +++ b/apps/hook/server/inbox-command.ts
 @@ -33,6 +33,7 @@
@@ -135,7 +135,7 @@ index 7ed805c153..1d7a60624f 100644
   *   plannotator inbox icon set …    hand an animated icon back ("Animate it"; inbox-icon-command.ts)
   *
   * The status, stop and restart commands follow rmohta's port
-@@ -103,6 +104,7 @@ import { runWaitingHook } from "./inbox-waiting-hook";
+@@ -105,6 +106,7 @@ import { runWaitingHook } from "./inbox-waiting-hook";
  import { runInboxLinkCommand } from "./inbox-link-command";
  import { INBOX_CONNECTION_USAGE, runInboxConnectionCommand, stdinLines } from "./inbox-connection-command";
  import { runInboxProjectsCommand } from "./inbox-projects-command";
@@ -143,7 +143,7 @@ index 7ed805c153..1d7a60624f 100644
  import { writeWholeToStdout } from "./write-whole-stdout";
  import { inboxStartTrace } from "./inbox-start-trace";
  import { inboxPairedRouteFetch } from "./inbox-call-command";
-@@ -961,7 +963,7 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
+@@ -967,7 +969,7 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
  
    // A paired cloud agent's machine (PLANNOTATOR_PAIRING) has no Inbox of its own: these reach the person's Inbox
    // through the agent door instead, and work as they do on that computer (inbox-call-command.ts `inboxPairedRouteFetch`).
@@ -152,7 +152,7 @@ index 7ed805c153..1d7a60624f 100644
    if (pairedRoute && "code" in pairedRoute) {
      process.stderr.write(`${pairedRoute.code}: ${pairedRoute.message}\n`);
      process.exit(1);
-@@ -972,6 +974,10 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
+@@ -978,6 +980,10 @@ export async function runInboxCommand(args: readonly string[], assets: InboxComm
      process.exit(await runInboxProjectsCommand(args.slice(1), { json: assets.json === true, self: shellLine(selfCommand()), ensureRunning: () => ensureInboxRunning(dataDir), ...fetchRoute }));
    }
  
@@ -979,7 +979,7 @@ index 366d50b51f..0846de193f 100644
  - **Storage.** `inbox/priority.json`, `{ v: 2, threads: [{ thread_id, at, level }], off: [{ thread_id, at }] }`, 0600, written whole (temp, then rename), removed when both lists are empty; outside the event log (no line, no seq; `InboxStore.setPriority` / `setPriorityLevel` / `placePriority` / `restorePriority` / `priorities()`, `onPriorityChange`). `level` is 0 to 3 (P0 Urgent, P1 High, P2 Normal, P3 Low; `INBOX_PRIORITY_LEVELS`). `threads` is the person's order: sorted by level, and within a level in the order the person placed them; the array order is the rank, so no rank number is stored. A v1 file (`{ v: 1, threads: [{ thread_id, at }] }`) is read with every add at P1 (`INBOX_PRIORITY_DEFAULT_LEVEL`), in the order the list drew them (newest activity first), and written back as v2 at load; nothing is lost. A newer file is refused (`409 priority_newer`); an unreadable one is set aside as `priority.json.unreadable-<ms>`. At every load an entry whose thread is gone is dropped and the file written back. `off` records a Remove for its Undo; no rule for agents reads it. An add drops the thread's `off` entry.
  - **Drag to reorder** (GRO-244; James, 2026-12-01: "Add drag-to-reorder in addition to Move up / Move down"; `components/listDrops.tsx` `registerCombine`, fed `PriorityOrder` from `priority.ts` through the row menu). On a computer, one carried Priority row let go on the top or bottom 20% of another Priority row (same machine, one that takes `priority-levels`) goes just before or after it: the same `{ place }` write as Move up / Move down, with the same toast and Undo ("Moved up" or "Moved down" by where the other row is drawn, not by before/after), and it takes that row's level. A 2 px accent line on the row's edge (`data-priority-insert`) shows where it lands, and the ghost and live region say "Move before/after <title>". The middle 60% stays Combine's (500 ms hold). While a Priority row is carried (two or more in Priority), the top edge's Priority place does not show: it sat over the group's first row and hid it as a target. Letting go where the row already is writes nothing. Picked rows, rows outside Priority and phones get no reorder. Keyboard users keep Move up / Move down in the row menu (Shift+F10). Tests: the DOM test `packages/inbox/priorityDrag.test.tsx` and the drag case in `tests/e2e/inbox-priority.spec.ts` (a real mouse, Undo, the order after a reload).
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 3f0558ce99..8cae5fdc8b 100644
+index 52c474a0fe..f1ade71d52 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -327,7 +327,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -1271,7 +1271,7 @@ index 0000000000..f6fd61c36a
 +  return row.lifecycle?.state ?? inboxLifecycleOf(row, null, now).state;
 +}
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index b8a11f8d0b..4e54cd53e2 100644
+index a8accd8425..d981cea791 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -28,6 +28,7 @@ import type { InboxSteps } from "./inbox-steps";
@@ -2802,10 +2802,10 @@ index 8ba30ecb77..6c1ec271a4 100644
    let n = 0;
    for (const section of sections) {
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index b83de07540..8010312406 100644
+index 572e2d0d54..f4d0c6d90b 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14269,6 +14269,23 @@ html[data-desktop] .ib-brand .ib-brand-desk {
+@@ -14268,6 +14268,23 @@ html[data-desktop] .ib-brand .ib-brand-desk {
    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
    font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
  }
@@ -5838,7 +5838,7 @@ index 6a0fd69540..4e8b131a2e 100644
 -export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "move_thread", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 +export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "move_thread", "thread_state", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index dd3ce8890a..fe964ab5f4 100644
+index f7d1c38268..d3a60e2760 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -77,6 +77,7 @@ import { isInsideFolder, type InboxProjectRoot } from "./inbox-project-root";
@@ -5858,7 +5858,7 @@ index dd3ce8890a..fe964ab5f4 100644
    store: InboxStore;
    /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
    quietReaders?: () => ReadonlySet<string>;
-@@ -1947,6 +1948,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1946,6 +1947,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
    // Move to another project for agents: packages/server/inbox-mcp-move.ts.
    registerInboxMoveTool(server, context);
  
@@ -5900,10 +5900,10 @@ index dfe722e425..04ccdab13b 100644
    'packages/server/inbox-cloud-accounts.ts',
    'packages/server/inbox-account-routes.ts',
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 8c0447ab3f..12c41e3c69 100644
+index 167a5b58d5..de98ac1f05 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -416,6 +416,7 @@ import { createInboxPins } from "./inbox-pins";
+@@ -418,6 +418,7 @@ import { createInboxPins } from "./inbox-pins";
  import { createInboxActedRoute } from "./inbox-acted";
  import { createInboxActed, laterActed } from "@plannotator/shared/inbox/acted";
  import { createInboxPriority } from "./inbox-priority";
@@ -5911,7 +5911,7 @@ index 8c0447ab3f..12c41e3c69 100644
  import { priorityIntroOpen, priorityIntroUnused, priorityIntroUsed } from "./inbox-priority-intro";
  import { createInboxThreadTags } from "./inbox-thread-tags";
  import { createInboxTagsUsed, inboxTagsUsedIn, isInboxTagUse } from "./inbox-tags-used";
-@@ -1181,6 +1182,8 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1184,6 +1185,8 @@ const ERROR_STATUS: Record<string, number> = {
    // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts), and a move beside a thread that left Priority.
    priority_newer: 409,
    priority_place_gone: 409,
@@ -5920,7 +5920,7 @@ index 8c0447ab3f..12c41e3c69 100644
    // Attachments and annotations (step 2).
    attachment_not_found: 404,
    attachment_missing: 404,
-@@ -1669,6 +1672,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -1672,6 +1675,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const pullHiddenListeners = new Set<() => void>();
    /** The person's Priority changed (inbox-priority.ts): the windows' streams say `event: priority`. */
    const priorityListeners = new Set<() => void>();
@@ -5929,7 +5929,7 @@ index 8c0447ab3f..12c41e3c69 100644
    /** Grid's looks changed (inbox-grid-seen.ts): the windows' streams say `event: grid-seen`. */
    const gridSeenListeners = new Set<() => void>();
    /** The pinned artifacts changed (inbox-artifact-pins.ts): the windows' streams say `event: artifact-pins`. */
-@@ -2454,6 +2459,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2457,6 +2462,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // A thread only a linked machine holds goes through the window's own forward (inbox-machines.ts).
      snoozeOnMachine: async (threadId, until) => (machines ? machines.snoozeThread(threadId, until) : null),
      renameOnMachine: async (threadId, input) => (machines ? machines.renameThread(threadId, input) : null),
@@ -5938,7 +5938,7 @@ index 8c0447ab3f..12c41e3c69 100644
      moveOnMachine: async (threadId, projectId) => (machines ? machines.moveThread(threadId, projectId) : null),
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
-@@ -2713,7 +2720,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2716,7 +2723,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // Launched threads (only while launch is on): "Starting" / "Working", and a session blocked on a prompt in Stopped on you.
      // Resolved once per list: off, it is the identity and no row costs anything. Only this Inbox's own rows: a linked
      // machine's launches are that machine's to decorate.
@@ -5948,7 +5948,7 @@ index 8c0447ab3f..12c41e3c69 100644
      const withPlanLimit = planLimitDecorator();
      // Snoozes, by this reader's clock now (core inbox-snooze.ts): a row past its time stands as a return, in every mode.
      // Applied after the launch decoration, so a launched row keeps its run word and section under a snooze.
-@@ -3217,9 +3225,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -3220,9 +3228,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      const projectFilter = projectFilterOf(url);
      const offset = queryCount(url, "offset", 0, 0, Number.MAX_SAFE_INTEGER);
      const limit = queryCount(url, "limit", INBOX_ARCHIVED_PAGE, 1, INBOX_ARCHIVED_PAGE_MAX);
@@ -5966,7 +5966,7 @@ index 8c0447ab3f..12c41e3c69 100644
        const entry = counts.get(row.project.id) ?? { id: row.project.id, name: row.project.name, archived: 0 };
        entry.archived += 1;
        counts.set(row.project.id, entry);
-@@ -3248,7 +3262,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -3251,7 +3265,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const mergedArchivedModel = async (url: URL) => {
      const own = archivedModel(url, true);
      const ask = archivedAskOf(own.project || null, !!own.project && !!store.project(own.project), machines.projectOwner);
@@ -5976,7 +5976,7 @@ index 8c0447ab3f..12c41e3c69 100644
      const page = mergeArchived(own, far, (id) => store.message(id) !== null);
      if (!page.threads.some((row) => row.machine)) return page;
      // A far row's tags read as the merged list's, as listModel's far rows do.
-@@ -5443,6 +5458,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -5446,6 +5461,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          // is read again. Windows, and a linked machine that asks (`priority=1`, as `pins=1`).
          const onPriority = () => send(`event: priority\ndata: {}\n\n`);
          if (windowId || url.searchParams.get("priority") === "1") priorityListeners.add(onPriority);
@@ -5986,7 +5986,7 @@ index 8c0447ab3f..12c41e3c69 100644
          // Grid's looks changed (inbox-grid-seen.ts): the list reads `grid_seen` again. Windows, and a linked machine that asks.
          // A window hears it only while Grid is on here; a linked machine asks only while Grid is on there.
          const gridSeenAsked = url.searchParams.get("grid-seen") === "1";
-@@ -5605,6 +5623,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -5608,6 +5626,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
            pinListeners.delete(onPins);
            pullHiddenListeners.delete(onPullsHidden);
            priorityListeners.delete(onPriority);
@@ -5994,7 +5994,7 @@ index 8c0447ab3f..12c41e3c69 100644
            gridSeenListeners.delete(onGridSeen);
            offSpaces();
            threadTagListeners.delete(onThreadTags);
-@@ -8354,6 +8373,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8368,6 +8387,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    const pins = createInboxPins({ store, serverSession, readBody: (req) => readBody(req), json });
    // The person's Add to Priority and Remove from Priority (packages/server/inbox-priority.ts).
    const priority = createInboxPriority({ store, serverSession, readBody: (req) => readBody(req), json });
@@ -6003,7 +6003,7 @@ index 8c0447ab3f..12c41e3c69 100644
    // Tags on threads (packages/server/inbox-thread-tags.ts).
    const threadTags = createInboxThreadTags({ store, serverSession, readBody: (req) => readBody(req), json });
    const projectTagsRoute = createInboxProjectTagsRoute({ tags: projectTags, serverSession, readBody: (req) => readBody(req), json });
-@@ -8439,6 +8460,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8453,6 +8474,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      markPriorityUsed();
      for (const listener of priorityListeners) listener();
    });
@@ -6013,7 +6013,7 @@ index 8c0447ab3f..12c41e3c69 100644
    const stopThreadTagEvents = store.onThreadTagsChange(() => {
      for (const listener of threadTagListeners) listener();
    });
-@@ -10937,6 +10961,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -10957,6 +10981,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        // Add to Priority and Remove from Priority.
        const prioritized = await priority.route(req, url);
        if (prioritized) return prioritized;
@@ -6023,7 +6023,7 @@ index 8c0447ab3f..12c41e3c69 100644
        // Tags on threads (approval "inbox-thread-tags"): Add tag, untick, Remove from.
        const threadTagged = await threadTags.route(req, url);
        if (threadTagged) return threadTagged;
-@@ -12446,6 +12473,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12468,6 +12495,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      stopPinEvents();
      stopDeletionEvents();
      stopPriorityEvents();
@@ -6473,7 +6473,7 @@ index 68dfac9806..74c0066f59 100644
          for (const id of world.ids) expect(reopened.message(id)).toEqual(world.store.message(id));
        }),
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 22d3e6c98b..8c66cf8421 100644
+index 921ba7a166..f9b44b6f62 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -220,6 +220,8 @@ import { checkInboxPinOrder, checkInboxPinRestore, readInboxPins, writeInboxPins
@@ -6485,7 +6485,7 @@ index 22d3e6c98b..8c66cf8421 100644
  import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, movePriorityEntry, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
  import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
  import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
-@@ -1184,6 +1186,13 @@ export class InboxStore {
+@@ -1185,6 +1187,13 @@ export class InboxStore {
    private priorityState: InboxPriorityState = { threads: [], off: [] };
    /** Told when the person's Priority changes (no store line is written for it). */
    private readonly priorityListeners = new Set<() => void>();
@@ -6499,7 +6499,7 @@ index 22d3e6c98b..8c66cf8421 100644
    private readonly deletionListeners = new Set<() => void>();
    /** The Board's cards, by id (approval "inbox-board"). Read by nothing that routes or lists threads. */
    private readonly cards = new Map<string, InboxCard>();
-@@ -1388,6 +1397,7 @@ export class InboxStore {
+@@ -1393,6 +1402,7 @@ export class InboxStore {
      this.loadArtifactPins();
      this.loadSnoozes();
      this.loadPriority();
@@ -6507,7 +6507,7 @@ index 22d3e6c98b..8c66cf8421 100644
      this.loadThreadTags();
    }
  
-@@ -2256,6 +2266,124 @@ export class InboxStore {
+@@ -2264,6 +2274,124 @@ export class InboxStore {
      }
    }
  
@@ -6632,7 +6632,7 @@ index 22d3e6c98b..8c66cf8421 100644
    /** A thread's reply draft was saved or deleted: its row's `unsent` (and section) changed with no store line. */
    onReplyDraftChange(listener: (threadId: string) => void): () => void {
      this.replyDraftListeners.add(listener);
-@@ -3523,7 +3651,12 @@ export class InboxStore {
+@@ -3531,7 +3659,12 @@ export class InboxStore {
          }
        }
        if (!same) memo = null;
@@ -6646,7 +6646,7 @@ index 22d3e6c98b..8c66cf8421 100644
      } else memo = null;
      // Keep checking every presence dependency of the retained rows, and
      // record dependencies introduced by the new messages as well.
-@@ -3531,10 +3664,10 @@ export class InboxStore {
+@@ -3539,10 +3672,10 @@ export class InboxStore {
      const calls: PresenceCalls = memo?.calls ?? new Map();
      const build = () => {
        if (!memo) return this.buildRows(filter);
@@ -6659,7 +6659,7 @@ index 22d3e6c98b..8c66cf8421 100644
        }
        return rows.sort(newestRowFirst);
      };
-@@ -3556,6 +3689,12 @@ export class InboxStore {
+@@ -3564,6 +3697,12 @@ export class InboxStore {
      return rows.slice();
    }
  
@@ -6672,7 +6672,7 @@ index 22d3e6c98b..8c66cf8421 100644
    /** `listRows` built from the store, every row worked out again. */
    private buildRows(filter: { projectId?: string | null; session?: string | null }): InboxListRow[] {
      // One index of the sent comments for this build, made on first need (`sentCommentWords`).
-@@ -3569,6 +3708,7 @@ export class InboxStore {
+@@ -3577,6 +3716,7 @@ export class InboxStore {
  
    private buildRowsOnce(filter: { projectId?: string | null; session?: string | null }): InboxListRow[] {
      const out: InboxListRow[] = [];
@@ -6680,7 +6680,7 @@ index 22d3e6c98b..8c66cf8421 100644
      for (const [threadId, members] of this.threadMembers) {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) continue;
-@@ -3582,7 +3722,7 @@ export class InboxStore {
+@@ -3590,7 +3730,7 @@ export class InboxStore {
          if (!took) continue;
        }
        const row = this.listRow(threadId);
@@ -6689,7 +6689,7 @@ index 22d3e6c98b..8c66cf8421 100644
      }
      return out.sort(newestRowFirst);
    }
-@@ -3606,9 +3746,10 @@ export class InboxStore {
+@@ -3614,9 +3754,10 @@ export class InboxStore {
        if (threadId) threads.add(threadId);
      }
      const out: InboxListRow[] = [];
@@ -6701,7 +6701,7 @@ index 22d3e6c98b..8c66cf8421 100644
      }
      return out;
    }
-@@ -7706,8 +7847,14 @@ export class InboxStore {
+@@ -7714,8 +7855,14 @@ export class InboxStore {
        if (!resolved) this.withdrawMovedNotes(root.id, null);
      }
      if (resolved && by === "person") this.endSnooze(root.id);
@@ -6719,10 +6719,10 @@ index 22d3e6c98b..8c66cf8421 100644
    }
  
 diff --git a/packages/ui/HANDOFF.md b/packages/ui/HANDOFF.md
-index d9b4118181..a27cc2f1ab 100644
+index 199a834d04..48dbf73ad1 100644
 --- a/packages/ui/HANDOFF.md
 +++ b/packages/ui/HANDOFF.md
-@@ -1982,6 +1982,7 @@ Everything below is opt-in and byte-identical when a host passes none of it.
+@@ -1983,6 +1983,7 @@ Everything below is opt-in and byte-identical when a host passes none of it.
  - **Unreleased: ui (code review draft context, #2588).** Hosts can pass `contextNotes` to `useCodeAnnotationDraft`, including an empty list before live notes arrive. Pass the active target's notes with `role: "context"`. The draft transport stores them in a separate optional `contextNotes` field. `onRestoreContextNotes` receives the saved notes and `patchChanged` on initial load and after a target switch. The recovery dialog and autosave pause apply to the reviewer's saved comments and viewed state.
  - **Unreleased: ui and core (plugin skills).** Additive, nothing removed or renamed. `SkillRootId` (core `skill-references-render`, ui `skillCatalog`) gains `opencode`, `gemini` and `qwen` beside `claude`, `codex`, `universal` and `plannotator`, with the menu labels OpenCode, Gemini and Qwen. An unknown root still normalizes to `universal`, so a host with an exhaustive `switch` or root-to-label map on `SkillRootId` must add the three. A skill name may now contain `:` (`writing:writing`): `findSkillTrigger` and `findSkillReferenceTokens` accept it inside a name and trim a trailing run of `.` and `:` as punctuation ("try /review:" still names `review`).
  - **Unreleased: core (code-path fences).** No name added, removed or renamed; results change for ordinary input. `withoutCodeBlocksAndComments` and `extractCandidateCodePaths` (`./extract-code-paths`) now take a fenced code block out exactly where the document renderer ends it (`codeFenceCloseIndex` in `./markdown-structure`): a fence opened with N backticks closes only at a line starting with at least N backticks (any indent, words after it go too), a fence nobody closes runs to the end, and `~~~` blocks are kept as text. Before, any ``` line closed a fence, `~~~` blocks were taken out and an unclosed fence was kept. So a path after a four-backtick fence that holds a ``` line is a candidate again, and the result no longer starts with the line break a removed block left.
@@ -6730,7 +6730,7 @@ index d9b4118181..a27cc2f1ab 100644
  - **Unreleased: ui (composer plain words).** No name added, removed or renamed. `ComposerTokenTextarea` (and `CommentPopover`'s composer): when the mirror has nothing to paint (no skill or mention token in the words, no `mirrorPaint`), the textarea draws its own words, as during IME composition: it carries `pn-ref-composing` and the mirror `style="visibility: hidden"` (it still lays out). Once a token or a paint is in, the mirror draws again. The markup changes for every host: with nothing to highlight, the textarea gets the class and the mirror the style. A host whose CSS forces the textarea's text transparent (as the Inbox's `.ib-rtext.pn-ref-input` does) must give `.pn-ref-composing` a colour, or plain words are invisible. A host's mirror-only styling (`mirrorClassName`) shows only while the mirror draws: keep the two layers' colour and metrics the same. A host that hit-tests the mirror's text (`caretRangeFromPoint`) must show it for that reading: hit testing skips a hidden box. Fixes the caret sitting ahead of the words where an engine lays a textarea out narrower than a div (iOS).
  - **ui 0.71.5 + core 0.25.44: not yet published. Publish core first, then ui.** ui pins `@plannotator/core` `0.25.44` and `@plannotator/diagrams` `0.1.0` exactly. The previous published pair is ui 0.71.4 + core 0.25.43. Additive, nothing removed or renamed. A consumer gets:
    - core `./html-diff`: `htmlDiff(oldHtml, newHtml)`, the tag-aware HTML diff (the new page with `<ins>`/`<del class="plannotator-diff">`), so a host can compute what `HtmlViewer`'s `diffActive` shows. It moved from `@plannotator/shared/html-diff`, which re-exports it. core now depends on `diff` (`^8.0.4`, already a ui dependency).
-@@ -2004,7 +2005,7 @@ Everything below is opt-in and byte-identical when a host passes none of it.
+@@ -2005,7 +2006,7 @@ Everything below is opt-in and byte-identical when a host passes none of it.
    - **core 0.25.42 is a patch.** No `exports` subpath added, removed or renamed, and no exported name removed. `./inbox-cloud` gains the assistant fence helpers, `InboxCloudRole`, `inboxCloudPresetRole`, the `chatgpt-dot` preset and `relayed`. `./inbox-types` gains `isInboxAssistantRelay`, `coordinator_note.kind: "assistant"` and the `cloud-dot` host. `lastNonNote` no longer reads past a passed-on note.
  - **Published 2026-12-08: ui 0.71.2 + core 0.25.41** (npm: core at 16:07 UTC, ui at 19:03 UTC). The entry below was written at the bump. ui pins `@plannotator/core` `0.25.41` and `@plannotator/diagrams` `0.1.0` exactly. This pair carries what merged after the v0.29.18 tag, the commit core 0.25.40 and ui 0.71.1 were packed from. core must move: main added the subpath `./inbox-scheduled-words`, so the package smoke (`bun run --cwd packages/ui smoke:package`) failed against the published core 0.25.40, and ui now imports names from `./inbox-format` that core 0.25.40 does not have. A ui published first fails to install with ETARGET. Nothing under `packages/diagrams` changed, so diagrams stays at 0.1.0. The guide viewer's pin: built at Bun 1.4.4 from main at this bump, core 0.25.41 pins `viewer.CoXCkR8Q.js` and `viewer.CF9rR6Bn.css`; read the pin from the packed core and check guides.show answers 200 for both before publishing (see "guides.show before a core publish" below).
    - **ui 0.71.2 is a patch.** No `exports` subpath added or removed; nothing removed or renamed. The dates and times drawn by `AnnotationCardParts`, `MenuVersionSection`, `RefHoverCard`, the frame's `Card` and `lib/formatTime`, and `VersionsPanel` now come from core's `./inbox-format` helpers (`dayDate`, `monthDayClock`, `monthDayYear`, `mediumDateTime`, `weekdayName`). One change a host sees without doing anything: the frame's `formatTime` ("Oct 26, 9:14 AM") was always en-US and now follows the person's locale; the others already used the person's locale. `dompurify` moves from `^3.4.17` to `^3.5.0`.
@@ -6778,15 +6778,16 @@ index f8a9ae5eb3..5f48dd8362 100644
    'packages/core/inbox-local-work.ts',
    'packages/core/inbox-looks.ts',
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 4afb1d3ebd..66d57764b5 100644
+index 7ac0ab73c8..a8d385c39f 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1327,3 +1327,5 @@ packages/ui/components/html-viewer/pageFilesGuard.test.ts
+@@ -1330,4 +1330,6 @@ packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
  packages/inbox/actionItemsDock.test.tsx
 +packages/inbox/lifecycleMenu.test.tsx
 +packages/inbox/lifecycleTabs.test.tsx
+ packages/inbox/newMessageProjectSkills.test.tsx
 diff --git a/tests/e2e/inbox-actions.spec.ts b/tests/e2e/inbox-actions.spec.ts
 index 928ca93575..821b877af4 100644
 --- a/tests/e2e/inbox-actions.spec.ts
@@ -7791,7 +7792,7 @@ index 49dfa2d8ad..530f3d408d 100644
  });
  
 diff --git a/tests/e2e/inbox-test.ts b/tests/e2e/inbox-test.ts
-index 434da35b63..dccb898d59 100644
+index 90ddd0013a..37dfc188dd 100644
 --- a/tests/e2e/inbox-test.ts
 +++ b/tests/e2e/inbox-test.ts
 @@ -1,10 +1,19 @@

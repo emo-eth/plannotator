@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index 25f39907da..da679caec5 100644
+index c87b99429c..42a1b89d66 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -259,6 +259,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
@@ -863,7 +863,7 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index 31196394c3..225a0ff1bb 100644
+index e0dcbd5eb0..8de4f1250a 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -36,6 +36,7 @@ Off words are read in any case, with spaces around them ignored. Only from the r
@@ -872,5 +872,5 @@ index 31196394c3..225a0ff1bb 100644
  | `PLANNOTATOR_PAIRING` | A paired cloud agent's pairing string (contract section 13 in `adr/implementation/inbox-mobile.md`), set in its routine. With it, `plannotator inbox call` goes through the agent door as that agent, never `/mcp` (`runPairedCall` in `apps/hook/server/inbox-call-command.ts`); `--session` is refused. A version 2 string (made while the relay answered) names the relay, and the call goes through it sealed (`packages/core/inbox-agent-relay-client.ts`); a version 1 string works only with `PLANNOTATOR_PAIRING_DOOR`. Nothing else to set: the relay's address comes from the string. |
 +| `PLANNOTATOR_AGENT` | The name of a paired cloud agent's pairing profile, on a command with a paired path (`plannotator inbox call`, `projects`, `rows`, `icon`, `export-decisions`, `canvas`, `capability`, `pulls`, `steps`, `plannotator card`, and `plannotator routine`). It reads `<data dir>/agents/<name>.pairing` (default `~/.plannotator/agents/<name>.pairing`; name `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`) and hands its string to the paired code as if `PLANNOTATOR_PAIRING` were set, so many agents can share one computer. `plannotator inbox pair --agent <name>` saves one, from stdin only; the file is mode 0600 and is replaced by pairing the same name again. `--agent <name>` on those commands selects the same profile and wins over this variable. **No fallback:** a selected agent with no profile exits 1 (`agent_not_paired`); a selected agent beside `PLANNOTATOR_PAIRING` exits 2 (`agent_conflict`); a profile another user can read, or one that is not a regular file, is refused unread (`agent_profile_unsafe`). Unset, nothing changes. `plannotator routine --agent <harness>` keeps its own meaning: only this variable selects a profile there. |
  | `PLANNOTATOR_PAIRING_DOOR` | With `PLANNOTATOR_PAIRING`: the Inbox's address on this computer, `http://127.0.0.1:<port>` (localhost and `[::1]` too, nothing after the port). Anything else is refused (`pairing_door_needed`). Set, it wins over the relay. For tests and a local stand-in routine. |
- | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. The Plannotator Inbox ignores it (and `PLANNOTATOR_REMOTE`): it always binds `127.0.0.1` on its last port or a random one; to reach it from your other devices use `plannotator inbox --tailscale` / `PLANNOTATOR_INBOX_TAILSCALE`; see "Plannotator Inbox". |
+ | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. The Plannotator Inbox ignores it (and `PLANNOTATOR_REMOTE`): it always binds `127.0.0.1`, on `PLANNOTATOR_INBOX_PORT` / `inboxPort` when set, else the port it kept, else a random one; to reach it from your other devices use `plannotator inbox --tailscale` / `PLANNOTATOR_INBOX_TAILSCALE`; see "Plannotator Inbox". |
  | `PLANNOTATOR_LIVE_PORT` | Live app proxy port or inclusive range, such as `19440-19447` (live app annotation, see "Live app annotation" under the Annotate Flow). Uses the first available port and always binds to `127.0.0.1`. For SSH forwarding, set `PLANNOTATOR_REMOTE=0`, fix the editor's port with `PLANNOTATOR_PORT` (it is random in local mode), and forward both the editor and proxy ports, keeping the same port numbers on each side. A range moves past ports that are in use or that this user may not bind (`EACCES`, a port below 1024 when not root); when none can be used the session fails to start with one line (`LiveProxyPortError` / `LiveProxyPortInUseError` in `packages/shared/live-proxy-port.ts`, vendored to Pi: the CLI exits 1, or 2 under a strict annotate gate, and the annotate server closes its editor listener first). An invalid value warns on stderr and uses a random port. Read by both transports (`packages/server/live-proxy.ts`, `packages/shared/live-proxy-node.ts`); never follows `PLANNOTATOR_PORT` or `PLANNOTATOR_REMOTE`. Default: random. |

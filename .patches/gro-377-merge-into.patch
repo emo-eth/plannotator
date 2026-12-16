@@ -618,11 +618,11 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index eb346b8103..4e7ccf6610 100644
+index 82822e36cb..b6639790ef 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -408,6 +408,7 @@ packages/inbox/replyDraftFiles.test.tsx
- packages/inbox/skipNote.test.tsx
+@@ -411,6 +411,7 @@ packages/inbox/skipNote.test.tsx
+ packages/inbox/patchReviewOpen.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
 +packages/inbox/projectMenuMerge.test.tsx

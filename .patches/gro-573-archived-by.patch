@@ -62,7 +62,7 @@ index 4d7203d3e4..0e117de7cb 100644
            "anyOf": [
              {
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 4e54cd53e2..294db1ca03 100644
+index d981cea791..24aa2b01ac 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -705,6 +705,13 @@ export interface InboxReplyViewing {
@@ -293,7 +293,7 @@ index 5f304634e9..432bd641bb 100644
      result.url,
    ].filter((part): part is string => part !== null);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index fe964ab5f4..3a955d1950 100644
+index d3a60e2760..8934f46127 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -316,6 +316,8 @@ export const SEND_ROUTING_FIELDS = {
@@ -305,7 +305,7 @@ index fe964ab5f4..3a955d1950 100644
    store: InboxStore;
    /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
    quietReaders?: () => ReadonlySet<string>;
-@@ -1932,7 +1934,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1931,7 +1933,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
          // A thread on a linked computer: questions move only within this Inbox, said as send_message says where it is.
          const far = movedTo && !store.message(movedTo.to.trim()) ? (context.farThreadMachine?.(movedTo.to.trim()) ?? null) : null;
          if (far) throw new InboxError("thread_on_other_machine", `moved_to: ${farThreadWords(movedTo!.to.trim(), far)} Nothing was archived.`, { field: "moved_to" });
@@ -318,7 +318,7 @@ index fe964ab5f4..3a955d1950 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 8c66cf8421..ebe364dadd 100644
+index f9b44b6f62..e9498fb26c 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -109,6 +109,7 @@ import {
@@ -329,7 +329,7 @@ index 8c66cf8421..ebe364dadd 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7808,9 +7809,11 @@ export class InboxStore {
+@@ -7816,9 +7817,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -342,7 +342,7 @@ index 8c66cf8421..ebe364dadd 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7823,7 +7826,7 @@ export class InboxStore {
+@@ -7831,7 +7834,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -351,7 +351,7 @@ index 8c66cf8421..ebe364dadd 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7837,6 +7840,8 @@ export class InboxStore {
+@@ -7845,6 +7848,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -360,7 +360,7 @@ index 8c66cf8421..ebe364dadd 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -7959,6 +7964,13 @@ export class InboxStore {
+@@ -7967,6 +7972,13 @@ export class InboxStore {
      );
    }
  
