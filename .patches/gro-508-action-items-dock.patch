@@ -205,10 +205,10 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 28a3c6a084..07af64f2cf 100644
+index 2d306ed376..d124d766bf 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -229,6 +229,7 @@ import { footAck } from '../thread/footAck';
+@@ -230,6 +230,7 @@ import { footAck } from '../thread/footAck';
  import { ClosedReplyButtons } from '../thread/ClosedReplyButtons';
  import { threadChipName } from '../threadChip';
  import { OpenQuestionsButton } from './OpenQuestions';
@@ -226,10 +226,10 @@ index 28a3c6a084..07af64f2cf 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 2f5ee68d27..14d1b66412 100644
+index 633acdbc07..b83de07540 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14268,6 +14268,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
+@@ -14269,6 +14269,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
    font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
  }
@@ -251,10 +251,10 @@ index 2f5ee68d27..14d1b66412 100644
  /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 6985a5f29d..abd76e277a 100644
+index 4e7ccf6610..4afb1d3ebd 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1325,3 +1325,4 @@ packages/inbox/subagents.test.tsx
+@@ -1326,3 +1326,4 @@ packages/inbox/subagents.test.tsx
  packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
@@ -435,17 +435,17 @@ index 0000000000..439e9d7b48
 +  });
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4754aee1c6..d455fd9c18 100644
+index a0536bb1ad..a88d1d6686 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -117,6 +117,7 @@
-   "inbox-first-run.spec.ts": 25,
-   "inbox-fit-counts.spec.ts": 65,
+@@ -124,6 +124,7 @@
+   "inbox-first-run.spec.ts": 27,
+   "inbox-fit-counts.spec.ts": 81,
    "inbox-fork-layout.spec.ts": 20,
 +  "inbox-action-items-dock.spec.ts": 25,
    "inbox-floating-comments.spec.ts": 22,
-   "inbox-full-view.spec.ts": 60,
-   "inbox-fullscreen-close.spec.ts": 10,
+   "inbox-full-view.spec.ts": 57,
+   "inbox-fullscreen-close.spec.ts": 13,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
 index e7988a3a77..17d56d5d84 100644
 --- a/tests/e2e/slice-rules.ts

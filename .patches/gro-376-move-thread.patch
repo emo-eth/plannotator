@@ -1,5 +1,5 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index a7188eb05c..cfc312eb80 100644
+index 70b3007f2c..1cfc3e631a 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
 @@ -22,6 +22,7 @@ export const INBOX_TOOL_ACTIONS = [
@@ -20,7 +20,7 @@ index a7188eb05c..cfc312eb80 100644
  /**
   * Before saying something was never discussed (approved 2026-11-15): the MCP search tool's description and --help's
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index 4bd3a2d835..ea78ef3740 100644
+index 84c72c1eb7..6d06e164d9 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -362,6 +362,37 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -106,7 +106,7 @@ index c075de8e0c..bd138e48a1 100644
    "                                  message asked you to (its request id starts ia_).",
    "  plannotator inbox call          Run one Inbox action from a script: JSON in, one JSON",
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 9f5d2c309f..a8f7a1ea5d 100644
+index 3acaccf026..af78b78e37 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -195,6 +195,12 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
@@ -120,8 +120,8 @@ index 9f5d2c309f..a8f7a1ea5d 100644
 +    ],
 +  },
    add_rule: {
-     args: ["rule", "reply_to", "replaces"],
-     lines: [`${INBOX_ADD_RULE_DESCRIPTION} \`rule\`: one line, in your words. \`reply_to\`: the person's message it came from. \`replaces\`: the exact line it changes or, with an empty \`rule\`, removes.`],
+     args: ["rule", "for", "reply_to", "replaces"],
+     lines: [`${INBOX_ADD_RULE_DESCRIPTION} \`rule\`: one line, in your words. \`reply_to\`: the person's message it came from. \`replaces\`: the exact line it changes or, with an empty \`rule\`, removes. \`for\`: only if you are a coordinator now, \`"everyone"\` or \`"coordinators"\`; leave it out otherwise.`],
 @@ -640,6 +646,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
      "```text",
      `${self} inbox projects [--json]`,
@@ -463,7 +463,7 @@ index 6045d0ca88..81bbfa786d 100644
      expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
      expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 7c7233bf3a..ad8ac902b1 100644
+index fd607a4a7d..b32807ea0f 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -146,6 +146,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
@@ -475,7 +475,7 @@ index 7c7233bf3a..ad8ac902b1 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 23e71aaa34..0daf113bc3 100644
+index a61cc1b799..3f0558ce99 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -354,6 +354,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -500,7 +500,7 @@ index ae9e729077..d2b3cd2efb 100644
  /** The `routine` ops that only read; every other op (create, update, on, off, run, delete, or one the Inbox refuses) writes. */
  const ROUTINE_READ_OPS: readonly unknown[] = ["list", "get"];
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index d22b0ae975..19e13002ec 100644
+index 4e298dcc79..fc30df5a87 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -310,6 +310,19 @@ export interface InboxProject {
@@ -845,7 +845,7 @@ index 9ee68b8623..a03bda488e 100644
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 6ca030ea35..7ca8c7b2e2 100644
+index 7fc6adbead..f37aa91482 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14069,6 +14069,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
@@ -1447,7 +1447,7 @@ index ef273f0bc3..e2f269cd18 100644
 +  }, 60_000);
 +});
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
-index 7e2533348f..b4c4d8c052 100644
+index 6936c4c106..8ccdd6cab5 100644
 --- a/packages/server/inbox-machines.ts
 +++ b/packages/server/inbox-machines.ts
 @@ -28,7 +28,7 @@
@@ -1474,7 +1474,7 @@ index 7e2533348f..b4c4d8c052 100644
  /** What a held write says, by its machine's state: the same words as the window's `heldWords` (packages/inbox/api.ts). A revoked machine is forgotten as it is revoked, so it never holds one here. */
  export function machineHeldWords(name: string, state: string | null): string {
    return state !== null && state !== "online" && state !== "connecting" ? `Waiting for ${name}: this applies when ${name} is back.` : `Sending to ${name}: this applies once ${name} confirms.`;
-@@ -1588,6 +1596,24 @@ export function createInboxMachines(context: InboxMachinesContext) {
+@@ -1590,6 +1598,24 @@ export function createInboxMachines(context: InboxMachinesContext) {
      return { machine, name, thread_name: held ? null : text(body.thread_name), subject: held ? null : text(body.subject), changed: held ? false : body.changed !== false, held };
    };
  
@@ -1499,7 +1499,7 @@ index 7e2533348f..b4c4d8c052 100644
    // ── A linked machine's accounts (Settings → Accounts, the Usage peek) ──
  
    /**
-@@ -2247,6 +2273,7 @@ export function createInboxMachines(context: InboxMachinesContext) {
+@@ -2249,6 +2275,7 @@ export function createInboxMachines(context: InboxMachinesContext) {
      farCard,
      snoozeThread,
      renameThread,
@@ -1734,7 +1734,7 @@ index 80072b352d..6a0fd69540 100644
 -export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 +export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "move_thread", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index 723450ef1d..92bf9bf8f4 100644
+index a23a6d89cb..5890517d6f 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -76,6 +76,7 @@ import type { InboxSearchIndex } from "@plannotator/shared/inbox/search";
@@ -1964,7 +1964,7 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 25745bce0b..ea80a0ca8f 100644
+index 5c713b6c2b..c627fb2443 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -2452,6 +2452,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
@@ -1975,7 +1975,7 @@ index 25745bce0b..ea80a0ca8f 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -11147,6 +11148,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -11221,6 +11222,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renamed);
        }
  
@@ -1999,7 +1999,7 @@ index 25745bce0b..ea80a0ca8f 100644
        // linked machine's window sends its look at this Inbox's threads here (rule 8's `set`), a phone through the door.
        if (path === "/api/inbox/grid/seen") {
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 99d961345f..8c321a664c 100644
+index 74c6313b3c..5a26a1efba 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
 @@ -67,6 +67,7 @@ export const INBOX_TOOL_ACTIONS = [
@@ -2754,7 +2754,7 @@ index 0000000000..8cb72e5b3d
 +  });
 +});
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 3062d7f878..8184fb3008 100644
+index 0340d7ae4f..f38199d6f7 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -262,7 +262,7 @@ import {
@@ -2766,7 +2766,7 @@ index 3062d7f878..8184fb3008 100644
  import {
    inboxHashtags,
    inboxInitiativeBareName,
-@@ -1235,6 +1235,12 @@ export class InboxStore {
+@@ -1237,6 +1237,12 @@ export class InboxStore {
    private readonly replyDraftListeners = new Set<(threadId: string) => void>();
    /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
    private reloads = 0;
@@ -2779,7 +2779,7 @@ index 3062d7f878..8184fb3008 100644
    /**
     * Counts every change to what the list rows read (`listRow`): a line affecting multiple rows, a question or annotation put
     * back, a reply draft saved or dropped, a re-read, the live sessions handed in. `listRows()` keeps its last
-@@ -1305,7 +1311,59 @@ export class InboxStore {
+@@ -1307,7 +1313,59 @@ export class InboxStore {
      } catch {
        // Best effort (Windows, a filesystem without modes).
      }
@@ -2839,7 +2839,7 @@ index 3062d7f878..8184fb3008 100644
      this.seq = Math.max(this.seq, contents.seqFloor);
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
-@@ -5524,12 +5582,88 @@ export class InboxStore {
+@@ -5528,12 +5586,88 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2929,7 +2929,7 @@ index 3062d7f878..8184fb3008 100644
    private applyAndTell(line: InboxLine): void {
      this.apply(line);
      for (const listener of this.listeners) {
-@@ -8586,6 +8720,8 @@ export class InboxStore {
+@@ -8590,6 +8724,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2938,7 +2938,7 @@ index 3062d7f878..8184fb3008 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -8643,6 +8779,9 @@ export class InboxStore {
+@@ -8647,6 +8783,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2948,7 +2948,7 @@ index 3062d7f878..8184fb3008 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -8652,6 +8791,56 @@ export class InboxStore {
+@@ -8656,6 +8795,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -3005,7 +3005,7 @@ index 3062d7f878..8184fb3008 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -8732,56 +8921,7 @@ export class InboxStore {
+@@ -8736,56 +8925,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
@@ -3064,10 +3064,10 @@ index 3062d7f878..8184fb3008 100644
      const used = pendingInboxUploadBlobs(this.dir);
      const attachmentIds = new Set<string>();
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index a8fdcb984d..dff1a6644b 100644
+index 39f3b838f9..eb346b8103 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -210,6 +210,7 @@ packages/inbox/components/questionCardLabels.test.tsx
+@@ -211,6 +211,7 @@ packages/inbox/components/questionCardLabels.test.tsx
  packages/inbox/components/FieldVoiceShows.test.tsx
  packages/inbox/threadHeader.test.tsx
  packages/inbox/threadRename.test.tsx
@@ -3268,14 +3268,14 @@ index 0000000000..4ea6838486
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4a56c81804..1488cce7f0 100644
+index acb71b10b8..2add825c18 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -332,6 +332,7 @@
+@@ -350,6 +350,7 @@
    "inbox-thread-foot.spec.ts": 16,
-   "inbox-thread-header.spec.ts": 26,
-   "inbox-thread-links.spec.ts": 82,
+   "inbox-thread-header.spec.ts": 29,
+   "inbox-thread-links.spec.ts": 89,
 +  "inbox-thread-move.spec.ts": 2,
-   "inbox-thread-panel.spec.ts": 26,
+   "inbox-thread-panel.spec.ts": 28,
    "inbox-thread-parity.spec.ts": 1,
-   "inbox-thread-pull-review-line.spec.ts": 4,
+   "inbox-thread-picker-machines.spec.ts": 8,
