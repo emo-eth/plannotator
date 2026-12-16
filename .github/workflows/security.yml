@@ -33,7 +33,7 @@ env:
   GITLEAKS_VERSION: 8.30.0
   GITLEAKS_LINUX_X64_SHA256: 79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
   SEMGREP_VERSION: 1.172.0
-  SEMGREP_IMAGE: semgrep/semgrep:1.172.0-nonroot@sha256:d1012a3bf2acf47721216fbf7ff12d4c2971cc7f9c7b77cf6c6e9dcf006bd487
+  SEMGREP_IMAGE: mirror.gcr.io/semgrep/semgrep:1.172.0-nonroot@sha256:d1012a3bf2acf47721216fbf7ff12d4c2971cc7f9c7b77cf6c6e9dcf006bd487
   TRIVY_VERSION: 0.73.0
   TRIVY_LINUX_X64_SHA256: 2edd39da482bb4e9831962487b68f68e3928ec3137794757f54d00383d79547b
   # v2.2.0 content; the digest-only runtime reference never follows a moving tag.
