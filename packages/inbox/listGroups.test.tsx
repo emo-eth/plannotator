@@ -87,7 +87,7 @@ function row(id: string, section: InboxSectionId, extra: Partial<InboxListRow> =
 
 // This Inbox's own groups: Needs you stands for the Stopped, Holding and Waiting sections (held.ts `listGroups`); Tagged you
 // comes only from a Spaces server (listTaggedSection.test.tsx); Landed only in a curated super thread; Done is a folded band.
-const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'done' | 'landed' | 'stopped' | 'holding' | 'waiting'>, string> = {
+const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'shipping' | 'done' | 'landed' | 'stopped' | 'holding' | 'waiting'>, string> = {
   needs: 'Needs you',
   new: 'New since you looked',
   sent: 'Sent',

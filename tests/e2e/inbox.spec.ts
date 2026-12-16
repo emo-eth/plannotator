@@ -324,7 +324,9 @@ test('agents write three threads in two projects; the rows land in the six secti
   await expect(stoppedRow).toHaveAttribute('data-section', 'stopped');
   await expect(holdingRow).toHaveAttribute('data-section', 'holding');
   await expect(namedRow).toHaveAttribute('data-section', 'waiting');
+  // Three waiting threads, even though one of them has two questions.
   await expect(side(page).getByRole('button', { name: /^Inbox/ })).toContainText('3');
+  await expect(page.locator('[data-decide-nav], [data-decide-head], [data-decision-pill]')).toHaveCount(0);
   await expect(side(page).getByRole('button', { name: /^billing-svc(?: \d+)?$/ })).toContainText('2');
   await expect(side(page).getByRole('button', { name: /^docs-site(?: \d+)?$/ })).toContainText('1');
   await shot('1.1-list');
@@ -829,7 +831,7 @@ test("one project's list: three overlapping tiles, logos whole, with or without 
       const waiting = rows.find((r) => r.id === plain.thread_id)!;
       expect(waiting.pillShown, `${label} at ${width}: the pill at ${waiting.wordsWidth}px`).toBe(waiting.wordsWidth > 72);
       expect(waiting.clock, `${label} at ${width}: the clock`).toBe(true);
-      expect(waiting.pillSpoken, `${label} at ${width}: the spoken words`).toMatch(/^Undelivered 1[345] min$/);
+      expect(waiting.pillSpoken, `${label} at ${width}: the spoken words`).toMatch(/^Waiting 1[345] minutes$/);
     }
   };
   await narrowRows('no pin');
