@@ -1,6 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { inboxLaunchTokenOk, type InboxLaunchChoice, type InboxLaunchChoices } from "@plannotator/core/inbox-launch-choice";
+import { inboxLaunchTokenOk, launchChoicesReadable, type InboxLaunchChoice, type InboxLaunchChoices } from "@plannotator/core/inbox-launch-choice";
+import type { LaunchHost } from "./inbox-launch-host";
+import { saveConfigIf } from "@plannotator/shared/config";
+import { InboxError } from "@plannotator/shared/inbox/schema";
 
 const lastChoiceFile = (dataDir: string) => join(dataDir, "inbox", "launch", "last-choice.json");
 
@@ -12,6 +15,39 @@ function cleanChoice(value: unknown): InboxLaunchChoice {
     ...(inboxLaunchTokenOk(raw.effort) ? { effort: raw.effort } : {}),
     ...(inboxLaunchTokenOk(raw.primary_agent) ? { primary_agent: raw.primary_agent } : {}),
   };
+}
+
+type LaunchDefaults = NonNullable<InboxLaunchChoices["inbox_default"]>;
+export type AgentLaunchDefaults = Record<string, LaunchDefaults>;
+
+/** As with last-choice.json, a hand edit must never put unchecked text on argv. */
+export function launchDefaultsOf(raw: unknown, hosts: readonly LaunchHost[]): AgentLaunchDefaults {
+  const defaults: AgentLaunchDefaults = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return defaults;
+  for (const host of hosts) {
+    if (!host.choices || !Object.hasOwn(raw, host.agent)) continue;
+    const choice = cleanChoice((raw as Record<string, unknown>)[host.agent]);
+    delete choice.primary_agent;
+    if (choice.model || choice.effort) defaults[host.agent] = choice;
+  }
+  return defaults;
+}
+
+/** Replace just this agent under the config lock, including when two windows save different agents. */
+export function saveLaunchDefaults(agent: string, raw: unknown): void {
+  if (raw !== null && (typeof raw !== "object" || Array.isArray(raw) || Object.entries(raw).some(([key, value]) =>
+    (key !== "model" && key !== "effort") || !inboxLaunchTokenOk(value)))) {
+    throw new InboxError("validation_error", "defaults: a model and/or effort name, or null to reset.", { field: "defaults" });
+  }
+  const choice = cleanChoice(raw);
+  const saved = saveConfigIf((current) => {
+    const was = current.inboxLaunch?.defaults;
+    const defaults = was && typeof was === "object" && !Array.isArray(was) ? { ...was } : {};
+    if (choice.model || choice.effort) defaults[agent] = choice;
+    else delete defaults[agent];
+    return { inboxLaunch: { defaults: Object.keys(defaults).length ? defaults : undefined } };
+  });
+  if (saved !== "saved") throw new InboxError("config_not_saved", "config.json could not be saved; nothing changed.");
 }
 
 function readAll(dataDir: string): Record<string, InboxLaunchChoice> {
@@ -39,6 +75,22 @@ export function writeLastLaunchChoice(dataDir: string, agent: string, choice: In
 }
 
 export type LaunchChoiceLists = Omit<InboxLaunchChoices, "last">;
+
+/** A remembered pick must not turn an Inbox default into an explicit override on the next Send. */
+export function offeredLaunchChoices(dataDir: string, agent: string, lists: LaunchChoiceLists | null, defaults: LaunchDefaults | undefined, folder: string | null): InboxLaunchChoices | undefined {
+  if (!lists && !defaults) return undefined;
+  const choices: InboxLaunchChoices = lists ? { ...lists } : { models: [], efforts: [], effort_word: "Effort" };
+  if (defaults) choices.inbox_default = defaults;
+  if (defaults?.model) choices.default_model = defaults.model;
+  else if (lists?.default_model && folder) choices.default_for = folder;
+  if (launchChoicesReadable(lists)) {
+    const last = readLastLaunchChoice(dataDir, agent);
+    if (defaults?.model) delete last.model;
+    if (defaults?.model || defaults?.effort) delete last.effort;
+    if (last.model || last.effort || last.primary_agent) choices.last = last;
+  }
+  return choices;
+}
 
 /** The lists are a nicety: an offer or a Send never waits on them longer than this. */
 export const LAUNCH_CHOICES_WAIT_MS = 250;

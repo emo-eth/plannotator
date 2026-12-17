@@ -18,6 +18,7 @@ import { installFakeOmp } from "../../tests/helpers/fake-omp";
 import { installFakePi } from "../../tests/helpers/fake-pi";
 import { stubBridge } from "../../tests/helpers/stub-bridge";
 import { createInboxLaunch } from "./inbox-launch";
+import { readLastLaunchChoice, writeLastLaunchChoice } from "./inbox-launch-choice";
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -35,7 +36,7 @@ async function until<T>(what: string, check: () => T | null | undefined | false 
 }
 
 /** `full`: Settings → Agents' "Start new sessions with full permissions" as the person set it (absent: never set). */
-function setup(options: { full?: boolean } = {}) {
+function setup(options: { full?: boolean; defaults?: Record<string, { model?: string; effort?: string }> } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-launch-omp-engine-")));
   cleanup.push(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, "home");
@@ -43,7 +44,7 @@ function setup(options: { full?: boolean } = {}) {
   const dataDir = join(root, "data");
   const folder = join(root, "harbor");
   for (const dir of [home, bin, dataDir, folder]) mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true, ...(options.full !== undefined ? { fullPermissions: options.full } : {}) } }));
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true, ...(options.full !== undefined ? { fullPermissions: options.full } : {}), ...(options.defaults ? { defaults: options.defaults } : {}) } }));
   // The engine reads launch's switch from this data dir's config.json.
   const before = process.env.PLANNOTATOR_DATA_DIR;
   process.env.PLANNOTATOR_DATA_DIR = dataDir;
@@ -159,6 +160,42 @@ describe("Oh My Pi through the launch engine, against the fake omp", () => {
     // Thinking left unset: Oh My Pi's own default, no `--thinking`.
     const modelOnly = await send({ model: "openrouter/meta/llama-4" }, 2);
     expect(modelOnly.start.argv).toEqual(["--mode", "rpc", "--allow-home", "--model", "openrouter/meta/llama-4", "--config", ompConfigOf(store, modelOnly.root)]);
+  });
+
+  test("Oh My Pi uses the Inbox model and thinking on argv, not a remembered override or Pi's settings", async () => {
+    const { store, project, dataDir, fake, launch } = setup({ defaults: { "oh-my-pi": { model: "openai-codex/gpt-5.5", effort: "high" } } });
+    fake.configure({ hold: true });
+    // An earlier explicit pick stays in last-choice.json but is not offered as the preselected pick over the Inbox default.
+    writeLastLaunchChoice(dataDir, "oh-my-pi", { model: "openrouter/meta/llama-4", effort: "off" });
+    const agents = await until("the lists", async () => {
+      const found = (await launch.composeBlock())!.agents;
+      return found.find((a) => a.agent === "oh-my-pi")?.choices?.models.length ? found : null;
+    });
+    const row = (agent: string) => agents.find((a) => a.agent === agent)!.choices;
+    expect(row("oh-my-pi")).toMatchObject({ default_model: "openai-codex/gpt-5.5", inbox_default: { model: "openai-codex/gpt-5.5", effort: "high" } });
+    expect(row("oh-my-pi")!.last).toBeUndefined();
+    expect(row("pi")?.inbox_default).toBeUndefined();
+
+    const gpt = "openai-codex/gpt-5.5";
+    const llama = "openrouter/meta/llama-4";
+    for (const [pick, expected] of [
+      [{}, ["--model", gpt, "--thinking", "high"]],
+      [{ model: llama }, ["--model", llama]], // No thinking levels: the configured high must not leak through.
+      [{ effort: "low" }, ["--model", gpt, "--thinking", "low"]],
+      [{ model: gpt, effort: "off" }, ["--model", gpt, "--thinking", "off"]],
+    ] as const) {
+      const target = launch.target({ launch: { agent: "oh-my-pi", project_id: project.id, ...pick } })!;
+      const prepared = await launch.prepare(target, { name: "Tidy", body: "Tidy the readme.", resolveProject: async () => project });
+      const root = store.startPersonThread({ project_id: project.id, body: "Tidy the readme.", to: prepared.to, idempotency_key: prepared.launch.id, launch: prepared.launch }).message;
+      launch.begin(root);
+      await until("the session", () => store.message(root.id)!.launch!.session_ref);
+      expect(fake.starts().at(-1)!.argv).toEqual(["--mode", "rpc", "--allow-home", ...expected, "--config", ompConfigOf(store, root)]);
+      expect(readLastLaunchChoice(dataDir, "oh-my-pi")).toEqual(pick);
+    }
+
+    // Pi has no Inbox default: no model of ours on its start.
+    const pi = await launch.prepare(launch.target({ launch: { agent: "pi", project_id: project.id } })!, { name: "Tidy pi", body: "Hi", resolveProject: async () => project });
+    expect(pi.launch.model).toBeUndefined();
   });
 
   test("an ended-looking Oh My Pi still owns its session; only Stop permits one restart with the chosen model", async () => {

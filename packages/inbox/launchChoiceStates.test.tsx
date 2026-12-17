@@ -182,3 +182,55 @@ test.skipIf(!hasDom)('the notice is a menu item named by its line, and the Defau
   expect(said.at(-1)).toBe('Model, variant and agent');
   expect(t.menu()!.querySelector('[data-compose-choice-value="default"]')!.hasAttribute('aria-describedby')).toBe(false);
 });
+
+const pair: InboxLaunchChoices = {
+  models: ['cliproxyapi/claude-opus-5-5', 'anthropic/claude-opus-5-5'],
+  efforts: ['low', 'high'],
+  effort_word: 'Thinking',
+  model_efforts: { 'cliproxyapi/claude-opus-5-5': ['low', 'high'], 'anthropic/claude-opus-5-5': ['low'] },
+};
+const modelRows = (t: ReturnType<typeof mount>) => [...t.menu()!.querySelectorAll<HTMLElement>('[data-compose-choice-menu="model"] [data-compose-choice-value]')].map((row) => row.textContent);
+
+test.skipIf(!hasDom)("the Inbox's default is named whole on the button and Default row, wins over the folder's and stays through a folder switch; a short list tells same-named models apart; Default sends nothing", () => {
+  const t = mount({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } });
+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
+  expect(sent).toEqual({});
+  t.open();
+  expect(modelRows(t)).toEqual(['Default (cliproxyapi/claude-opus-5-5)', 'claude-opus-5-5cliproxyapi', 'claude-opus-5-5anthropic']);
+  expect(t.menu()!.querySelector('[data-compose-choice-menu="effort"] [data-compose-choice-value="default"]')!.textContent).toBe('Default (high)');
+  // To names another folder: its OpenCode default is not read yet, the Inbox's is the owner's and stays.
+  t.rerender({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } }, 'prj_billing');
+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
+  // An explicit pick wins, and an explicit one leaves Default sending nothing again.
+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-menu="model"] [data-compose-choice-value="default"]')!.click());
+  expect(sent).toEqual({});
+});
+
+test.skipIf(!hasDom)("an Inbox default of only an effort keeps the folder's own default model in the name, and leaves the effort off another model that can't take it", () => {
+  const choices: InboxLaunchChoices = { ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { effort: 'high' } };
+  const t = mount(choices);
+  expect(t.button()!.dataset.composeChoice).toBe('Default (big-pickle) · high');
+  expect(sent).toEqual({});
+  t.rerender(choices, 'prj_billing');
+  expect(t.button()!.dataset.composeChoice).toBe('Default model · high');
+  t.open();
+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
+});
+
+test.skipIf(!hasDom)("a remembered pick and an explicit effort win over the Inbox's default; its model is named while OpenCode's list is being read", () => {
+  const inbox = { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' };
+  const t = mount({ ...pair, inbox_default: inbox, last: { model: 'anthropic/claude-opus-5-5', effort: 'low' } });
+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5 · low');
+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5', effort: 'low' });
+  t.rerender({ ...pair, inbox_default: inbox, last: { effort: 'low' } });
+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · low');
+  expect(sent).toEqual({ effort: 'low' });
+  t.rerender({ ...reading, inbox_default: inbox });
+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5)');
+  expect(sent).toEqual({});
+});

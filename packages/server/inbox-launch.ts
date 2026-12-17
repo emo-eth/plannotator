@@ -55,7 +55,7 @@
  *   POST /api/inbox/launch/:id/delete    stop, remove, and the launch folder; the thread stays
  *   POST /api/inbox/launch/:id/retry     Try again after a failed start, restart or connection
  *   POST /api/inbox/launch/:id/trust     Trust folder: the host saves the trust, then Try again (owner only, tailnet too)
- *   POST /api/inbox/launch/settings      `{ full_permissions }`, `{ scratch_dir }` or `{ start_in }` (Settings → Agents)
+ *   POST /api/inbox/launch/settings      `{ agent, defaults }`, `{ full_permissions }`, `{ scratch_dir }` or `{ start_in }` (Settings → Agents)
  *   POST /api/inbox/launch/choose-folder macOS's folder dialog on this computer ("Choose in Finder…"; its own window only)
  *   GET  /api/inbox/launch/settings      the switch as it stands (never set: what the login shell says)
  *
@@ -89,7 +89,7 @@ import { COORDINATOR_CAPS } from "@plannotator/shared/inbox/coordinator-fields";
 import { parseInboxGitUrl } from "@plannotator/core/inbox-git-url";
 import { inboxLaunchNotReadyWords } from "@plannotator/core/inbox-launch-ready";
 import { inboxLaunchTokenOk, launchEffortsFor, LaunchChoiceError, launchChoicesReadable, parseLaunchChoice, type InboxLaunchChoice } from "@plannotator/core/inbox-launch-choice";
-import { readLastLaunchChoice, withinLaunchWait, writeLastLaunchChoice } from "./inbox-launch-choice";
+import { launchDefaultsOf, offeredLaunchChoices, saveLaunchDefaults, withinLaunchWait, writeLastLaunchChoice, type AgentLaunchDefaults } from "./inbox-launch-choice";
 import { claudeSettingsFilePath, readClaudeSettingsFile } from "./inbox-launch-claude-settings-file";
 import { accessSync, appendFileSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -102,7 +102,7 @@ import { INBOX_T3_DRIVERS } from "@plannotator/core/inbox-launch-choice";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
 import { derivePersonThreadSubject } from "@plannotator/core/inbox-questions";
 import { INBOX_SCRATCH_PICK, inboxScratchCandidate, inboxScratchSlug } from "@plannotator/core/inbox-scratch";
-import { loadConfig, resolveInboxLaunch, saveConfig } from "@plannotator/shared/config";
+import { loadConfig, resolveInboxLaunch, saveConfig, type ResolvedInboxLaunch } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
@@ -514,7 +514,7 @@ export function createInboxLaunch(options: {
   const bootAt = now();
   const log = options.log ?? (() => {});
   // config.json, parsed again only when the file changed: the list, the sweep and every route ask, flag off included.
-  let configCache: { key: string; value: ReturnType<typeof resolveInboxLaunch> } | null = null;
+  let configCache: { key: string; value: ResolvedInboxLaunch & { defaults: AgentLaunchDefaults } } | null = null;
   const config = () => {
     let key = "absent";
     try {
@@ -523,7 +523,11 @@ export function createInboxLaunch(options: {
     } catch {
       // No config.json: the defaults.
     }
-    if (configCache?.key !== key) configCache = { key, value: resolveInboxLaunch(loadConfig(), options.platform) };
+    if (configCache?.key !== key) {
+      const raw = loadConfig();
+      const defaults = launchDefaultsOf(raw.inboxLaunch?.defaults, hostList);
+      configCache = { key, value: { ...resolveInboxLaunch(raw, options.platform), defaults } };
+    }
     return configCache.value;
   };
   /** "Start new agents in" as it counts now: boat only while its switch is on. */
@@ -2588,6 +2592,7 @@ ${result.text}`);
       ? {
           enabled: true,
           ...claude.settingsState(),
+          defaults: config().defaults,
           // Settings → Agents' "Scratch folders": where new ones go.
           scratch_dir: scratchRoot(),
           scratch_dir_shown: options.displayFolder(scratchRoot()),
@@ -2862,6 +2867,12 @@ ${result.text}`);
         return json({ launch: settingsState() });
       }
       if (!enabled()) return json({ error: "Launch is off.", code: "launch_off" }, 404);
+      if ("defaults" in body) {
+        const host = typeof body.agent === "string" && Object.hasOwn(hosts, body.agent) ? hosts[body.agent] : null;
+        if (!host?.choices) throw new InboxError("validation_error", "Pick an agent that accepts model choices.", { field: "agent" });
+        saveLaunchDefaults(host.agent, body.defaults);
+        return json({ launch: settingsState() });
+      }
       if ("scratch_dir" in body) {
         // Settings → Agents' "Scratch folders": a full path (`~/` is the person's home); empty or null is the default.
         const raw = body.scratch_dir;
@@ -3545,16 +3556,20 @@ ${result.text}`);
       // Lists not read yet (a slow CLI) check the tokens only: a slow CLI never refuses the start.
       const lists = host.choices ? launchChoicesReadable(await withinLaunchWait(host.choices())) : null;
       if (target.choice && !host.choices) throw new InboxError("validation_error", `${host.name} takes no model or effort from the Inbox. Nothing was sent.`, { field: "to.launch.model" });
-      if (target.choice?.effort && lists && !lists.efforts.includes(target.choice.effort)) {
-        const message =
-          lists.efforts.length === 0
-            ? `${host.name} has no ${lists.effort_word.toLowerCase()} level to set from the Inbox. Nothing was sent.`
-            : `${host.name} takes ${lists.effort_word.toLowerCase()} ${lists.efforts.join(", ")}. Nothing was sent.`;
-        throw new InboxError("validation_error", message, { field: "to.launch.effort" });
-      }
-      const modelEfforts = target.choice?.model ? lists?.model_efforts?.[target.choice.model] : undefined;
-      if (target.choice?.effort && modelEfforts && !modelEfforts.includes(target.choice.effort)) {
-        throw new InboxError("validation_error", `${target.choice.model} takes ${lists!.effort_word.toLowerCase()} ${modelEfforts.join(", ")}. Nothing was sent.`, { field: "to.launch.effort" });
+      // A saved session resumes as itself. New starts resolve on the owning machine, never on the sender.
+      const defaults = "resume" in target && target.resume ? undefined : config().defaults[host.agent];
+      const model = target.choice?.model ?? defaults?.model;
+      const levels = lists && launchEffortsFor(lists, model);
+      let effort = target.choice?.effort ?? defaults?.effort;
+      if (effort && lists && levels && !levels.includes(effort)) {
+        // A model override may not take the configured effort. Never reject that start for an implicit level.
+        if (target.choice?.effort) {
+          const who = levels === lists.efforts ? host.name : model;
+          const word = lists.effort_word.toLowerCase();
+          const message = levels.length ? `${who} takes ${word} ${levels.join(", ")}.` : `${who} has no ${word} level to set from the Inbox.`;
+          throw new InboxError("validation_error", `${message} Nothing was sent.`, { field: "to.launch.effort" });
+        }
+        effort = undefined;
       }
       // OpenCode's own agent (build, plan, …): one it lists, and only for an agent CLI that lists them.
       const primaryAgent = target.choice?.primary_agent;
@@ -3562,8 +3577,6 @@ ${result.text}`);
       if (primaryAgent && lists?.primary_agents && !lists.primary_agents.includes(primaryAgent)) {
         throw new InboxError("validation_error", `${host.name} has no agent ${primaryAgent}: ${lists.primary_agents.join(", ") || "none listed"}. Nothing was sent.`, { field: "to.launch.primary_agent" });
       }
-      const model = target.choice?.model;
-      const effort = target.choice?.effort;
       const id = inboxId("lch");
       // How it starts, fixed for this launch (the host's `startOf`: for Claude Code the switch, the person's own
       // setup with this folder's settings, and the last finished shell read, however old; the start reads the
@@ -3820,18 +3833,20 @@ ${result.text}`);
       // boat linked here: Claude Code and Codex start on its machines also when they aren't installed or signed in here.
       const boatHere = !!options.boat && options.boatLinked?.() === true;
       const boatOnly = (host: AgentHost, i: number) => boatHere && !answers[i]!.ok && startInTakes("boat", host);
+      const defaults = config().defaults;
       const offered = await Promise.all(
         named.map(async (host, i) => {
           const ok = answers[i]!;
           // Only on boat: offered with nothing of this computer's (no lists, no trust: it starts in its machine's copy).
-          if (boatOnly(host, i)) return [{ agent: host.agent, name: host.name, scratch_trusted: true }];
+          const configured = defaults[host.agent];
+          if (boatOnly(host, i)) return [{ agent: host.agent, name: host.name, scratch_trusted: true, choices: offeredLaunchChoices(options.dataDir, host.agent, null, configured, null) }];
           // `scratch_trusted`: whether it starts in the scratch root without a trust prompt (the trust-once row).
           if (!ok.ok) return [];
           // Its default model is named for the folder picked in To, for the owner's own window only (`owner.pick`, as
           // Trust and start's facts): a project here (in home, there, not on a network drive, whose config files are
           // read as data) or the scratch pick (the home folder: the scratch folder is not made yet). Any other folder,
           // another site's page, the device door, or none picked: no default, so no name that may be wrong.
-          const namedHere = owner?.pick?.agent === host.agent ? owner.pick.project : null;
+          const namedHere = !configured?.model && owner?.pick?.agent === host.agent ? owner.pick.project : null;
           const namedProject =
             namedHere && namedHere !== INBOX_SCRATCH_PICK
               ? projects.find((p) => p.id === namedHere && p.exists && !p.slow && !onNetworkDrive(p.root, mounted) && !outsideHome(options.homeDir, p.root))
@@ -3840,10 +3855,7 @@ ${result.text}`);
           // A list still being read past the wait, or one that could not be read: compose has Default and says so
           // (OpenCode), with no last pick (Default stays picked).
           const lists = host.choices ? await withinLaunchWait(host.choices(defaultIn === undefined ? {} : { defaultIn }), undefined, host.choicesWhileReading ?? null) : null;
-          const last = launchChoicesReadable(lists) ? readLastLaunchChoice(options.dataDir, host.agent) : null;
-          const choices = lists
-            ? { ...lists, ...(lists.default_model && namedHere ? { default_for: namedHere } : {}), ...(last && (last.model || last.effort || last.primary_agent) ? { last } : {}) }
-            : null;
+          const choices = offeredLaunchChoices(options.dataDir, host.agent, lists, configured, namedHere);
           return [{ agent: host.agent, name: host.name, scratch_trusted: host.trusts(root), ...(owner ? { untrusted: untrustedOf(host, owner.pick) } : {}), ...(choices ? { choices } : {}), ...(host.adopts && adoptable ? { adopts: true as const } : {}) }];
         }),
       );
