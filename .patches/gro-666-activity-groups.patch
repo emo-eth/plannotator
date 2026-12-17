@@ -48,10 +48,10 @@ index 42cf6b7729..0fe97c6419 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index baf25f702f..b73013648b 100644
+index beb4987bf2..b67df95d47 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3224,12 +3224,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3229,12 +3229,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -68,7 +68,7 @@ index baf25f702f..b73013648b 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index e73dd69535..f601835327 100644
+index 48bc5a714b..f83ec706b2 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -2323,7 +2323,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index a8c20c67f4..75d160609d 100644
+index bc7cfd76a6..056e8b6540 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its

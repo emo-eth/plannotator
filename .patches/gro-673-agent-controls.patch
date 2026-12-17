@@ -1,8 +1,8 @@
 diff --git a/apps/hook/server/inbox-cli/window-writes.test.ts b/apps/hook/server/inbox-cli/window-writes.test.ts
-index 6f41b4d651..191fd17dae 100644
+index 181840d16e..18b11a5ef7 100644
 --- a/apps/hook/server/inbox-cli/window-writes.test.ts
 +++ b/apps/hook/server/inbox-cli/window-writes.test.ts
-@@ -81,6 +81,9 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
+@@ -87,6 +87,9 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
    "POST launch/:id/trust": "person",
    // Opens Terminal on that computer at the person's press.
    "POST launch/:id/open": "person",
@@ -13,7 +13,7 @@ index 6f41b4d651..191fd17dae 100644
    "POST threads/:id/ask": "not yet",
    "POST threads/:id/ask/seen": "n/a",
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index 2d22268219..a00d88b5fc 100644
+index 50f49ed4fc..a1da89b061 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -66,6 +66,14 @@ Approval "inbox-launched-agent-note" (the words are the owner's, byte for byte).
@@ -50,10 +50,10 @@ index 2d22268219..a00d88b5fc 100644
  - **The stopped line** (the host's `stoppedNote`, per launch; the person's own Stop keeps "You stopped Pi at …"):
    - after an Inbox restart: "Pi stopped. A Pi session runs only while the Inbox runs. Your reply continues it.";
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 040ad138fa..0f5e75ecdf 100644
+index 2f9655c210..f6ed1f219c 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
-@@ -391,7 +391,10 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+@@ -393,7 +393,10 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
  | `/api/inbox/messages` | POST | New coordinator accepts an extra `coordinator: { welcome?: { workers?, cloud?, instructions? }, looks_after?, linked? }` from this window only, and then an empty `body` too (it starts with no goal). It returns `coordinator` or, if promotion failed after sending, `coordinator_error` with the ordinary thread. See `inbox-coordinator.md` for first-wake ordering. Compose: `{ serverSession?, to: { host?, session }, body, idempotency_key, uploads?: [upl_id], draft_id?, thread_name?, thread_name_auto?, thread_name_numbered?, board_request?, decision_ask?, rows_ask? }` starts a thread the person writes (`rows_ask: true`: asked from Settings → Rows' ask box, the agent also receives core `INBOX_ROWS_ASK_BLOCK`; `decision_ask: true`: asked from Settings → Activity (Decision data, under the chart), see `inbox-window.md`; `board_request: true`: compose's Board chip, kept on the root only while the Board is on; the agent receives `inboxBoardRequestBlock` after the words, which stay as typed) (`thread_name`: the chip, checked by the thread-name rules, `422` otherwise; with `thread_name_auto: true` it is compose's suggestion, dropped instead of refused, and the agent may rename it; New review adds `thread_name_numbered: true`, so a taken suggestion becomes "<name> (2)", "(3)"… instead of being dropped), addressed to that live session (any project): `{ thread_id, message, project, replayed }`. `409 session_not_live` (nothing written), a replayed key answers the thread it wrote, `idempotency_key_reused` for another body; the uploads become attachments and `draft_id` is deleted. Words or files: an empty `body` with at least one upload starts the thread (the agent gets only the `Attached:` lines); a blank body with no uploads is `422` and writes nothing. Also on the phone door (contract 7.40) |
  | `/api/inbox/messages` (with `by`) | POST | Another agent's start or new thread by command (`plannotator inbox agents start|message`): New message's Send with only `to` (`launch: { agent, project_id, model?, effort?, start_in? }` or `{ host, session }`), `body`, `thread_name` and `idempotency_key` kept (no trust press, swarm tags, `/ship` or coordinator setup), the root marked `coordinator_note { kind: "start" | "send", agent: true }` with the caller's session and known host, named by that host's kind or "An agent" (`inbox-command-by.ts`). Its key, session and own-session rules are the `tell` route's. Permission mode is the person's setting (Full permissions when they turned it on). A linked computer's door takes it with `by` (forward `COMMAND_NOW`, now or `machine_offline`). |
  | `/api/inbox/messages` (`to.launch`) | POST | Launch (only while `inboxLaunch.enabled`, on unless false; `inbox-launch.md`): `to: { launch: { agent: "claude-code", project_id } }` (or `folder: "~/…"` or a full path, any folder but a system or hidden one that becomes a project, by `/api/inbox/launch/folders`'s rules, never home, a folder above it, `/` or a drives folder; outside home read off the process first, `422 folder_unavailable` "<drive> isn't responding." when its drive doesn't answer in 3 s: `422 folder_missing` when it isn't there, `422 folder_unavailable` when it can't be opened, `422 validation_error` for home, a hidden or system folder, or a path that isn't a full one; with `create: true` (Create a folder) a last folder that isn't there is made after every check, one level only, in a folder that is there and can be written: `422 folder_missing` "There's no ~/x. Only the last folder in a path can be made.", `422 folder_unavailable` for a parent that can't be written or a name a file has, `422 validation_error` for a name with `\` or `:`; the record says `made_folder`, a thread never written removes the folder again while it is empty, and a failed start's run line carries `made_folder: "~/…"`; with `clone: { url, branch? }` (Clone from a git URL) the folder is made by the same rules and the repo cloned into it before the agent starts, the next free name taken when the folder is there with another origin; `422 validation_error` for a URL or branch git can't take; the run line's states add `cloning`, `clone_failed` and `clone_cancelled` with `run.clone`) starts a new Claude Code session in the project; `to: { launch: { agent: "claude-code", scratch: true } }` starts one in a new scratch folder named from `thread_name` (made after the checks; `422 scratch_unavailable` when it can't be made). The folder and the agent are checked before anything is written (`422 folder_missing`, `409 agent_unavailable`; off: `404 launch_off`). `start_in` (`"inbox"`, `"orca"`, `"rex"` or `"t3"`; New message's Starts in) starts this message's session there in place of Settings' "Start new agents in", for this message only, by the same paths: `409 agent_unavailable` "<Agent> can't be started in <Place>. Nothing was sent." when that place can't start the agent, `422 validation_error` for another value; absent, the setting decides as before. `place` (with that runtime's `start_in` and a project's folder; Starts in's list, approval "starts-in-places": `{ orca_workspace }`, `{ rex_session }`, `{ rex_new_session: true }` or `{ t3_worktree: { base } }`) starts it in that place for this message only, checked on the computer that starts it before anything is written: `422 validation_error` for another form or runtime, `409 place_unavailable` ("That workspace isn't in Orca now. Nothing was sent.", "That session isn't in Rex now. …", "There's no branch <b> in <project> now. …") when that runtime doesn't have it now (Orca and Rex asked again at every Send, a T3 base branch looked up in git), `409 place_unread` (the same runtime's "didn't list" sentences) when it couldn't say in time, and a start or Try again that can't go there fails, never starting elsewhere; absent, the runtime's default place. The answer adds `launch: { id, state: "starting" \| "failed" }`; a replayed key answers the same thread and starts nothing. While launch is on, `GET /api/inbox/sessions` adds `launch: { agents: [{ agent, name, scratch_trusted }], projects: [{ id, name, root, exists }], scratch: { root }, clone: { into }, drives: [{ path, name, network? }], finder?, start_in: { default, places: [{ id, agents, here }] } }` (`clone.into`: where a clone goes with no setting; `start_in`: the setting and, per place, the agents it can start and whether it is on this computer (`here: null`: not known, Rex only: no read since the Inbox started, or the last said "not here" over `INBOX_REX_FRESH_MS` ago; New message counts it as there only when it is the setting), for New message's Starts in; `drives`: the drives mounted, from the mount table; `finder: true` on macOS; a project on a network drive that doesn't answer adds `slow: true`; compose's start rows, one per available agent with whether it trusts the scratch root, and the folder menu; a scratch folder Delete removed is not listed), list rows of launched threads add `run` (`"starting" \| "working" \| "cloning" \| null`), and `GET /api/inbox/threads/:id` adds `run` (the run line, `InboxRun`, or null while the agent rests) and `attach_command` (the host's attach command, also while the agent rests; null before the session exists); `GET /api/inbox/settings` carries `launch: { enabled, full_permissions, … }` always (off: `{ enabled: false, full_permissions: false }`; Windows adds `unsupported: true`). Off governs new starts only: list rows, thread reads and the `:id/*` routes of launches already made answer as when on. |
@@ -66,10 +66,10 @@ index 040ad138fa..0f5e75ecdf 100644
  | `/api/inbox/rex/show` | POST | `{ serverSession, session }`: Show in Rex. Rex's app (this computer's own for this computer's own window, its tailnet address opened on this computer included; the apps attached from other computers for the tailnet's window on another device, a linked machine's ask through the door, `POST rex/show`, a machine's token only and rule 8's `now`, and a Rex with no app on its computer: `inbox-notifications-and-agents.md`, "Any system Rex runs on") goes to the pane the live session said it lives in (`session.select` on its tab, then `session.attach` and `session.focus_block`, in any session), answering `{ shown, refused? }`: `shown` true only for the app's documented success (`performed_by`); `refused: true` when the app was asked and said no, failed, timed out or answered in another shape (the list then stops offering Show in Rex for a minute, or until Rex is seen without that app and back); neither when the pane or the app is gone. The app is moved only here, never at a start or in the background. A window offers it only while an app that can show it for that window is attached; the route refuses only another site's page (`403`, `isCrossSiteRequest`); `404 not_in_rex` for a session the list places in no Rex pane (`rexHints`). Kept on disk: `<data dir>/inbox/rex-sessions.json` (0600, `inbox-rex.ts`), per project the id and label of the Rex session the Inbox made: the only Rex sessions it opens a new tab in; nothing else. Bun only |
  | `/api/inbox/launch/:id/open` | POST | Launch: opens macOS Terminal (`osascript`) on `claude attach <short>` in the folder, or plain `claude` in an untrusted folder (a scratch launch: in the scratch root). Local only (refused over the tailnet); `409 open_unavailable` off macOS. |
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index b73013648b..124cda570d 100644
+index b67df95d47..44df49bdb0 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -1909,7 +1909,7 @@ export interface InboxLaunchRecord {
+@@ -1912,7 +1912,7 @@ export interface InboxLaunchRecord {
     * too): no Full permissions.
     */
    bypass_available?: true;
@@ -78,7 +78,7 @@ index b73013648b..124cda570d 100644
    model?: string;
    effort?: string;
    /** Started in T3 Code: the agent and model T3 runs its thread on (T3's own pick, not `model`). Absent otherwise. */
-@@ -2144,6 +2144,8 @@ export interface InboxRun {
+@@ -2147,6 +2147,8 @@ export interface InboxRun {
    state: InboxRunState;
    launch_id: string;
    agent: InboxLaunchAgent;
@@ -87,12 +87,12 @@ index b73013648b..124cda570d 100644
    /** The project's name (the line's "in <project>"). */
    project: string;
    folder: string;
-@@ -4966,7 +4968,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4972,7 +4974,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
   * so that window offers Move to project… on them.
   */
--export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "project-writes", "command-by", "agent-command", "pulls-by", "thread-project"] as const;
-+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "project-writes", "command-by", "agent-command", "pulls-by", "thread-project", "session-controls"] as const;
+-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "thread-project"] as const;
++export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "thread-project", "session-controls"] as const;
  export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
  /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
  export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
@@ -257,7 +257,7 @@ index 0000000000..ea7865686e
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index f2655f7ba1..2303ffcc7c 100644
+index d71463942d..8b583f2c82 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -20,6 +20,7 @@ import { ThreadTagLine } from './ThreadTagLine';
@@ -268,7 +268,7 @@ index f2655f7ba1..2303ffcc7c 100644
  import { EarlierMessages } from '../thread/EarlierMessages';
  import { ThreadMetaLine } from '../thread/ThreadMetaLine';
  import { commentGroups } from '../thread/sentFeedbackRows';
-@@ -303,7 +304,6 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -304,7 +305,6 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    // Launch: the person started this agent from New message, or a reply started a new session (packages/server/inbox-launch.ts). A saved reply's Resume not taken yet is no launch here: the saved line speaks for it.
    const { launchedAt, switched, otherPrompts } = launchedAtOf(thread.messages);
    const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
@@ -276,7 +276,7 @@ index f2655f7ba1..2303ffcc7c 100644
    const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
    const [confirmDelete, setConfirmDelete] = useState(false);
    const [launchError, setLaunchError] = useState<string | null>(null);
-@@ -5133,7 +5133,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5146,7 +5146,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
@@ -366,10 +366,10 @@ index 64d7eb4983..5adb89f851 100644
  
  /** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 7f91044f7b..cca8e16d01 100644
+index bb5bc612a4..6fd279e2a4 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14153,6 +14153,22 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14157,6 +14157,22 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-rsl-list li[data-failed] .ib-rsl-label { color: var(--destructive); }
  .ib-rsl-list .ib-rsl-detail { order: 3; flex: 1 0 100%; padding-left: 12px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
  .ib-rsl-list .ib-rsl-more { opacity: .7; }
@@ -406,10 +406,10 @@ index 030b4b7c3c..bcd9cbfeca 100644
    expect(sent).toEqual({ model: 'ollama/qwen2.5-coder:32b' });
  });
 diff --git a/packages/server/inbox-devices.ts b/packages/server/inbox-devices.ts
-index 7f7ed082bf..24bf8e16e4 100644
+index afa4475f28..9efae3607a 100644
 --- a/packages/server/inbox-devices.ts
 +++ b/packages/server/inbox-devices.ts
-@@ -513,6 +513,8 @@ const ALLOWLIST: readonly DoorRoute[] = [
+@@ -516,6 +516,8 @@ const ALLOWLIST: readonly DoorRoute[] = [
    // A launched agent's Stop, Try again, Trust folder, Delete and Open in Terminal (on this computer, where it runs)
    // from a linked machine's window (remote launch). The launch settings never cross: they are this computer's.
    { method: "POST", route: /^launch\/([^/]+)\/(stop|retry|trust|delete|open)$/, window: (m) => `/api/inbox/launch/${m[1]}/${m[2]}`, machineOnly: true },
@@ -1519,7 +1519,7 @@ index 41714b4cac..49175c2ea5 100644
      const t = setup({ state: { signedOut: true } });
      const root = await t.send("Hello");
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index d3fe5491f0..cfee5a833f 100644
+index 21bb8a60b4..5366893490 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -88,7 +88,7 @@ import { checkGitRemote, cloneTarget, defaultCloneFolder, originKeyOf, readLastC
@@ -1778,7 +1778,7 @@ index d3fe5491f0..cfee5a833f 100644
      async retryLatest(threadId: string): Promise<InboxRun | null> {
        const message = threadLaunch(threadId);
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
-index 5facd5c74a..1e47a57c42 100644
+index e5126bc134..66abc3e958 100644
 --- a/packages/server/inbox-machines.ts
 +++ b/packages/server/inbox-machines.ts
 @@ -545,7 +545,7 @@ const WINDOW_FILE_READS: readonly RegExp[] = [FILE_READ_ROUTE, MACHINE_MARKDOWN_
@@ -1813,10 +1813,10 @@ index a0e8ee2d50..e1acd80620 100644
      // A reply sent to a new session in place of one that ended starts an agent there; a reply to a session does not.
      expect(startsAgentThere("messages/m1/reply", { to: { launch: { agent: "claude-code", project_id: "prj_1" } } })).toBe(true);
 diff --git a/packages/server/inbox-outbox.ts b/packages/server/inbox-outbox.ts
-index 03299b1fca..d2bbd032df 100644
+index b44563924c..7b0a69d029 100644
 --- a/packages/server/inbox-outbox.ts
 +++ b/packages/server/inbox-outbox.ts
-@@ -448,6 +448,8 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
+@@ -449,6 +449,8 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
    "POST launch/:id/retry": "set",
    "POST launch/:id/trust": "set",
    "POST launch/:id/delete": "set",
@@ -1933,10 +1933,10 @@ index 8dae7bc114..2fa1a9444e 100644
      tookItem,
      pollsNow,
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 751f546c64..6103aaf31e 100644
+index 4ad3493f0a..85105ba56d 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -1254,6 +1254,9 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1258,6 +1258,9 @@ const ERROR_STATUS: Record<string, number> = {
    // … or that runtime couldn't list its places in time: nothing was sent, and the pick stays for the next Send.
    place_unread: 409,
    launch_not_found: 404,
@@ -1946,7 +1946,7 @@ index 751f546c64..6103aaf31e 100644
    // Stop of a session that runs in Rex: Rex owns it.
    launch_in_rex: 409,
    // Stop, Open or Try again of an agent that runs in T3 Code: T3 Code owns it.
-@@ -7562,6 +7565,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -7567,6 +7570,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // The person's Restart: a start that never ran is Try again (the run line's own); else the watch's note starts it again.
      restart: async (c) => {
        const run = launch.threadRun(c.thread_id)?.run ?? null;
@@ -1955,10 +1955,10 @@ index 751f546c64..6103aaf31e 100644
          await launch.retryLatest(c.thread_id);
          // Started: the warning goes at once (the route's answer reads it), not at the watch's next look.
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 7bf99da692..814253c9e5 100644
+index 549eaf4d80..409c5f1682 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -10401,6 +10401,7 @@ export class InboxStore {
+@@ -10449,6 +10449,7 @@ export class InboxStore {
        | { error: InboxLaunchError | null; rex?: InboxLaunchRecord["rex"]; t3?: InboxLaunchRecord["t3"]; orca?: InboxLaunchRecord["orca"] }
        | { deleted_at: string }
        | { also_folders: string[] }
@@ -1966,7 +1966,7 @@ index 7bf99da692..814253c9e5 100644
        | { skip_rm_prompts: boolean }
        | { clone: InboxLaunchClone; made_inode?: string | null }
        | { limit_pause: InboxLaunchRecord["limit_pause"] | null; resumed?: InboxLaunchRecord["limit_resumed"] }
-@@ -10409,6 +10410,12 @@ export class InboxStore {
+@@ -10457,6 +10458,12 @@ export class InboxStore {
      const message = this.messages.get(messageId);
      if (!message?.launch) throw new InboxError("message_not_found", `No launched thread ${messageId}.`);
      if ("to" in outcome) return this.settleLaunchStarted(message, outcome);
@@ -1980,10 +1980,10 @@ index 7bf99da692..814253c9e5 100644
        const next: InboxMessage = { ...message, launch: { ...message.launch, also_folders: outcome.also_folders } };
        this.appendMessage(next, this.stamp());
 diff --git a/tests/e2e/inbox-launch-claude.spec.ts b/tests/e2e/inbox-launch-claude.spec.ts
-index 90be6d2d58..1a3fb66e75 100644
+index 6329f47042..dae4b512ff 100644
 --- a/tests/e2e/inbox-launch-claude.spec.ts
 +++ b/tests/e2e/inbox-launch-claude.spec.ts
-@@ -1011,7 +1011,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
+@@ -1013,7 +1013,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
      await d.locator('[data-compose-choice-menu="model"] [data-compose-choice-value="opencode/flint-40b-free"]').click();
      await d.locator('[data-compose-choice-menu="effort"] [data-compose-choice-value="high"]').click();
      await page.keyboard.press('Escape');
@@ -1992,7 +1992,7 @@ index 90be6d2d58..1a3fb66e75 100644
      await d.getByRole('textbox', { name: 'Message' }).fill('Bump the parser.');
      const answer = await nextPostAnswer<{ thread_id: string }>(page, '/api/inbox/messages');
      await d.locator('[data-compose-send]').click();
-@@ -1019,7 +1019,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
+@@ -1021,7 +1021,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
      const created = await waitFor('the session', () => opencode.http('POST', /^\/api\/session$/)[0]);
      expect(created.body.model).toEqual({ providerID: 'opencode', id: 'flint-40b-free', variant: 'high' });
      await openThread(page, thread_id);

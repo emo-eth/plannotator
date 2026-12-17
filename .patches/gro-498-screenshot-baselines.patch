@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 4e9d3ff787..cf03c55e19 100644
+index dfc236b841..7520284734 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,7 +49,7 @@
@@ -9760,10 +9760,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 19b1c91a8e..0529032c8e 100644
+index 2bd0bdfa4f..8779836172 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -124,6 +124,7 @@
+@@ -123,6 +123,7 @@
    "inbox-filter-section-fields.spec.ts": 12,
    "inbox-first-run.spec.ts": 27,
    "inbox-fit-counts.spec.ts": 81,
