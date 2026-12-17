@@ -289,6 +289,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - retire-if: upstream adds a project allowlist or stops making projects from agent paths.
 
 ## gro-498-screenshot-baselines: three screenshot baselines of fork Inbox surfaces, in the layout lane
+- v0.29.42 notes: upstream draws a still agent icon beside each message again, in addition to the face in the title. Refresh Move to project and the action items dock in the pinned Linux image. Each difference fits the icon's 24 by 24 box. Keep the groups image and zero-pixel tolerance.
 - status: active. Ticket: https://linear.app/emo-eth/issue/GRO-498 (follow-up to https://github.com/emo-eth/plannotator/pull/12; James, Inbox thread msg_01M9KQNHABS0NQT4PM228QYZ4Q: "Add 2-3 screenshot baselines in a follow-up").
 - intent: Catch visual changes to Move to project, the Open action items dock, and the grouped thread list even when no row is squashed, clipped or overlapped.
 - v0.29.38 notes: opening a URL does not mark a thread read immediately. Open both rows from the list and check their read state before capture. The single agent's face moved to the title from the message, so the Move and dock images change in the header only. Fix the clock's AM/PM as well as its digits: otherwise every row changes at noon UTC. Keep the grouped-list image and zero-pixel tolerance.
