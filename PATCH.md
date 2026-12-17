@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Current upstream base: release tag `v0.29.46` (`1594666e4256bf2f9b19a53d902e2cac38917c0e`), merged with a normal merge commit (`d22bd3d18f1f5264860e5a3471d2584ae084e73c`) for https://linear.app/emo-eth/issue/GRO-283. Its first parent is fork main `31576499c39b3ad89c8f2b30f26a238b46cbad35`, which contains the v0.29.45 sync. Earlier merges include `v0.29.17` through `v0.29.24`, `v0.29.27` (`76ed8c8`), `v0.29.32` (`bde617b`), `v0.29.33` (`ec28fcb`), `v0.29.34` (`ef32c24`), `v0.29.35` (`a241f14`), `v0.29.36` (`95da1f1`), `v0.29.37` (`2efb902`), `v0.29.38` (`1bb9c23c29`), `v0.29.41` (`db4ca04f26`), `v0.29.42` (`b5b5af0328`) and `v0.29.44` (`1cbf7d41db`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`. Apply all fifteen in order to a clean `v0.29.46` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`, `gro-698-thread-model`. Apply all sixteen in order to a clean `v0.29.46` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
 
 v0.29.46 round: retain all fifteen. Upstream adds scheduled sending for replies and new threads, a swarm-thread list filter, quieter Inbox details, update reloads only when an agent receives a message, and cloud agents on by default. No fork patch is replaced. `gro-666-activity-groups` is refreshed for upstream's scheduled-message rows and list changes while keeping the fork's Working and Stalled groups and held-list behavior.
 
@@ -372,3 +372,14 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - scope: `.github/workflows/e2e-blame.yml`. No patch file (CI file).
 - verify: `uvx zizmor --offline .github/workflows/e2e-blame.yml` reports no findings.
 - retire-if: upstream adds the ignore or drops the `GITHUB_PATH` write.
+
+## gro-698-thread-model: the thread's ⋯ shows the agent's model and offers Change model…
+
+- status: active. [GRO-698](https://linear.app/emo-eth/issue/GRO-698/inbox-make-an-agents-model-visible-and-changeable-from-the-thread).
+- intent: a coordinator can see which model the thread's agent runs on and change it from the thread itself.
+- rationale: James coordinated from the Inbox on 2026-12-17 and could not find the model or its switch: the model sat as small text in the header and beside View session, Switch model lived in the session dialog, and the ⋯ menu he opened had neither.
+- behaviour: a launched thread's ⋯ group leads with the model the run is on (`Model: <model>`, absent when the window does not know one) and "Change model…", which opens the thread's session dialog at its Model section. The session line labels the model with a Model tag. Where the session cannot switch, the dialog says so plainly: a cloud agent runs on its own model; the Inbox cannot switch it. Server and stored data are unchanged; switching reuses `POST /api/inbox/launch/:id/model`.
+- scope: `packages/inbox/components/Thread.tsx`, `packages/inbox/components/CopyMenus.tsx`, `packages/inbox/components/LaunchSession.tsx`, `packages/inbox/inbox.css`, `packages/inbox/launchMenuTailnet.test.tsx`, the phone contract's thread flow.
+- reconstruct: Apply `git apply --binary .patches/gro-698-thread-model.patch` after `gro-702-side-starts` on `v0.29.42`.
+- verify: `DOM_TESTS=1 bun test --isolate packages/inbox/launchMenuTailnet.test.tsx` and `bun test tests/inbox-structure.test.ts`.
+- rollback: Reverse with `git apply -R .patches/gro-698-thread-model.patch`. No server or stored-data change.
