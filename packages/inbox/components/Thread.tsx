@@ -81,7 +81,8 @@ import { RunLine, RunLineAfter } from './RunLine';
 import { ChatAction } from './ChatAction';
 import { RunStopPlace } from './RunStop';
 import { FootDescriptions } from './FootDescriptions';
-import { ReplyContext, replyContexts } from '../coordinator/ReplyContext';
+import { originalOf, ReplyContext, replyContexts } from '../coordinator/ReplyContext';
+import { repliesBelow } from '../repliesTo';
 import { useWorkerLinks } from '../coordinator/workerLinks';
 import { coordinatorChatSpeaker, speaksForCoordinator } from '../coordinator/coordinatorSpeaker';
 import { runLineSpeaks } from './runLineSpeaks';
@@ -210,7 +211,7 @@ import { INBOX_REPLY_SKILL_AUDIENCE, annotationSkillTexts, inboxSkillFilter, inb
 import { fetchSkillCatalog, getCachedSkillCatalog } from '@plannotator/ui/utils/skillCatalog';
 import { type ActionMark } from './ActionChecklist';
 import { Tip } from './Tip';
-import { SentQuoteLine } from './ReplyQuote';
+import { ReplyLinks, SentQuoteLine } from './ReplyQuote';
 import { arrowReply, quoteToSend, selectedWordsIn } from '../replyQuote';
 import { useDiagramQuoteHost } from '../ask/DiagramThreadScope';
 import { useReplyQuote } from '../useReplyQuote';
@@ -258,7 +259,7 @@ import { isQuietNote, QuietNote } from '../parts/QuietNote'; import { formerAgen
 import { NO_SKILLS_HINT_MS, SHOW_NEW_MESSAGE_BUTTON, THREAD_GONE_TEXT, useCanvasReply, type SendOptions } from '../thread/replyBox';
 import { useSideCommand } from '../ask/sideCommand';
 import { AckPill } from '../parts/AckPill';
-import { ThreadBarTitle } from '../thread/ThreadBarTitle'; import { faceOff, useSoleFace } from '../thread/soleFace';
+import { ThreadBarTitle } from '../thread/ThreadBarTitle';
 import { SkipChip } from '../parts/SkipChip';
 import { namedTagOptions, useThreadSessions } from '../thread/useThreadSessions';
 import { measureOpenPlaces } from '../thread/openPlaces';
@@ -275,11 +276,8 @@ import { enterSendsIn, useCoordinatorReplyNames } from '../coordinator/coordinat
 export { AckPill, MessageBody, routeSendAnnotations, sendTargetsOf, type SendTarget };
 
 export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, filePress, coordinatorWorker = false, onPaneFocus, inReviews = false, reviewView = null, onInReviews, notice, firstCard, headLine = null, footNote = null, thread: threadRead, threadSteps = null, codeReview = false, pullReview, machine = null, onMachineUpdate, onNewMessageWith, outbox = NO_OUTBOX, outboxAll, onDismissOutbox, sent, onQuestions, onSentRead, onPickSaves, onChanged, onTakenBack, draftChanged = 0, filesChanged = 0, draftSignal = null, filesSignal = null, onClose, file, onOpenFile, onOpenGuide, lookSeq, seenThrough = null, onSeen, covered = false, parked = false, onScreenChange, row, drawn = null, onMarkRead, onMarkUnread, onAck, onAction, onArchive, pinned = false, onPin, priority, onSnooze, onUnsnooze, snoozeBlocked, replyRequest, onReplyOpened, onSide, onSideWords, replyWords = null, onReplyWordsTaken, backLabel = 'Inbox', fileBackLabel, cardChip, phone = false, stacked = false, fileStacked = false, namedFile = null, onOpenNamedFile, remote = false, onBackToList, onToast, linkOf, onInboxLink, fullFromSide = false, fullExitFile = null, landing = null, onLanded, artifacts: artifactsRoute = false, onArtifacts, links: linksRoute = false, onLinks, decide = null, threadAlone = false, paired = false, fullSidebar = true, onFull, run: runLine, attachCommand = null, onRunChanged, openedWith = null, snoozeBack = null, agentContext = null, agentFilter = null, onAgentFilter, replyPart = null, onReplyPartTaken, onReplyPartOutcome, onOpenCanvas = null, sketchHeader = null, sketchHeaderKey = '', speakerNames = null, tagSeam = null, onMessageAgent = null, questionsExtra = null }: ThreadPaneProps) {
-  /**
-   * The questions this pane's own saves brought back (by `<message id>/<key>`), and how many saves landed. The thread
-   * drawn is the one read, its questions never older than these: a read that left before the last keys were saved
-   * and arrives after them no longer puts an older answer back in the field being typed in (pickQueue.ts).
-   */
+  // Keep this pane's saved questions by `<message id>/<key>` and count saves so a late thread read
+  // cannot overwrite an answer typed since the read started (pickQueue.ts).
   const savedQuestions = useRef(new Map<string, InboxQuestion>());
   const savesLanded = useRef(0);
   const places = useAgentPlaces();
@@ -406,11 +404,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   );
   /** Each question's answer as the person last left it here (saved or not): what the next change is compared with. */
   const lastAnswers = useRef(new Map<string, QuestionAnswer | null>());
-  /**
-   * The newest revision each question's saves (or a refusal) said the Inbox holds. Never cleared as the pane moves to
-   * another thread, unlike `revisions`: words saved as a thread closes run after the move. Ids are unique, and a
-   * revision only grows.
-   */
+  // Keep the latest server revision across threads: saves can land after a switch and IDs are unique.
   const landedRevisions = useRef(new Map<string, number>());
   /** Questions replaced under an answer being saved, until the person has read that (`acknowledgeStale`). */
   const replacedSaves = useRef(new Set<string>());
@@ -418,11 +412,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const threadRef = useRef(thread);
   threadRef.current = thread;
 
-  /**
-   * The reply box: open or not here, its words in `replyText` (replyText.ts), so a key typed re-renders the
-   * field alone, never this pane and its messages. Read the words with `replyText.get()` (or `boxRef`) where
-   * they are acted on. The stamp and writing indicators follow the field separately.
-   */
+  // Keep only open state here. Typing updates the field and indicators, not the whole pane.
+  // Read the words from replyText.get() or boxRef when needed.
   const [replyOpen, setBoxOpen] = useState(false);
   const boxOpen = coordinatorChat || replyOpen, chatEnter = enterSendsIn(coordinatorChat);
   /** A save of this window's landed: the box takes the draft's files (set below, once the tiles exist). */
@@ -488,11 +479,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const restoredFor = useRef<string | null>(null);
   const replyFiles = replyComposer.handle.wired!.files;
   const replyUploads = replyFiles.uploaded.map((upload) => upload.upload_id);
-  /**
-   * The files the draft was last given: a reply draft keeps them beside the words, so a reload, another window or
-   * the phone brings the tiles back (Put back still works for a long paste). A tile that finishes uploading or is
-   * removed saves the draft; one a draft brought back does not save it again.
-   */
+  // Remember the draft's last file set so uploads and removals save it, but restoring tiles on reload
+  // or from another window or phone does not save it again.
   const filesSaved = useRef('');
   const takeDraftFiles = (files: readonly InboxDraftFile[], words: string, mode: 'replace' | 'add' = 'replace', alsoKeep: readonly string[] = []) => {
     replyFiles.restoreDraft(files, words, mode, alsoKeep, lostDraftFilesOf(threadRef.current.thread_id));
@@ -878,7 +866,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     element.scrollIntoView?.({ block: landingBlock(body, element), behavior: reduced ? 'auto' : 'smooth' });
     if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1');
     element.focus({ preventScroll: true });
-    if (target.kind !== 'message') {
+    if (target.kind !== 'message' || target.ring) {
       element.classList.remove('ib-q-target-out');
       element.classList.add('ib-q-target');
       setTimeout(() => {
@@ -3383,6 +3371,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     const drawn = drawnMessages(feed, { launchOn: promptsOn, hidden: hiddenEarlier });
     return replyContexts(feed.filter(m => !m.taken_back_at && drawn(m)), sentAnswersByReply);
   }, [coordinatorChat, feed, promptsOn, hiddenEarlier, sentAnswersByReply]);
+  // The other way round, in every thread: the replies the person's message links down to (repliesTo.ts).
+  const replyLinks = useMemo(() => repliesBelow(feed.filter(drawnMessages(feed, { launchOn: promptsOn, hidden: hiddenEarlier })).filter(m => !m.taken_back_at)), [feed, promptsOn, hiddenEarlier]);
+  const jumpToReply = (messageId: string) => jumpTo({ kind: 'message', messageId, ring: true });
   // A reply the person sent to another session names the session that took it
   // ("Claude Code (another session)" when it is the asker's own host).
   const toName = (message: InboxMessageWire, to: { host: string; session: string }) => // two agents: as the "to" list names it
@@ -4232,7 +4223,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const postOn = (ref: string) => void postDecisions(thread.thread_id, ref, onToast);
   const snoozeProps = snoozeBlocked && !resolved ? { snoozed: false, onPick: () => {}, onUnsnooze: () => {}, blocked: snoozeBlocked } : onSnooze && onUnsnooze && !resolved ? { snoozed: !!row?.snoozed, onPick: onSnooze, onUnsnooze } : undefined;
 
-  const worker = useContext(WorkerHeader), titleFace = !phone /* a phone's bar draws none: its buttons keep their room */, soleFace = useSoleFace(thread, coordinatorChat || !!worker || !titleFace);
+  const worker = useContext(WorkerHeader), titleFace = !phone /* a phone's bar draws none: its buttons keep their room */, bare = titleFace && !coordinatorChat && !worker;
   const headSig = [phone, artifactsOn, artifactsButton, artifactList.length, linkList.count, linksOn, one, !!sketchHeader, sketchHeaderKey, markReadOffered, markUnreadOffered, readAt !== null, backLabel, typeKey, sidePane.sig, questionsOnly.sig(openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0))].join('|');
   const headRef = useThreadHeadFit(headSig, phone, !!worker);
 
@@ -4380,6 +4371,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
       slot={setStopSlot}
       sendRef={sendRef}
       sendAria={sendAria}
+      phone={phone}
       sendWord={planThread.sendWord}
       answers={(nextChat.field ? next.picks.size : draftAnswers.length) + (welcomeWords ? 1 : 0)} hasWords={nextChat.field ? nextChat.typed : hasWords}
       sending={sending && !next.send}
@@ -4389,6 +4381,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     />
   );
   // The same controls beside the field in chats and beside Reply in ordinary threads.
+  const stepsButton = !footWork && !chatSend && !work.active && stepLists.length > 0 ? <StepsButton {...stepsProps} /> : null;
   const footTools = (
     <>
       {ackOffered && !coordinatorChat && !boxAway.away && !waiting && !planWaiting && !draftKept && (
@@ -4400,6 +4393,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           openRequest={trayRequest}
         />
       )}{phone && !coordinatorChat && <ShipItPill thread={thread} />}
+      {/* A coordinator's box: the step first, then the open questions, as drawn ("A · Line above"). */}
+      {coordinatorChat && stepsButton}
       {openQShown && (
         <OpenQuestionsButton
           questions={openQ.questions} actions={openActions} decide={decide}
@@ -4419,7 +4414,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
       <PlanWaitingChip messages={thread.messages} closed={resolved && !cameBack} onJump={(messageId) => jumpTo({ kind: 'message', messageId })} />
       {/* The session ended (the note above says so): what the person can do about it; one line on a phone too (thread/phoneFootFit.ts). */}
       {endedActions}
-      {!footWork && !chatSend && !work.active && stepLists.length > 0 && <StepsButton {...stepsProps} />}
+      {!coordinatorChat && stepsButton}
     </>
   );
   /** What the open box shows and does (components/reply/ReplyBox.tsx), read by its controller as the box is drawn. */
@@ -4528,7 +4523,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           </>
         )}
         {/* The bar: the subject first, then icons with tooltips (approval "inbox-thread-artifacts"): Artifacts, Expand / Fold all, ⋯ More (read actions, Snooze, Archive), the close. */}
-        {phone && artifactsOn ? null : (
+        {phone && artifactsOn && !worker ? null : (
           <>
             {/* The thread's title, always in the bar and nowhere in the body (the owner, 2026-11-15): its name (the list's
                 rule, `threadChipName`; in Reviews, `barName`) with its heading after it, muted, else its heading; cut, a
@@ -4550,7 +4545,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                 review={pullReview} phone={phone}
               />
             )}
-            {!artifactsOn && <QuestionsOnlySwitch state={questionsOnly} count={openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0)} />}{artifactsButton && !worker && !(phone && coordinatorChat) && (
+            {!artifactsOn && <QuestionsOnlySwitch state={questionsOnly} count={openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0)} />}{artifactsButton && !(phone && coordinatorChat) && (
               <Tip content={withShortcut(artifactsOn ? 'Back to the thread' : linksOnly ? 'Links' : 'Artifacts: every file, image and guided review in this thread', { scope: inboxThreadShortcuts, action: 'artifacts' })}>
                 <button
                   ref={artifactsButtonRef}
@@ -4704,7 +4699,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         {handedOff && (
           // The thread was handed to another session (approval "inbox-tag-handoff"): who has it now.
           <div className="ib-tmeta" data-thread-owner="">
-            <HostMark host={handedOff.to!.host} agent={handedOff.to!.session} />
+            <HostMark host={handedOff.to!.host} agent={handedOff.to!.session} noStatus />
             <span>
               Now with <b>{handoffName(handedOff)}</b>
             </span>
@@ -4832,7 +4827,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
               >
                 <ArmScope arms={arms} id={message.id}>
                 <button type="button" className={`ib-fline${isNew ? ' ib-fl-unread' : ''}`} data-fold-head="" aria-expanded={false} aria-label={label} onClick={() => toggleMessage(message.id)}>
-                  <HeadMark message={message} off={faceOff(message, soleFace)} />
+                  <HeadMark message={message} bare={bare} />
                   <Tip content={nameTip} cut={!authorLabel && !named}>
                     {authorLabel ? (
                       labelledAuthorName({ agent: name, label: authorLabel, hidden: true })
@@ -4870,6 +4865,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           const revealed = revealedId === message.id;
           const earlier = earlierDelivered(message);
           const originals = contexts?.get(message.id);
+          const below = isAgent ? undefined : replyLinks.get(message.id);
           const contents = (children: React.ReactNode) => coordinatorChat && !isAgent && !message.coordinator_note && !isInboxNote(message)
             ? <PersonMessage message={message} answers={preview?.answers ?? sentAnswersByReply.get(message.id)}
                 comments={preview?.comments ?? sentCommentsByReply.get(message.id)?.groups}
@@ -4900,7 +4896,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
               <MessageView
                 data={{
                   message, coordinatorReply: ownReply,
-                  phone, faceOff: faceOff(message, soleFace),
+                  phone, bare,
                   one,
                   isNew,
                   revealed,
@@ -4982,6 +4978,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                   />
                 )}
                 </>)}
+                {below && (coordinatorChat
+                  ? <ReplyContext down originals={below.map(m => originalOf(m, sentAnswersByReply))} name={m => speakerOf(m).name} jump={quoted => jumpToReply(quoted.of)} />
+                  : <ReplyLinks replies={below} phone={phone} onJump={jumpToReply} />)}
                 {isAgent && message.combine_left && <CombineLeftNote left={message.combine_left} />}
                 {message.guide &&
                   (codeReview && message.guide.review ? (
@@ -5014,7 +5013,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                   // Lines (approval "inbox-tag-agents"): the owner first (none when only its tags get it), then each tagged session.
                   <ul className="ib-tg-dl" data-tag-lines="" tabIndex={-1}>
                     {delivered && (<li data-tag-line={replySession ?? ''} data-delivery={delivered.state} data-owner="">
-                      <HostMark host={ownerHost} agent={replySession} />
+                      <HostMark host={ownerHost} agent={replySession} noStatus />
                       <DeliveryLineText line={delivered} words={delivered.wait && <UndeliveredText wait={delivered.wait} name={ownerLineName} />}>
                         {takeBackLast && <TakeBackButton busy={takingBack} onPress={takeBackLast} />}
                         {delivered.sendNow && <button type="button" className="ib-sendnow" data-send-now="" disabled={sendingNow} onClick={() => void sendNow()}>Send now</button>}
@@ -5022,7 +5021,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                     </li>)}
                     {tagLines.map(({ tag, name, line }) => (
                       <li key={tag.session} data-tag-line={tag.session} data-delivery={line.state}>
-                        <HostMark host={tag.host} agent={tag.session} />
+                        <HostMark host={tag.host} agent={tag.session} noStatus />
                         {line.wait ? <UndeliveredText wait={line.wait} name={name} /> : <DeliveryLineText line={line} />}
                         {line.sendNow && (
                           <button
@@ -5108,7 +5107,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
       )}
       {/* An html block opened big from the Artifacts grid or wall (HtmlArtifactOpen.tsx), with the message's own comments. */}
       <HtmlArtifactOpen threadId={thread.thread_id} messages={thread.messages} commentsOf={(m) => ((m.author.kind === 'agent' || !isInboxNote(m)) && liveMessage(m) ? (messageComments.get(m.id) ?? NO_ANNOTATIONS) : null)} acts={acts} />
-      {artifactsOn && !phone && <ArtifactsBar onBack={() => onArtifacts?.(false)}>{viewSwitch}</ArtifactsBar>}
+      {/* A coordinator's worker keeps its tab's bar on a phone too, so the grid's own bar holds the way back. */}
+      {artifactsOn && (!phone || worker) && <ArtifactsBar onBack={() => onArtifacts?.(false)}>{viewSwitch}</ArtifactsBar>}
       {artifactsOn && (
         <ThreadArtifactBody links={linksOn ? linkList : null} heading={linksHeadingRef} size={artifactSize.size}>
           <ArtifactsView
