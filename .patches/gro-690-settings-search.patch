@@ -333,10 +333,10 @@ index 0000000000..19efc47995
 +}
 diff --git a/packages/inbox/settingsSearchIndex.ts b/packages/inbox/settingsSearchIndex.ts
 new file mode 100644
-index 0000000000..b2a4a805cb
+index 0000000000..f265012bc2
 --- /dev/null
 +++ b/packages/inbox/settingsSearchIndex.ts
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,185 @@
 +import { DIFF_FONT_OPTIONS, DISPLAY_WORDS, FONT_WORDS, POWER_UP_WORDS, SECTION_WORDS, SEMANTIC_WORDS } from '@plannotator/ui/components/settings/reviewSettingsWords';
 +import { AGENT_STATUS_DESC, AGENT_STATUS_LABEL } from './agents/agentStatus';
 +import { cloudAgentsOnOf } from './cloud/cloudAgentsOn';
@@ -421,16 +421,15 @@ index 0000000000..b2a4a805cb
 +      ...when(full && settings?.steps && props.onToggleSteps, ['Checklist', 'Your agents plan for the work in a thread one step per line steps tasks todo progress']),
 +      ...when(settings?.decision_mode && props.onToggleDecisionMode, ['Decision mode', 'Answer a thread’s questions one at a time in a focused window from its open questions answers wait as drafts until you press Send approvals']),
 +      ...when(full && settings?.scheduled_threads && props.onToggleScheduled, ['Routines', 'An agent runs a saved prompt on the schedule you pick scheduled threads recurring cron repeat']),
++      ...when(experimental?.swarm, ['Swarm', 'Several agents work one thread as a team ghost thread parallel']),
 +      ...when(full && settings?.code_review && props.onToggleCodeReview, ['Code review', 'Review your agents code changes and your pull requests from GitHub and GitLab guided reviews diffs PR feedback']),
 +      ...when(codeReviewOn && settings?.chapter_diagrams && props.onToggleChapterDiagrams, ['Chapter diagrams', 'Agents may add a diagram above a chapter’s code review visual mermaid']),
 +      ...when(codeReviewOn && settings?.system && props.onToggleSystem && (INBOX_SYSTEM_SWITCH_SHOWN || settings.system.on), ['System', 'A drawing of each project’s system code review']),
-+      ...when(settings?.float_drafts && props.onToggleFloatDrafts, ['Float reply drafts', 'Experimental floating keep an unsent reply in a small window in the corner when you leave its thread']),
-+      ...when(experimental?.swarm, ['Swarm', 'Experimental several agents work one thread as a team ghost thread parallel']),
 +      ...when(experimental?.thread_pane, ['Work and decisions', 'Experimental side pane in each thread what agents are working on waiting decided']),
 +      ...when(experimental?.coordinator, ['Coordinators', 'Experimental orchestrator for your agents one chat starts and manages threads across your projects']),
 +      ...when(experimental?.assistant, ['Inbox assistant', 'Experimental New message runs as agent model effort']),
 +      ...when(experimental?.super, ['Super threads', 'Experimental events from GitHub and your apps']),
-+      ...when(experimental?.accounts, ['Several accounts', 'Experimental Claude usage limits']),
++      ...when(settings?.float_drafts && props.onToggleFloatDrafts, ['Float reply drafts', 'Experimental floating keep an unsent reply in a small window in the corner when you leave its thread']),
 +      ...when(experimental?.grid, ['Grid', 'Deprecated agent grid page']),
 +    ],
 +    rows: rowEntries,
