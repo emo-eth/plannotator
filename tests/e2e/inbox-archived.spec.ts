@@ -175,7 +175,8 @@ test('archiving the open thread closes it and its row leaves at once; no section
   const rows = await listed(page);
   for (const id of [threads.build, threads.deploy, threads.notes]) expect(rows).not.toContain(id);
   expect(rows).toContain(threads.read);
-  await expect(page.locator(`[data-section-id="working"] [data-row="${threads.read}"]`)).toContainText('Read');
+  await expect(page.locator(`[data-section-id="working"] [data-row="${threads.read}"]`)).toBeVisible();
+  await expect(page.locator(`.ib-lbody [data-row="${threads.read}"] [data-count-words]`)).toHaveCount(0);
   await shot('04-list-after');
 });
 

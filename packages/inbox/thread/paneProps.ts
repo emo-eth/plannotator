@@ -27,6 +27,8 @@ export interface ThreadPaneProps {
   fullSidebar?: boolean;
   onFull?: (on: boolean) => void;
   notice?: ReactNode;
+  /** A coordinator's first message: drawn after message `after`; `hides`: the start with no goal, which is no message of the person's. */
+  firstCard?: { after: string | undefined; hides: string | null; card: ReactNode };
   /** Under the bar, above the scrolling body. */
   headLine?: ReactNode;
   /** At the top of the pane's foot, above the reply box: "Reconnecting…" and its Reload when no list is beside it. */
@@ -121,7 +123,8 @@ export interface ThreadPaneProps {
   backLabel?: string;
   fileBackLabel?: string;
   cardChip?: ReactNode;
-  threadSteps?: { on: boolean; subscribe: StepsSubscribe; boardCard?: { title: string; onOpen: () => void } | null } | null;
+  /** `boardCard`: the card of the session that keeps a checklist (steps/model.ts `threadBoardCard`), or null. */
+  threadSteps?: { on: boolean; subscribe: StepsSubscribe; boardCard?: ((session: string | null) => { title: string; onOpen: () => void } | null) | null } | null;
   codeReview?: boolean;
   pullReview?: ThreadPullReview;
   phone?: boolean;

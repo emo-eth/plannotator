@@ -442,7 +442,7 @@ test.skipIf(!hasDom)('the row hover action marks read without opening the thread
   expect(toast.querySelector('[data-toast-reply]')).toBeNull();
   act(() => (el.querySelector('[data-list-refresh]') as HTMLButtonElement).click());
   await until(() => sectionOfRow(el, ids.waiting) === 'working', 'the read row in Working');
-  expect(el.querySelector(`[data-row="${ids.waiting}"] .ib-c .ib-cs`)?.textContent).toBe('Read');
+  expect(el.querySelector(`[data-row="${ids.waiting}"] [data-count-words]`)).toBeNull();
   expect(el.querySelector(`[data-row="${ids.waiting}"] [data-row-mark-read]`)).toBeNull();
 });
 
