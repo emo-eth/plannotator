@@ -94,7 +94,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - intent: The fork's "Unit tests (heavy-mod)" CI job runs its tests instead of failing before them.
 - rationale: The step "Fetch the released plugins' tags" runs `git fetch ... origin tag v0.28.8 tag v0.28.30`. The fork `emo-eth/plannotator` has no tags (GitHub's tag list is empty), so the fetch fails and the job stops. This happened on the v0.29.17 merge too. Both commits are already in fork `main`. Pushing `v*` tags to the fork is not the fix: a tag push starts `release.yml`.
 - behaviour: In `.github/workflows/test.yml`, that step fetches the two tags from `https://github.com/backnotprop/plannotator.git` instead of `origin`. Read only, no token. The tests that use them (`packages/server/inbox-take-back-released.test.ts`, `packages/server/inbox-live-review-released.test.ts`) are unchanged.
-- scope: `.github/workflows/test.yml`, one step.
+- scope: `.github/workflows/test.yml` and `.github/workflows/release.yml`. The manual dry run also runs the released-plugin tests in its full `bun test` step. Fetch the two tags before that step, not when reusing a passed run. Do not push tags to the fork.
 - commits: see `git log -- .github/workflows/test.yml` on the PR branch.
 - reconstruct: in the step named "Fetch the released plugins' tags", replace `origin` with the upstream URL. If upstream changes the tag list, keep its list.
 - verify: the "Unit tests (heavy-mod)" job on the PR passes its "Fetch the released plugins' tags" step. Locally: `git fetch --no-tags --depth 1 https://github.com/backnotprop/plannotator.git tag v0.28.8 tag v0.28.30`.
@@ -274,6 +274,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 ## gro-498-screenshot-baselines: three screenshot baselines of fork Inbox surfaces, in the layout lane
 - status: active. Ticket: https://linear.app/emo-eth/issue/GRO-498 (follow-up to https://github.com/emo-eth/plannotator/pull/12; James, Inbox thread msg_01M9KQNHABS0NQT4PM228QYZ4Q: "Add 2-3 screenshot baselines in a follow-up").
 - intent: Catch visual changes to Move to project, the Open action items dock, and the grouped thread list even when no row is squashed, clipped or overlapped.
+- v0.29.38 notes: opening a URL does not mark a thread read immediately. Open both rows from the list and check their read state before capture. The single agent's face moved to the title from the message, so the Move and dock images change in the header only. Fix the clock's AM/PM as well as its digits: otherwise every row changes at noon UTC. Keep the grouped-list image and zero-pixel tolerance.
 - rationale: The geometry checks are font- and machine-independent but blind to a changed colour, gap, padding or border. Pixel baselines catch those; they are only repeatable in one fixed environment, so they are made and compared only in the pinned Playwright image CI already uses.
 - behaviour:
   - `tests/e2e/inbox-fork-baselines.spec.ts`: one Inbox (24 projects, three threads that need the person, one thread with three open questions), 1440x900, dark, `deviceScaleFactor: 1`, UTC, en-US. Three `toHaveScreenshot` captures at zero pixel tolerance: `move-to-project`, `thread-action-items-dock`, `thread-groups`.

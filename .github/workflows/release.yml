@@ -154,6 +154,11 @@ jobs:
       - name: Type check
         run: bun run typecheck
 
+      # The fork keeps no release tags. The two released-plugin tests need the same fixtures as heavy-mod.
+      - name: Fetch the released plugins' tags
+        if: github.event_name != 'pull_request' && steps.reuse.outputs.reuse != 'true'
+        run: git fetch --no-tags https://github.com/backnotprop/plannotator.git tag v0.28.8 tag v0.28.30
+
       # On a PR the dry run skips its own copy and goes straight to the build:
       # the PR's light Test run covers what the change affects, and the heavy
       # run on main runs this whole sweep (split into lanes). Tags and manual
