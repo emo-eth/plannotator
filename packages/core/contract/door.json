@@ -1536,6 +1536,40 @@
       "relay": true
     },
     {
+      "name": "GET approvals",
+      "method": "GET",
+      "path": "approvals",
+      "params": [],
+      "call": "getApprovals",
+      "window": "/api/inbox/approvals",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "read",
+      "write": null,
+      "key": null,
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
+      "name": "POST messages/:id/approval",
+      "method": "POST",
+      "path": "messages/{message}/approval",
+      "params": [
+        "message"
+      ],
+      "call": "postMessageApproval",
+      "window": "/api/inbox/messages/{message}/approval",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "hold",
+      "write": "set",
+      "key": "body",
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
       "name": "POST messages/:id/action",
       "method": "POST",
       "path": "messages/{message}/action",

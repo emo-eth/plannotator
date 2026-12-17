@@ -74,6 +74,18 @@
 .ib-co-askrow:is([data-kind="doing"], [data-kind="todo"]) > .pn-space-icon { color: var(--primary); }
 .ib-co-askrow[data-state="complete"] > .pn-space-icon { color: var(--success, #25ac7d); }
 .ib-co-askrow-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+/* A row's "Asked ↗" and "Answer ↗" (RowGo.tsx), right after its name, as a thread row's arrow (the person, 2026-12-17).
+   Their room is empty until the row or a link is pointed at or holds the keyboard's focus; then it takes their width, so
+   a long name is cut before them and nothing lies on it. */
+.ib-co-asks li { position: relative; }
+.ib-co-asks li:is(:hover, :has(:focus-visible)) > .ib-co-gos { opacity: 1; pointer-events: auto; }
+.ib-co-asks li:hover > .ib-co-askrow { background: var(--co-step, var(--ib-sel)); }
+.ib-co-askrow > .ib-co-goslot { width: 0; margin-inline-start: -8px; font-size: var(--ib-fs-12, 12px); anchor-name: --co-ask-go; }
+.ib-co-asks li:is(:hover, :has(:focus-visible), :has(> .ib-co-gos:focus-within)) > .ib-co-askrow > .ib-co-goslot { width: 5em; margin-inline-start: 0; }
+.ib-co-asks li:is(:hover, :has(:focus-visible), :has(> .ib-co-gos:focus-within)):has(.ib-co-go + .ib-co-go) > .ib-co-askrow > .ib-co-goslot { width: 10.6em; }
+@supports (anchor-name: --co-go) {
+  .ib-co-askrow + .ib-co-gos { position-anchor: --co-ask-go; top: anchor(top); left: anchor(left); right: auto; }
+}
 @media (max-width: 767px), (pointer: coarse) {
   .ib-co-askrow { min-height: 44px; }
   .ib-co-asks .ib-co-fold { min-height: 44px; padding-block: 12px 4px; }
@@ -614,30 +626,30 @@ button.ib-co-reason:hover { background: var(--co-step); }
 .pn-inbox .ib-co-opened-view:hover { text-decoration-color: currentColor; }
 
 /* The coordinator chat as a message feed (approval "coordinator-chat-feed"). Coordinator chat only. */
-.pn-inbox [data-co-chat] { --co-feed: 760px; --co-bubble: color-mix(in oklch, var(--foreground) 7%, var(--card)); }
+.pn-inbox [data-co-chat] { --co-feed: 760px; --co-box: 1080px; --co-bubble: color-mix(in oklch, var(--foreground) 7%, var(--card)); }
 .pn-inbox.dark [data-co-chat], .dark .pn-inbox [data-co-chat] { --co-bubble: color-mix(in oklch, var(--foreground) 11%, var(--card)); }
 .pn-inbox [data-co-chat] > :is(.ib-pbody, .ib-pfoot) { padding-inline: max(20px, calc((100% - var(--co-feed)) / 2)); }
+/* The box and its line are as wide as drawn in "A · Line above", wider than the column of messages. */
+.pn-inbox [data-co-chat] > .ib-pfoot { padding-inline: max(20px, calc((100% - var(--co-box)) / 2)); }
 .pn-inbox [data-co-chat] .ib-pbody > .ib-tmeta { justify-content: center; text-align: center; }
 /* Its reply box floats over the messages (the owner, 2026-12-14: "like Grokbot here, instead of the shadow and the line
    above"; this chat only). The feed runs under the foot by the foot's height (`--co-foot`, measured by floatingFoot.ts), with
    as much room at its end, so the last message scrolls clear of the box. The foot draws no band, line or shadow, and a
    press between its parts reaches the message under it; Reply's row and the open box are each a rounded box of their own. */
 /* It stops a corner's radius above the box's bottom edge, so no word shows in the box's rounded bottom corners. */
-.pn-inbox [data-co-chat] > .ib-pbody { margin-bottom: min(0px, calc(18px - var(--co-foot, 0px))); scroll-padding-bottom: var(--co-foot, 0px); }
+.pn-inbox [data-co-chat] > .ib-pbody { margin-bottom: min(0px, calc(26px - var(--co-foot, 0px))); scroll-padding-bottom: var(--co-foot, 0px); }
 /* Room for the box whatever else sets the thread's padding: a short screen's keyboard takes it all, and decision mode's
    pill asks for 64 px over the foot (inbox.css), kept here on top of the box. */
 :root .pn-inbox section.ib-pane[data-co-chat] > .ib-pbody { padding-bottom: calc(var(--co-foot, 18px) + var(--co-pill, 0px)); }
 @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
   .pn-inbox:has(.ib-dm-pill) [data-co-chat] { --co-pill: 46px; }
 }
-/* "↓ N new" clears the box by 12 px. A sticky part stops at the feed's padding, which already ends 18 px above the foot. */
-.pn-inbox [data-co-chat] > .ib-pbody > .ib-npill-wrap { bottom: -6px; }
+/* "↓ N new" clears the box by 12 px. A sticky part stops at the feed's padding, which already ends 26 px above the foot. */
+.pn-inbox [data-co-chat] > .ib-pbody > .ib-npill-wrap { bottom: -14px; }
 /* A chat can take over a scrolling thread during navigation. Drop its shadow immediately, without the thread's fade. */
 .pn-inbox [data-co-chat] > .ib-pfoot, .pn-inbox [data-co-chat] > .ib-pfoot[data-under] { border-top: 0; background: transparent; box-shadow: none; transition: none; pointer-events: none; }
 .pn-inbox [data-co-chat] > .ib-pfoot > * { pointer-events: auto; }
-/* Match the one-line editor (52 px, 54 px on touch) so accepting a
-   message does not shift the feed before its progress arrives. */
-.pn-inbox [data-co-chat] > .ib-pfoot .ib-rbox { margin-bottom: 0; border-radius: 18px; }
+.pn-inbox [data-co-chat] > .ib-pfoot .ib-rbox { margin-bottom: 0; }
 .pn-inbox [data-co-chat] > .ib-pfoot > :is(.ib-archnote, .ib-acts:not(.ib-footrow), [data-foot-error], [data-foot-held], .ib-error) { padding: 8px 12px; border-radius: 14px; background: var(--card); }
 
 /* No line over any message, whatever it follows. A reply on its way ("Sending…") follows the working block, not a
@@ -699,6 +711,13 @@ button.ib-co-reason:hover { background: var(--co-step); }
 @media (pointer: coarse) {
   .ib-co-original button { padding-block: 9px; }
 }
+/* The link under the person's message down to the reply: the same line, its arrow turned the other way. The arrow is
+   the button's own `i`, so the up line's arrow (a pseudo-element, either side of the words) never joins it. */
+.ib-co-context.ib-co-replies { margin: -4px 0 0; }
+.ib-co-context.ib-co-replies .ib-co-original button:first-child::before, .ib-co-context.ib-co-replies .ib-co-original button:first-child::after { content: none; }
+/* Compact: the first few words are enough to know the reply (the owner: "a little wide"). */
+.ib-co-replies .ib-co-original button span { max-width: 30ch; }
+.ib-co-replies i { flex: none; font: normal 17px/1 system-ui; color: var(--muted-foreground); }
 
 /* Words take the room they need, up to the limit. A part with a shape of its own (code, a table, a picture, files)
    gives the bubble its whole width at once, so it never widens as that part loads. Only the message's own parts: a
@@ -818,7 +837,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
 /* While working, progress lives above Reply. An empty run line takes no room.
    Right under a message the person sent it keeps its room (the rules for `data-send-tail` below): taking it away as the agent starts would move that message. */
 .ib-co-runfoot .ib-run-main:has(> .ib-run-text:empty), .ib-co-runfoot .ib-run-acts:empty { display: none; }
-.ib-pbody:not(:has([data-send-tail])) .ib-co-runfoot:has(.ib-run-text:empty):not(:has(.ib-run > :not(.ib-run-main, .ib-run-acts:empty))) { display: none; }
+/* The held-write live region stays mounted even when it has nothing to announce. */
+.ib-pbody:not(:has([data-send-tail])) .ib-co-runfoot:has(.ib-run-text:empty):not(:has(.ib-run > :not(.ib-run-main, .ib-run-acts:empty, [data-held-live]:empty))) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pn-inbox [data-co-chat] .ib-message > .ib-fline, .pn-inbox [data-co-chat] .ib-message > .ib-fline > .ib-fl-tm > * { transition: none; }
@@ -932,4 +952,12 @@ button.ib-co-reason:hover { background: var(--co-step); }
 }
 @media (max-width: 369px) {
   .pn-inbox .ib-phead[data-worker-tools] [data-pr-button] { display: none; }
+}
+/* The narrowest phones have no room for it beside the questions button. */
+@media (max-width: 340px) {
+  .pn-inbox .ib-phead[data-worker-tools]:has(.ib-qo-switch) [data-artifacts-button] { display: none; }
+}
+/* With its pull requests and questions both showing, Artifacts would cover the tab's close: it stays in More. */
+@media (min-width: 370px) and (max-width: 403px) {
+  .pn-inbox .ib-phead[data-worker-tools]:has([data-pr-button]):has(.ib-qo-switch) [data-artifacts-button] { display: none; }
 }

@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index 9385fcee24..396193cb09 100644
+index 059b0e3a97..1b3fd16959 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -260,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
@@ -792,7 +792,7 @@ index 9385fcee24..396193cb09 100644
  import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
  import { runRoutineCommand } from "./routine-command";
  import { runInboxStepsCommand } from "./inbox-steps-command";
-@@ -353,7 +355,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
+@@ -355,7 +357,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
  // environment are not the shell's; it also works on Windows without a POSIX
  // env prefix. Read only in the first position, and removed before every
  // subcommand parser sees the arguments.
@@ -863,7 +863,7 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index ae63764168..f058394a9b 100644
+index b18587e66d..51d1588010 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -61,6 +61,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
