@@ -1774,6 +1774,19 @@ index 0cfb9e51e2..39431cb121 100644
    expect(sectionOfRow(el, added)).toBe('priority');
    expect(el.querySelector('[data-inbox-notice]')!.textContent).toMatch(/^.+ replied in “/);
    act(() => (el.querySelector('[data-inbox-notice]') as HTMLButtonElement).click());
+diff --git a/packages/inbox/openThreadReads.test.ts b/packages/inbox/openThreadReads.test.ts
+index 126c00e68f..2b1860e590 100644
+--- a/packages/inbox/openThreadReads.test.ts
++++ b/packages/inbox/openThreadReads.test.ts
+@@ -147,7 +147,7 @@ describe('records the cache applied to the open thread: no read of it, its files w
+ });
+ 
+ describe('listsThread: whether the list read has the open thread', () => {
+-  const row = (threadId: string) => ({ thread_id: threadId }) as InboxListRow;
++  const row = (threadId: string) => ({ thread_id: threadId, resolved_at: null }) as InboxListRow;
+   const list = (rows: InboxListRow[], snoozed?: InboxListRow[]) => ({ sections: [{ id: 'new', title: 'New', threads: rows }] as never, ...(snoozed ? { snoozed } : {}) });
+ 
+   test('a row in any section, or among the snoozed, counts', () => {
 diff --git a/packages/inbox/pins.ts b/packages/inbox/pins.ts
 index f67109becd..8be0d44efa 100644
 --- a/packages/inbox/pins.ts
