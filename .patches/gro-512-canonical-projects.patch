@@ -65,7 +65,7 @@ index 5bd36e5ea2..7023f5289c 100644
    },
    threads: {
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 897612116c..cd329d2c47 100644
+index 6be7af148a..2c9f26baa6 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -660,9 +660,10 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
@@ -328,7 +328,7 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 87e94dca0f..543dc18af6 100644
+index 341a86f89e..eeb5ce789d 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -310,6 +310,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
@@ -339,7 +339,7 @@ index 87e94dca0f..543dc18af6 100644
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -986,6 +987,8 @@ export interface InboxServerOptions {
+@@ -990,6 +991,8 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
@@ -348,7 +348,7 @@ index 87e94dca0f..543dc18af6 100644
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -1140,6 +1143,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1144,6 +1147,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -356,7 +356,7 @@ index 87e94dca0f..543dc18af6 100644
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2382,6 +2386,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2390,6 +2394,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -378,7 +378,7 @@ index 87e94dca0f..543dc18af6 100644
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2429,7 +2448,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2437,7 +2456,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      subagentThread: (session, id) => subagents.threadOf(session, id),
      subagentDirect: (session) => subagents.direct(session),
      baseUrl: agentBaseUrl,
@@ -387,7 +387,7 @@ index 87e94dca0f..543dc18af6 100644
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2549,7 +2568,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2557,7 +2576,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
@@ -396,7 +396,7 @@ index 87e94dca0f..543dc18af6 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      cloud: () => (cloudAgentsOn() ? cloudAccounts.linked().linked.map((one) => one.provider) : null),
      set: async (key, on) => {
-@@ -9642,6 +9661,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9661,6 +9680,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          const far = machines.projects().filter((project) => typeof project.id !== "string" || !store.project(project.id));
          return json({ serverSession, cursor: store.cursor(), projects: [...projectFolders().map((project) => ({ ...project, machine: machines.selfId })), ...far], self: machines.selfId, machines: machines.machinesView() });
        }
@@ -413,7 +413,7 @@ index 87e94dca0f..543dc18af6 100644
        // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
        // Thread names go only into this answer: nothing is written or logged.
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index 149491b136..b22b50c2c6 100644
+index 2c7435f1c9..1d6027d225 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -709,6 +709,13 @@ export interface PlannotatorConfig {

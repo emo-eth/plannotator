@@ -51,7 +51,6 @@ import { CoordinatorSettingsRow } from '../coordinator/CoordinatorSettingsRow';
 import { AssistantSettings } from '../assistant/AssistantSettings';
 import { AssistantSwitchRow } from '../assistant/AssistantSwitchRow';
 import { SuperSwitchRow } from '../super/SuperSwitchRow';
-import { AccountsSwitchRow } from './AccountsSwitchRow';
 import type { ExperimentalSwitch } from '../capabilities';
 import { reviewOnlyOf } from '../reviewOnly';
 import { useFullInboxRow } from './FullInboxRow';
@@ -106,7 +105,7 @@ export interface SettingsPageProps {
   context: ConnectContext | null;
   error: string | null;
   onToggleTool: (host: AgentToolHost, next: boolean) => void;
-  /** Settings → Capabilities → Experimental: Swarm's, Work and decisions' and Coordinator's switches, and Deprecated: Grid's (`feature`). Absent (or an Inbox that reports none): none of their rows. */
+  /** Settings → Capabilities: Swarm's switch; Experimental: Work and decisions' and Coordinator's; Deprecated: Grid's (`feature`). Absent (or an Inbox that reports none): none of their rows. */
   onToggleExperimental?: (next: boolean, feature?: ExperimentalSwitch) => void;
   /** Settings → Capabilities → Decision mode (config.json `inboxDecisionMode`, on unless turned off). Absent: no row. */
   onToggleDecisionMode?: (next: boolean) => void;
@@ -441,10 +440,10 @@ export const SYSTEM_SETTINGS_ROW_VISIBLE: boolean = INBOX_SYSTEM_SWITCH_SHOWN;
  * (config.json `inboxBoard`, POST /api/inbox/settings `{ board: { on } }`),
  * the Checklist, Decision mode (config.json `inboxDecisionMode`, on unless
  * turned off, `{ decision_mode: { on } }`; the owner, 2026-11-24),
- * Routines, Code review. Then the
+ * Routines, Swarm (off unless turned on, locked while PLANNOTATOR_EXPERIMENTAL
+ * decides; the owner, 2026-12-17: a main capability), Code review. Then the
  * Experimental group ("Experimental just needs to be within Capabilities,
- * under the main list"): Swarm (off unless turned on, locked while
- * PLANNOTATOR_EXPERIMENTAL decides), Super threads, Float reply drafts. Last the
+ * under the main list"): Super threads, Float reply drafts. Last the
  * Deprecated group (the owner, 2026-12-08): Grid (the same rules as Swarm),
  * planned for removal and working as before.
  */
@@ -518,9 +517,10 @@ function CapabilitiesSection({
   const floatRow = floatDrafts && onToggleFloatDrafts;
   const decisionRow = decisionMode && onToggleDecisionMode;
   const gridRow = experimental?.grid && onToggleExperimental;
+  const swarmRow = experimental?.swarm && onToggleExperimental;
   return (
     <>
-      {(fullInboxRow || boardRow || stepsRow || decisionRow || scheduledRow || codeReviewRow) && (
+      {(fullInboxRow || boardRow || stepsRow || decisionRow || scheduledRow || swarmRow || codeReviewRow) && (
         <section className="ib-sgroup" data-settings-capabilities="" aria-label="Capabilities">
           <div className="ib-card">
             {fullInboxRow}
@@ -573,6 +573,7 @@ function CapabilitiesSection({
               </div>
             )}
             {scheduledRow && <ScheduledSettingsRow value={scheduled} onToggle={onToggleScheduled} />}
+            <SwarmSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             {codeReviewRow && (
               <div className="ib-prow" data-settings-code-review="">
                 <span className="ib-txt">
@@ -636,19 +637,17 @@ function CapabilitiesSection({
           </div>
         </section>
       )}
-      {(((experimental?.swarm || experimental?.thread_pane || experimental?.coordinator || experimental?.assistant || experimental?.super) && onToggleExperimental) || floatRow) && (
+      {(((experimental?.thread_pane || experimental?.coordinator || experimental?.assistant || experimental?.super) && onToggleExperimental) || floatRow) && (
         <section className="ib-sgroup" data-settings-experimental="" aria-labelledby="ib-g-experimental">
           <h2 id="ib-g-experimental" ref={experimentalHeading} tabIndex={-1}>
             Experimental
           </h2>
           <p>Features still being tried. Each stays off until you turn it on.</p>
           <div className="ib-card">
-            <SwarmSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <ThreadPaneSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <CoordinatorSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <AssistantSwitchRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <SuperSwitchRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
-            <AccountsSwitchRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             {floatRow && (
               <div className="ib-prow" data-settings-float-drafts="">
                 <span className="ib-txt">
@@ -978,8 +977,8 @@ export function SettingsPage(props: SettingsPageProps) {
   if (props.landOnExperimental && !landAsked.current) landing.current = true;
   landAsked.current = props.landOnExperimental === true;
   if (section !== 'capabilities') landing.current = false;
-  // Grid's row is in the Deprecated group, so it does not draw the Experimental group.
-  const experimentalShown = section === 'capabilities' && ((!!(settings?.experimental?.swarm || settings?.experimental?.thread_pane || settings?.experimental?.coordinator) && !!props.onToggleExperimental) || (!!settings?.float_drafts && !!props.onToggleFloatDrafts));
+  // Grid's row (Deprecated) and Swarm's (the main list) do not draw the Experimental group.
+  const experimentalShown = section === 'capabilities' && ((!!(settings?.experimental?.thread_pane || settings?.experimental?.coordinator) && !!props.onToggleExperimental) || (!!settings?.float_drafts && !!props.onToggleFloatDrafts));
   useEffect(() => {
     if (!landing.current || !experimentalShown || !experimentalHeading.current) return;
     landing.current = false;
@@ -1150,7 +1149,7 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'accounts':
         body = (
           <>
-            <AccountsSection machine={machines.find((machine) => machine.self)?.name} claude={settings.experimental?.accounts?.on === true} />
+            <AccountsSection machine={machines.find((machine) => machine.self)?.name} />
             {settings.linear_key && <LinearKeySettings initial={settings.linear_key} where={voiceWhere(settings.voice ?? null)} />}
             <PlannotatorAccountSettings />
           </>
@@ -1361,7 +1360,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <h1 ref={heading} tabIndex={-1}>
               {SETTINGS_SECTION_LABEL[section]}
             </h1>
-            {section === 'agents' ? <ConnectAgentPill mcpCommand={settings.mcp_command ?? null} /> : <AccountsRefresh claude={settings.experimental?.accounts?.on === true} />}
+            {section === 'agents' ? <ConnectAgentPill mcpCommand={settings.mcp_command ?? null} /> : <AccountsRefresh />}
           </div>
         ) : (
           <h1 ref={heading} tabIndex={-1}>

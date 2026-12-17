@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/inbox-window.md b/docs/agent-guides/inbox-window.md
-index 32af3ab584..927ee9a16f 100644
+index 4a0cd8b2c1..00637a5859 100644
 --- a/docs/agent-guides/inbox-window.md
 +++ b/docs/agent-guides/inbox-window.md
 @@ -361,6 +361,7 @@
@@ -11,10 +11,10 @@ index 32af3ab584..927ee9a16f 100644
    - Appearance (`#settings/appearance`, `brush` icon, right after General; `components/AppearanceSettings.tsx`; its own page since 2026-12-04, when General had grown too long): how the Inbox looks, lede "How the Inbox looks.", one card with the rows General held under its old "Appearance" heading, in the same order and row look: Theme, Text size, Font, Sidebar (Customize…), Threads side by side (not on a phone), Show agent status, Annotation minimap (not on a phone), Colors. (Favicon was a row here until 2026-12-16, when the owner made Tater sitting the one favicon for everybody.) The card is `data-settings-theme` and has no `h2` of its own (the page's `h1` names it). Every way in that landed on those rows on General lands here: the theme chooser's "Choose your own" (`openThemeSettings`, focus on the Colors half in use), the tour's "N more in Settings" link (step 10), the Feedback dialog's known answer for themes ("Open Settings → Appearance"), and Rows' note ("Text size is in Appearance"). `#settings/general` still opens General. Rows and Reviews keep their own pages: each is a whole page of choices about one surface. Test: `packages/inbox/settingsAppearance.test.tsx` (DOM).
    - **Text size** (owner, 2026-10-18: "it's default 14, but I could also go to 13 or 15 or even 12 ... I have to be able to test it"; `packages/inbox/textSize.ts`): a segmented 12 / 13 / 14 / 15 control in Appearance, the Theme control's style, applied at once with no reload. It sets `--inbox-text-size` on the document element (removed at 14), which `inbox.css` reads as the window's one type knob, `--ib-type: var(--inbox-text-size, 14)`: every size `inbox.css` sets is `font-size: var(--ib-fs-N, Npx)` with `--ib-fs-N = max(min(N, 11) px, N px × --ib-type / 14)`, so the whole ramp (rows, subjects, the sidebar, message bodies, question cards, Settings, timestamps, chips, badges) keeps its relative steps, nothing goes under 11 px (a size already under 11 never under its own), and at 14 each size is exactly today's (a screenshot at 14 is byte-identical to the window before the setting); the file trees on the PR page and in a thread's guided review (the review window's tree) keep their own fixed 13 px rows. Phone controls' 16 px take `--ib-fs-16-in = max(16px, …)`, so iOS never zooms. ui's drawing inside the window follows through Tailwind's `--text-xs` (never under 11 px) … `--text-5xl` scaled on `.pn-inbox`, ui's fixed `text-[12.5px]` … `text-[15px]` in the `ib-type` layer after Tailwind's utilities, and the code blocks (`pre code.pn-code`); ui's other fixed sizes under 12 px are left as they are. Row and control heights keep today's pitch, so phones keep 44 px targets. Kept in config.json `inboxTextSize` through `POST /api/inbox/settings` `{ text_size }`, and adopted from the first settings read like the theme (never over a pick made on the page first); the `plannotator-inbox-text-size` cookie keeps the last size this browser showed, so a reload paints at it before the read answers. Not on the phone's door. `packages/inbox/softType.test.ts` fails on a bare `font-size` or a token without its floor; `packages/inbox/textSize.test.tsx` (DOM) proves a pick moves a row's subject and a message body and 14 is today's.
 diff --git a/packages/inbox/components/Settings.tsx b/packages/inbox/components/Settings.tsx
-index d096dfb224..378f58f2af 100644
+index b247428b89..5be6f5366e 100644
 --- a/packages/inbox/components/Settings.tsx
 +++ b/packages/inbox/components/Settings.tsx
-@@ -58,6 +58,9 @@ import { useFullInboxRow } from './FullInboxRow';
+@@ -57,6 +57,9 @@ import { useFullInboxRow } from './FullInboxRow';
  import { LoadError } from './SettingsLoadError';
  import { ReviewsSection, useReviewsShown } from '../reviewSettings/ReviewsSection';
  import { OldArchivedDelete } from './OldArchivedDelete';
@@ -24,7 +24,7 @@ index d096dfb224..378f58f2af 100644
  
  const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
    { host: 'claude-code', name: 'Claude Code' },
-@@ -874,26 +877,6 @@ function StoreTable({
+@@ -873,26 +876,6 @@ function StoreTable({
    );
  }
  
@@ -51,7 +51,7 @@ index d096dfb224..378f58f2af 100644
  /**
   * Settings (design of record `.product/approved/inbox-settings-tabs/`,
   * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
-@@ -1022,15 +1005,34 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1021,15 +1004,34 @@ export function SettingsPage(props: SettingsPageProps) {
    const voice = useVoiceSettings();
    const [look] = useListLook();
    const reviewsShown = useReviewsShown(settings);
@@ -89,7 +89,7 @@ index d096dfb224..378f58f2af 100644
  
    const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
    const loadFailed = !settings && error !== null;
-@@ -1305,7 +1307,8 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1304,7 +1306,8 @@ export function SettingsPage(props: SettingsPageProps) {
            <SidebarTrigger />
            <h1>Settings</h1>
          </div>
@@ -99,7 +99,7 @@ index d096dfb224..378f58f2af 100644
            <ul className="ib-card" key={group.label} aria-label={group.label}>
              {group.ids.map((id) => (
                <li key={id}>
-@@ -1313,8 +1316,8 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1312,8 +1315,8 @@ export function SettingsPage(props: SettingsPageProps) {
                    <span className="ib-tile">
                      <Icon name={SECTION_ICON[id]} />
                    </span>
@@ -110,7 +110,7 @@ index d096dfb224..378f58f2af 100644
                    {/* The archived count is the row's value here; only the dots add to it. */}
                    {id !== 'archived' && badge(id)}
                    <Icon name="chevR" size={15} className="ib-chev" />
-@@ -1405,12 +1408,13 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1404,12 +1407,13 @@ export function SettingsPage(props: SettingsPageProps) {
                <div className="ib-eyebrow" aria-hidden="true">
                  Settings
                </div>
@@ -125,165 +125,6 @@ index d096dfb224..378f58f2af 100644
                        {badge(id)}
                      </a>
                    </li>
-diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index cca8e16d01..8e368319bf 100644
---- a/packages/inbox/inbox.css
-+++ b/packages/inbox/inbox.css
-@@ -2007,6 +2007,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-band-hover-s, var(
- .ib-scols { display: flex; gap: 44px; align-items: flex-start; }
- .ib-snav { width: 184px; flex: none; position: sticky; top: 0; }
- .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-+.ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
-+.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
-+.ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
-+.pn-inbox .ib-sfind input:focus { outline: none; }
-+.ib-sfind input::-webkit-search-cancel-button { display: none; }
-+.ib-sfind-empty { padding: 10px; font-size: var(--ib-fs-13, 13px); color: var(--muted-foreground); }
-+.ib-snav a:has(.ib-sfind-hit) { height: auto; padding-block: 7px; align-items: flex-start; }
-+.ib-sfind-hit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-+.ib-sfind-hit small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 3px; font-size: var(--ib-fs-12, 12px); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); }
- .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
- .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
- .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
-@@ -4508,6 +4517,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
-   .pn-inbox .ib-del-l { min-height: 44px; }
-   /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
-   .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
-+  .ib-plist .ib-sfind { height: 44px; margin-top: 8px; }
-+  .ib-plist .ib-sfind input { font-size: var(--ib-fs-16-in, 16px); }
-+  .ib-plist .ib-sfind .ib-lflt-clear { width: 44px; height: 44px; }
-+  .ib-plist .ib-sfind-hit small { font-size: var(--ib-fs-13-5, 13.5px); }
-   .ib-scols { display: block; }
-   .ib-spg { max-width: none; }
-   .ib-spg > h1 { font-size: var(--ib-fs-24, 24px); margin-top: 4px; }
-diff --git a/packages/inbox/settingsSections.test.tsx b/packages/inbox/settingsSections.test.tsx
-index 0cb7d949e8..c2829a6ec0 100644
---- a/packages/inbox/settingsSections.test.tsx
-+++ b/packages/inbox/settingsSections.test.tsx
-@@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
-   // Focus returns to the row of the section just left.
-   await until(() => document.activeElement === el.querySelector('[data-settings-list] [data-settings-link="devices"]'), 'focus on the Devices row');
- });
-+
-+// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
-+const SECTIONS = 14;
-+const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
-+const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
-+const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';
-+const typeSearch = (el: ParentNode, text: string) =>
-+  act(() => {
-+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchbox(el), text);
-+    searchbox(el).dispatchEvent(new Event('input', { bubbles: true }));
-+  });
-+async function searched(hash: string, text: string, section: string) {
-+  const el = await renderApp(hash);
-+  await until(() => shown(el).length === SECTIONS, 'every section');
-+  typeSearch(el, text);
-+  await until(() => shown(el).includes(section) && shown(el).length < SECTIONS, `"${text}" filtering to ${section}`);
-+  return el;
-+}
-+
-+test.skipIf(!hasDom)('search finds a setting by its description or label in any section, whatever the case; the match follows the section name', async () => {
-+  const el = await searched('#settings', 'focused window', 'capabilities');
-+  expect(rowText(el, 'capabilities')).toContain('Decision mode');
-+  for (const [query, label] of [['TEXT SIZE', 'Text size'], ['dark', 'Theme']]) {
-+    typeSearch(el, query);
-+    await until(() => rowText(el, 'appearance').includes(label) && !shown(el).includes('about'), `${label} in Appearance`);
-+  }
-+});
-+
-+test.skipIf(!hasDom)('a found section opens at its own address, the search stays, and its control saves: Decision mode, both ways', async () => {
-+  const el = await searched('#settings', 'focused window', 'capabilities');
-+  act(() => navLink(el, 'capabilities').click());
-+  await until(() => heading(el) === 'Capabilities' && switchNamed(el, 'Decision mode') !== null, 'Capabilities with its switch');
-+  expect([window.location.hash, navLink(el, 'capabilities').getAttribute('aria-current')]).toEqual(['#settings/capabilities', 'page']);
-+  try {
-+    for (const on of [false, true]) {
-+      act(() => switchNamed(el, 'Decision mode')!.click());
-+      await until(() => readConfig(current!).inboxDecisionMode === on && switchNamed(el, 'Decision mode')!.getAttribute('aria-checked') === String(on), `Decision mode ${on}, saved`);
-+    }
-+  } finally {
-+    await call(current!.port, '/api/inbox/settings', 'POST', JSON.stringify({ decision_mode: { on: true } }));
-+  }
-+  expect(searchbox(el).value).toBe('focused window');
-+});
-+
-+test.skipIf(!hasDom)('Clear search and Escape in the field empty it and keep the person in Settings; nothing found says so and offers no section', async () => {
-+  const el = await searched('#settings/appearance', 'text size', 'appearance');
-+  act(() => (el.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement).click());
-+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Clear search');
-+  typeSearch(el, 'dark');
-+  act(() => void searchbox(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
-+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Escape');
-+  expect(window.location.hash).toBe('#settings/appearance');
-+  typeSearch(el, 'zzqx no such setting');
-+  await until(() => [...el.querySelectorAll('[role="status"]')].some((n) => n.textContent === 'No settings found'), 'No settings found');
-+  expect(shown(el)).toEqual([]);
-+});
-+
-+test.skipIf(!hasDom)('on a phone: the list has the search; a found section opens, and ‹ Settings returns to the list still filtered', async () => {
-+  phone = true;
-+  const el = await searched('#settings', 'focused window', 'capabilities');
-+  expect(el.querySelector('[data-settings-list]')!.contains(searchbox(el))).toBe(true);
-+  act(() => el.querySelector<HTMLAnchorElement>('[data-settings-list] a[data-settings-link="capabilities"]')!.click());
-+  await until(() => switchNamed(el, 'Decision mode') !== null, 'Capabilities on a phone');
-+  act(() => (el.querySelector('.ib-sphead .ib-pback') as HTMLAnchorElement).click());
-+  await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
-+  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
-+});
-diff --git a/tests/e2e/inbox-settings.spec.ts b/tests/e2e/inbox-settings.spec.ts
-index a0a5464611..45a0c1ecf8 100644
---- a/tests/e2e/inbox-settings.spec.ts
-+++ b/tests/e2e/inbox-settings.spec.ts
-@@ -204,6 +204,29 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
-   expect(world.errors).toEqual([]);
- });
- 
-+test('Settings search owns typed slashes and Escape, and Enter opens the matching controls without losing the query', async () => {
-+  const { page } = world;
-+  await page.goto(`${world.url}#settings/general`);
-+  const search = page.getByRole('searchbox', { name: 'Search settings' });
-+  await search.fill('whole inbox');
-+  await expect(page.getByRole('link', { name: /Appearance.*Text size/ })).toBeVisible();
-+  await search.press('Enter');
-+  await expect(page).toHaveURL(/#settings\/appearance$/);
-+  await expect(search).toHaveValue('whole inbox');
-+  await page.getByRole('radio', { name: '15 px' }).check();
-+  await expect(page.locator('[data-settings-text-size]')).toHaveAttribute('data-settings-text-size', '15');
-+  await page.getByRole('button', { name: 'Clear search' }).click();
-+  await expect(search).toBeFocused();
-+  await search.pressSequentially('/nonexistent');
-+  await expect(search).toHaveValue('/nonexistent');
-+  await expect(page.getByText('No settings found', { exact: true })).toBeVisible();
-+  await search.press('Escape');
-+  await expect(search).toHaveValue('');
-+  await expect(page.getByRole('link', { name: 'General', exact: true })).toBeVisible();
-+  await expect(page).toHaveURL(/#settings\/appearance$/);
-+  expect(world.errors).toEqual([]);
-+});
-+
- test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pair a phone from step 1 to the code', async () => {
-   // The config's launch args are Chromium-only; Linux WebKit refuses them (inbox-mobile.spec.ts does the same).
-   const phoneBrowser = await webkit.launch({ args: [] });
-@@ -219,6 +242,8 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
-     await expect(page.locator('.ib-snav')).toHaveCount(0);
-     await shot(page, 'phone-1-list');
- 
-+    const search = list.getByRole('searchbox', { name: 'Search settings' });
-+    await search.fill('Tailscale');
-     await list.getByRole('link', { name: /Remote devices/ }).click();
-     await expect(page).toHaveURL(/#settings\/devices$/);
-     await expect(page.getByRole('heading', { name: 'Remote devices', level: 1 })).toBeVisible();
-@@ -244,6 +269,9 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
- 
-     await back.click();
-     await expect(list).toBeVisible();
-+    await expect(search).toHaveValue('Tailscale');
-+    await list.getByRole('button', { name: 'Clear search' }).click();
-+    await expect(list.getByRole('link', { name: /General/ })).toBeVisible();
-     expect(errors).toEqual([]);
-   } finally {
-     await phoneBrowser.close();
 diff --git a/packages/inbox/components/SettingsSearch.tsx b/packages/inbox/components/SettingsSearch.tsx
 new file mode 100644
 index 0000000000..9ce2e75142
@@ -343,6 +184,91 @@ index 0000000000..9ce2e75142
 +    </>
 +  );
 +}
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index 6fd279e2a4..3766bc93ff 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -2007,6 +2007,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-band-hover-s, var(
+ .ib-scols { display: flex; gap: 44px; align-items: flex-start; }
+ .ib-snav { width: 184px; flex: none; position: sticky; top: 0; }
+ .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
++.ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
++.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
++.ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
++.pn-inbox .ib-sfind input:focus { outline: none; }
++.ib-sfind input::-webkit-search-cancel-button { display: none; }
++.ib-sfind-empty { padding: 10px; font-size: var(--ib-fs-13, 13px); color: var(--muted-foreground); }
++.ib-snav a:has(.ib-sfind-hit) { height: auto; padding-block: 7px; align-items: flex-start; }
++.ib-sfind-hit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
++.ib-sfind-hit small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 3px; font-size: var(--ib-fs-12, 12px); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); }
+ .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
+ .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
+ .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
+@@ -4503,6 +4512,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
+   .pn-inbox .ib-del-l { min-height: 44px; }
+   /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
+   .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
++  .ib-plist .ib-sfind { height: 44px; margin-top: 8px; }
++  .ib-plist .ib-sfind input { font-size: var(--ib-fs-16-in, 16px); }
++  .ib-plist .ib-sfind .ib-lflt-clear { width: 44px; height: 44px; }
++  .ib-plist .ib-sfind-hit small { font-size: var(--ib-fs-13-5, 13.5px); }
+   .ib-scols { display: block; }
+   .ib-spg { max-width: none; }
+   .ib-spg > h1 { font-size: var(--ib-fs-24, 24px); margin-top: 4px; }
+diff --git a/packages/inbox/settingsSearch.test.ts b/packages/inbox/settingsSearch.test.ts
+new file mode 100644
+index 0000000000..81d5eec439
+--- /dev/null
++++ b/packages/inbox/settingsSearch.test.ts
+@@ -0,0 +1,48 @@
++import { expect, test } from 'bun:test';
++import { matchSettings } from './settingsSearch';
++import { settingsSearchIndex } from './settingsSearchIndex';
++import { SETTINGS_SECTIONS, type SettingsSection } from './settingsRoute';
++import type { SettingsPageProps } from './components/Settings';
++import type { SettingsModel } from './api';
++
++const base: SettingsPageProps = {
++  settings: null, context: null, error: null, permission: 'default', tailscaleBusy: false,
++  onToggleTool() {}, onToggleTailscale() {}, onToggleNotifications() {},
++  async onDeleteThread() {}, async onDeleteProject() {},
++};
++const index = settingsSearchIndex(base);
++const find = (query: string, visible: readonly SettingsSection[] = SETTINGS_SECTIONS) => matchSettings(query, visible, index);
++
++test('setting terms combine with section names, regardless of spacing, case or order', () => {
++  expect([...find('  SIZE   Appearance text  ')]).toEqual([['appearance', ['Text size']]]);
++  expect(find('appearance whole inbox').get('appearance')).toContain('Text size');
++  expect(find('looks inbox').has('appearance')).toBe(true);
++  expect(find('appearance dark sidebar').size).toBe(0);
++});
++
++test('choice labels find the control, including settings behind More choices', () => {
++  expect(find('rows roomy').get('rows')).toContain('Spacing');
++  expect(find('rows badge shape').get('rows')?.join(' ')).toContain('Badge shape');
++});
++
++test('a hidden section does not leak into search; the same query finds it when available', () => {
++  expect(find('wrap long lines', ['general', 'appearance']).size).toBe(0);
++  expect(find('wrap long lines', ['general', 'appearance', 'reviews']).get('reviews')).toContain('Wrap long lines');
++});
++
++test('an exact section name opens that section first, ahead of mentions in other sections', () => {
++  expect([...find('agents').keys()][0]).toBe('agents');
++  expect([...find('remote devices').keys()][0]).toBe('devices');
++});
++
++test('an exact control wins over a mention; review-only and phone layouts omit unavailable switches', () => {
++  const settings = { notifications: { enabled: false, dismissed: false, allowed_origin: null }, code_review: { on: true }, board: { on: true } } as SettingsModel;
++  const props = { ...base, settings, onToggleCodeReview() {}, onToggleBoard() {} };
++  const results = matchSettings('code review', SETTINGS_SECTIONS, settingsSearchIndex(props));
++  expect([...results.keys()][0]).toBe('capabilities');
++  expect(results.has('appearance')).toBe(true);
++  const limited = settingsSearchIndex({ ...props, phone: true, settings: { ...settings, full_inbox: { on: false } } });
++  expect(matchSettings('kanban', SETTINGS_SECTIONS, limited).size).toBe(0);
++  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, limited).size).toBe(0);
++  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, index).has('appearance')).toBe(true);
++});
 diff --git a/packages/inbox/settingsSearch.ts b/packages/inbox/settingsSearch.ts
 new file mode 100644
 index 0000000000..19efc47995
@@ -405,60 +331,6 @@ index 0000000000..19efc47995
 +  for (const [id, labels] of related) results.set(id, labels);
 +  return results;
 +}
-diff --git a/packages/inbox/settingsSearch.test.ts b/packages/inbox/settingsSearch.test.ts
-new file mode 100644
-index 0000000000..81d5eec439
---- /dev/null
-+++ b/packages/inbox/settingsSearch.test.ts
-@@ -0,0 +1,48 @@
-+import { expect, test } from 'bun:test';
-+import { matchSettings } from './settingsSearch';
-+import { settingsSearchIndex } from './settingsSearchIndex';
-+import { SETTINGS_SECTIONS, type SettingsSection } from './settingsRoute';
-+import type { SettingsPageProps } from './components/Settings';
-+import type { SettingsModel } from './api';
-+
-+const base: SettingsPageProps = {
-+  settings: null, context: null, error: null, permission: 'default', tailscaleBusy: false,
-+  onToggleTool() {}, onToggleTailscale() {}, onToggleNotifications() {},
-+  async onDeleteThread() {}, async onDeleteProject() {},
-+};
-+const index = settingsSearchIndex(base);
-+const find = (query: string, visible: readonly SettingsSection[] = SETTINGS_SECTIONS) => matchSettings(query, visible, index);
-+
-+test('setting terms combine with section names, regardless of spacing, case or order', () => {
-+  expect([...find('  SIZE   Appearance text  ')]).toEqual([['appearance', ['Text size']]]);
-+  expect(find('appearance whole inbox').get('appearance')).toContain('Text size');
-+  expect(find('looks inbox').has('appearance')).toBe(true);
-+  expect(find('appearance dark sidebar').size).toBe(0);
-+});
-+
-+test('choice labels find the control, including settings behind More choices', () => {
-+  expect(find('rows roomy').get('rows')).toContain('Spacing');
-+  expect(find('rows badge shape').get('rows')?.join(' ')).toContain('Badge shape');
-+});
-+
-+test('a hidden section does not leak into search; the same query finds it when available', () => {
-+  expect(find('wrap long lines', ['general', 'appearance']).size).toBe(0);
-+  expect(find('wrap long lines', ['general', 'appearance', 'reviews']).get('reviews')).toContain('Wrap long lines');
-+});
-+
-+test('an exact section name opens that section first, ahead of mentions in other sections', () => {
-+  expect([...find('agents').keys()][0]).toBe('agents');
-+  expect([...find('remote devices').keys()][0]).toBe('devices');
-+});
-+
-+test('an exact control wins over a mention; review-only and phone layouts omit unavailable switches', () => {
-+  const settings = { notifications: { enabled: false, dismissed: false, allowed_origin: null }, code_review: { on: true }, board: { on: true } } as SettingsModel;
-+  const props = { ...base, settings, onToggleCodeReview() {}, onToggleBoard() {} };
-+  const results = matchSettings('code review', SETTINGS_SECTIONS, settingsSearchIndex(props));
-+  expect([...results.keys()][0]).toBe('capabilities');
-+  expect(results.has('appearance')).toBe(true);
-+  const limited = settingsSearchIndex({ ...props, phone: true, settings: { ...settings, full_inbox: { on: false } } });
-+  expect(matchSettings('kanban', SETTINGS_SECTIONS, limited).size).toBe(0);
-+  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, limited).size).toBe(0);
-+  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, index).has('appearance')).toBe(true);
-+});
 diff --git a/packages/inbox/settingsSearchIndex.ts b/packages/inbox/settingsSearchIndex.ts
 new file mode 100644
 index 0000000000..b2a4a805cb
@@ -651,3 +523,131 @@ index 0000000000..b2a4a805cb
 +    ],
 +  };
 +}
+diff --git a/packages/inbox/settingsSections.test.tsx b/packages/inbox/settingsSections.test.tsx
+index 1e21a3edb3..63fce9ecdb 100644
+--- a/packages/inbox/settingsSections.test.tsx
++++ b/packages/inbox/settingsSections.test.tsx
+@@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
+   // Focus returns to the row of the section just left.
+   await until(() => document.activeElement === el.querySelector('[data-settings-list] [data-settings-link="devices"]'), 'focus on the Devices row');
+ });
++
++// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
++const SECTIONS = 14;
++const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
++const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
++const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';
++const typeSearch = (el: ParentNode, text: string) =>
++  act(() => {
++    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchbox(el), text);
++    searchbox(el).dispatchEvent(new Event('input', { bubbles: true }));
++  });
++async function searched(hash: string, text: string, section: string) {
++  const el = await renderApp(hash);
++  await until(() => shown(el).length === SECTIONS, 'every section');
++  typeSearch(el, text);
++  await until(() => shown(el).includes(section) && shown(el).length < SECTIONS, `"${text}" filtering to ${section}`);
++  return el;
++}
++
++test.skipIf(!hasDom)('search finds a setting by its description or label in any section, whatever the case; the match follows the section name', async () => {
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  expect(rowText(el, 'capabilities')).toContain('Decision mode');
++  for (const [query, label] of [['TEXT SIZE', 'Text size'], ['dark', 'Theme']]) {
++    typeSearch(el, query);
++    await until(() => rowText(el, 'appearance').includes(label) && !shown(el).includes('about'), `${label} in Appearance`);
++  }
++});
++
++test.skipIf(!hasDom)('a found section opens at its own address, the search stays, and its control saves: Decision mode, both ways', async () => {
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  act(() => navLink(el, 'capabilities').click());
++  await until(() => heading(el) === 'Capabilities' && switchNamed(el, 'Decision mode') !== null, 'Capabilities with its switch');
++  expect([window.location.hash, navLink(el, 'capabilities').getAttribute('aria-current')]).toEqual(['#settings/capabilities', 'page']);
++  try {
++    for (const on of [false, true]) {
++      act(() => switchNamed(el, 'Decision mode')!.click());
++      await until(() => readConfig(current!).inboxDecisionMode === on && switchNamed(el, 'Decision mode')!.getAttribute('aria-checked') === String(on), `Decision mode ${on}, saved`);
++    }
++  } finally {
++    await call(current!.port, '/api/inbox/settings', 'POST', JSON.stringify({ decision_mode: { on: true } }));
++  }
++  expect(searchbox(el).value).toBe('focused window');
++});
++
++test.skipIf(!hasDom)('Clear search and Escape in the field empty it and keep the person in Settings; nothing found says so and offers no section', async () => {
++  const el = await searched('#settings/appearance', 'text size', 'appearance');
++  act(() => (el.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement).click());
++  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Clear search');
++  typeSearch(el, 'dark');
++  act(() => void searchbox(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
++  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Escape');
++  expect(window.location.hash).toBe('#settings/appearance');
++  typeSearch(el, 'zzqx no such setting');
++  await until(() => [...el.querySelectorAll('[role="status"]')].some((n) => n.textContent === 'No settings found'), 'No settings found');
++  expect(shown(el)).toEqual([]);
++});
++
++test.skipIf(!hasDom)('on a phone: the list has the search; a found section opens, and ‹ Settings returns to the list still filtered', async () => {
++  phone = true;
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  expect(el.querySelector('[data-settings-list]')!.contains(searchbox(el))).toBe(true);
++  act(() => el.querySelector<HTMLAnchorElement>('[data-settings-list] a[data-settings-link="capabilities"]')!.click());
++  await until(() => switchNamed(el, 'Decision mode') !== null, 'Capabilities on a phone');
++  act(() => (el.querySelector('.ib-sphead .ib-pback') as HTMLAnchorElement).click());
++  await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
++  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
++});
+diff --git a/tests/e2e/inbox-settings.spec.ts b/tests/e2e/inbox-settings.spec.ts
+index a0a5464611..45a0c1ecf8 100644
+--- a/tests/e2e/inbox-settings.spec.ts
++++ b/tests/e2e/inbox-settings.spec.ts
+@@ -204,6 +204,29 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
+   expect(world.errors).toEqual([]);
+ });
+ 
++test('Settings search owns typed slashes and Escape, and Enter opens the matching controls without losing the query', async () => {
++  const { page } = world;
++  await page.goto(`${world.url}#settings/general`);
++  const search = page.getByRole('searchbox', { name: 'Search settings' });
++  await search.fill('whole inbox');
++  await expect(page.getByRole('link', { name: /Appearance.*Text size/ })).toBeVisible();
++  await search.press('Enter');
++  await expect(page).toHaveURL(/#settings\/appearance$/);
++  await expect(search).toHaveValue('whole inbox');
++  await page.getByRole('radio', { name: '15 px' }).check();
++  await expect(page.locator('[data-settings-text-size]')).toHaveAttribute('data-settings-text-size', '15');
++  await page.getByRole('button', { name: 'Clear search' }).click();
++  await expect(search).toBeFocused();
++  await search.pressSequentially('/nonexistent');
++  await expect(search).toHaveValue('/nonexistent');
++  await expect(page.getByText('No settings found', { exact: true })).toBeVisible();
++  await search.press('Escape');
++  await expect(search).toHaveValue('');
++  await expect(page.getByRole('link', { name: 'General', exact: true })).toBeVisible();
++  await expect(page).toHaveURL(/#settings\/appearance$/);
++  expect(world.errors).toEqual([]);
++});
++
+ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pair a phone from step 1 to the code', async () => {
+   // The config's launch args are Chromium-only; Linux WebKit refuses them (inbox-mobile.spec.ts does the same).
+   const phoneBrowser = await webkit.launch({ args: [] });
+@@ -219,6 +242,8 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
+     await expect(page.locator('.ib-snav')).toHaveCount(0);
+     await shot(page, 'phone-1-list');
+ 
++    const search = list.getByRole('searchbox', { name: 'Search settings' });
++    await search.fill('Tailscale');
+     await list.getByRole('link', { name: /Remote devices/ }).click();
+     await expect(page).toHaveURL(/#settings\/devices$/);
+     await expect(page.getByRole('heading', { name: 'Remote devices', level: 1 })).toBeVisible();
+@@ -244,6 +269,9 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
+ 
+     await back.click();
+     await expect(list).toBeVisible();
++    await expect(search).toHaveValue('Tailscale');
++    await list.getByRole('button', { name: 'Clear search' }).click();
++    await expect(list.getByRole('link', { name: /General/ })).toBeVisible();
+     expect(errors).toEqual([]);
+   } finally {
+     await phoneBrowser.close();
