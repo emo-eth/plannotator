@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.41` (`40c8bdbfc5b7169349724362b0429a5389164dcd`), merged with a normal merge commit (`db4ca04f26`) for https://linear.app/emo-eth/issue/GRO-283, on top of the earlier `v0.29.17` through `v0.29.24` merges, `v0.29.27` (`76ed8c8`), `v0.29.32` (`bde617b`), `v0.29.33` (`ec28fcb`), `v0.29.34` (`ef32c24`), `v0.29.35` (`a241f14`), `v0.29.36` (`95da1f1`), `v0.29.37` (`2efb902`) and `v0.29.38` (`1bb9c23c29`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`. Apply all fourteen in order to a clean `v0.29.41` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, two shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-690-settings-search`. Apply all fifteen in order to a clean `v0.29.41` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, two shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
 
 v0.29.41 round: retain all thirteen. The Questions switch now sits between PRs and Artifacts; it does not replace the dock's jumps to individual questions. Waiting for the coordinator record before drawing a chat does not replace View session, model switching or Restart. Keep upstream's thread read cache, video pins and local timer diagnostics. Regenerate the wire schema, including `coordinator_chat` and `timers`.
 
@@ -102,6 +102,18 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - rollback: Reverse the patch with `git apply -R .patches/gro-683-agent-default-model.patch`. Older versions ignore `defaults`; no CLI settings need restoring.
 - verify: `bun run typecheck`; `bun run test:sandbox packages/server/inbox-launch-settings.test.ts packages/server/inbox-launch-keep-choice.test.ts packages/server/inbox-launch-omp-engine.test.ts packages/inbox/agentsSettings.test.tsx packages/inbox/launchChoiceStates.test.tsx`; `bun scripts/mobile/check.ts`. With the compiled binary, check New message on two linked Inboxes with different Pi defaults.
 - retire-if: upstream supports independent, provider-aware Inbox defaults on both manual and automated launches. Migrate any stored defaults before removing the patch.
+
+## gro-690-settings-search: Search Inbox settings across sections
+
+- status: active. [GRO-690](https://linear.app/emo-eth/issue/GRO-690/add-search-to-plannotator-inbox-settings-page).
+- intent: Find a setting without having to know which section holds it.
+- rationale: Opening each section to look for one switch is slow, and some pages read from disk or other computers.
+- behaviour: Search filters the available sections and names matching controls. Open a result to make changes without losing the filter. Enter opens the first match; Escape in the field or Clear search restores the list. On phones the filter stays when returning to the list.
+- scope: Inbox Settings navigation, search index, styles, tests and window guide. No server or saved-data change.
+- reconstruct: `git apply --binary .patches/gro-690-settings-search.patch` after `gro-683-agent-default-model` on `v0.29.41`. Keep the search terms aligned with the controls offered by each section.
+- rollback: `git apply -R .patches/gro-690-settings-search.patch`. No migration needed.
+- verify: `bun run typecheck`; `bun run test:sandbox packages/inbox/settingsSearch.test.ts packages/inbox/settingsSections.test.tsx tests/e2e/inbox-settings.spec.ts` with the rebuilt binary. Check a filtered edit, clear and no results on desktop and phone.
+- retire-if: upstream offers cross-section search for Inbox settings.
 
 ## ci-semgrep-registry: fetch the pinned scanner from Google's Docker Hub mirror
 - status: retired in `v0.29.38`. Upstream now tries Docker Hub without the runner login and then the same Google mirror, with the pinned digest. Keeping a mirror prefix here would double it on fallback. https://linear.app/emo-eth/issue/GRO-283

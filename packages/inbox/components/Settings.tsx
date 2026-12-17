@@ -58,6 +58,9 @@ import { useFullInboxRow } from './FullInboxRow';
 import { LoadError } from './SettingsLoadError';
 import { ReviewsSection, useReviewsShown } from '../reviewSettings/ReviewsSection';
 import { OldArchivedDelete } from './OldArchivedDelete';
+import { SettingsSearch } from './SettingsSearch';
+import { LEDE, matchSettings } from '../settingsSearch';
+import { settingsSearchIndex } from '../settingsSearchIndex';
 
 const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
   { host: 'claude-code', name: 'Claude Code' },
@@ -874,26 +877,6 @@ function StoreTable({
   );
 }
 
-const LEDE: Record<SettingsSection, string> = {
-  general: 'How the Inbox gets your attention.',
-  appearance: 'How the Inbox looks.',
-  // Rows draws its own lede, with Undo and Reset beside it (RowsSettings.tsx).
-  rows: '',
-  reviews: 'How a review reads, here and in code review. A change made in either holds in both.',
-  agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
-  'cloud-agents': 'Agents that run on other machines: on your own cloud accounts, and ones you pair.',
-  accounts: '',
-  prompts: "What Plannotator tells your agents. A change applies to each agent's next session.",
-  devices: 'Your phone, and browsers on your other devices.',
-  machines: 'Your other computers with Plannotator. Each keeps its own Inbox; this one shows their threads too.',
-  voice: 'Speak a reply instead of typing it.',
-  archived: 'Threads you archived stay out of the list. Unarchive one to put it back and open it.',
-  storage: '',
-  about: 'The version, and how Plannotator keeps itself up to date.',
-  capabilities: 'What the Inbox does beyond your messages. Each switch turns a whole feature on or off.',
-  activity: 'Your threads hour by hour: one row per thread in the order they began, a mark for each hour with messages. Under it, the decisions you made.',
-};
-
 /**
  * Settings (design of record `.product/approved/inbox-settings-tabs/`,
  * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
@@ -1022,15 +1005,34 @@ export function SettingsPage(props: SettingsPageProps) {
   const voice = useVoiceSettings();
   const [look] = useListLook();
   const reviewsShown = useReviewsShown(settings);
-  const sections = SETTINGS_SECTIONS.filter(
+  const available = SETTINGS_SECTIONS.filter(
     (id) => (id !== 'reviews' || reviewsShown) && (id !== 'capabilities' || board !== null || steps !== null || decisionMode !== null || scheduled !== null || codeReview !== null || floatDrafts !== null || experimental !== null) && (id !== 'cloud-agents' || cloudShown === true) && (id !== 'machines' || machines.length > 0) && (id !== 'voice' || voice !== null),
   );
+  // Filter only the navigation. Opening a result uses the ordinary route and its live controls;
+  // typing must not mount every page (Storage walks the disk, Accounts reads each machine).
+  const [query, setQuery] = useState('');
+  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props)) : null;
+  const sections = matches ? [...matches.keys()] : available;
+  const sectionName = (id: SettingsSection) => {
+    const labels = matches?.get(id);
+    if (!labels?.length) return SETTINGS_SECTION_LABEL[id];
+    return (
+      <span className="ib-sfind-hit">
+        {SETTINGS_SECTION_LABEL[id]}
+        <small>{labels.join(' · ')}</small>
+      </span>
+    );
+  };
   /** The phone's list of sections, in its groups: settings, then your data and Plannotator. */
   const dataSection = (id: SettingsSection) => id === 'activity' || id === 'archived' || id === 'storage' || id === 'about';
-  const phoneGroups: { label: string; ids: SettingsSection[] }[] = [
+  const phoneGroups = matches ? [{ label: 'Search results', ids: sections }] : [
     { label: 'Settings', ids: sections.filter((id) => !dataSection(id)) },
     { label: 'Your data and Plannotator', ids: sections.filter(dataSection) },
-  ].filter((group) => group.ids.length > 0);
+  ];
+  const search = <SettingsSearch query={query} onQuery={setQuery} results={sections} onOpen={(id) => {
+    if (id === section && !historyOpen && !pairing) heading.current?.focus();
+    else onSection?.(id);
+  }} />;
 
   const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
   const loadFailed = !settings && error !== null;
@@ -1305,7 +1307,8 @@ export function SettingsPage(props: SettingsPageProps) {
           <SidebarTrigger />
           <h1>Settings</h1>
         </div>
-        {phoneGroups.map((group) => (
+        {search}
+        {phoneGroups.filter((group) => group.ids.length > 0).map((group) => (
           <ul className="ib-card" key={group.label} aria-label={group.label}>
             {group.ids.map((id) => (
               <li key={id}>
@@ -1313,8 +1316,8 @@ export function SettingsPage(props: SettingsPageProps) {
                   <span className="ib-tile">
                     <Icon name={SECTION_ICON[id]} />
                   </span>
-                  {SETTINGS_SECTION_LABEL[id]}
-                  <span className="ib-v">{value(id)}</span>
+                  {sectionName(id)}
+                  {!matches && <span className="ib-v">{value(id)}</span>}
                   {/* The archived count is the row's value here; only the dots add to it. */}
                   {id !== 'archived' && badge(id)}
                   <Icon name="chevR" size={15} className="ib-chev" />
@@ -1405,12 +1408,13 @@ export function SettingsPage(props: SettingsPageProps) {
               <div className="ib-eyebrow" aria-hidden="true">
                 Settings
               </div>
+              {search}
               <ul>
                 {sections.map((id) => (
                   <li key={id}>
                     <a href={`#${settingsHash({ section: id })}`} aria-current={id === section ? 'page' : undefined} onClick={go(id)} data-settings-link={id}>
                       <Icon name={SECTION_ICON[id]} />
-                      {SETTINGS_SECTION_LABEL[id]}
+                      {sectionName(id)}
                       {badge(id)}
                     </a>
                   </li>
