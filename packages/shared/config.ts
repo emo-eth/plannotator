@@ -1031,7 +1031,8 @@ export interface PlannotatorConfig {
    * permissions" (bypass mode); never set, a launch follows the person's
    * login shell (CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS). `model`: config only, a model name such as
    * `haiku` for each launch's settings file (the manual smoke); anything that
-   * is not a plain model name is ignored. `scratchDir`: Settings → Agents'
+   * is not a plain model name is ignored. `defaults`: model and effort by agent for new Inbox sessions only.
+   * `scratchDir`: Settings → Agents'
    * "Scratch folders", where "New scratch folder" makes each new folder (an
    * absolute path; default `<dataDir>/scratch`). Moving it applies to new
    * folders only. `startIn`: Settings → Agents' "Start new agents in": `rex` starts each new agent that can run in
@@ -1039,7 +1040,15 @@ export interface PlannotatorConfig {
    * can run as a thread of T3 Code when T3 Code is open on this computer; anything else (the default) runs it in
    * the background.
    */
-  inboxLaunch?: { enabled?: boolean; fullPermissions?: boolean; model?: string; settingsFile?: string; scratchDir?: string; startIn?: "inbox" | "rex" | "t3" | "orca" | "boat" };
+  inboxLaunch?: {
+    enabled?: boolean;
+    fullPermissions?: boolean;
+    model?: string;
+    defaults?: Record<string, { model?: string; effort?: string }>;
+    settingsFile?: string;
+    scratchDir?: string;
+    startIn?: "inbox" | "rex" | "t3" | "orca" | "boat";
+  };
   /**
    * New message's own start commands (issue #4209, config only): `[{ name, start, stop? }]`, each command a list of
    * strings run without a shell. Read and checked by packages/server/inbox-own-start.ts `readInboxStarts`.
@@ -2281,6 +2290,18 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
 }
 
 /**
+ * The settings shared by all launch hosts. The Inbox engine reads per-agent defaults against its host registry.
+ */
+export interface ResolvedInboxLaunch {
+  enabled: boolean;
+  fullPermissions: boolean | null;
+  model: string | null;
+  settingsFile: string | null;
+  scratchDir: string | null;
+  startIn: "inbox" | "rex" | "t3" | "orca" | "boat";
+}
+
+/**
  * config.inboxLaunch, coerced. `enabled`: Settings → Agents' "Start agents from New message" switch writes it. Absent,
  * on, but off on Windows, where launch has no support (Claude Code's mod, which carries the messages, stands down
  * there): only an explicit true turns it on. Any false-like value (`false`, `0`, `"false"`, `"0"`, `"off"`, `"no"`),
@@ -2293,7 +2314,7 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
 export function resolveInboxLaunch(
   config: PlannotatorConfig,
   platform: NodeJS.Platform = process.platform,
-): { enabled: boolean; fullPermissions: boolean | null; model: string | null; settingsFile: string | null; scratchDir: string | null; startIn: "inbox" | "rex" | "t3" | "orca" | "boat" } {
+): ResolvedInboxLaunch {
   const raw: unknown = config.inboxLaunch;
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as NonNullable<PlannotatorConfig["inboxLaunch"]>) : {};
   // `"inboxLaunch": false` (or "off") by hand: the whole feature off.

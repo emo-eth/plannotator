@@ -198,6 +198,36 @@ describe("Start agents from New message (config.json `inboxLaunch.enabled`)", ()
   });
 });
 
+describe("Inbox launch defaults", () => {
+  test("the chosen provider survives a read; clearing one agent preserves the others and unrelated settings", async () => {
+    const { get, post, saved } = setup({ fullPermissions: false });
+    const pi = { model: "cliproxyapi/claude-opus-5-5", effort: "high" };
+    const codex = { model: "gpt-5.5" };
+    await post({ agent: "pi", defaults: pi });
+    await post({ agent: "codex", defaults: codex });
+    expect(saved().defaults).toEqual({ pi, codex });
+    expect((await get()).body.launch?.defaults).toEqual({ pi, codex });
+    expect((await post({ agent: "pi", defaults: null })).body.launch?.defaults).toEqual({ codex });
+    await post({ agent: "codex", defaults: {} });
+    expect(saved()).toEqual({ enabled: true, fullPermissions: false });
+  });
+
+  test("invalid settings are refused before they can replace a working default; unsafe hand edits are ignored", async () => {
+    const { get, post, saved } = setup({ fullPermissions: false });
+    const pi = { model: "local/planner" };
+    await post({ agent: "pi", defaults: pi });
+    for (const defaults of [{ model: "--help" }, { model: "two words" }, { effort: "-v" }, { model: 1 }, { primary_agent: "build" }, []]) {
+      await expect(post({ agent: "pi", defaults })).rejects.toMatchObject({ code: "validation_error" });
+    }
+    await expect(post({ agent: "constructor", defaults: pi })).rejects.toMatchObject({ code: "validation_error" });
+    expect(saved().defaults).toEqual({ pi });
+    writeFileSync(join(process.env.PLANNOTATOR_DATA_DIR!, "config.json"), JSON.stringify({ inboxLaunch: {
+      enabled: true, defaults: { pi: { model: "--help", effort: "high" }, codex: { effort: "two words" }, unknown: pi },
+    } }));
+    expect((await get()).body.launch?.defaults).toEqual({ pi: { effort: "high" } });
+  });
+});
+
 describe("GET /api/inbox/launch/settings", () => {
   test("another site's page is refused, and never starts the login shell; the owner reads it on their phone too", async () => {
     const { get, reads } = setup();

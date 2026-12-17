@@ -6,7 +6,9 @@ import { LaunchChoiceButton, LaunchChoiceMenu } from './LaunchChoiceMenu';
 /**
  * `key` is the machine and agent: a pick holds only while that same one is in To. `defaultFor`: the folder To names
  * (its project id, or the scratch pick; null for a typed folder): OpenCode's default is named only when it was read
- * for that folder, so a folder switch shows "Default model" until the new folder's is read. `say`: the window's live
+ * for that folder, so a folder switch shows "Default model" until the new folder's is read. The Inbox's own
+ * `inbox_default` is the owner's, not the folder's: it stays through a folder switch and wins over the folder's name.
+ * `say`: the window's live
  * region, for what changes in the open menu (the list read, or why it could not be).
  */
 export function useLaunchChoice(
