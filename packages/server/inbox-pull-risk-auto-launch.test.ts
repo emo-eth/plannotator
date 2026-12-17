@@ -178,6 +178,15 @@ test("with no agent set, the run starts the agent of the review the person start
   expect(readLastLaunchChoice(w.dataDir, FAKE)).toEqual({ model: "sonnet", effort: "low" });
 });
 
+test("a previous manual pick cannot override the Inbox default on an automatic review", async () => {
+  const w = setup(false);
+  writeFileSync(join(w.dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true, defaults: { [FAKE]: { model: "opus" } } } }));
+  writeLastLaunchChoice(w.dataDir, FAKE, { model: "sonnet", effort: "low" });
+  const { thread_id } = await w.start(w.job);
+  expect(w.store.message(thread_id)!.launch?.model).toBe("opus");
+  expect(readLastLaunchChoice(w.dataDir, FAKE).model).toBe("sonnet");
+});
+
 test("the agent set in config wins over the last review's", async () => {
   const w = setup(false, [codexHost()]);
   w.reviewOn(CODEX, "2026-11-18T09:00:00.000Z");

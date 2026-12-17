@@ -1,5 +1,13 @@
+/** One agent's Inbox default (config.json `inboxLaunch.defaults.<agent>`): what New message starts it with when Default is left. */
+export interface InboxLaunchDefault {
+  model?: string;
+  effort?: string;
+}
+
 /** Settings → Agents: starting agents from New message (config.json `inboxLaunch`). Off, only `enabled` and a false `full_permissions`. */
 export interface InboxLaunchSettings {
+  /** Inbox defaults by agent id (`pi`, `oh-my-pi`, `conductor`, …); `{}` with none set. Absent from an older Inbox. */
+  defaults?: Record<string, InboxLaunchDefault>;
   /** "Start agents from New message": on unless config.json `inboxLaunch.enabled` is false (off by default on Windows). */
   enabled: boolean;
   /** Windows: launch has no support there, so Settings → Agents shows no switch (config.json only). */

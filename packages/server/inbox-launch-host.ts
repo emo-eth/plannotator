@@ -29,7 +29,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
 import type { INBOX_T3_HOST, InboxCloudFacts, InboxLaunchAgent, InboxLaunchError, InboxLaunchHeld, InboxLaunchInner, InboxLaunchNotReady, InboxLaunchRecord, InboxMessage } from "@plannotator/core/inbox-types";
 import type { InboxRunHostState } from "@plannotator/core/inbox-run-line";
 import type { InboxLaunchChoices } from "@plannotator/core/inbox-launch-choice";
-import type { resolveInboxLaunch } from "@plannotator/shared/config";
+import type { ResolvedInboxLaunch } from "@plannotator/shared/config";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { INBOX_UPLOADS_DIR } from "@plannotator/shared/inbox/uploads";
@@ -294,7 +294,7 @@ export interface LaunchHostContext {
    */
   loginEnv: () => Promise<LaunchEnv>;
   /** config.json's `inboxLaunch`. */
-  config: () => ReturnType<typeof resolveInboxLaunch>;
+  config: () => ResolvedInboxLaunch;
   /** `<dataDir>/inbox/launch/<id>`: the launch's own files. */
   launchDir: (id: string) => string;
   /** One entry in `launch/<id>/start.log`, for the person reading it by hand. */
