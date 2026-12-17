@@ -205,7 +205,7 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index fe277bb5a1..bf2914216d 100644
+index 0569d7accc..f2655f7ba1 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -223,6 +223,7 @@ import { footAck } from '../thread/footAck';
@@ -216,7 +216,7 @@ index fe277bb5a1..bf2914216d 100644
  import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
  import { useTextUnderFoot } from '../footLine';
  import { usePhoneFootFit } from '../thread/phoneFootFit';
-@@ -5130,6 +5131,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5132,6 +5133,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
@@ -226,10 +226,10 @@ index fe277bb5a1..bf2914216d 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 14d23d1d80..831c704c96 100644
+index 9910c9bd71..7f91044f7b 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14281,6 +14281,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
+@@ -14292,6 +14292,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
    font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
  }

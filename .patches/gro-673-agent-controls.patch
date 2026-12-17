@@ -50,7 +50,7 @@ index 2d22268219..a00d88b5fc 100644
  - **The stopped line** (the host's `stoppedNote`, per launch; the person's own Stop keeps "You stopped Pi at …"):
    - after an Inbox restart: "Pi stopped. A Pi session runs only while the Inbox runs. Your reply continues it.";
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index eaf887c797..abce6f16c6 100644
+index 040ad138fa..0f5e75ecdf 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -391,7 +391,10 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -66,7 +66,7 @@ index eaf887c797..abce6f16c6 100644
  | `/api/inbox/rex/show` | POST | `{ serverSession, session }`: Show in Rex. Rex's app (this computer's own for this computer's own window, its tailnet address opened on this computer included; the apps attached from other computers for the tailnet's window on another device, a linked machine's ask through the door, `POST rex/show`, a machine's token only and rule 8's `now`, and a Rex with no app on its computer: `inbox-notifications-and-agents.md`, "Any system Rex runs on") goes to the pane the live session said it lives in (`session.select` on its tab, then `session.attach` and `session.focus_block`, in any session), answering `{ shown, refused? }`: `shown` true only for the app's documented success (`performed_by`); `refused: true` when the app was asked and said no, failed, timed out or answered in another shape (the list then stops offering Show in Rex for a minute, or until Rex is seen without that app and back); neither when the pane or the app is gone. The app is moved only here, never at a start or in the background. A window offers it only while an app that can show it for that window is attached; the route refuses only another site's page (`403`, `isCrossSiteRequest`); `404 not_in_rex` for a session the list places in no Rex pane (`rexHints`). Kept on disk: `<data dir>/inbox/rex-sessions.json` (0600, `inbox-rex.ts`), per project the id and label of the Rex session the Inbox made: the only Rex sessions it opens a new tab in; nothing else. Bun only |
  | `/api/inbox/launch/:id/open` | POST | Launch: opens macOS Terminal (`osascript`) on `claude attach <short>` in the folder, or plain `claude` in an untrusted folder (a scratch launch: in the scratch root). Local only (refused over the tailnet); `409 open_unavailable` off macOS. |
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 5091a005e5..8eb4bdca6f 100644
+index b73013648b..124cda570d 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -1909,7 +1909,7 @@ export interface InboxLaunchRecord {
@@ -87,7 +87,7 @@ index 5091a005e5..8eb4bdca6f 100644
    /** The project's name (the line's "in <project>"). */
    project: string;
    folder: string;
-@@ -4955,7 +4957,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4966,7 +4968,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
   * so that window offers Move to project… on them.
   */
@@ -257,7 +257,7 @@ index 0000000000..ea7865686e
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index bf2914216d..f110645fe4 100644
+index f2655f7ba1..2303ffcc7c 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -20,6 +20,7 @@ import { ThreadTagLine } from './ThreadTagLine';
@@ -276,7 +276,7 @@ index bf2914216d..f110645fe4 100644
    const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
    const [confirmDelete, setConfirmDelete] = useState(false);
    const [launchError, setLaunchError] = useState<string | null>(null);
-@@ -5131,7 +5131,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5133,7 +5133,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
@@ -366,10 +366,10 @@ index 64d7eb4983..5adb89f851 100644
  
  /** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 831c704c96..e4ed5cade1 100644
+index 7f91044f7b..cca8e16d01 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14142,6 +14142,22 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14153,6 +14153,22 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-rsl-list li[data-failed] .ib-rsl-label { color: var(--destructive); }
  .ib-rsl-list .ib-rsl-detail { order: 3; flex: 1 0 100%; padding-left: 12px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
  .ib-rsl-list .ib-rsl-more { opacity: .7; }
@@ -1933,7 +1933,7 @@ index 8dae7bc114..2fa1a9444e 100644
      tookItem,
      pollsNow,
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 3693009d35..d47780719c 100644
+index 751f546c64..6103aaf31e 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -1254,6 +1254,9 @@ const ERROR_STATUS: Record<string, number> = {
@@ -1946,7 +1946,7 @@ index 3693009d35..d47780719c 100644
    // Stop of a session that runs in Rex: Rex owns it.
    launch_in_rex: 409,
    // Stop, Open or Try again of an agent that runs in T3 Code: T3 Code owns it.
-@@ -7560,6 +7563,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -7562,6 +7565,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // The person's Restart: a start that never ran is Try again (the run line's own); else the watch's note starts it again.
      restart: async (c) => {
        const run = launch.threadRun(c.thread_id)?.run ?? null;
@@ -1955,10 +1955,10 @@ index 3693009d35..d47780719c 100644
          await launch.retryLatest(c.thread_id);
          // Started: the warning goes at once (the route's answer reads it), not at the watch's next look.
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index f4a3faaa9f..c75365cbe6 100644
+index 7bf99da692..814253c9e5 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -10396,6 +10396,7 @@ export class InboxStore {
+@@ -10401,6 +10401,7 @@ export class InboxStore {
        | { error: InboxLaunchError | null; rex?: InboxLaunchRecord["rex"]; t3?: InboxLaunchRecord["t3"]; orca?: InboxLaunchRecord["orca"] }
        | { deleted_at: string }
        | { also_folders: string[] }
@@ -1966,7 +1966,7 @@ index f4a3faaa9f..c75365cbe6 100644
        | { skip_rm_prompts: boolean }
        | { clone: InboxLaunchClone; made_inode?: string | null }
        | { limit_pause: InboxLaunchRecord["limit_pause"] | null; resumed?: InboxLaunchRecord["limit_resumed"] }
-@@ -10404,6 +10405,12 @@ export class InboxStore {
+@@ -10409,6 +10410,12 @@ export class InboxStore {
      const message = this.messages.get(messageId);
      if (!message?.launch) throw new InboxError("message_not_found", `No launched thread ${messageId}.`);
      if ("to" in outcome) return this.settleLaunchStarted(message, outcome);
