@@ -140,9 +140,6 @@ async function open(browser: Browser, opts: { panel?: boolean; hash?: string; wi
   await page.goto(`${world.url}${opts.hash ?? ''}`);
   await expect(page.locator('.ib-lbody')).toBeVisible();
   await expect(anyRow(page)).toBeVisible();
-  // The read rows are in Quiet: unfolded, so every row is there to open.
-  const quiet = page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band');
-  if ((await quiet.count()) > 0) await quiet.click();
   return page;
 }
 

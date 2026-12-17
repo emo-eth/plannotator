@@ -369,21 +369,21 @@ describe('the coach', () => {
 });
 
 describe('what the window draws', () => {
-  test('A: Needs you → Sent → Needs you (the pictures) → Sent → New; B: New → Sent → New; C appears in Sent once sent, then New', () => {
-    expect(sectionOf(TOUR_START, TOUR_THREAD)).toBe('needs');
+  test('questions stay in Waiting and both replies and updates appear in Working', () => {
+    expect(sectionOf(TOUR_START, TOUR_THREAD)).toBe('waiting');
     const warmSent = { ...tourStateAt(2, REAL, fixture), warmPicked: WARM, warmSent: true };
-    expect(sectionOf(warmSent, TOUR_THREAD)).toBe('sent');
-    expect(sectionOf(tourStateAt(3, REAL, fixture), TOUR_THREAD)).toBe('needs');
-    expect(sectionOf(TOUR_START, TOUR_FILM_THREAD)).toBe('new');
+    expect(sectionOf(warmSent, TOUR_THREAD)).toBe('working');
+    expect(sectionOf(tourStateAt(3, REAL, fixture), TOUR_THREAD)).toBe('waiting');
+    expect(sectionOf(TOUR_START, TOUR_FILM_THREAD)).toBe('working');
     expect(sectionOf(TOUR_START, TOUR_NEW_THREAD)).toBeUndefined();
     const s7 = tourStateAt(7, REAL, fixture);
-    expect(sectionOf({ ...s7, delivered: false, arrived: 0 }, TOUR_THREAD)).toBe('sent');
-    expect(sectionOf(s7, TOUR_THREAD)).toBe('new');
+    expect(sectionOf({ ...s7, delivered: false, arrived: 0 }, TOUR_THREAD)).toBe('working');
+    expect(sectionOf(s7, TOUR_THREAD)).toBe('working');
     const s8 = tourStateAt(8, REAL, fixture);
-    expect(sectionOf({ ...s8, filmSent: true }, TOUR_FILM_THREAD)).toBe('sent');
+    expect(sectionOf({ ...s8, filmSent: true }, TOUR_FILM_THREAD)).toBe('working');
     const s9 = tourStateAt(9, REAL, fixture);
-    expect(sectionOf({ ...s9, compose: 'sent' }, TOUR_NEW_THREAD)).toBe('sent');
-    expect(sectionOf(tourStateAt(10, REAL, fixture), TOUR_NEW_THREAD)).toBe('new');
+    expect(sectionOf({ ...s9, compose: 'sent' }, TOUR_NEW_THREAD)).toBe('working');
+    expect(sectionOf(tourStateAt(10, REAL, fixture), TOUR_NEW_THREAD)).toBe('working');
     // A pick and comments not sent read as a draft on the row; so does the warm-up's pick.
     const row = tourSections(fixture, tourStateAt(6, REAL, fixture)).flatMap((s) => s.threads).find((r) => r.thread_id === TOUR_THREAD)!;
     expect(row.unsent).toEqual({ reply_at: null, picks: 1, comments: 2 });

@@ -6,8 +6,9 @@
  * picture never shows a stale day. Ids are the demo's own, so nothing the person keeps by id (names, faces, folds,
  * pins) reaches the picture.
  */
-import { INBOX_NEEDS_GROUP, INBOX_SECTIONS, type InboxAgent, type InboxAgentsGroup, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
+import { INBOX_SECTIONS, type InboxAgent, type InboxAgentsGroup, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
 import { flatRows, type FlatRow } from '../listView';
+import { listGroups } from '../held';
 import { VIEW_CHOICE_BLASTOISE_FACE } from '../agents/iconSets';
 import type { AgentFace } from '../agents/faceChoices';
 import type { PictureWorld } from '../pictureWorld';
@@ -26,8 +27,8 @@ const TIDE = 'vc-demo-tide';
 const SEARCH = 'vc-demo-search';
 const DOCS = 'vc-demo-docs';
 
-const SECTION_IDS: InboxListGroupId[] = ['needs', 'new', 'sent', 'quiet', 'snoozed'];
-const labelOf = (id: InboxListGroupId) => (id === INBOX_NEEDS_GROUP.id ? INBOX_NEEDS_GROUP.label : (INBOX_SECTIONS.find((section) => section.id === id)?.label ?? 'Snoozed'));
+const SECTION_IDS: InboxListGroupId[] = ['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet', 'snoozed'];
+const labelOf = (id: InboxListGroupId) => INBOX_SECTIONS.find((section) => section.id === id)?.label ?? 'Snoozed';
 
 export interface ViewChoiceDemo {
   world: PictureWorld;
@@ -73,7 +74,7 @@ export function viewChoiceDemo(now: number = Date.now()): ViewChoiceDemo {
   };
   const codex = { author: { kind: 'agent', host: 'codex', session: REVIEW, name: null } };
   const rows: Partial<Record<InboxListGroupId, InboxListRow[]>> = {
-    needs: [row('t1', 'Pick a cache key for the price table', 6, 'waiting', OPS, PROJECTS.harbor, { unread: true, waiting_on_person: true, waiting_since: ago(6), questions: { open: 1, picked: 0, stopped: false, holds_up: [] } })],
+    waiting: [row('t1', 'Pick a cache key for the price table', 6, 'waiting', OPS, PROJECTS.harbor, { unread: true, waiting_on_person: true, waiting_since: ago(6), questions: { open: 1, picked: 0, stopped: false, holds_up: [] } })],
     new: [
       row('t3', 'Review of the sign-in change', 21, 'new', REVIEW, PROJECTS.atlas, { unread: true, ...codex }),
       row('t6', 'Two findings in the export code', 33, 'new', REVIEW, PROJECTS.atlas, { unread: true, ...codex }),
@@ -84,11 +85,12 @@ export function viewChoiceDemo(now: number = Date.now()): ViewChoiceDemo {
       row('t2', 'Search index rebuilt in 41 seconds', 44, 'quiet', SEARCH, PROJECTS.ledger),
       row('t9', 'Weekly dependency bumps', 70, 'quiet', TIDE, PROJECTS.ledger),
       row('t11', 'Nightly backup check passed', 96, 'quiet', SEARCH, PROJECTS.ledger),
-      row('t8', 'Invoice rounding report', 185, 'quiet', SEARCH, PROJECTS.ledger),
+      row('t8', 'Invoice rounding report', 3 * 24 * 60, 'quiet', SEARCH, PROJECTS.ledger),
     ],
   };
   const sections = SECTION_IDS.map((id) => ({ id, label: labelOf(id), threads: rows[id] ?? [] })) as unknown as InboxListSection[];
-  const groups = sections.flatMap((section) => (section.id !== 'snoozed' && section.threads.length > 0 ? [{ id: section.id, label: section.label, count: section.threads.length, rows: section.threads }] : [])) as ListIntroGroup[];
+  const groups = listGroups({ sections: sections.filter((s) => s.id !== 'snoozed') }, now).flatMap((section): ListIntroGroup[] =>
+    section.id !== 'snoozed' && section.id !== 'done' && section.threads.length ? [{ id: section.id, label: section.label, count: section.threads.length, rows: section.threads }] : []);
   const agent = (id: string, label: string, state: InboxAgent['state'], project: Project, host = 'claude-code'): InboxAgent =>
     ({ id, session: id, host, label, project, state, waiting: state === 'waiting' ? 1 : 0, live: true, started_at: null, last_seen_at: ago(1) }) as unknown as InboxAgent;
   const agents: InboxAgentsGroup[] = [

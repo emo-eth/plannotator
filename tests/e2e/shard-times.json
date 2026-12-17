@@ -156,7 +156,6 @@
   "inbox-launch-t3.spec.ts": 8,
   "inbox-launch-trust-compose.spec.ts": 17,
   "inbox-launch-trust.spec.ts": 11,
-  "inbox-lifecycle.spec.ts": 40,
   "inbox-limit-resets.spec.ts": 60,
   "inbox-link-through.spec.ts": 18,
   "inbox-linked-live-steps.spec.ts": 30,

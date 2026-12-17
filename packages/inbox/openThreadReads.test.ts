@@ -147,7 +147,7 @@ describe('records the cache applied to the open thread: no read of it, its files
 });
 
 describe('listsThread: whether the list read has the open thread', () => {
-  const row = (threadId: string) => ({ thread_id: threadId }) as InboxListRow;
+  const row = (threadId: string) => ({ thread_id: threadId, resolved_at: null }) as InboxListRow;
   const list = (rows: InboxListRow[], snoozed?: InboxListRow[]) => ({ sections: [{ id: 'new', title: 'New', threads: rows }] as never, ...(snoozed ? { snoozed } : {}) });
 
   test('a row in any section, or among the snoozed, counts', () => {

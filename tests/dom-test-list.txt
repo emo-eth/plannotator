@@ -1330,6 +1330,4 @@ packages/ui/components/html-viewer/pageFilesGuard.test.ts
 packages/inbox/liveAgainWins.test.tsx
 packages/inbox/views/pageDrawnFold.test.tsx
 packages/inbox/actionItemsDock.test.tsx
-packages/inbox/lifecycleMenu.test.tsx
-packages/inbox/lifecycleTabs.test.tsx
 packages/inbox/newMessageProjectSkills.test.tsx

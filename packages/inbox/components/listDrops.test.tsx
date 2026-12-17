@@ -254,7 +254,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
     expect(threadDragging()).toBe(true);
     expect(slot('priority')?.textContent).toBe('Priority');
     expect(slot('archive')?.textContent).toBe('Archive');
-    expect(slot('quiet')?.textContent).toBe('Quiet');
+    expect(slot('quiet')?.textContent).toBe('Mark read');
     // The top place is docked above the bottom one's pair: Archive left of Quiet, as the phone's swipe pairs them.
     expect([...document.querySelectorAll('.ib-tedge-bottom [data-thread-place]')].map((el) => el.getAttribute('data-thread-place'))).toEqual(['archive', 'quiet']);
     release(500, 1500);
@@ -287,7 +287,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
     move(400, 2100);
     expect(slot('archive')!.hasAttribute('data-hot')).toBe(false);
     expect(slot('quiet')!.hasAttribute('data-hot')).toBe(true);
-    expect(ghostWord()).toBe('Quiet');
+    expect(ghostWord()).toBe('Mark read');
     release(400, 2100);
     pickUp(RATE.thread_id);
     move(100, 2100);
@@ -302,10 +302,10 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
   test('a thread with an open question: Quiet is its name alone and takes it, the drop running Mark read (whose warning names what it sets aside)', async () => {
     draw();
     pickUp(FLAKY.thread_id);
-    expect(slot('quiet')!.textContent).toBe('Quiet');
+    expect(slot('quiet')!.textContent).toBe('Mark read');
     expect(slot('quiet')!.hasAttribute('data-refused')).toBe(false);
     move(400, 2100);
-    expect(ghostWord()).toBe('Quiet');
+    expect(ghostWord()).toBe('Mark read');
     release(400, 2100);
     expect(actions).toEqual([[FLAKY.thread_id, 'read']]);
   });
@@ -326,7 +326,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
     // An archived thread (the Archived group's row): Archive and Quiet each say why.
     pickUp(OLD.thread_id);
     expect(slot('archive')!.textContent).toBe('ArchiveAlready archived');
-    expect(slot('quiet')!.textContent).toBe('QuietArchived: nothing to mark read');
+    expect(slot('quiet')!.textContent).toBe('Mark readArchived: nothing to mark read');
     expect(slot('priority')!.textContent).toBe('PriorityUnarchive it first');
     move(100, 2100);
     release(100, 2100);
@@ -492,7 +492,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
       pickUp(SEARCH.thread_id);
       move(400, 2100);
       expect(slot('quiet')!.hasAttribute('data-hot')).toBe(true);
-      expect(ghostWord()).toBe('Quiet');
+      expect(ghostWord()).toBe('Mark read');
       release(400, 2100);
       expect(actions).toEqual([[SEARCH.thread_id, 'read']]);
       expect(undone).toBe(0);
@@ -710,7 +710,7 @@ describe.skipIf(!hasDom)("a row's drag role and help: only where a drag can happ
 
   test('the full list (Mark read, Combine): the help names Quiet and Combine', () => {
     draw();
-    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, to the top for Priority, to the bottom for Quiet or Archive, or hold over another thread to combine. Or open the menu with Shift F10.');
+    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, to the top for Priority, to the bottom for Mark read or Archive, or hold over another thread to combine. Or open the menu with Shift F10.');
   });
 
   test('no row actions: no role words, no help, the badge words kept, and no id pointing at nothing', () => {

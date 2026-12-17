@@ -508,11 +508,11 @@ test('S2: a morning of triage across the whole Inbox', async () => {
   await at('/ refund', { focus: inThread(), address: addr(refund), view: 'thread' });
   await backAndForward('search result', { focus: row(stopped), address: addr(stopped), view: 'thread' }, { focus: page.locator('section.ib-pane :focus, .ib-main .ib-lbody :focus'), address: addr(refund), view: 'thread' });
   await press('Escape');
-  await at('Refund closed', { focus: page.locator('.ib-main .ib-lbody [data-section-id="quiet"] button.ib-band').filter({ visible: true }), address: addr(null), view: 'list' });
+  await at('Refund closed', { focus: row(refund), address: addr(null), view: 'list' });
 
   await press('g', 'b');
   await at('G B', { focus: boardHeading(), address: /^#board$/, view: 'board' });
-  await backAndForward('Board', { focus: page.locator('.ib-main .ib-lbody [data-section-id="quiet"] button.ib-band, .ib-main .ib-lbody [data-thread-id]').filter({ visible: true }).first(), address: addr(null), view: 'list' }, { focus: boardHeading(), address: /^#board$/, view: 'board' });
+  await backAndForward('Board', { focus: page.locator('.ib-main .ib-lbody [data-thread-id]').filter({ visible: true }).first(), address: addr(null), view: 'list' }, { focus: boardHeading(), address: /^#board$/, view: 'board' });
   await tabTo(boardCard());
   const card = await boardCard().evaluate((el) => el.closest('[data-card-id]')!.getAttribute('data-card-id'));
   await press('Enter');
@@ -724,7 +724,7 @@ test('J1: triage the list and open the newest thread', async () => {
     return ids;
   });
   expect(order[0]).toBe(stopped);
-  expect(order, 'folded Quiet is not in the order').not.toContain(world.threads.refund);
+  expect(order, 'a read thread in Working is in the order').toContain(world.threads.refund);
   const entries = await page.evaluate(() => history.length);
   const live = page.locator('[data-inbox-live]');
   await press('j');
@@ -770,9 +770,7 @@ const shownOrder = () =>
     return ids;
   });
 
-test('J1b: J from a thread whose row left the list on screen steps from the slot it had', async () => {
-  // E on an opened update moves its row into folded Quiet while the thread stays open (#2265). J and K then go on
-  // from where the row was, never "not in the list".
+test('J1b: J after reading an update steps to its neighbour in Working', async () => {
   const { news } = world.threads;
   await load();
   await press('g', 'i');
@@ -790,9 +788,7 @@ test('J1b: J from a thread whose row left the list on screen steps from the slot
   };
   await expect.poll(() => sectionOf(news), { timeout: 5000 }).toBe('quiet');
   await press('e');
-  // Mark read on a seen update held in New (#2265) moves its row into folded Quiet now, the thread still open:
-  // the row has left the rows on screen, so J / K must step from its slot.
-  await expect.poll(shownOrder, 'E took the row out of the rows on screen').not.toContain(news);
+  await expect.poll(shownOrder, 'the read update keeps its place in Working').toEqual(order);
   await expect.poll(hash).toMatch(addr(news));
   await press(key);
   await at('J after E', { focus: row(expected), address: addr(expected), view: 'thread' });
@@ -895,17 +891,16 @@ test('J3: answer a question and send a reply; letters typed are words', async ()
 
 test('J4: search with / and open a result', async () => {
   const { refund } = world.threads;
-  const quiet = () => page.locator('.ib-main .ib-lbody [data-section-id="quiet"] button.ib-band').filter({ visible: true });
   await load();
   await searchOpen('refund');
   await at('result open', { focus: inThread(), address: addr(refund), view: 'thread' });
   await press('Escape');
-  await at('closed: the Quiet band holds Refund', { focus: quiet(), address: addr(null), view: 'list' });
+  await at('closed: focus returns to Refund', { focus: row(refund), address: addr(null), view: 'list' });
   await page.goBack();
   await expect.poll(hash).toMatch(addr(refund));
   await focusHeld();
   await press('Escape');
-  await at('closed again', { focus: quiet(), address: addr(null), view: 'list' });
+  await at('closed again', { focus: row(refund), address: addr(null), view: 'list' });
 });
 
 test('J5: jump with G, and come back', async () => {

@@ -1,6 +1,6 @@
 /**
  * Re-ask all in the window (markAllRead.ts says which rows, reaskAll.ts what came of it, bulkWrites.ts `reaskAll`
- * writes): offered only on the Needs you band (one group since GRO-509; its rows keep their own sections), and on the picks only when every picked thread has one; it
+ * writes): offered only on the bands of open questions, and on the picks only when every picked thread has one; it
  * takes only rows with a question open that were not asked again already; one press is one key for every thread; a
  * linked machine's row is no part of it (never offered on, written or counted); the toast counts each agent once and
  * says how many could not be reached (a note that failed beside one written included); the live region says
@@ -21,27 +21,27 @@ const row = (id: string, section: InboxListGroupId, over: Partial<InboxListRow> 
 const band = (id: InboxListGroupId, threads: InboxListRow[]): InboxListSection => ({ id, label: id, threads }) as InboxListSection;
 
 describe('which rows Re-ask all takes', () => {
-  test('only on the Needs you band, whichever section each row keeps: Stopped, Holding up work, Waiting on you', () => {
-    for (const id of ['stopped', 'holding', 'waiting'] as const) expect(bandMenuActions(band('needs', [row('a', id)]))).toContain('reask');
+  test('only on the bands of open questions: Stopped, Holding up work, Waiting on you', () => {
+    for (const id of ['stopped', 'holding', 'waiting'] as const) expect(bandMenuActions(band(id, [row('a', id)]))).toContain('reask');
     for (const id of ['new', 'sent', 'quiet', 'priority', 'snoozed'] as const) expect(bandMenuActions(band(id, [row('a', id)]))).not.toContain('reask');
   });
 
   test('a row with no question open, or one already asked again, is left out; a band of only those offers no Re-ask all', () => {
     const rows = [row('a', 'holding'), row('b', 'holding', { questions: open(0) }), row('c', 'holding', { reask_pending: true })];
-    expect(bandReaskAllRows(band('needs', rows)).map((r) => r.thread_id)).toEqual(['a']);
-    expect(bandMenuActions(band('needs', rows.slice(1)))).not.toContain('reask');
+    expect(bandReaskAllRows(band('holding', rows)).map((r) => r.thread_id)).toEqual(['a']);
+    expect(bandMenuActions(band('waiting', rows.slice(1)))).not.toContain('reask');
     expect(offersRowReask(row('d', 'waiting'), 'new')).toBe(false);
   });
 
   test('a row whose only open item is a file to approve is left out: Re-ask would ask nothing for it', () => {
     const gated = row('g', 'waiting', { questions: { ...open(1), approvals: 1 } });
-    expect(offersRowReask(gated, 'needs')).toBe(false);
-    expect(offersRowReask(row('h', 'waiting', { questions: { ...open(2), approvals: 1 } }), 'needs')).toBe(true);
-    expect(bandMenuActions(band('needs', [gated]))).not.toContain('reask');
+    expect(offersRowReask(gated, 'waiting')).toBe(false);
+    expect(offersRowReask(row('h', 'waiting', { questions: { ...open(2), approvals: 1 } }), 'waiting')).toBe(true);
+    expect(bandMenuActions(band('waiting', [gated]))).not.toContain('reask');
   });
 
   test('the picks offer Re-ask only when every picked thread has a question open', () => {
-    const rules = { drawn: () => 'needs' } as unknown as PickRules;
+    const rules = { drawn: (r: InboxListRow) => r.section } as unknown as PickRules;
     expect(offersPicksReask([row('a', 'holding'), row('b', 'waiting')], rules)).toBe(true);
     expect(offersPicksReask([row('a', 'holding'), row('q', 'quiet', { questions: open(0) })], rules)).toBe(false);
     expect(offersPicksReask([], rules)).toBe(false);
@@ -50,10 +50,10 @@ describe('which rows Re-ask all takes', () => {
   test('a linked machine’s row is no part of it: a band of only those offers no Re-ask all, and a picked one neither offers nor blocks it', () => {
     rememberMachine(['far1', 'far2'], 'ibx_01ARZ3NDEKTSV4RRFFQ69G5FAV');
     try {
-      expect(offersRowReask(row('far1', 'holding'), 'needs')).toBe(false);
-      expect(bandMenuActions(band('needs', [row('far1', 'holding'), row('far2', 'holding')]))).not.toContain('reask');
-      expect(bandReaskAllRows(band('needs', [row('far1', 'holding'), row('a', 'holding')])).map((r) => r.thread_id)).toEqual(['a']);
-      const rules = { drawn: () => 'needs' } as unknown as PickRules;
+      expect(offersRowReask(row('far1', 'holding'), 'holding')).toBe(false);
+      expect(bandMenuActions(band('holding', [row('far1', 'holding'), row('far2', 'holding')]))).not.toContain('reask');
+      expect(bandReaskAllRows(band('holding', [row('far1', 'holding'), row('a', 'holding')])).map((r) => r.thread_id)).toEqual(['a']);
+      const rules = { drawn: (r: InboxListRow) => r.section } as unknown as PickRules;
       expect(offersPicksReask([row('a', 'holding'), row('far1', 'quiet', { questions: open(0) })], rules)).toBe(true);
       expect(offersPicksReask([row('far1', 'holding'), row('far2', 'holding')], rules)).toBe(false);
     } finally {
@@ -132,7 +132,7 @@ describe('bulkWrites.reaskAll', () => {
     const written: string[][] = [];
     const host = {
       rowOf: (id: string) => now.get(id),
-      shownRef: { current: [band('needs', drawn)] },
+      shownRef: { current: [band('holding', drawn.slice(0, 2)), band('waiting', drawn.slice(2))] },
       afterWrite: async (ids: readonly string[] = []) => void written.push([...ids]),
       showToast: (toast: { lead: string; detail?: string; onUndo?: () => void }) => void toasts.push(toast),
       say: () => {},
@@ -156,7 +156,7 @@ describe('bulkWrites.reaskAll', () => {
     const toasts: unknown[] = [];
     const host = {
       rowOf: (id: string) => drawn.find((r) => r.thread_id === id),
-      shownRef: { current: [band('needs', drawn)] },
+      shownRef: { current: [band('stopped', drawn)] },
       afterWrite: async () => {},
       showToast: (toast: unknown) => void toasts.push(toast),
       say: (words: string) => void said.push(words),

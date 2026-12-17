@@ -1,12 +1,12 @@
 /**
  * A phone's list grows as the person nears its end (packages/inbox/components/phoneRowMount.tsx), in WebKit at an
- * iPhone's size against the compiled binary, with 600 read threads in Quiet:
+ * iPhone's size against the compiled binary, with 600 old, read threads in Stalled:
  *
- *  - unfolding Quiet draws its first rows, then more until its last drawn row is well past the view, not all 600;
+ *  - Stalled starts open and draws its first rows, then more until its last drawn row is well past the view, not all 600;
  *  - scrolling down a screen at a time reaches the very last row, the right thread, and every one of the 600 is drawn
- *    by then; after each step the rows drawn reach past the view's foot (nothing but rows in view), Quiet holds rows
+ *    by then; after each step the rows drawn reach past the view's foot (nothing but rows in view), Stalled holds rows
  *    only, and no row is ever taken away;
- *  - Quiet folded and opened again starts at its first rows; one move to the bottom of what is drawn (a drag of the
+ *  - Stalled folded and opened again starts at its first rows; one move to the bottom of what is drawn (a drag of the
  *    scroll indicator) ends at the very last row, with nothing more from the person;
  *  - a thread opened near the bottom and closed with Back leaves the list where it was (scrollTop within 2 px), that
  *    thread's row in view and every row still drawn.
@@ -42,7 +42,7 @@ const QUESTION = ':::question\nShip this step now?\n- Yes\n- Next week\n:::';
 /** The store, written before the Inbox starts. Returns Quiet's thread ids in the order the list draws them, newest first. */
 function seedWorld(dataDir: string): string[] {
   refuseRealDataDir(dataDir, 'tests/e2e/inbox-phone-list-mount-webkit.spec.ts');
-  let clock = Date.parse('2026-11-20T09:00:00Z');
+  let clock = Date.now() - 7 * 86_400_000;
   const store = InboxStore.open(dataDir, { now: () => new Date((clock += 7_000)) });
   const projects = ['harbor', 'fern-api', 'quill-docs', 'ledger'].map((name, i) => store.ensureProject({ name, root: `/src/${i}/${name}` }));
   const author = (n: string): Extract<InboxAuthor, { kind: 'agent' }> => ({ kind: 'agent', host: 'claude-code', session: `ses_mount_${n}`, name: null });
@@ -89,7 +89,7 @@ test.beforeAll(async ({ browser }) => {
   context = await browser.newContext({ ...iphone, reducedMotion: 'reduce' });
   page = await context.newPage();
   await page.goto(url);
-  await expect(page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band')).toBeVisible({ timeout: 30_000 });
 });
 
 test.afterAll(async () => {
@@ -100,15 +100,15 @@ test.afterAll(async () => {
   }
 });
 
-const quietRows = () => page.locator('.ib-lbody [data-section-id="quiet"] > [data-thread-id]');
+const quietRows = () => page.locator('.ib-lbody [data-section-id="stalled"] > [data-thread-id]');
 const body = () => page.locator('.ib-listcol .ib-lbody');
 
-test('unfolded Quiet draws its first rows, then every row as the list is scrolled down to the last one', async () => {
-  await page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band').tap();
+test('Stalled draws its first rows, then every row as the list is scrolled down to the last one', async () => {
+  await expect(page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band')).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(() => quietRows().count()).toBeGreaterThanOrEqual(FIRST_ROWS);
   // It grows ahead of the view by itself, then stops well short of all 600.
   await expect.poll(() => body().evaluate((el) => {
-    const rows = el.querySelectorAll('[data-section-id="quiet"] > [data-thread-id]');
+    const rows = el.querySelectorAll('[data-section-id="stalled"] > [data-thread-id]');
     return rows[rows.length - 1]!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom > 4 * el.clientHeight;
   })).toBe(true);
   await page.waitForTimeout(1000);
@@ -119,9 +119,9 @@ test('unfolded Quiet draws its first rows, then every row as the list is scrolle
     const step = await body().evaluate(async (el) => {
       el.scrollTop += el.clientHeight * 0.9;
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-      const quiet = el.querySelector('[data-section-id="quiet"]')!;
+      const quiet = el.querySelector('[data-section-id="stalled"]')!;
       const rows = quiet.querySelectorAll(':scope > [data-thread-id]');
-      // How far the view's foot is past Quiet's last drawn row (0 when the rows reach past it), and Quiet's children
+      // How far the view's foot is past the last drawn row (0 when the rows reach past it), and the group's children
       // that are neither a row nor its band (a placeholder would be one).
       const short = Math.max(0, el.getBoundingClientRect().bottom - rows[rows.length - 1]!.getBoundingClientRect().bottom);
       const others = [...quiet.children].filter((kid) => !kid.matches('[data-thread-id]') && !kid.querySelector('button.ib-band') && !kid.matches('button.ib-band')).length;
@@ -132,7 +132,7 @@ test('unfolded Quiet draws its first rows, then every row as the list is scrolle
     if (step.end && step.rows === QUIET + WAITING) break;
   }
   expect(steps[steps.length - 1]!.rows).toBe(QUIET + WAITING);
-  // Before the last row, every step's view ended in rows; Quiet held rows only; the rows drawn only ever grew.
+  // Before the last row, every step's view ended in rows. No placeholders or unmounted rows.
   expect(steps.slice(0, -1).filter((s) => s.rows < QUIET + WAITING).map((s) => s.short)).toEqual(steps.slice(0, -1).filter((s) => s.rows < QUIET + WAITING).map(() => 0));
   expect(Math.max(...steps.map((s) => s.others))).toBe(0);
   expect(steps.every((s, i) => i === 0 || s.rows >= steps[i - 1]!.rows)).toBe(true);
@@ -144,11 +144,10 @@ test('unfolded Quiet draws its first rows, then every row as the list is scrolle
 });
 
 test('the scroll indicator dragged to the bottom in one move ends at the very last row', async () => {
-  const band = page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band');
+  const band = page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band');
   await body().evaluate((el) => {
     el.scrollTop = 0;
   });
-  // Folded and opened again, Quiet starts at its first rows.
   await band.tap();
   await expect(quietRows()).toHaveCount(0);
   await band.tap();
@@ -254,7 +253,7 @@ test('Settings’ Inbox button, Usage’s sidebar and keyboard returns preserve 
   try {
     await desktop.goto(world.url);
     const list = desktop.locator('#ib-list .ib-lbody');
-    const quiet = list.locator('[data-section-id="quiet"]');
+    const quiet = list.locator('[data-section-id="stalled"]');
     await expect(quiet.locator('button.ib-band')).toBeVisible();
     if (!(await quiet.locator('[data-thread-id]').count())) await quiet.locator('button.ib-band').click();
     const row = quiet.locator(`[data-thread-id="${world.order[400]}"]`);

@@ -3,8 +3,8 @@
  * (every row is mounted, InboxList.tsx; opening a thread swaps every row from the wide shape to the three-line shape,
  * `twoLine`). Proved against the compiled binary with one seeded store and one window shared by every test.
  *
- * The world: 1,200 threads waiting on a question ("Waiting on you"), 300 unseen updates ("New since you looked") and
- * 30 read ones (Quiet, folded, so not drawn), written straight into a scratch data dir with the store (as
+ * The world: 1,200 threads waiting on a question ("Waiting on you"), 300 unseen updates ("Working") and
+ * 30 read ones (Stalled, folded by the test), written straight into a scratch data dir with the store (as
  * scripts/inbox-large-store.ts does), each named after the place its row is drawn in ("Row 0420: …"). 1,500 rows
  * drawn. The binary runs with every sandbox switch on and the debug log on, for the window's `pn:` timings.
  *
@@ -12,7 +12,7 @@
  *  - a row is not in the document, so find in page misses it (the text of a row 1,400 down, far out of view);
  *  - J and K on the list do not walk past the first screen to a row far down and back, or J and K with a thread
  *    open do not step the open thread there and back;
- *  - End does not focus the last row of the last open group (folded Quiet is not drawn), or Home the first;
+ *  - End does not focus the last row of the last open group (folded Stalled is not drawn), or Home the first;
  *  - Shift and a click across about 600 rows does not pick exactly those threads;
  *  - opening a thread 1,000 rows down does not keep focus on its row, or going back does not hand focus back to it;
  *  - beside an open thread a row in view is still in the wide shape, or after Back one is still in the three-line one;
@@ -52,7 +52,7 @@ const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/
 const WAITING = 1200;
 const NEW = 300;
 const QUIET = 30;
-/** Rows drawn: Quiet is folded. */
+/** Rows drawn: Stalled is folded. */
 const ROWS = WAITING + NEW;
 const QUESTION = ':::question\nShip this step now?\n- Yes\n- Next week\n:::';
 const PROJECTS = ['harbor', 'fern-api', 'quill-docs', 'ledger'];
@@ -65,11 +65,11 @@ const subjectOf = (place: number) => `Row ${String(place).padStart(4, '0')}: che
 
 /**
  * The store, written before the Inbox starts (one writer). Returns the thread ids in the order the list draws them:
- * each section newest first, Waiting on you above New since you looked.
+ * each section newest first, Waiting on you above Working.
  */
 function seedScaleWorld(dataDir: string): string[] {
   refuseRealDataDir(dataDir, 'tests/e2e/inbox-list-scale.spec.ts');
-  let clock = Date.parse('2026-11-20T09:00:00Z');
+  let clock = Date.now() - 7 * 86_400_000;
   const store = InboxStore.open(dataDir, { now: () => new Date((clock += 7_000)) });
   const projects = PROJECTS.map((name, i) => store.ensureProject({ name, root: `/src/${i}/${name}` }));
   const author = (n: string): Extract<InboxAuthor, { kind: 'agent' }> => ({ kind: 'agent', host: 'claude-code', session: `ses_scale_${n}`, name: null });
@@ -77,6 +77,7 @@ function seedScaleWorld(dataDir: string): string[] {
     const sent = store.sendMessage({ project_id: projects[q % 4]!.id, author: author(`q${q}`), subject: `Quiet ${q}: tide tables settled`, body: 'Done. Nothing to answer.', reply_to: null, thread: null });
     store.markSeen(sent.message.id);
   }
+  clock = Date.now() - 86_400_000;
   // From the last place up, so the place a row is drawn in is its name: the newest first in each section.
   const order: string[] = new Array(ROWS);
   for (let place = ROWS - 1; place >= 0; place--) {
@@ -155,6 +156,9 @@ test.beforeAll(async ({ browser }) => {
   await context.addInitScript({ content: RECORDER });
   page = await context.newPage();
   await page.goto(url);
+  const stalled = page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band');
+  await expect(stalled).toHaveAttribute('aria-expanded', 'true', { timeout: 60_000 });
+  await stalled.click();
   await expect(page.locator('.ib-lbody [data-thread-id]')).toHaveCount(ROWS, { timeout: 60_000 });
 });
 
@@ -230,16 +234,16 @@ test('every one of the 1,500 rows is in the document in the list’s order, so f
   await expect(row(1400)).not.toBeInViewport();
   expect(await body().evaluate((el, words) => el.textContent?.includes(words) ?? false, subjectOf(1400))).toBe(true);
   await expect(row(1400)).toContainText(subjectOf(1400));
-  // Quiet is folded: its band is drawn, its rows are not.
-  await expect(page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band')).toHaveCount(1);
-  await expect(page.locator('.ib-lbody [data-section-id="quiet"] [data-thread-id]')).toHaveCount(0);
+  // Stalled is folded: its band is drawn, its rows are not.
+  await expect(page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band')).toHaveCount(1);
+  await expect(page.locator('.ib-lbody [data-section-id="stalled"] [data-thread-id]')).toHaveCount(0);
 });
 
 // Before any thread opens. Home and End go to the first and last row that has a box (listKeys.ts `listStops`
 // keeps rows with client rects), and a row element made while its wrapper is off screen (content-visibility: auto
 // skips it) has none until something lays it out. Opening a thread makes every row element again, so End with a
 // thread open stops at the last row laid out near the view (recorded in the J and K test, not asserted).
-test('End focuses the last row of the last open group, past folded Quiet; Home the first row', async () => {
+test('End focuses the last row of the last open group, past folded Stalled; Home the first row', async () => {
   await row(0).focus();
   await page.keyboard.press('End');
   await expect(row(ROWS - 1)).toBeFocused();
@@ -440,7 +444,7 @@ test('Show brings in new threads below the view, and the "N new" pill counts the
   await expect(page.locator('[data-list-new-pill]')).toHaveAttribute('data-off', '');
   await bar.click();
   await expect(bar).toHaveCount(0);
-  // They land at the top of New since you looked, 1,200 rows down: below the view, so the pill counts all three.
+  // They land at the top of Working, 1,200 rows down: below the view, so the pill counts all three.
   for (const id of fresh) await expect(page.locator(`.ib-lbody [data-thread-id="${id}"]`)).not.toBeInViewport();
   const pill = page.locator('[data-list-new-pill]');
   await expect(pill).not.toHaveAttribute('data-off', '');

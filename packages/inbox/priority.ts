@@ -5,9 +5,9 @@
  */
 
 import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
+import { groupLabel } from './held';
 import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
 import { machineTakes, type MachinesModel } from './machines';
-import { groupLabelOfSection } from './held';
 
 /** What the Priority level menu offers for a thread: its level (null: not in Priority), and whether it can go up or down a place. */
 export interface PriorityLevelsFor {
@@ -122,11 +122,11 @@ export function priorityAction(row: Pick<InboxListRow, 'priority' | 'resolved_at
   return inboxRowArchived(row) ? null : 'priority-add';
 }
 
-/** The group a row returns to when it leaves Priority, for Remove's toast ("Back in Needs you"); null when unknown. */
-export function priorityBackIn(row: InboxListRow | null | undefined): string | null {
+/** The group a row returns to when it leaves Priority, for Remove's toast ("Back in Waiting on you"); null when unknown. */
+export function priorityBackIn(row: InboxListRow | null | undefined, now = Date.now()): string | null {
   if (!row) return null;
   if (inboxRowArchived(row)) return 'Back in Archived';
   if (row.snoozed) return `Back in ${INBOX_SNOOZED_BAND.label}`;
-  const label = groupLabelOfSection(row.section);
+  const label = groupLabel(row, now);
   return label ? `Back in ${label}` : null;
 }

@@ -5,17 +5,17 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
-import { addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
+import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
 
 /** A row drawn archived on screen: the held rules still take one (the person's own archive leaves at once, archiveLeave.ts). */
 const drawnArchived = (shown: InboxListSection[], threadId: string, at: string): InboxListSection[] =>
   shown.map((section) => ({ ...section, threads: section.threads.map((r) => (r.thread_id === threadId ? { ...r, resolved_at: at, section: 'quiet', unread: false } : r)) }));
 
 function row(id: string, project: string, last_at: string, last_author: 'agent' | 'person'): InboxListRow {
-  return { thread_id: id, project: { id: `prj_${project}`, name: project }, last_at, last_author } as InboxListRow;
+  return { thread_id: id, project: { id: `prj_${project}`, name: project }, last_at, last_author, resolved_at: null, section: 'waiting' } as InboxListRow;
 }
 
-const sections = (...rows: InboxListRow[]): InboxListSection[] => [{ id: 'needs', label: 'Needs you', threads: rows }];
+const sections = (...rows: InboxListRow[]): InboxListSection[] => [{ id: 'waiting', label: 'Waiting on you', threads: rows }];
 
 describe('heldNotice', () => {
   test('a new thread and a newer agent message count; the person\'s own reply does not', () => {
@@ -90,20 +90,20 @@ describe('heldNotice', () => {
   // read the reply) raised "1 new" and stayed out of the list on settle.
   test("a row not on screen whose last real message is the person's is not news; one whose agent message is followed only by a note is", () => {
     const other = { ...row('other', 'docs-site', '2026-10-12T10:00:00Z', 'agent'), last_agent_at: '2026-10-12T10:00:00Z', sent: null, section: 'waiting', unseen: 1 } as InboxListRow;
-    const shown: InboxListSection[] = [{ id: 'needs', label: 'Needs you', threads: [other] }];
+    const shown: InboxListSection[] = [{ id: 'waiting', label: 'Waiting on you', threads: [other] }];
     const replied = { ...row('replied', 'docs-site', '2026-10-12T11:00:00Z', 'person'), last_agent_at: '2026-10-12T09:00:00Z', section: 'sent', unseen: 0, sent: { at: '2026-10-12T11:00:00Z', checked_at: null } } as InboxListRow;
     const checked = { ...row('checked', 'docs-site', '2026-10-12T11:00:00Z', 'person'), last_agent_at: '2026-10-12T09:00:00Z', section: 'quiet', unseen: 0, sent: { at: '2026-10-12T11:00:00Z', checked_at: '2026-10-12T11:05:00Z' } } as InboxListRow;
     // The agent wrote, then the Inbox's note went: `sent` reads past the note, so it is null and the row is news.
     const noted = { ...row('noted', 'docs-site', '2026-10-12T11:10:00Z', 'person'), last_agent_at: '2026-10-12T11:09:00Z', section: 'new', unseen: 1, sent: null } as InboxListRow;
     const latest: InboxListSection[] = [
-      { id: 'needs', label: 'Needs you', threads: [other] },
+      { id: 'waiting', label: 'Waiting on you', threads: [other] },
       { id: 'new', label: 'New since you looked', threads: [noted] },
       { id: 'sent', label: 'Sent', threads: [replied] },
       { id: 'quiet', label: 'Quiet', threads: [checked] },
     ];
     expect(heldNotice(shown, latest)).toEqual({ count: 1, text: '1 new in docs-site', project: 'docs-site' });
     const settled = settleOwn(shown, latest);
-    expect(Object.fromEntries(settled.map((s) => [s.id, s.threads.map((t) => t.thread_id)]))).toEqual({ needs: ['other'], new: [], sent: ['replied'], quiet: ['checked'] });
+    expect(Object.fromEntries(settled.map((s) => [s.id, s.threads.map((t) => t.thread_id)]))).toEqual({ waiting: ['other'], new: [], sent: ['replied'], quiet: ['checked'] });
   });
 });
 
@@ -114,7 +114,7 @@ describe('refreshHeldRows', () => {
     const a = row('a', 'billing-svc', '2026-10-07T10:00:00Z', 'agent');
     const b = row('b', 'docs-site', '2026-10-07T10:01:00Z', 'agent');
     const shown: InboxListSection[] = [
-      { id: 'needs', label: 'Needs you', threads: [a] },
+      { id: 'waiting', label: 'Waiting on you', threads: [a] },
       { id: 'quiet', label: 'Quiet', threads: [b] },
     ];
     expect(refreshHeldRows(shown, [{ id: 'quiet', label: 'Quiet', threads: [b, a] }])).toBe(shown);
@@ -132,7 +132,7 @@ describe('refreshHeldRows', () => {
     const sentRow = { ...row('a', 'billing-svc', '2026-10-07T10:05:00Z', 'person'), section: 'sent', sent: { at: '2026-10-07T10:05:00Z', checked_at: null } } as InboxListRow;
     const other = { ...row('b', 'docs-site', '2026-10-07T10:00:00Z', 'agent'), section: 'waiting' } as InboxListRow;
     const shown: InboxListSection[] = [
-      { id: 'needs', label: 'Needs you', threads: [other] },
+      { id: 'waiting', label: 'Waiting on you', threads: [other] },
       { id: 'sent', label: 'Sent', threads: [sentRow] },
     ];
     const delivered = { ...sentRow, section: 'quiet', sent: { at: sentRow.last_at, checked_at: '2026-10-07T10:06:00Z' } } as InboxListRow;
@@ -144,7 +144,7 @@ describe('refreshHeldRows', () => {
 
     const next = refreshHeldRows(shown, latest);
     // Same sections, same order on screen.
-    expect(next.map((s) => s.id)).toEqual(['needs', 'sent']);
+    expect(next.map((s) => s.id)).toEqual(['waiting', 'sent']);
     expect(next.map((s) => s.threads.map((r) => r.thread_id))).toEqual([['b'], ['a']]);
     // The delivered row shows its state as it now is.
     expect(next[1]!.threads[0]).toBe(delivered);
@@ -159,7 +159,7 @@ describe('settleOwn', () => {
   const r = (id: string, section: InboxListRow['section'], minute: number, last_author: 'agent' | 'person' = 'agent') =>
     ({ ...row(id, 'docs-site', at(minute), last_author), section }) as InboxListRow;
   const six = (by: Partial<Record<InboxListRow['section'], InboxListRow[]>>): InboxListSection[] =>
-    listGroups({ sections: (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: by[id] ?? [] })) });
+    (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: by[id] ?? [] }));
   const ids = (sections: InboxListSection[]) => Object.fromEntries(sections.filter((s) => s.threads.length).map((s) => [s.id, s.threads.map((t) => t.thread_id)]));
 
   // The failure this guards: closing a thread brought in what agents did
@@ -176,24 +176,23 @@ describe('settleOwn', () => {
       stopped: [r('fresh', 'stopped', 8), r('wrote', 'stopped', 7)],
     });
     const settled = settleOwn(shown, latest);
-    expect(ids(settled)).toEqual({ needs: ['wrote'], new: ['next'], sent: ['answered'], quiet: ['read'] });
+    expect(ids(settled)).toEqual({ waiting: ['wrote'], new: ['next'], sent: ['answered'], quiet: ['read'] });
     // The held row keeps the state that was on screen.
-    expect(settled.find((s) => s.id === 'needs')!.threads[0]!.last_at).toBe(at(2));
+    expect(settled.find((s) => s.id === 'waiting')!.threads[0]!.last_at).toBe(at(2));
     expect(heldNotice(settled, latest)).toEqual({ count: 2, text: '2 new in docs-site', project: 'docs-site' });
   });
 
   test("each section is in the list's order (newest first, ties on the id), with held rows among the rest", () => {
     const shown = six({ waiting: [r('b', 'waiting', 4), r('held', 'waiting', 3)] });
     const latest = six({ waiting: [r('a', 'waiting', 5, 'person'), r('b', 'waiting', 4), r('c', 'waiting', 4, 'person')], stopped: [r('held', 'stopped', 9)] });
-    expect(ids(settleOwn(shown, latest))).toEqual({ needs: ['a', 'b', 'c', 'held'] });
+    expect(ids(settleOwn(shown, latest))).toEqual({ waiting: ['a', 'b', 'c', 'held'] });
   });
 
   test('a thread gone from the store leaves; the section list is the latest one, empty sections included', () => {
     const shown = six({ new: [r('gone', 'new', 1), r('kept', 'new', 2)] });
     const latest = six({ new: [r('kept', 'new', 2)] });
     const settled = settleOwn(shown, latest);
-    expect(settled.map((s) => s.id)).toEqual(['priority', 'needs', 'new', 'sent', 'quiet', 'snoozed', 'done']);
-
+    expect(settled.map((s) => s.id)).toEqual(['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet']);
     expect(ids(settled)).toEqual({ new: ['kept'] });
   });
 
@@ -205,11 +204,11 @@ describe('settleOwn', () => {
     const other = { ...r('other', 'waiting', 2), resolved_at: null } as InboxListRow;
     const shown = drawnArchived(six({ waiting: [open, other] }), 'archived', at(4));
     // The list the window reads leaves the archived thread out.
-    expect(ids(settleOwn(shown, six({ waiting: [other] })))).toEqual({ needs: ['other'] });
+    expect(ids(settleOwn(shown, six({ waiting: [other] })))).toEqual({ waiting: ['other'] });
     // An agent wrote in it after the archive: it is back in the list, as news, which waits.
     const cameBack = { ...r('archived', 'new', 6), resolved_at: at(4), back_from_archive: true } as InboxListRow;
     const latest = six({ new: [cameBack], waiting: [other] });
-    expect(ids(settleOwn(shown, latest))).toEqual({ needs: ['other'] });
+    expect(ids(settleOwn(shown, latest))).toEqual({ waiting: ['other'] });
     expect(heldNotice(settleOwn(shown, latest), latest).count).toBe(1);
   });
 });
@@ -223,9 +222,9 @@ describe('a thread the person brought back', () => {
     const other = { ...row('other', 'docs-site', '2026-10-12T10:00:00Z', 'agent'), section: 'waiting', unseen: 1 } as InboxListRow;
     const back = { ...row('back', 'docs-site', '2026-10-12T09:00:00Z', 'agent'), section: 'waiting', unseen: 0 } as InboxListRow;
     const fresh = { ...row('fresh', 'docs-site', '2026-10-12T11:00:00Z', 'agent'), section: 'new', unseen: 1 } as InboxListRow;
-    const shown: InboxListSection[] = [{ id: 'needs', label: 'Needs you', threads: [other] }];
+    const shown: InboxListSection[] = [{ id: 'waiting', label: 'Waiting on you', threads: [other] }];
     const latest: InboxListSection[] = [
-      { id: 'needs', label: 'Needs you', threads: [other, back] },
+      { id: 'waiting', label: 'Waiting on you', threads: [other, back] },
       { id: 'new', label: 'New since you looked', threads: [fresh] },
     ];
     const here = new Set(['back']);
@@ -239,9 +238,9 @@ describe('a thread the person brought back', () => {
   test('an agent starts a thread and it is read elsewhere (unseen 0): this tab still shows 1 new, and the close leaves it for Show', () => {
     const other = { ...row('other', 'docs-site', '2026-10-12T10:00:00Z', 'agent'), section: 'waiting', unseen: 1 } as InboxListRow;
     const readOnPhone = { ...row('phone', 'docs-site', '2026-10-12T11:00:00Z', 'agent'), section: 'quiet', unseen: 0 } as InboxListRow;
-    const shown: InboxListSection[] = [{ id: 'needs', label: 'Needs you', threads: [other] }];
+    const shown: InboxListSection[] = [{ id: 'waiting', label: 'Waiting on you', threads: [other] }];
     const latest: InboxListSection[] = [
-      { id: 'needs', label: 'Needs you', threads: [other] },
+      { id: 'waiting', label: 'Waiting on you', threads: [other] },
       { id: 'quiet', label: 'Quiet', threads: [readOnPhone] },
     ];
     expect(heldNotice(shown, latest, new Set(['other']))).toEqual({ count: 1, text: '1 new in docs-site', project: 'docs-site' });
@@ -272,7 +271,7 @@ describe('the open thread', () => {
   const r = (id: string, project: string, minute: number, section: InboxListRow['section'], unseen: number) =>
     ({ ...row(id, project, at(minute), 'agent'), last_agent_at: at(minute), sent: null, section, unseen, unread: section !== 'quiet' && section !== 'sent' }) as InboxListRow;
   const bySection = (...rows: InboxListRow[]): InboxListSection[] =>
-    listGroups({ sections: (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((x) => x.section === id) })) });
+    (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((x) => x.section === id) }));
   const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length > 0).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
 
   // Opened from New: the look unbolded it on screen, in place. Then the agent posts in it.
@@ -309,8 +308,8 @@ describe('the open thread', () => {
   test('closed before the arrival was seen: it settles unread, in New, or in Waiting when it asks', () => {
     expect(ids(settleOwn(shown, bySection(arrived, other), undefined, closedAs(arrived)))).toEqual(['new:open,other']);
     const settled = settleOwn(shown, bySection(asked, other, elsewhere), undefined, closedAs(asked));
-    expect(ids(settled)).toEqual(['needs:open', 'new:other']);
-    expect(settled.find((s) => s.id === 'needs')!.threads[0]).toMatchObject({ unread: true });
+    expect(ids(settled)).toEqual(['waiting:open', 'new:other']);
+    expect(settled.find((s) => s.id === 'waiting')!.threads[0]).toMatchObject({ unread: true });
     // Another thread's agent activity still waits behind Show.
     expect(heldNotice(settled, bySection(asked, other, elsewhere))).toEqual({ count: 1, text: '1 new in docs-site', project: 'docs-site' });
     // Without the exemption (the old rule) the unseen arrival waited behind Show and the row kept its old state.
@@ -370,7 +369,7 @@ describe('the open thread', () => {
     const before = bySection(quietOpen, q2, w1, w2, other);
     const moved = settleThread(before, bySection(asked, q2, w1, w2, other, elsewhere), 'open');
     // Newest first in Waiting: w1 (10:07), open (10:05), w2 (10:03). The new thread `elsewhere` stays out.
-    expect(ids(moved)).toEqual(['needs:w1,open,w2', 'new:other', 'quiet:q2']);
+    expect(ids(moved)).toEqual(['waiting:w1,open,w2', 'new:other', 'quiet:q2']);
     expect(moved.find((s) => s.id === 'new')!.threads[0]).toBe(other);
     // No row for it in the list read: nothing changes.
     expect(ids(settleThread(before, bySection(q2), 'open'))).toEqual(ids(before));
@@ -386,7 +385,7 @@ describe('the open thread', () => {
     expect(settlesOnBack(drawnQuiet, holdsSeen)).toBe(true);
     expect(settlesOnBack(drawnQuiet, { ...holdsSeen, section: 'stopped' })).toBe(true);
     expect(settlesOnBack(drawnQuiet, { ...holdsSeen, section: 'waiting' })).toBe(true);
-    expect(ids(settleThread(drawnQuiet, bySection(holdsSeen, other), 'open'))).toEqual(['needs:open', 'new:other']);
+    expect(ids(settleThread(drawnQuiet, bySection(holdsSeen, other), 'open'))).toEqual(['holding:open', 'new:other']);
     // Already drawn where it waits: it stays as left.
     expect(settlesOnBack(bySection({ ...quietOpen, section: 'holding' }, other), holdsSeen)).toBe(false);
     // Only read (no agent activity, state Quiet), drawn in New where it was opened: as left.
@@ -427,7 +426,7 @@ describe('addOwnThreads', () => {
   const r = (id: string, section: InboxListRow['section'], minute: number, last_author: 'agent' | 'person' = 'agent') =>
     ({ ...row(id, 'plannotator', at(minute), last_author), section }) as InboxListRow;
   const bySection = (...rows: InboxListRow[]): InboxListSection[] =>
-    listGroups({ sections: (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((t) => t.section === id) })) });
+    (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((t) => t.section === id) }));
   const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length > 0).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
 
   test('the thread the person started goes into Sent at its place; every other row keeps its section and order; agent news still waits', () => {
@@ -440,7 +439,7 @@ describe('addOwnThreads', () => {
     const agentNew = r('agent', 'new', 8);
     const latest = bySection(mine, agentNew, r('s1', 'sent', 2, 'person'), r('w', 'quiet', 1), quiet);
     const next = addOwnThreads(shown, latest, ['mine']);
-    expect(ids(next)).toEqual(['needs:w', 'sent:mine,s1', 'quiet:q']);
+    expect(ids(next)).toEqual(['waiting:w', 'sent:mine,s1', 'quiet:q']);
     expect(next.find((s) => s.id === 'sent')!.threads[0]).toBe(mine);
     expect(heldNotice(next, latest).count).toBe(1);
   });
@@ -532,7 +531,7 @@ describe('putRowBack (Undo of Mark read on a seen update held in New)', () => {
 // (App.tsx afterWrite), so without putReadRowBack the row, waiting on the person again, stayed hidden in Quiet.
 describe('putReadRowBack (Undo of Mark read after the list settled)', () => {
   const bySection = (...rows: InboxListRow[]): InboxListSection[] =>
-    listGroups({ sections: (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((t) => t.section === id) })) });
+    (['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((t) => t.section === id) }));
   const at = (id: string, time: string, section: InboxListRow['section'], unread: boolean) => ({ ...row(id, 'shop', time, 'agent'), section, unread }) as InboxListRow;
   const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length > 0).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
 
@@ -544,15 +543,15 @@ describe('putReadRowBack (Undo of Mark read after the list settled)', () => {
     // Mark read: the server's row is Quiet. The list holds still, then the tidy after a close settles it.
     const read = at('c', '2026-10-20T10:00:00Z', 'quiet', false);
     const settled = settleOwn(replaceHeldRow(pressed, read), bySection(x, y, read, q));
-    expect(ids(settled)).toEqual(['needs:x,y', 'quiet:c,q']);
+    expect(ids(settled)).toEqual(['waiting:x,y', 'quiet:c,q']);
     // Undo: the row waits on the person again. The write alone swaps it in place, still in Quiet.
     const unread = at('c', '2026-10-20T10:00:00Z', 'waiting', true);
     const latest = bySection(x, unread, y, q);
     const written = addOwnThreads(replaceHeldRow(settled, unread), latest, ['c']);
     expect(drawnSection(written, 'c')).toBe('quiet');
     const back = putReadRowBack(written, pressed, unread)!;
-    expect(ids(back)).toEqual(['needs:x,c,y', 'quiet:q']);
-    expect(back.find((s) => s.id === 'needs')!.threads[1]).toBe(unread);
+    expect(ids(back)).toEqual(['waiting:x,c,y', 'quiet:q']);
+    expect(back.find((s) => s.id === 'waiting')!.threads[1]).toBe(unread);
   });
 
   test('a row that never moved, or is not on screen, is left alone', () => {
@@ -572,7 +571,7 @@ describe('the Snoozed band', () => {
   test("an agent's message in a snoozed thread is never news; its return is, and waits behind \"N new\" in the band", () => {
     const a = row('a', 'billing-svc', '2026-10-07T10:00:00Z', 'agent');
     const shown = model([], [asleep(a)]);
-    expect(shown.map((s) => s.id)).toEqual(['priority', 'needs', 'snoozed', 'done']);
+    expect(shown.map((s) => s.id)).toEqual(['priority', 'waiting', 'working', 'stalled', 'snoozed', 'done']);
     // The agent asks again while it sleeps: nothing to show.
     const asked = model([], [asleep({ ...a, last_at: '2026-10-07T11:00:00Z', last_agent_at: '2026-10-07T11:00:00Z' } as InboxListRow)]);
     expect(heldNotice(shown, asked).count).toBe(0);
@@ -581,7 +580,7 @@ describe('the Snoozed band', () => {
     expect(heldNotice(shown, back)).toEqual({ count: 1, text: '1 new in billing-svc', project: 'billing-svc' });
     const held = settleOwn(shown, back);
     expect(held.find((s) => s.id === 'snoozed')!.threads.map((r) => r.thread_id)).toEqual(['a']);
-    expect(held.find((s) => s.id === 'needs')!.threads).toEqual([]);
+    expect(held.find((s) => s.id === 'waiting')!.threads).toEqual([]);
   });
 
   test('a snooze or Unsnooze made with the thread open moves it on Back; the band keeps soonest first', () => {
@@ -607,7 +606,7 @@ describe('the Snoozed band', () => {
     const d = row('d', 'docs-site', '2026-10-07T07:00:00Z', 'agent');
     // On screen: a and b in Waiting, b read in place (held: section quiet), c and d snoozed in the band.
     const readB = { ...b, section: 'quiet', unread: false } as InboxListRow;
-    const shown = model([a, readB], [asleep(c), asleep(d)]);
+    const shown = replaceHeldRow(model([a, b], [asleep(c), asleep(d)]), readB);
     // Read now: a snoozed in another tab, c unsnoozed there, d back by the clock, b still read.
     const back = { ...d, snooze_back: '2026-10-08T12:00:00Z', last_at: '2026-10-08T12:00:00Z' } as InboxListRow;
     const latest = model([readB, { ...c, section: 'waiting' } as InboxListRow, back], [asleep(a)]);
@@ -615,9 +614,9 @@ describe('the Snoozed band', () => {
     expect(moving.sort()).toEqual(['a', 'c']);
     const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
     expect(drawnSection(next, 'a')).toBe('snoozed');
-    expect(drawnSection(next, 'c')).toBe('needs');
+    expect(drawnSection(next, 'c')).toBe('waiting');
     // b keeps its place in Waiting until the list settles; d waits behind "N new" in the band.
-    expect(drawnSection(next, 'b')).toBe('needs');
+    expect(drawnSection(next, 'b')).toBe('waiting');
     expect(drawnSection(next, 'd')).toBe('snoozed');
     // Nothing changed: nothing moves.
     expect(snoozeChangedRows(next, latest).filter((id) => id !== 'd')).toEqual([]);
@@ -632,7 +631,7 @@ describe('the Snoozed band', () => {
     const sooner = { ...asleep(a), snoozed: { until: '2026-10-07T18:00:00Z', at: '2026-10-07T10:00:00Z' } } as InboxListRow;
     const next = addOwnThreads(shown, model([], [sooner, asleep(b)]), ['a']);
     expect(next.find((s) => s.id === 'snoozed')!.threads.map((r) => r.thread_id)).toEqual(['a', 'b']);
-    expect(next.find((s) => s.id === 'needs')!.threads).toEqual([]);
+    expect(next.find((s) => s.id === 'waiting')!.threads).toEqual([]);
   });
 });
 
@@ -649,6 +648,35 @@ describe('the Priority group', () => {
   const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
   const asleep = (x: InboxListRow) => ({ ...x, snoozed: { until: '2026-10-08T12:00:00Z', at: at(0) } }) as InboxListRow;
 
+  test('old questions keep their own groups while local and linked work cross the 48-hour boundary once', () => {
+    const now = Date.parse('2026-10-09T10:00:00.000Z');
+    const earlier = new Date(now - 48 * 3_600_000 - 1).toISOString();
+    const old = { last_at: earlier };
+    const edge = new Date(now - 48 * 3_600_000).toISOString();
+    const rows = [
+      r('s', 'stopped', 0, old), r('h', 'holding', 0, old), r('w', 'waiting', 0, old),
+      r('draft', 'new', 0, { ...old, answered_not_sent: true }),
+      r('guide', 'new', 0, { ...old, guide_unanswered: true }),
+      r('edge', 'quiet', 0, { last_at: edge }), r('reply', 'sent', 2), r('news', 'new', 3),
+      r('far', 'quiet', 0, { ...old, machine: 'ibx_studio' }),
+      r('step', 'quiet', 0, { ...old, steps_progress: { at: at(1), doing: 'Building', done: 1, total: 2 } }),
+      r('busy', 'quiet', 0, { ...old, run: 'working' }), r('routine', 'new', 0, { ...old, scheduled_running: true }),
+      r('archived', 'quiet', 3, { resolved_at: at(4) }),
+    ];
+    const groups = listGroups({ sections: six(...rows) }, now);
+    expect(ids(groups)).toEqual(['stopped:s', 'holding:h', 'waiting:w', 'new:draft,guide', 'working:news,reply,edge,busy,routine,step', 'stalled:far']);
+    expect(nextActivityChange(groups, null, now)).toBe(now + 1);
+    expect(drawnSection(regroupActivity(groups, 'edge', now + 1), 'edge')).toBe('working');
+    const after = regroupActivity(groups, null, now + 1);
+    expect(drawnSection(after, 'edge')).toBe('stalled');
+    expect(after.flatMap((s) => s.threads).filter((row) => row.thread_id === 'edge')).toHaveLength(1);
+    const update = r('far', 'new', 5, { machine: 'ibx_studio', last_at: new Date(now).toISOString(), unseen: 1 });
+    const fresh = listGroups({ sections: six(update) }, now);
+    expect(drawnSection(settleOwn(groups, fresh), 'far')).toBe('stalled');
+    expect(showLandsIn(groups, fresh)).toEqual(['working']);
+    expect(drawnSection(settleThread(groups, fresh, 'far'), 'far')).toBe('working');
+  });
+
   test('Priority comes first, newest first, and its rows leave their sections; a snoozed or archived row is not in it', () => {
     const list = listGroups({
       sections: six(r('stop', 'stopped', 1, { priority: on(2) }), r('q', 'quiet', 9, { priority: on(1) }), r('w', 'waiting', 5), r('gone', 'quiet', 8, { priority: on(3), resolved_at: at(8) })),
@@ -656,17 +684,17 @@ describe('the Priority group', () => {
     });
     expect(list[0]!.id).toBe('priority');
     expect(list[0]!.label).toBe('Priority');
-    expect(ids(list)).toEqual(['priority:q,stop', 'needs:w', 'quiet:gone', 'snoozed:nap']);
+    expect(ids(list)).toEqual(['priority:q,stop', 'waiting:w', 'snoozed:nap']);
     // None added: the group is empty, so it is not drawn.
-    expect(listGroups({ sections: six(r('w', 'waiting', 5)) })[0]!.threads).toEqual([]);
+    expect(listGroups({ sections: six(r('w', 'waiting', 5)) }, Date.parse('2026-10-12T00:00:00Z'))[0]!.threads).toEqual([]);
   });
 
   test('a held row drawn in Priority stays there at a settle; agent news in it waits for Show', () => {
-    const shown = listGroups({ sections: six(r('a', 'waiting', 1, { priority: on(1) }), r('b', 'new', 2)) });
+    const shown = listGroups({ sections: six(r('a', 'waiting', 1, { priority: on(1) }), r('b', 'new', 2)) }, Date.parse('2026-10-12T00:00:00Z'));
     // An agent wrote in `a`: the latest read has it in Stopped and unseen. It is held in Priority, counted as news.
-    const latest = listGroups({ sections: six(r('a', 'stopped', 6, { priority: on(1), unseen: 1 }), r('b', 'new', 2)) });
+    const latest = listGroups({ sections: six(r('a', 'stopped', 6, { priority: on(1), unseen: 1 }), r('b', 'new', 2)) }, Date.parse('2026-10-12T00:00:00Z'));
     const settled = settleOwn(shown, latest);
-    expect(ids(settled)).toEqual(['priority:a', 'new:b']);
+    expect(ids(settled)).toEqual(['priority:a', 'stalled:b']);
     expect(heldNotice(settled, latest).count).toBe(1);
     expect(priorityChangedRows(shown, latest)).toEqual([]);
   });
@@ -675,20 +703,20 @@ describe('the Priority group', () => {
     const a = r('a', 'waiting', 5);
     const b = r('b', 'quiet', 4, { priority: on(1) });
     const c = r('c', 'new', 3);
-    const shown = listGroups({ sections: six(a, b, c) });
-    const latest = listGroups({ sections: six({ ...a, priority: on(9) }, { ...b, priority: null }, c) });
+    const shown = listGroups({ sections: six(a, b, c) }, Date.parse('2026-10-12T00:00:00Z'));
+    const latest = listGroups({ sections: six({ ...a, priority: on(9) }, { ...b, priority: null }, c) }, Date.parse('2026-10-12T00:00:00Z'));
     const moving = priorityChangedRows(shown, latest);
     expect(moving.sort()).toEqual(['a', 'b']);
     const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
-    expect(ids(next)).toEqual(['priority:a', 'new:c', 'quiet:b']);
+    expect(ids(next)).toEqual(['priority:a', 'stalled:b,c']);
     expect(priorityChangedRows(next, latest)).toEqual([]);
   });
 
   test('settlesOnBack: a thread added or removed while open moves on Back; one only read in Priority stays', () => {
     const a = r('a', 'waiting', 5);
-    const inWaiting = listGroups({ sections: six(a) });
+    const inWaiting = listGroups({ sections: six(a) }, Date.parse('2026-10-12T00:00:00Z'));
     expect(settlesOnBack(inWaiting, { ...a, priority: on(6) })).toBe(true);
-    const inPriority = listGroups({ sections: six({ ...a, priority: on(6) }) });
+    const inPriority = listGroups({ sections: six({ ...a, priority: on(6) }) }, Date.parse('2026-10-12T00:00:00Z'));
     expect(settlesOnBack(inPriority, { ...a, priority: null })).toBe(true);
     expect(settlesOnBack(inPriority, { ...a, priority: on(6) })).toBe(false);
     // Waiting on the person, drawn in Priority: that is its place, not another group.
@@ -701,10 +729,10 @@ describe('the Priority group', () => {
     const a = r('a', 'waiting', 1, { priority: ranked(0, 0) });
     const b = r('b', 'new', 5, { priority: ranked(1, 1) });
     const c = r('c', 'quiet', 9, { priority: ranked(1, 0) });
-    const shown = listGroups({ sections: six(a, b, c) });
+    const shown = listGroups({ sections: six(a, b, c) }, Date.parse('2026-10-12T00:00:00Z'));
     expect(ids(shown)).toEqual(['priority:a,c,b']);
     // Another tab moved b up past c, and set a to P2: both rows move, and c with them (its rank changed).
-    const latest = listGroups({ sections: six({ ...a, priority: ranked(2, 0) }, { ...b, priority: ranked(1, 0) }, { ...c, priority: ranked(1, 1) }) });
+    const latest = listGroups({ sections: six({ ...a, priority: ranked(2, 0) }, { ...b, priority: ranked(1, 0) }, { ...c, priority: ranked(1, 1) }) }, Date.parse('2026-10-12T00:00:00Z'));
     const moving = priorityChangedRows(shown, latest);
     expect(moving.sort()).toEqual(['a', 'b', 'c']);
     const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
@@ -712,7 +740,7 @@ describe('the Priority group', () => {
     expect(priorityChangedRows(next, latest)).toEqual([]);
     // A row from an older Inbox (no level) sits at the default level, after the ranked rows there.
     const old = r('old', 'waiting', 12, { priority: on(2) });
-    expect(ids(listGroups({ sections: six(a, b, c, old) }))).toEqual(['priority:a,c,b,old']);
+    expect(ids(listGroups({ sections: six(a, b, c, old) }, Date.parse('2026-10-12T00:00:00Z')))).toEqual(['priority:a,c,b,old']);
   });
 });
 
@@ -735,11 +763,11 @@ describe('markHeldRowLooked', () => {
     const list: InboxListSection[] = [
       { id: 'stopped', label: 'Stopped on you', threads: [news('s', { section: 'stopped' })] },
       { id: 'holding', label: 'Holding up work', threads: [news('h', { section: 'holding' })] },
-      { id: 'needs', label: 'Needs you', threads: [news('q', { section: 'waiting' })] },
+      { id: 'waiting', label: 'Waiting on you', threads: [news('q', { section: 'waiting' })] },
       { id: 'new', label: 'New since you looked', threads: [news('p', { answered_not_sent: true })] },
     ];
     const looked = markHeldRowLooked(list, new Set(['s', 'h', 'q', 'p']));
-    expect(looked.map((s) => `${s.id}:${s.threads.map((r) => r.thread_id).join(',')}`)).toEqual(['stopped:s', 'holding:h', 'needs:q', 'new:p']);
+    expect(looked.map((s) => `${s.id}:${s.threads.map((r) => r.thread_id).join(',')}`)).toEqual(['stopped:s', 'holding:h', 'waiting:q', 'new:p']);
     for (const id of ['s', 'h', 'q']) expect(rowIn(looked, id)).toMatchObject({ unseen: 0, unread: false });
     expect(rowIn(looked, 'p')).toMatchObject({ unseen: 0, unread: true });
   });

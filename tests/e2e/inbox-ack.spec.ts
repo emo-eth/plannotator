@@ -158,7 +158,7 @@ test('the foot is Reply and Looks good side by side, with no Ship it button; no 
   await shot(page, '02-open-question');
 });
 
-test('a click: pressed, the line and no toast, nothing sent yet; the row reads Looks good in Quiet', async () => {
+test('a click: pressed, the line and no toast, nothing sent yet; the row reads Looks good in Working', async () => {
   const { page, threads, claude } = world;
   await page.goto(`${world.url}#thread=${threads.merged}`);
   const ack = page.locator('section.ib-pane [data-ack]');
@@ -175,10 +175,7 @@ test('a click: pressed, the line and no toast, nothing sent yet; the row reads L
   expect((thread.messages as { author: { kind: string } }[]).map((m) => m.author.kind)).toEqual(['agent']);
 
   await page.locator('section.ib-pane [aria-label="Close the thread"]').click();
-  const band = page.locator('[data-section-id="quiet"] .ib-band');
-  await expect(band).toBeVisible();
-  if ((await band.getAttribute('aria-expanded')) !== 'true') await band.click();
-  await expect(page.locator(`[data-section-id="quiet"] [data-row="${threads.merged}"]`)).toContainText('👍 Looks good');
+  await expect(page.locator(`[data-section-id="working"] [data-row="${threads.merged}"]`)).toContainText('👍 Looks good');
   await shot(page, '04-row-looks-good', ['light']);
 });
 

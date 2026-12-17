@@ -1,8 +1,8 @@
 /**
- * A routine's run going is under New, with its Running mark, until the run ends (the owner, 2026-11-24), proved in
+ * A routine's run going is in Working, with its Running mark, until the run ends (the owner, 2026-11-24), proved in
  * a real browser against the compiled binary and its real launch, with the windows open the whole time: a wide one
  * light and dark and a phone-sized one light and dark. Run 1 ends and its thread is read (Quiet); Run 2 then starts
- * and its row comes up under New with Running in every window without a reload; when Run 2 ends Running goes and
+ * and its row comes up in Working with Running in every window without a reload; when Run 2 ends Running goes and
  * the row keeps its place. Before the fix Run 2's thread stayed in folded Quiet (its divider, taken by the run's
  * session, is a reply the agent has) and the held list let nothing in until a reload (release QA, 0.29.4).
  *
@@ -71,7 +71,7 @@ async function waitFor<T>(what: string, check: () => Promise<T | null | undefine
   }
 }
 
-const inNew = (page: Page, threadId: string) => page.locator(`[data-section-id="new"] [data-thread-id="${threadId}"]`);
+const inWorking = (page: Page, threadId: string) => page.locator(`[data-section-id="working"] [data-thread-id="${threadId}"]`);
 const running = (page: Page, threadId: string) => page.locator(`[data-thread-id="${threadId}"] [data-scheduled-badge="running"]`);
 
 test.describe.configure({ mode: 'serial' });
@@ -124,7 +124,7 @@ test.afterAll(async () => {
   }
 });
 
-test("a routine's second run, with the windows open: its row comes up under New with Running at once, and keeps its place when the run ends", async ({ browser }: { browser: Browser }) => {
+test("a routine's second run, with the windows open: its row comes up in Working with Running at once, and keeps its place when the run ends", async ({ browser }: { browser: Browser }) => {
   const looks = [
     { look: 'desk-light', viewport: { width: 1440, height: 900 }, colorScheme: 'light' as const, phone: false },
     { look: 'desk-dark', viewport: { width: 1440, height: 900 }, colorScheme: 'dark' as const, phone: false },
@@ -154,9 +154,8 @@ test("a routine's second run, with the windows open: its row comes up under New 
   expect(seen.status).toBe(200);
   for (const { page } of pages) {
     await page.reload();
-    // Read and ended: the thread is in Quiet (folded), not in New.
-    await expect(page.locator('[data-section-id="quiet"]')).toHaveCount(1, { timeout: 15_000 });
-    await expect(inNew(page, threadId)).toHaveCount(0);
+    await expect(inWorking(page, threadId)).toHaveAttribute('data-section', 'quiet');
+    await expect(running(page, threadId)).toHaveCount(0);
   }
 
   // Run 2, the windows open: no reload from here on.
@@ -166,10 +165,10 @@ test("a routine's second run, with the windows open: its row comes up under New 
   await waitFor('Run 2 going', async () => (await routines()).find((r) => r.id === id && r.state === 'running' && r.runs === 2));
   for (const { look, page } of pages) {
     await expect(running(page, threadId)).toBeVisible({ timeout: 30_000 });
-    await expect(inNew(page, threadId)).toBeVisible();
+    await expect(inWorking(page, threadId)).toBeVisible();
     // Shown, not announced: the tab's title carries no count. That it raises no "N new" and is not bold is
     // packages/inbox/scheduled/runEntersHeld.test.tsx's to prove.
-    await expect(page.locator('[data-section-id="new"] [data-thread-id] [data-scheduled-badge="running"]')).toHaveCount(1);
+    await expect(page.locator('[data-section-id="working"] [data-thread-id] [data-scheduled-badge="running"]')).toHaveCount(1);
     expect(await page.title()).not.toMatch(/^\(\d/);
     await page.screenshot({ path: join(shots, `second-run-started-${look}.png`) });
   }
@@ -179,7 +178,7 @@ test("a routine's second run, with the windows open: its row comes up under New 
   await waitFor('Run 2 to end', async () => (await routines()).find((r) => r.id === id && r.state !== 'running'));
   for (const { look, page } of pages) {
     await expect(running(page, threadId)).toHaveCount(0, { timeout: 15_000 });
-    await expect(inNew(page, threadId)).toBeVisible();
+    await expect(inWorking(page, threadId)).toBeVisible();
     expect(new URL(page.url()).hash).not.toContain('thread=');
     await page.screenshot({ path: join(shots, `run-ended-${look}.png`) });
   }

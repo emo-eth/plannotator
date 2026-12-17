@@ -180,7 +180,7 @@ async function shot(page: Page, name: string) {
 
 async function showList(page: Page, hash = '') {
   await page.goto(`${world.url}${hash}`);
-  await expect(page.locator('.ib-lbody .ib-band').first()).toBeVisible();
+  await expect(page.locator('.ib-lbody [data-thread-id]').first()).toBeVisible();
   await page.waitForTimeout(600);
 }
 

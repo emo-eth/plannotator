@@ -245,7 +245,7 @@ export function rowVectors(): unknown {
   // The window's read (`?archived=exclude&snoozed=exclude`), then its own clock over it (packages/inbox/api.ts).
   const split = inboxSplitSnoozed(rows.filter((row) => !inboxRowArchived(row)), now);
   const shown = inboxSectionsAsOf(inboxListSections(split.rows), split.snoozed, now);
-  const groups = listGroups(shown);
+  const groups = listGroups(shown, now.getTime());
   const drawnOf = new Map(groups.flatMap((group) => group.threads.map((row) => [row.thread_id, group.id] as const)));
   const count = inboxTabCount(shown.sections);
   const pins = fixture.pins.map((id) => byId.get(id)!);
@@ -275,8 +275,8 @@ export function rowVectors(): unknown {
         drawn,
         ...offers(row, drawn),
         set_aside: setAsideCount([row]),
-        priority_back_in: priorityBackIn(row),
-        unpinned_where: unpinnedWhere(row),
+        priority_back_in: priorityBackIn(row, now.getTime()),
+        unpinned_where: unpinnedWhere(row, now.getTime()),
         read_patch: readRowPatch('2026-11-18T15:30:00.000Z'),
         archived_patch: archivedRowPatch(row, '2026-11-18T15:30:00.000Z'),
       };

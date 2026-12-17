@@ -1817,7 +1817,7 @@ function checkThreadState(world: StateWorld): void {
     if (!SHWN.includes(r.section)) expect(r.unread).toBe(false);
   }
   // Replay determinism: the store read again from disk gives the same rows and threads.
-  expect(windowView(InboxStore.open(world.dir, { now: () => new Date(world.clock.now) }))).toEqual(windowView(store));
+  expect(windowView(InboxStore.open(world.dir))).toEqual(windowView(store));
 }
 
 interface StepResult {
@@ -1967,7 +1967,7 @@ describe("the thread-state model", () => {
           expect(JSON.stringify(world.store.listRows())).toBe(rows);
         }
         // Read back from disk: the same view, the captures included.
-        const reopened = InboxStore.open(world.dir, { now: () => new Date(world.clock.now) });
+        const reopened = InboxStore.open(world.dir);
         expect(JSON.stringify(reopened.listRows())).toBe(JSON.stringify(world.store.listRows()));
         for (const id of world.ids) expect(reopened.message(id)).toEqual(world.store.message(id));
       }),

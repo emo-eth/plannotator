@@ -5,7 +5,7 @@
  * tests/helpers/inbox-dom-server.ts, seeded with plain agent news). What is
  * proved: on a thread read by opening it the header's disabled Mark read is
  * Mark unread (and `E` still does nothing there), and ⋯ More does not repeat
- * it; while the list holds the row in New the header's button is Mark unread
+ * it; while the list holds the row in Working the header's button is Mark unread
  * too (the owner, 2026-11-02); ⋯ More offers Mark unread with a Mark read
  * standing (whose pressed Read button stays); the row's hover
  * action toggles (Mark read on a row that waits, Mark unread on a read row,
@@ -35,7 +35,6 @@ import { join, resolve } from 'node:path';
 import type { InboxListSection, InboxQuestion } from '@plannotator/core/inbox-types';
 import { resetListGroupsForTests } from './listGroups';
 import { hover } from './testing/tooltip';
-import '../../tests/helpers/inbox-all-tab';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
@@ -203,15 +202,6 @@ async function renderList(firstRow: string) {
   await until(() => !!rowButton(firstRow), 'the list');
 }
 
-/** Quiet is folded: open it to reach the rows there. */
-/** Opens Quiet; a Quiet already open stays open (a click on its header would close it). */
-async function openQuiet() {
-  const band = document.querySelector<HTMLButtonElement>('[data-section-id="quiet"] button.ib-band')!;
-  if (band.getAttribute('aria-expanded') === 'true') return;
-  await act(async () => {
-    band.click();
-  });
-}
 
 /** The row's hover action, with the pointer on the row: its buttons are drawn only then (rowParts.tsx `RowWithAction`). */
 const rowAction = (threadId: string, kind: 'read' | 'unread') => {
@@ -261,7 +251,7 @@ const rowMenuItem = (action: string) => document.querySelector<HTMLElement>(`[da
 async function expectBackInNew(threadId: string, messagesBefore: number) {
   expect(posted.at(-1)!.path).toBe(`/api/inbox/threads/${threadId}/mark-unread`);
   await until(() => !window.location.hash.includes('thread='), 'the thread to close');
-  await until(() => sectionOfRow(threadId) === 'new', 'the row drawn in New');
+  await until(() => sectionOfRow(threadId) === 'working', 'the row drawn in Working');
   expect(rowButton(threadId)!.classList.contains('ib-u')).toBe(true);
   expect(await serverSection(threadId)).toBe('new');
   expect(toast()?.querySelector('.ib-tlead')?.textContent).toBe('Marked unread');
@@ -307,13 +297,13 @@ test.skipIf(!hasDom)("a plain update opened from New, its row held in New: ⋯ M
   // Opened from the list, as a person opens it. Opened by address, the list's first read could land after the look
   // and draw the row in Quiet, never held in New, so the header's button raced the read (a flaky failure).
   await renderList(id);
-  await until(() => sectionOfRow(id) === 'new', 'the row in New');
+  await until(() => sectionOfRow(id) === 'working', 'the row in Working');
   await act(async () => rowButton(id)!.click());
   await until(() => !!head(), 'the thread header');
   await until(() => posted.some((p) => p.path.endsWith('/seen')), 'the look sent');
   await until(async () => (await serverSection(id)) === 'quiet', 'the look');
   // Held in New (held.ts), read on the server: ⋯ More offers Mark unread.
-  await until(() => sectionOfRow(id) === 'new', 'the row held in New');
+  await until(() => sectionOfRow(id) === 'working', 'the row held in Working');
   const messages = (await threadOf(id)).thread.messages.length;
   const item = await moreUnreadItem();
   expect(item === null).toBe(false);
@@ -334,9 +324,8 @@ test.skipIf(!hasDom)("the row's hover action toggles: Mark read on a row that wa
   // A row that waits on the person: Mark read, never Mark unread.
   expect(rowAction(ids.waiting, 'read')).not.toBeNull();
   expect(rowAction(ids.waiting, 'unread')).toBeNull();
-  // The read row, in Quiet (folded): Mark unread in Mark read's place.
-  await openQuiet();
-  await until(() => sectionOfRow(id) === 'quiet', 'the read row in Quiet');
+  // The read row, in Working: Mark unread in Mark read's place.
+  await until(() => sectionOfRow(id) === 'working', 'the read row in Working');
   expect(rowAction(id, 'read')).toBeNull();
   const button = rowAction(id, 'unread')!;
 
@@ -348,14 +337,14 @@ test.skipIf(!hasDom)("the row's hover action toggles: Mark read on a row that wa
   // The list holds still (approval "inbox-list-view", R7): bold where it is, in Quiet, with Mark read again; the
   // toast names it and never says it moved.
   await until(() => rowButton(id)?.classList.contains('ib-u') === true, 'the row bold in place');
-  expect(sectionOfRow(id)).toBe('quiet');
+  expect(sectionOfRow(id)).toBe('working');
   expect(toast()?.querySelector('.ib-tlead')?.textContent).toBe('Marked unread');
   expect(toast()?.textContent).not.toContain('back in New');
   expect((await threadOf(id)).thread.messages.length).toBe(messages);
   await until(() => rowAction(id, 'read') !== null && rowAction(id, 'unread') === null, 'Mark read on the row again');
   // The tidy (the list's title refreshes it): back in New, bold.
   await act(async () => document.querySelector<HTMLButtonElement>('[data-list-refresh]')!.click());
-  await until(() => sectionOfRow(id) === 'new', 'the row back in New');
+  await until(() => sectionOfRow(id) === 'working', 'the row back in New');
   expect(rowButton(id)!.classList.contains('ib-u')).toBe(true);
 });
 
@@ -374,7 +363,7 @@ test.skipIf(!hasDom)('a thread marked read: ⋯ More leads with Mark unread and 
   expect(posted.at(-1)!.path).toBe(`/api/inbox/threads/${id}/mark-unread`);
   await until(() => !window.location.hash.includes('thread='), 'the thread to close');
   // The Mark read no longer stands: its question is open again, so the row is bold in Waiting on you.
-  await until(() => sectionOfRow(id) === 'needs', 'the row drawn in Needs you');
+  await until(() => sectionOfRow(id) === 'waiting', 'the row drawn in Waiting on you');
   expect(rowButton(id)!.classList.contains('ib-u')).toBe(true);
   const list = JSON.parse((await loopback('/api/inbox/threads')).text) as { sections: InboxListSection[] };
   expect(list.sections.flatMap((s) => s.threads).find((t) => t.thread_id === id)).toMatchObject({ section: 'waiting', unread: true, read_at: null });
@@ -389,7 +378,6 @@ test.skipIf(!hasDom)("Mark unread's Undo on a thread marked read puts back the s
   const readAt = await readAtOf();
   expect(readAt).not.toBeNull();
   await renderList(ids.stopped);
-  await openQuiet();
   await until(() => !!rowAction(id, 'unread'), 'Mark unread on the read row');
   await act(async () => rowAction(id, 'unread')!.click());
   await until(() => toast()?.querySelector('.ib-tlead')?.textContent === 'Marked unread', 'the toast');
@@ -412,7 +400,7 @@ test.skipIf(!hasDom)('Mark read on a row whose Mark read stands gives the look b
   await renderList(id);
   // Bold in New with the Mark read standing. The row's hover action there is Mark unread (a thread marked read always
   // takes it, markRead.ts `canMarkUnread`), so Mark read is the row menu's (rowMenu.ts).
-  await until(() => sectionOfRow(id) === 'new', 'the row in New');
+  await until(() => sectionOfRow(id) === 'working', 'the row in Working');
   await openRowMenu(id);
   await act(async () => rowMenuItem('read')!.click());
   await until(async () => (await serverSection(id)) === 'quiet', 'the row back in Quiet');
@@ -458,7 +446,6 @@ test.skipIf(!hasDom)("Undo after a question arrives during the toast: it never c
   const id = ids.waiting;
   await loopback(`/api/inbox/threads/${id}/read`, 'POST', '{}');
   await renderList(ids.stopped);
-  await openQuiet();
   await until(() => !!rowAction(id, 'unread'), 'Mark unread on the read row');
   await act(async () => rowAction(id, 'unread')!.click());
   await until(() => toast()?.querySelector('.ib-tlead')?.textContent === 'Marked unread', 'the toast');
@@ -486,7 +473,6 @@ test.skipIf(!hasDom)('a stale row: when the thread is new already the server wri
   const id = ids.news[0]!;
   await loopback(`/api/inbox/threads/${id}/seen`, 'POST', '{}');
   await renderList(ids.waiting);
-  await openQuiet();
   await until(() => !!rowAction(id, 'unread'), 'Mark unread on the read row');
   // An agent writes before the click; the row on screen has not heard (no event stream here).
   agentWrites({ project: ids.project, session: 'ses_late2', body: 'Update: one more page indexed.', reply_to: id });
@@ -496,7 +482,7 @@ test.skipIf(!hasDom)('a stale row: when the thread is new already the server wri
   // The list reads again and shows what is true in place (bold, with Mark read; it goes to New at the tidy, R7);
   // nothing offers an Undo.
   await until(() => rowButton(id)?.classList.contains('ib-u') === true && rowAction(id, 'read') !== null, 'the row refreshed in place');
-  expect(sectionOfRow(id)).toBe('quiet');
+  expect(sectionOfRow(id)).toBe('working');
   expect(toast()).toBeNull();
 });
 
@@ -504,7 +490,7 @@ test.skipIf(!hasDom)('an opened thread whose question waits: the row and ⋯ off
   const id = ids.waiting;
   expect(await serverSection(id)).toBe('waiting');
   await renderList(id);
-  await until(() => sectionOfRow(id) === 'needs', 'the row in Needs you');
+  await until(() => sectionOfRow(id) === 'waiting', 'the row in Waiting on you');
   // Not opened yet: bold, Mark read on the row; so is the thread the agent is stopped on.
   expect(rowButton(id)!.classList.contains('ib-u')).toBe(true);
   expect(rowAction(id, 'read')).not.toBeNull();
@@ -519,7 +505,7 @@ test.skipIf(!hasDom)('an opened thread whose question waits: the row and ⋯ off
   await until(() => rowAction(id, 'unread') !== null, 'Mark unread on the opened row');
   expect(rowAction(id, 'read')).toBeNull();
   expect(rowButton(id)!.classList.contains('ib-u')).toBe(false);
-  expect(sectionOfRow(id)).toBe('needs');
+  expect(sectionOfRow(id)).toBe('waiting');
   // The header's ⋯ agrees, and Mark read (set the question aside) is still there beside it.
   expect(await moreUnreadItem()).not.toBeNull();
   expect(moreReadItem()).not.toBeNull();
@@ -537,7 +523,7 @@ test.skipIf(!hasDom)('an opened thread whose question waits: the row and ⋯ off
   expect(list.sections.flatMap((s) => s.threads).find((t) => t.thread_id === id)).toMatchObject({ section: 'waiting', unseen: 1, unread: true, questions: { open: 1 } });
   expect((await threadOf(id)).thread.messages.flatMap((m) => (m.questions ?? []).map((q) => q.state))).toEqual(['open']);
   expect((await threadOf(id)).thread.messages.length).toBe(messages);
-  await until(() => sectionOfRow(id) === 'needs' && rowButton(id)?.classList.contains('ib-u') === true, 'the row bold in Waiting on you');
+  await until(() => sectionOfRow(id) === 'waiting' && rowButton(id)?.classList.contains('ib-u') === true, 'the row bold in Waiting on you');
   // Bold again, so Mark read is the row's action again.
   await until(() => rowAction(id, 'read') !== null && rowAction(id, 'unread') === null, 'Mark read on the row again');
 }, 15_000);

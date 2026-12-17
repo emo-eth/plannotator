@@ -118,7 +118,7 @@ async function onServer(page: Page, inbox: Inbox, id: string) {
   return null;
 }
 
-test('the list edges: shown only while a row is carried; Priority, Archive and Quiet each run the menu action with its toast and Undo', async ({ browser }) => {
+test('the list edges: shown only while a row is carried; Priority, Archive and Mark read each run the menu action with its toast and Undo', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   const errors: string[] = [];
@@ -136,7 +136,7 @@ test('the list edges: shown only while a row is carried; Priority, Archive and Q
   // Each place that takes the row is its name alone, no description line.
   await expect(place(page, 'priority')).toHaveText('Priority');
   await expect(place(page, 'archive')).toHaveText('Archive');
-  await expect(place(page, 'quiet')).toHaveText('Quiet');
+  await expect(place(page, 'quiet')).toHaveText('Mark read');
   await carryTo(page, centre(await settledBox(place(page, 'priority'))));
   await expect(place(page, 'priority')).toHaveAttribute('data-hot', '');
   await expect(page.locator('[data-thread-ghost] .ib-tdrag-w').last()).toHaveText('Priority');
@@ -183,7 +183,7 @@ test('the list edges: shown only while a row is carried; Priority, Archive and Q
   // Quiet on a row with an open question takes it, its name alone (Mark read's own warning names what it sets aside;
   // no drop here).
   await pickUp(page, ask);
-  await expect(place(page, 'quiet')).toHaveText('Quiet');
+  await expect(place(page, 'quiet')).toHaveText('Mark read');
   await expect(place(page, 'quiet')).not.toHaveAttribute('data-refused');
   await page.keyboard.press('Escape');
   await page.mouse.up();
@@ -195,7 +195,7 @@ test('the list edges: shown only while a row is carried; Priority, Archive and Q
   await carryTo(page, centre(await settledBox(place(page, 'quiet'))));
   await expect(place(page, 'quiet')).toHaveAttribute('data-hot', '');
   await page.mouse.up();
-  await expect(toast(page)).toContainText(/Marked read|Moved to Quiet/);
+  await expect(toast(page)).toContainText('Marked read');
   await expect.poll(async () => (await onServer(page, off, first))?.read ?? false).toBe(true);
   await toast(page).locator('[data-toast-undo]').click();
   await expect.poll(async () => (await onServer(page, off, first))?.read ?? true).toBe(false);

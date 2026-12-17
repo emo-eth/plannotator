@@ -1,6 +1,6 @@
 /**
- * A routine's run that starts while the window is open comes into the held list at once, under New with its Running
- * mark (the owner, 2026-11-24: "while a routine's run is going, its thread sits under New, with its Running mark,
+ * A routine's run that starts while the window is open comes into the held list at once, under Working with its Running
+ * mark (the owner, 2026-11-24: "while a routine's run is going, its thread sits under Working, with its Running mark,
  * until the run ends"). The list read is put on screen the way the window puts every read that is not an action
  * (held.ts `shownAfter`), then drawn by the real list. What regresses: a later run's thread left folded in Quiet, a
  * first run's thread not drawn at all, until a reload (release QA, 0.29.4); the run held behind "N new" or counted
@@ -16,7 +16,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
 import { INBOX_LOCAL_SECTIONS } from '@plannotator/core/inbox-types';
 import type { BulkWrites } from '../bulkWrites';
-import { drawnSection, heldNotice, listGroups, settleOwn, shownAfter, waitingCount, type OpenThread } from '../held';
+import { drawnSection, heldNotice, listGroups as groupAt, settleOwn, shownAfter, waitingCount, type OpenThread } from '../held';
 import { inboxTabCount } from '../tabCount';
 import { lastRun, scheduledRow } from './testRows';
 
@@ -77,6 +77,7 @@ const routine = (state: 'running' | 'ended', machine?: string) =>
   });
 
 /** A list read that is not an action, put on screen as the window does (App.tsx `refreshList`, `takeRecordList`). */
+const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.parse(RUN2) + 3 * 86_400_000);
 const after = (shown: InboxListSection[], rows: InboxListRow[], open: OpenThread | null = null) => shownAfter(shown, listGroups(model(rows)), { adopt: false, keep: null, open, gone: new Set() });
 
 let root: Root | null = null;
@@ -102,36 +103,36 @@ function draw(sections: InboxListSection[], phone = false): HTMLElement {
   );
   return host;
 }
-const inNew = (el: HTMLElement, id = 'msg_nightly') => el.querySelector(`[data-section-id="new"] [data-thread-id="${id}"]`);
-const badge = (el: HTMLElement) => inNew(el)?.querySelector('[data-scheduled-badge]')?.getAttribute('data-scheduled-badge') ?? null;
-const newCount = (el: HTMLElement) => el.querySelector('[data-section-id="new"] .ib-n')?.textContent ?? null;
+const inWorking = (el: HTMLElement, id = 'msg_nightly') => el.querySelector(`[data-section-id="working"] [data-thread-id="${id}"]`);
+const badge = (el: HTMLElement) => inWorking(el)?.querySelector('[data-scheduled-badge]')?.getAttribute('data-scheduled-badge') ?? null;
+const newCount = (el: HTMLElement) => el.querySelector('[data-section-id="working"] .ib-n')?.textContent ?? null;
 const placed = (sections: InboxListSection[], id = 'msg_nightly'): InboxSectionId | string | null => drawnSection(sections, id);
 
 for (const phone of [false, true]) {
-  test.skipIf(!hasDom)(`a later run (${phone ? 'phone' : 'desk'}): the thread drawn in folded Quiet comes up under New with Running at once; nothing counts, nothing waits behind "N new"`, () => {
+  test.skipIf(!hasDom)(`a later run (${phone ? 'phone' : 'desk'}): the thread drawn in Stalled comes up under Working with Running at once; nothing counts, nothing waits behind "N new"`, () => {
     resetScheduledForTests([routine('running')], true);
     const shown = listGroups(model([read, news]));
-    expect(placed(shown)).toBe('quiet');
+    expect(placed(shown)).toBe('stalled');
     const next = after(shown, [running(), news]);
-    expect(placed(next)).toBe('new');
+    expect(placed(next)).toBe('working');
     // Shown, not announced: the waiting count, the tab's count and "N new" are what they were.
     expect([waitingCount(next), inboxTabCount(next), heldNotice(next, listGroups(model([running(), news]))).count]).toEqual([waitingCount(shown), inboxTabCount(shown), 0]);
     const el = draw(next, phone);
     expect(badge(el)).toBe('running');
     // Not bold: every drawing of its row (the wide and the three-line one) reads as read.
-    const rows = [...el.querySelectorAll('[data-section-id="new"] [data-thread-id="msg_nightly"]')];
+    const rows = [...el.querySelectorAll('[data-section-id="working"] [data-thread-id="msg_nightly"]')];
     expect([rows.length > 0, rows.some((r) => r.classList.contains('ib-u'))]).toEqual([true, false]);
-    // New's header counts the rows in it: the running one is one of them.
-    expect(newCount(el)).toBe('2');
+    // Working's header counts the rows in it: the running one is one of them.
+    expect(newCount(el)).toBe('1');
   });
 }
 
-test.skipIf(!hasDom)('a first run: a thread the list has never shown comes in under New, at its place by time', () => {
+test.skipIf(!hasDom)('a first run: a thread the list has never shown comes in under Working, at its place by time', () => {
   resetScheduledForTests([routine('running')], true);
   const shown = listGroups(model([news]));
   const first = running({ thread_id: 'msg_nightly', created_at: RUN2, last_agent_at: null, message_count: 1 });
   const next = after(shown, [first, news]);
-  expect(next.find((s) => s.id === 'new')!.threads.map((r) => r.thread_id)).toEqual(['msg_nightly', 'msg_alpha']);
+  expect(next.find((s) => s.id === 'working')!.threads.map((r) => r.thread_id)).toEqual(['msg_nightly']);
   expect(badge(draw(next))).toBe('running');
 });
 
@@ -139,31 +140,31 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
   const shown = listGroups(model([read, row('msg_asks', { section: 'waiting', unread: true })]));
   // The run's agent already wrote (news the list does not show): it waits behind "N new" as any agent's message does.
   const wrote = running({ last_author: 'agent', last_agent_at: RUN2, sent: null, unseen: 1, unread: true });
-  expect(placed(after(shown, [wrote]))).toBe('quiet');
+  expect(placed(after(shown, [wrote]))).toBe('stalled');
   expect(heldNotice(shown, listGroups(model([wrote]))).count).toBe(1);
   // A New message launch working (no routine): never brought in by this path.
   const launched = row('msg_launch', { section: 'new', run: 'working', last_agent_at: null, last_author: 'person', sent: { at: RUN2, checked_at: RUN2, wakes: true } });
   expect(placed(after(shown, [read, launched]), 'msg_launch')).toBeNull();
   // A row drawn above New keeps its place: New is a floor, never a demotion.
   const asks = running({ thread_id: 'msg_asks' });
-  expect(placed(after(shown, [read, asks]), 'msg_asks')).toBe('needs');
+  expect(placed(after(shown, [read, asks]), 'msg_asks')).toBe('waiting');
   // The thread the person has open never moves under them; it settles when it closes.
   const open = after(shown, [running()], { threadId: 'msg_nightly' });
-  expect(placed(open)).toBe('quiet');
-  expect(placed(settleOwn(open, listGroups(model([running()]))))).toBe('new');
+  expect(placed(open)).toBe('stalled');
+  expect(placed(settleOwn(open, listGroups(model([running()]))))).toBe('working');
 });
 
-test.skipIf(!hasDom)('the run ends: Running goes, the row keeps its place under New until the list settles, then Quiet', () => {
+test.skipIf(!hasDom)('the run ends: Running goes, the row keeps its place under Working until the list settles, then Stalled', () => {
   resetScheduledForTests([routine('running')], true);
   const shown = after(listGroups(model([read, news])), [running(), news]);
   const ended = row('msg_nightly', { last_at: RUN2, last_author: 'person', sent: { at: RUN2, checked_at: RUN2, wakes: true }, run: null });
   const held = after(shown, [ended, news]);
-  expect(placed(held)).toBe('new');
+  expect(placed(held)).toBe('working');
   resetScheduledForTests([routine('ended')], true);
   const el = draw(held);
-  expect(inNew(el)).not.toBeNull();
+  expect(inWorking(el)).not.toBeNull();
   expect(badge(el)).not.toBe('running');
-  expect(placed(settleOwn(held, listGroups(model([ended, news]))))).toBe('quiet');
+  expect(placed(settleOwn(held, listGroups(model([ended, news]))))).toBe('stalled');
 });
 
 test.skipIf(!hasDom)('a routine on a linked computer comes in the same way; an older linked computer (no run fact, Quiet) is left as it was', () => {
@@ -171,8 +172,8 @@ test.skipIf(!hasDom)('a routine on a linked computer comes in the same way; an o
   const far = (r: InboxListRow) => ({ ...r, machine: 'mac-studio' });
   const shown = listGroups(model([far(read), news]));
   const next = after(shown, [far(running()), news]);
-  expect(placed(next)).toBe('new');
+  expect(placed(next)).toBe('working');
   expect(badge(draw(next))).toBe('running');
   const older = row('msg_nightly', { machine: 'mac-studio', last_at: RUN2, last_author: 'person', sent: { at: RUN2, checked_at: RUN2, wakes: true } });
-  expect(placed(after(shown, [older, news]))).toBe('quiet');
+  expect(placed(after(shown, [older, news]))).toBe('stalled');
 });
