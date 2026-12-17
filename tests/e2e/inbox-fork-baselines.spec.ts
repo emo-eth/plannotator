@@ -98,11 +98,16 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   }
   world = { url: new URL(started.stdout.trim()).origin, root, move: ids.p0!, dock: ids.dock! };
   // Read both before any capture so the row weights are independent of test order.
-  const { context, page } = await open(browser, `#thread=${world.move}`);
+  // A thread loaded by URL is deliberately unread until an interaction or 15 seconds on screen.
+  const { context, page } = await open(browser, '');
   try {
+    const row = (id: string) => page.locator(`.ib-lbody [data-thread-id="${id}"]`);
+    await row(world.move).click();
     await expect(page.locator('[data-reply-button]')).toBeVisible();
-    await page.goto(`${world.url}/#thread=${world.dock}`);
+    await expect(row(world.move)).not.toHaveClass(/\bib-u\b/);
+    await row(world.dock).click();
     await expect(page.locator('[data-action-items-dock]')).toBeVisible();
+    await expect(row(world.dock)).not.toHaveClass(/\bib-u\b/);
     await page.goto(world.url);
     await expect(page.locator(`[data-thread-id="${world.move}"]`)).not.toHaveClass(/\bib-u\b/);
   } finally {
@@ -135,7 +140,7 @@ async function expectBaseline(page: Page, name: string, mask: Locator[] = []): P
   await page.evaluate(async (root) => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      node.nodeValue = node.nodeValue!.split(root).join('/scratch').replace(/\b(localhost|127\.0\.0\.1):\d+/g, 'localhost:PORT').replace(/\b\d{1,2}:\d{2}(\s?[AP]M)\b/g, '12:00$1');
+      node.nodeValue = node.nodeValue!.split(root).join('/scratch').replace(/\b(localhost|127\.0\.0\.1):\d+/g, 'localhost:PORT').replace(/\b\d{1,2}:\d{2}(\s?)[AP]M\b/g, '12:00$1AM');
     }
     for (const el of document.querySelectorAll('[title]')) el.removeAttribute('title');
     await document.fonts.ready;
