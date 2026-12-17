@@ -58,7 +58,8 @@ jobs:
   # The heavy run (heavy.yml) passed on the tagged commit: the full unit and
   # DOM lanes, the browser suites, Windows, the connection suites and DAST no
   # longer run on a PR or a push to main, so a release requires them here.
-  # attest (so release) and npm-publish wait for it: without a green heavy run
+  # test (so every build and smoke after it), attest (so release) and
+  # npm-publish wait for it: without a green heavy run
   # at this commit (on main, or dispatched on this tag) nothing is attested,
   # released or published. A heavy run on the commit that is still going is
   # waited for, up to an hour. Recovery: `gh workflow run heavy.yml --ref
@@ -102,7 +103,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun run scripts/ci-heavy.ts gate
 
+  # Wait before deciding reuse: the gate can be waiting for a run on this tag.
+  # A dry run skips the gate, so each downstream job checks its own needs.
   test-plan:
+    needs: heavy-gate
+    if: ${{ !cancelled() && (needs.heavy-gate.result == 'success' || needs.heavy-gate.result == 'skipped') }}
     runs-on: ubuntu-24.04
     outputs:
       lanes: ${{ steps.lanes.outputs.lanes }}
@@ -133,9 +138,9 @@ jobs:
           bun-version: 1.4.4
           no-cache: true
 
-      # Only a version-only change since a passed heavy run can reuse its tests.
-      # A failed lookup runs the full sweep, as in scripts/release-test-reuse.ts.
-      - name: Reuse main's heavy run for a version-only tag?
+      # Reuse a full run on this tag or a passed main run before a version-only
+      # bump. A failed lookup runs every lane (scripts/release-test-reuse.ts).
+      - name: Reuse a passed heavy run for this tag?
         id: reuse
         if: github.event_name != 'pull_request'
         continue-on-error: true
@@ -155,7 +160,8 @@ jobs:
             console.log("lanes=" + JSON.stringify(["typecheck", ...tests]));' >> "$GITHUB_OUTPUT"
 
   test:
-    needs: test-plan
+    needs: [heavy-gate, test-plan]
+    if: ${{ !cancelled() && needs.test-plan.result == 'success' && (needs.heavy-gate.result == 'success' || needs.heavy-gate.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -196,6 +202,7 @@ jobs:
 
   build:
     needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.TEST_RUNNER || 'ubuntu-24.04' }}
     outputs:
       viewer-js: ${{ steps.viewer-pin.outputs.js }}
@@ -348,6 +355,7 @@ jobs:
 
   smoke-binaries:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -947,6 +955,7 @@ jobs:
 
   pi-extension-ai-runtime-windows:
     needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     # Exercises the Pi extension's Node/jiti server mirror on Windows with an
     # npm-style `pi` shim pair. The binary smoke above covers the compiled Bun
     # CLI, but the published Pi extension uses this separate Node path.
@@ -991,6 +1000,7 @@ jobs:
 
   install-script-smoke:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -1386,6 +1396,7 @@ jobs:
   npm-package:
     needs:
       - build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.TEST_RUNNER || 'ubuntu-24.04' }}
     outputs:
       viewer-js: ${{ steps.viewer-pin.outputs.js }}
@@ -1491,6 +1502,7 @@ jobs:
     needs:
       - build
       - npm-package
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.npm-package.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
