@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { InboxRowDone } from '@plannotator/core/inbox-types';
 import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
-import { listGroups, settleOwn, settlesOnBack } from './held';
+import { listGroups as groupAt, settleOwn, settlesOnBack } from './held';
 import { flatRows } from './listView';
 import { doneBandWords } from './components/DoneEnd';
 
@@ -37,6 +37,7 @@ const model = (rows: InboxListRow[], snoozed: InboxListRow[] = []) => ({
   sections: (['new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((r) => r.section === id) })),
   snoozed,
 });
+const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.parse(T));
 const ids = (groups: InboxListSection[], id: string) => groups.find((g) => g.id === id)?.threads.map((r) => r.thread_id);
 
 describe('listGroups: the Done band', () => {
@@ -47,17 +48,14 @@ describe('listGroups: the Done band', () => {
         [row('z', 'quiet', { snoozed: { until: at(600), at: T } })],
       ),
     );
-    expect(groups.map((g) => g.id)).toEqual(['priority', 'new', 'sent', 'quiet', 'snoozed', 'done']);
+    expect(groups.map((g) => g.id)).toEqual(['priority', 'new', 'working', 'stalled', 'snoozed', 'done']);
     expect(ids(groups, 'done')).toEqual(['b', 'a']);
-    expect(ids(groups, 'quiet')).toEqual(['c']);
-    expect(ids(groups, 'sent')).toEqual([]);
-    // News wins: the unread row stays in New, done or not.
-    expect(ids(groups, 'new')).toEqual(['d']);
+    expect(ids(groups, 'working')).toEqual(['c', 'd']);
   });
 
   test('a row that came back (someone wrote after the end) is in its own group', () => {
     const groups = listGroups(model([row('a', 'quiet', { done: { ...merged(1), back: true } })]));
-    expect(ids(groups, 'quiet')).toEqual(['a']);
+    expect(ids(groups, 'working')).toEqual(['a']);
     expect(ids(groups, 'done')).toEqual([]);
   });
 
@@ -66,7 +64,7 @@ describe('listGroups: the Done band', () => {
     // The person's own read elsewhere settles the list: the row the read still shows done stays in the band.
     expect(ids(settleOwn(shown, listGroups(model([row('a', 'quiet', { done: merged(1) })]))), 'done')).toEqual(['a']);
     const back = row('a', 'sent', { done: { ...merged(1), back: true }, last_author: 'person', last_at: at(5) });
-    expect(ids(settleOwn(shown, listGroups(model([back]))), 'sent')).toEqual(['a']);
+    expect(ids(settleOwn(shown, listGroups(model([back]))), 'working')).toEqual(['a']);
     expect(settlesOnBack(shown, back)).toBe(true);
   });
 });

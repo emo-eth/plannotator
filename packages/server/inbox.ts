@@ -419,7 +419,6 @@ import { createInboxPins } from "./inbox-pins";
 import { createInboxActedRoute } from "./inbox-acted";
 import { createInboxActed, laterActed } from "@plannotator/shared/inbox/acted";
 import { createInboxPriority } from "./inbox-priority";
-import { createInboxLifecycle, lifecycleDecorator } from "./inbox-lifecycle";
 import { priorityIntroOpen, priorityIntroUnused, priorityIntroUsed } from "./inbox-priority-intro";
 import { createInboxThreadTags } from "./inbox-thread-tags";
 import { createInboxTagsUsed, inboxTagsUsedIn, isInboxTagUse } from "./inbox-tags-used";
@@ -1189,8 +1188,6 @@ const ERROR_STATUS: Record<string, number> = {
   // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts), and a move beside a thread that left Priority.
   priority_newer: 409,
   priority_place_gone: 409,
-  // lifecycle.json from a newer Plannotator (packages/shared/inbox/lifecycle.ts).
-  lifecycle_newer: 409,
   // Attachments and annotations (step 2).
   attachment_not_found: 404,
   attachment_missing: 404,
@@ -1679,8 +1676,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const pullHiddenListeners = new Set<() => void>();
   /** The person's Priority changed (inbox-priority.ts): the windows' streams say `event: priority`. */
   const priorityListeners = new Set<() => void>();
-  /** A thread's lifecycle mark changed (inbox-lifecycle.ts): the windows' streams say `event: lifecycle`. */
-  const lifecycleListeners = new Set<() => void>();
   /** Grid's looks changed (inbox-grid-seen.ts): the windows' streams say `event: grid-seen`. */
   const gridSeenListeners = new Set<() => void>();
   /** The pinned artifacts changed (inbox-artifact-pins.ts): the windows' streams say `event: artifact-pins`. */
@@ -2481,8 +2476,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     // A thread only a linked machine holds goes through the window's own forward (inbox-machines.ts).
     snoozeOnMachine: async (threadId, until) => (machines ? machines.snoozeThread(threadId, until) : null),
     renameOnMachine: async (threadId, input) => (machines ? machines.renameThread(threadId, input) : null),
-    // thread_state reads a launched thread's run as the list does (inbox-mcp-lifecycle.ts).
-    rowDecorator: () => lifecycleDecorator(store, launch.rowDecorator()),
     moveOnMachine: async (threadId, projectId) => (machines ? machines.moveThread(threadId, projectId) : null),
     readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
     filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
@@ -2742,8 +2735,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     // Launched threads (only while launch is on): "Starting" / "Working", and a session blocked on a prompt in Stopped on you.
     // Resolved once per list: off, it is the identity and no row costs anything. Only this Inbox's own rows: a linked
     // machine's launches are that machine's to decorate.
-    // A launched row's run makes the thread working: its lifecycle is worked out again after the decoration.
-    const decorate = lifecycleDecorator(store, launch.rowDecorator());
+    const decorate = launch.rowDecorator();
     const withPlanLimit = planLimitDecorator();
     // Snoozes, by this reader's clock now (core inbox-snooze.ts): a row past its time stands as a return, in every mode.
     // Applied after the launch decoration, so a launched row keeps its run word and section under a snooze.
@@ -3247,15 +3239,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     const projectFilter = projectFilterOf(url);
     const offset = queryCount(url, "offset", 0, 0, Number.MAX_SAFE_INTEGER);
     const limit = queryCount(url, "limit", INBOX_ARCHIVED_PAGE, 1, INBOX_ARCHIVED_PAGE_MAX);
-    const lifecycle = url.searchParams.get("lifecycle");
-    if (lifecycle !== null && lifecycle !== "finished" && lifecycle !== "rejected") {
-      throw new InboxError("validation_error", "lifecycle: finished or rejected.", { field: "lifecycle" });
-    }
-    // The projects' counts stay the whole archive's; the filter narrows the rows and their total.
-    const everyArchived = inboxArchivedRows(store.listRows());
-    const archived = lifecycle === null ? everyArchived : everyArchived.filter((row) => row.lifecycle?.state === lifecycle);
+    const archived = inboxArchivedRows(store.listRows());
     const counts = new Map<string, { id: string; name: string; archived: number }>();
-    for (const row of everyArchived) {
+    for (const row of archived) {
       const entry = counts.get(row.project.id) ?? { id: row.project.id, name: row.project.name, archived: 0 };
       entry.archived += 1;
       counts.set(row.project.id, entry);
@@ -3284,8 +3270,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const mergedArchivedModel = async (url: URL) => {
     const own = archivedModel(url, true);
     const ask = archivedAskOf(own.project || null, !!own.project && !!store.project(own.project), machines.projectOwner);
-    // A linked machine's archived row carries no mark: it reads finished, so `?lifecycle=rejected` has none of them.
-    const far = ask && url.searchParams.get("lifecycle") !== "rejected" ? await machines.archivedPages(own.offset + own.limit, own.project, ask.owner) : [];
+    const far = ask ? await machines.archivedPages(own.offset + own.limit, own.project, ask.owner) : [];
     const page = mergeArchived(own, far, (id) => store.message(id) !== null);
     if (!page.threads.some((row) => row.machine)) return page;
     // A far row's tags read as the merged list's, as listModel's far rows do.
@@ -5480,9 +5465,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         // is read again. Windows, and a linked machine that asks (`priority=1`, as `pins=1`).
         const onPriority = () => send(`event: priority\ndata: {}\n\n`);
         if (windowId || url.searchParams.get("priority") === "1") priorityListeners.add(onPriority);
-        // A thread's lifecycle mark changed (any window's, the CLI's, an agent's, or the archive's hygiene): the list is read again.
-        const onLifecycle = () => send(`event: lifecycle\ndata: {}\n\n`);
-        if (windowId) lifecycleListeners.add(onLifecycle);
         // Grid's looks changed (inbox-grid-seen.ts): the list reads `grid_seen` again. Windows, and a linked machine that asks.
         // A window hears it only while Grid is on here; a linked machine asks only while Grid is on there.
         const gridSeenAsked = url.searchParams.get("grid-seen") === "1";
@@ -5645,7 +5627,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
           pinListeners.delete(onPins);
           pullHiddenListeners.delete(onPullsHidden);
           priorityListeners.delete(onPriority);
-          lifecycleListeners.delete(onLifecycle);
           gridSeenListeners.delete(onGridSeen);
           offSpaces();
           threadTagListeners.delete(onThreadTags);
@@ -8406,8 +8387,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const pins = createInboxPins({ store, serverSession, readBody: (req) => readBody(req), json });
   // The person's Add to Priority and Remove from Priority (packages/server/inbox-priority.ts).
   const priority = createInboxPriority({ store, serverSession, readBody: (req) => readBody(req), json });
-  // A thread's lifecycle state: set, clear, Undo, and the lists (packages/server/inbox-lifecycle.ts).
-  const lifecycle = createInboxLifecycle({ store, serverSession, readBody: (req) => readBody(req), json, decorator: () => lifecycleDecorator(store, launch.rowDecorator()) });
   // Tags on threads (packages/server/inbox-thread-tags.ts).
   const threadTags = createInboxThreadTags({ store, serverSession, readBody: (req) => readBody(req), json });
   const projectTagsRoute = createInboxProjectTagsRoute({ tags: projectTags, serverSession, readBody: (req) => readBody(req), json });
@@ -8492,9 +8471,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const stopPriorityEvents = store.onPriorityChange(() => {
     markPriorityUsed();
     for (const listener of priorityListeners) listener();
-  });
-  const stopLifecycleEvents = store.onLifecycleChange(() => {
-    for (const listener of lifecycleListeners) listener();
   });
   const stopThreadTagEvents = store.onThreadTagsChange(() => {
     for (const listener of threadTagListeners) listener();
@@ -11009,9 +10985,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
       // Add to Priority and Remove from Priority.
       const prioritized = await priority.route(req, url);
       if (prioritized) return prioritized;
-      // A thread's lifecycle state (finished, rejected, working, stalled) and the lists of threads by state.
-      const lifecycled = await lifecycle.route(req, url, crossSiteCardRead);
-      if (lifecycled) return lifecycled;
       // Tags on threads (approval "inbox-thread-tags"): Add tag, untick, Remove from.
       const threadTagged = await threadTags.route(req, url);
       if (threadTagged) return threadTagged;
@@ -12523,7 +12496,6 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     stopPinEvents();
     stopDeletionEvents();
     stopPriorityEvents();
-    stopLifecycleEvents();
     stopThreadTagEvents();
     stopProjectTagEvents();
     stopArtifactPinEvents();

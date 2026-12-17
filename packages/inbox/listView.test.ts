@@ -16,7 +16,7 @@ import { countWords } from './components/rowParts';
 import { doneBandWords } from './components/DoneEnd';
 
 function row(id: string, last_at: string, section: InboxListRow['section'], extra: Partial<InboxListRow> = {}): InboxListRow {
-  return { thread_id: id, project: { id: 'prj_a', name: 'a' }, last_at, last_agent_at: last_at, last_author: 'agent', sent: null, section, ...extra } as InboxListRow;
+  return { thread_id: id, project: { id: 'prj_a', name: 'a' }, last_at, last_agent_at: last_at, last_author: 'agent', sent: null, resolved_at: null, section, ...extra } as InboxListRow;
 }
 
 const T = (minute: number) => `2026-11-05T10:${String(minute).padStart(2, '0')}:00Z`;
@@ -62,7 +62,7 @@ describe('flatRows', () => {
     const first = flatRows(shown, null, { epoch: 1, keep: null });
     // An agent writes again in the oldest row and starts a new thread: the held list keeps both out.
     const latest = listGroups({
-      sections: groups({ ...Object.fromEntries(shown.map((s) => [s.id, s.threads])), new: [row('fresh', T(40), 'new'), row('stop', T(41), 'new'), ...shown.find((s) => s.id === 'new')!.threads] }).filter((s) => s.id !== 'snoozed'),
+      sections: groups({ ...Object.fromEntries(LIST.map((s) => [s.id, s.threads])), new: [row('fresh', T(40), 'new'), row('stop', T(41), 'new'), ...LIST.find((s) => s.id === 'new')!.threads] }).filter((s) => s.id !== 'snoozed'),
       snoozed: [],
     });
     const heldList = refreshHeldRows(shown, latest);
@@ -116,13 +116,13 @@ describe('Ship it in List', () => {
   const main = (sections: readonly InboxListSection[]) => ids(flatRows(sections, null, { epoch: 0, keep: null }).rows);
   const shipping = (id: string, at: string) => row(id, at, 'quiet', { ship_it: SHIP, resolved_at: null });
 
-  test('a shipping thread leaves the main list for its own Shipping pile, between Snoozed and Done; the grouped view keeps it in Quiet', () => {
+  test('a shipping thread leaves the main list for its own Shipping pile, between Snoozed and Done; the grouped view keeps it in Working', () => {
     const sections = shippingPile(listGroups({ sections: groups({ new: [row('new', T(9), 'new', { unread: true })], quiet: [shipping('older', T(5)), shipping('ship', T(8))] }) }));
     expect(main(sections)).toEqual(['new']);
     expect(sections.map((s) => s.id).slice(-3)).toEqual(['snoozed', 'shipping', 'done']);
     expect(band(sections, 'shipping')).toEqual(['ship', 'older']);
     expect(countWords(shipping('ship', T(8)), Date.parse(T(9)))?.full).toBe('Shipping');
-    expect(band(listGroups({ sections: groups({ quiet: [shipping('ship', T(8))] }) }), 'quiet')).toEqual(['ship']);
+    expect(band(listGroups({ sections: groups({ quiet: [shipping('ship', T(8))] }) }, Date.parse(T(9))), 'working')).toEqual(['ship']);
   });
 
   test('its agent asks the person something, or says it is stuck: back in the main list, no pile', () => {

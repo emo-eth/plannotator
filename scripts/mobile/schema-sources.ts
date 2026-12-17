@@ -33,7 +33,6 @@ export const SCHEMA_SOURCES = [
   'packages/core/inbox-git-url.ts',
   'packages/core/inbox-initiatives.ts',
   'packages/core/inbox-launch-choice.ts',
-  'packages/core/inbox-lifecycle.ts',
   'packages/core/inbox-link-through.ts',
   'packages/core/inbox-local-work.ts',
   'packages/core/inbox-looks.ts',

@@ -40,7 +40,7 @@ export function actVectors(about: string): unknown {
     rows: rows.map((r) => ({
       thread_id: r.thread_id,
       mark_read: Object.fromEntries(PLACES.map((place) => [place, markReadToast(r, place)])),
-      mark_unread: { stays: markUnreadToast(r, false), moved: markUnreadToast(r, true) },
+      mark_unread: markUnreadToast(r),
       set_aside: setAsideWarning(setAsideCount([r]), false),
     })),
     set_aside: fixture.set_aside.map((count) => ({ count, one: setAsideWarning(count, false), bulk: setAsideWarning(count, true) })),

@@ -108,7 +108,7 @@ test('a right-click opens the menu without opening the thread; Copy link copies 
   await row.click({ button: 'right' });
   await expect(menu(page)).toBeVisible();
   // No tag used yet in this Inbox: Add tag waits in the thread's ⋯ (inbox-thread-tags.spec.ts).
-  await expect(menu(page).getByRole('menuitem')).toHaveText(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Snooze', 'Mark read', 'Archive', 'Mark finished', 'Mark rejected', 'Mark working', 'Mark stalled']);
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Priority level', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Snooze', 'Mark read', 'Archive']);
   await expect(page.locator(`[data-row="${threads.search}"]`)).toHaveAttribute('data-menu', '');
   expect(page.url()).not.toContain('thread=');
   await shot(page, '01-menu-light.png');
@@ -191,18 +191,17 @@ test('focus held elsewhere (Search): Escape and Copy put it on the row, not back
   await expect(rowButton(page, threads.search)).toHaveAttribute('aria-keyshortcuts', 'Shift+F10');
 });
 
-test('Mark read from the menu reads the row in place with its toast; the list’s next tidy moves it to Quiet', async () => {
+test('Mark read from the menu reads the row in place with its toast; the read row stays in Working after a tidy', async () => {
   const { page, threads } = world;
   await rowButton(page, threads.news).click({ button: 'right' });
   await page.locator('[data-row-action="read"]').click();
   const toast = page.locator('[data-inbox-toast]');
   await expect(toast).toContainText('Marked read');
   await expect(toast).toContainText('Nightly is green');
-  // The list holds still (approval "inbox-list-view", R7): the row stays where it was, not bold; no Quiet yet.
   await expect(rowButton(page, threads.news)).not.toHaveClass(/\bib-u\b/);
-  await expect(page.locator('[data-section-id="quiet"]')).toHaveCount(0);
   await page.locator('[data-list-refresh]').click();
-  await expect(page.locator('[data-section-id="quiet"]')).toBeVisible();
+  await expect(rowButton(page, threads.news)).toHaveAttribute('data-section', 'quiet');
+  await expect(page.locator(`[data-section-id="working"] [data-row="${threads.news}"]`)).toBeVisible();
 });
 
 test('Archive from the menu takes the row out of the list at once with the Archived toast, and Undo puts it back in its slot; dark look', async () => {

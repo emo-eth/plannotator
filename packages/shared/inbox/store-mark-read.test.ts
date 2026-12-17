@@ -206,8 +206,7 @@ describe("Mark read", () => {
     store.markRead(asked.id, true);
     clock.now += 9_000;
     store.tellSetAside(asked.id, 8_000);
-    // On the same clock: a row's state reads the stall clock, so a replay a day later is a different read.
-    const again = InboxStore.open(dir, { now: () => new Date(clock.now) });
+    const again = InboxStore.open(dir);
     expect(again.listRows()).toEqual(store.listRows());
     expect(again.questionsOf(asked.id)).toEqual(store.questionsOf(asked.id));
     expect(again.setAsideDue(0)).toEqual([]);

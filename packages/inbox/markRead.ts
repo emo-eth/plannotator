@@ -186,15 +186,8 @@ export function setAsideWarning(count: SetAsideCount, bulk: boolean): { title: s
   };
 }
 
-/**
- * The toast after Mark unread (the subject names the row, as the list's Mark read toast does). `moved`: the thread
- * was the open one, which closes, and the list settles with its row back in New, so the toast says so. From a row
- * the list holds still (approval "inbox-list-view", R7): the row is bold where it is and goes to New when the list
- * next settles, so the toast names it only.
- */
-export function markUnreadToast(before: Pick<InboxListRow, 'subject'>, moved: boolean): { lead: string; detail: string } {
-  const subject = `“${before.subject ?? '(no subject)'}”`;
-  return { lead: 'Marked unread', detail: moved ? `${subject} · back in New` : subject };
+export function markUnreadToast(before: Pick<InboxListRow, 'subject'>): { lead: string; detail: string } {
+  return { lead: 'Marked unread', detail: `“${before.subject ?? '(no subject)'}”` };
 }
 
 export interface MarkReadToast {
@@ -226,12 +219,12 @@ export type MarkReadPlace = 'open' | 'held' | 'list';
 /**
  * The toast after Mark read (design record "inbox-toast", approved
  * 2026-10-14), from the row as it was before (`before`). On the open thread
- * it says where the row goes (the header names the thread); on any other row
+ * it names the archive when the thread returns there. On any other row
  * the subject says which one, since the toast sits over the open thread's
  * pane. What the agent is told is the thread's Read banner's to say.
  */
 export function markReadToast(
-  before: Pick<InboxListRow, 'subject' | 'author' | 'questions' | 'participants'> & { resolved_at?: string | null; unsent?: InboxListRow['unsent']; scheduled_running?: true },
+  before: Pick<InboxListRow, 'subject' | 'author' | 'questions' | 'participants'> & { resolved_at?: string | null; unsent?: InboxListRow['unsent'] },
   place: MarkReadPlace,
 ): MarkReadToast {
   const subject = `“${before.subject ?? '(no subject)'}”`;
@@ -259,9 +252,6 @@ export function markReadToast(
   // Words typed in the reply box, or comments waiting, keep it out of Quiet (approval "inbox-reply-drafts"; Mark read closes the picks).
   const kept = !archived && before.unsent != null && (before.unsent.reply_at !== null || before.unsent.comments > 0);
   if (kept) return { lead: 'Marked read', phoneLead: 'Read', detail: place === 'open' ? 'Your draft keeps it in New' : `${subject} · your draft keeps it in New`, warn: false };
-  // A routine's run going keeps it in New until the run ends (shared/inbox/list.ts `inboxSectionWhileRoutineRuns`):
-  // no move to promise, so the toast of a row that stays put (`held`, App.tsx `seenStaysPut`).
-  if (place === 'open' && !archived && before.scheduled_running === true) return { lead: 'Marked read', phoneLead: 'Read', detail: subject, warn: false };
-  if (place === 'open') return { lead: 'Marked read', phoneLead: 'Read', detail: archived ? 'Goes back to Archived' : 'Moves to Quiet', warn: false };
-  return { lead: archived ? 'Back in Archived' : 'Moved to Quiet', detail: subject, warn: false };
+  if (place === 'open') return { lead: 'Marked read', phoneLead: 'Read', detail: archived ? 'Goes back to Archived' : subject, warn: false };
+  return { lead: archived ? 'Back in Archived' : 'Marked read', detail: subject, warn: false };
 }

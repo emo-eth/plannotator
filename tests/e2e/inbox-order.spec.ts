@@ -4,7 +4,7 @@
  * against the compiled binary: three agents (Pi, then OpenCode, then Claude
  * Code) each ask a question through `plannotator inbox mcp` with the MCP
  * SDK's stdio client (scripts/inbox-sim.ts), and "Waiting on you" reads
- * Claude Code, OpenCode, Pi. A reply to Pi's question moves its row to Sent
+ * Claude Code, OpenCode, Pi. A reply to Pi's question moves its row to Working
  * once the person leaves the thread;
  * a newer agent message waits behind "N new" and, once shown, sits at the top
  * of its section.
@@ -113,16 +113,16 @@ test.afterAll(async () => {
   }
 });
 
-test('three agents ask in order A, B, C: "Needs you" reads C, B, A', async () => {
+test('three agents ask in order A, B, C: "Waiting on you" reads C, B, A', async () => {
   const { page, threads } = world;
   await page.goto(world.url);
-  await expect(page.locator('[data-section-id="needs"] [data-thread-id]')).toHaveCount(3);
-  expect(await sectionOrder(page, 'needs')).toEqual([threads.claude, threads.opencode, threads.pi]);
-  await expect(page.locator('.ib-band')).toHaveText([/^Needs you\s*3$/]);
+  await expect(page.locator('[data-section-id="waiting"] [data-thread-id]')).toHaveCount(3);
+  expect(await sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode, threads.pi]);
+  await expect(page.locator('.ib-band')).toHaveText([/^Waiting on you\s*3$/]);
   await shot('1-waiting-newest-first');
 });
 
-test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
+test("a reply to A moves A to Working; Waiting keeps C, B", async () => {
   const { page, threads } = world;
   await page.locator(`[data-thread-id="${threads.pi}"]`).click();
   const pane = page.locator('section.ib-pane');
@@ -136,24 +136,24 @@ test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
   await expect(row.locator('.ib-title')).toHaveText('Keep the CSV header row?');
   await expect(row.locator('.ib-tick')).toHaveAttribute('aria-label', 'Saved for Pi,');
   // While the thread is open the person's own Send does not reorder the list (owner ruling 2026-10-11).
-  expect(await sectionOrder(page, 'needs')).toEqual([threads.claude, threads.opencode, threads.pi]);
+  expect(await sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode, threads.pi]);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
-  await expect.poll(() => sectionOrder(page, 'needs')).toEqual([threads.claude, threads.opencode]);
-  expect(await sectionOrder(page, 'sent')).toEqual([threads.pi]);
+  await expect.poll(() => sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode]);
+  expect(await sectionOrder(page, 'working')).toEqual([threads.pi]);
   await shot('2-reply-moves-a-to-sent');
 });
 
 test('a newer agent message waits behind "N new"; shown, its row is first in its section; no page errors', async () => {
   const { page, threads } = world;
   const [, opencode] = world.agents;
-  const before = await sectionOrder(page, 'needs');
+  const before = await sectionOrder(page, 'waiting');
   await opencode!.send({ project_path: world.ledger, reply_to: world.opencodeMessage, body: question('Also gzip the file?') });
   // The held rule (PR 1772): the order on screen waits for an action.
   await expect(page.locator('[data-inbox-notice]')).toContainText(/^.+ (asked|replied) in “/);
-  expect(await sectionOrder(page, 'needs')).toEqual(before);
+  expect(await sectionOrder(page, 'waiting')).toEqual(before);
   await page.locator('[data-inbox-notice]').click();
-  await expect.poll(() => sectionOrder(page, 'needs')).toEqual([threads.opencode, threads.claude]);
+  await expect.poll(() => sectionOrder(page, 'waiting')).toEqual([threads.opencode, threads.claude]);
   await shot('3-newer-message-first');
   expect(world.errors).toEqual([]);
 });

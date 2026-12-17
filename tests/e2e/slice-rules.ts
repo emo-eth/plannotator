@@ -304,23 +304,6 @@ export const SLICE_RULES: SliceRule[] = [
     smoke: ['inbox'],
   },
 
-  {
-    // GRO-509: a thread's lifecycle state (needs you, working, stalled, finished, rejected), the tabs over the list, the
-    // row menu's marks and `inbox state`. The Inbox smoke set stays, as for every Inbox change.
-    name: 'Inbox: lifecycle states and tabs',
-    paths: [
-      'packages/core/inbox-lifecycle.ts',
-      'packages/shared/inbox/lifecycle*',
-      'packages/server/inbox-lifecycle*',
-      'packages/server/inbox-mcp-lifecycle*',
-      'packages/inbox/lifecycle*',
-      'packages/inbox/data/actions/lifecycle*',
-      'packages/inbox/components/Lifecycle*',
-      'apps/hook/server/inbox-state-command*',
-    ],
-    specs: ['inbox-lifecycle.spec.ts'],
-    smoke: ['inbox'],
-  },
   // --- Shared UI: one smoke set per surface, also when a closer rule matched (a question card change still runs them) ---
   { name: 'shared UI (every surface renders it)', paths: SHARED_UI_PATHS, smoke: ALL_APPS },
 

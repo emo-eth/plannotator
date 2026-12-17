@@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
 import { useDecideSitting, type DecideSitting } from './app/useDecideSitting';
 import { decideAway, tuckDecide } from './app/decideTuck';
 import { useSnoozeBack } from './app/useSnoozeBack';
+import { useActivityClock } from './app/useActivityClock';
 import { usePageReload } from './app/usePageReload';
 import { takeBoardChanged } from './board/boardChanged';
 import { WarmWindowParts } from './lazyParts';
@@ -201,13 +202,9 @@ import { saveTour as saveTourChange, TOUR_DECIDED_COOKIE } from './tour/saveTour
 import { focusFirst, landFocusAfterTour } from './focusLanding';
 import { projectWrites } from './projectWrites';
 import { priorityWrites } from './priorityWrites';
-import { lifecycleChangedRows } from './lifecycleView';
 import { snoozeWrites } from './snoozeWrites';
 import { agentWrites, type AgentDeleteAsk } from './agentWrites';
 import { archiveWrites } from './archiveWrites';
-import { useLifecycleHost } from './data/actions/lifecycle';
-import { isLifecycleAct, LifecycleContext } from './lifecycleMenu';
-import { archivedRowOf } from './data/queries/archived';
 import { archiveLeave, keepLeft, leftOnBack } from './archiveLeave';
 import { paneCount } from './panes/layoutModel';
 import { settingsHolds, settingsReadAtLoad, settingsTaken, takeSettingsAtLoad, useFirstRows } from './settingsAtLoad';
@@ -429,6 +426,7 @@ function Inbox() {
   const setShown = useCallback<Dispatch<SetStateAction<InboxListSection[] | null>>>((next) => setShownState((current) => keepLeft(typeof next === 'function' ? next(current) : next, leaving)), [leaving]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  useActivityClock(shown, route.thread, setShown);
   /**
    * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
    * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
@@ -973,7 +971,6 @@ function Inbox() {
     settleChanged(next, snoozeChangedRows);
   }, [refreshList, flushNotifications, refreshDecisions, settleChanged]);
   const refreshPriority = useCallback(async () => settleChanged(await refreshList(false), priorityChangedRows), [refreshList, settleChanged]);
-  const refreshLifecycle = useCallback(async () => settleChanged(await refreshList(false), lifecycleChangedRows), [refreshList, settleChanged]);
 
   /** Each pane's thread reads and open (panes/paneReads.ts). Seen on sight: a look's `through` rises once the server took it. */
   const paneReads = usePaneReads({ client: queryClient, read: readThread, drawReady: threadDrawReady, latest: () => latestRef.current, firstList: () => firstList.current!, filesSignals }, panes);
@@ -1355,7 +1352,6 @@ function Inbox() {
     };
     let snoozesTimer: ReturnType<typeof setTimeout> | null = null;
     let priorityTimer: ReturnType<typeof setTimeout> | null = null;
-    let lifecycleTimer: ReturnType<typeof setTimeout> | null = null;
     let cardsTimer: ReturnType<typeof setTimeout> | null = null;
     /** The machines as last read (state and list cursor each), and whether one was linked. */
     let machinesSignature = '';
@@ -1612,11 +1608,6 @@ function Inbox() {
           if (priorityTimer) clearTimeout(priorityTimer);
           priorityTimer = setTimeout(() => void refreshPriority(), 60);
         },
-        // A thread's state mark changed (another window, the CLI, an agent): the list is read, the rows whose state moved settle.
-        onLifecycle: () => {
-          clearTimeout(lifecycleTimer ?? undefined);
-          lifecycleTimer = setTimeout(() => void refreshLifecycle(), 60);
-        },
         // A thread's PRs read behind the window's answer changed their checks or review: the cards showing them read again.
         onThreadPulls: (threadIds) => {
           for (const id of threadIds) threadPullsBus.emit(id);
@@ -1760,11 +1751,10 @@ function Inbox() {
       if (cardsTimer) clearTimeout(cardsTimer);
       if (snoozesTimer) clearTimeout(snoozesTimer);
       if (priorityTimer) clearTimeout(priorityTimer);
-      clearTimeout(lifecycleTimer ?? undefined);
       machinesPause.stop();
       shownReads.stop();
     };
-  }, [refreshList, refreshSnoozes, refreshPriority, refreshLifecycle, refreshSettings, refreshThread, refreshDrafts, refreshCards, refreshDecisions, observeEvent, flushNotifications, setNotifyReach, windowReport, reportWindow, queryClient, takeRecordList]);
+  }, [refreshList, refreshSnoozes, refreshPriority, refreshSettings, refreshThread, refreshDrafts, refreshCards, refreshDecisions, observeEvent, flushNotifications, setNotifyReach, windowReport, reportWindow, queryClient, takeRecordList]);
 
   // The active pane opened a thread (panes/usePaneOpens.ts, scope.ts): record the look, and update its row in place.
   // While any thread is open the list holds still (settle.ts): the look
@@ -1832,7 +1822,7 @@ function Inbox() {
     }
     closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
     // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
-    // or a link may have none on screen: the Quiet band, else the first row, so focus is never left on the page. Checked
+    // or a link may have none on screen: the first row or group, so focus is never left on the page. Checked
     // now and once the thread's pane has gone (what had focus in it may outlive this commit by a frame).
     const keepFocus = () => {
       const active = document.activeElement;
@@ -1841,7 +1831,7 @@ function Inbox() {
       // The list draws some rows twice (the wide and the three-line row), one hidden: the one on screen.
       const shown = (selector: string) => [...body.querySelectorAll<HTMLElement>(selector)].find((el) => el.getClientRects().length > 0);
       const row = (id: string | null) => (id ? shown(`[data-thread-id="${CSS.escape(id)}"]`) : undefined);
-      (row(closedFocusRow(closed, openSlot.current?.thread === closed ? openSlot.current.order : null, (id) => !!row(id))) ?? shown('[data-section-id="quiet"] button.ib-band') ?? shown('[data-thread-id]'))?.focus({ preventScroll: true });
+      (row(closedFocusRow(closed, openSlot.current?.thread === closed ? openSlot.current.order : null, (id) => !!row(id))) ?? shown('[data-thread-id]') ?? shown('button.ib-band'))?.focus({ preventScroll: true });
     };
     keepFocus();
     requestAnimationFrame(() => requestAnimationFrame(keepFocus));
@@ -2666,7 +2656,7 @@ function Inbox() {
         const restoring = restoreSnooze(threadId, before.snoozed);
         if (!stood) return void restoring.then(() => markRead(threadId, false, listAtPress));
         dismissToast();
-        void restoring.then(() => takeLookBack(threadId)).then(() => afterWrite([threadId]).then(() => say(toastSpeech(markUnreadToast(before, false), isTouchPhone()))), showError);
+        void restoring.then(() => takeLookBack(threadId)).then(() => afterWrite([threadId]).then(() => say(toastSpeech(markUnreadToast(before), isTouchPhone()))), showError);
       },
       ...(warn
         ? {
@@ -2705,7 +2695,6 @@ function Inbox() {
     if (!before || !sections) return;
     armSlide();
     setShown((current) => (current ? settleThread(current, sections, threadId) : current));
-    // "Moved to Quiet · “<subject>”": the row has moved, wherever focus is.
     const { lead, detail } = markReadToast(row, 'list');
     showToast({
       lead,
@@ -2779,7 +2768,7 @@ function Inbox() {
       else close({ ...routeRef.current, thread: null, file: null });
     }
     showToast({
-      ...markUnreadToast(before ?? { subject: null }, wasOpen && written.thread.section === 'new'),
+      ...markUnreadToast(before ?? { subject: null }),
       icon: 'unread',
       onUndo: () => {
         dismissToast();
@@ -2818,7 +2807,7 @@ function Inbox() {
         hidden: true,
         icon: 'thumb',
         lead: words,
-        speech: was !== undefined ? `Changed to ${words}.` : `${words}. Goes to ${agent} in 10 seconds and moves to Quiet.`,
+        speech: was !== undefined ? `Changed to ${words}.` : `${words}. Goes to ${agent} in 10 seconds.`,
         onUndo:
           was !== undefined
             ? () =>
@@ -2842,11 +2831,11 @@ function Inbox() {
       icon: 'thumb',
       lead: 'Looks good',
       // One line at 520 px with Undo and its Z for a name up to 40 characters (longer ones are cut, shortAgentName).
-      detail: `Goes to ${shortAgentName(agent)} in 10 s · Moves to Quiet`,
+      detail: `Goes to ${shortAgentName(agent)} in 10 s`,
       // A phone: the news first and the name last, so a cut with "…" only ever eats the name. "Read" is the phone's word
       // for Marked read (the thread moves to Quiet), short enough that the news fits whole at 320 px beside Undo and the ×.
       phoneDetail: `Read · Sends in 10 s · ${shortAgentName(agent)}`,
-      speech: `Looks good. Goes to ${agent} in 10 seconds and moves to Quiet.`,
+      speech: `Looks good. Goes to ${agent} in 10 seconds.`,
       onUndo: () => void acknowledge(threadId, messageId, false, agent),
     });
   };
@@ -3012,7 +3001,6 @@ function Inbox() {
     if (action === 'unsnooze') return void unsnooze(row);
     if (action === 'archive') return archive(row.thread_id, row.thread_id, true);
     if (action === 'unarchive') return archivedHost.unarchive(row);
-    if (isLifecycleAct(action)) return void lifecycleHost.mark(row, action);
     if (action === 'hide-pulls') return hiddenInList.hideRow(row.thread_id);
     if (action === 'copy-thread') return void copyThreadOf(row);
     // Rename… (RowMenu.tsx asked for the field): the thread opens, its bar's title a field (thread/ThreadNameField.tsx).
@@ -3463,7 +3451,7 @@ function Inbox() {
    */
   const ownProjects = useMemo(() => projects.filter((p) => !p.machine || p.machine === selfMachineId()), [projects]);
   useCombinedHead(route, projects);
-  const { lifecycleCounts, recentEmpty, listSortShown, latestSections, mainSections, latestGroups, latestRows, pinsOn, pinRows, pinnedIds, listedOpenRow, openThreadRow, listShown, snoozeOn, projectsReadable, projectCounts, latestProjectActivity, filterProject, filterMachine, windowRows, threadAgentContext, filterAgent, projectNames, sidebarMachineCounts, filterList, listFilterPicks, setListFilter, listFilterScoped, filterShown, listFilterRows, listSections, listFilterEmpty, listHeld, listTitle, notice, filterTag, threadTagsHost, sidebarTags, listColours } = useListShown({
+  const { recentEmpty, listSortShown, latestSections, mainSections, latestGroups, latestRows, pinsOn, pinRows, pinnedIds, listedOpenRow, openThreadRow, listShown, snoozeOn, projectsReadable, projectCounts, latestProjectActivity, filterProject, filterMachine, windowRows, threadAgentContext, filterAgent, projectNames, sidebarMachineCounts, filterList, listFilterPicks, setListFilter, listFilterScoped, filterShown, listFilterRows, listSections, listFilterEmpty, listHeld, listTitle, notice, filterTag, threadTagsHost, sidebarTags, listColours } = useListShown({
     latest, projects, route, thread, threadRow, rowPatches, pinPatches, looking, shown, leaving, machines, hideAway, openedHere, heldOpen, heldRead, listSort, combining: bulk.combines.waiting,
     tags: {
       listTags,
@@ -3493,7 +3481,6 @@ function Inbox() {
   const snoozeBack = useSnoozeBack({ thread, route, listedOpenRow, looking, openThreadCovered, lookRef: paneReads.activeLook, trackLook, refreshList, snoozed: latest?.snoozed, refreshSnoozes, seen: inboxApi.seen });
   // The list's Archived group (approval "inbox-archived-group") and Settings → Archived's Unarchive.
   const archivedFilter = useCallback((rows: readonly InboxListRow[]) => filterShown([{ id: 'archived', label: 'Archived', threads: [...rows] }])[0]?.threads ?? rows, [filterShown]);
-  const lifecycleHost = useLifecycleHost({ rowOf: (id) => rowOf(id) ?? archivedRowOf(queryClient, id), showToast, showError, afterWrite, say });
   const { host: archivedHost, unarchiveFromSettings } = useArchivedGroup({ project: route.page === 'inbox' ? route.project : null, merged: anyMachineLinked, filter: archivedFilter, showToast, showError, afterWrite, archive, go, refreshList });
 
   const context: ConnectContext | null = settings
@@ -5210,7 +5197,6 @@ function Inbox() {
           titleNote={filterTag && listSections ? tagListSummary(listSections.flatMap((section) => section.threads)) : null}
           path={filterProject ? tildePath(filterProject.root, settings?.home) : null}
           sections={listSections ?? filterShown(listShown ?? shown)}
-          lifecycleCounts={lifecycleCounts}
           listFilter={{ rows: listFilterRows, scoped: listFilterScoped, names: projectNames, filter: listFilterPicks, onChange: setListFilter, place: [route.project, route.machine, route.agent, route.tag].join('\n') }}
           sort={listSortShown}
           filtered={filterProject !== null}
@@ -5353,7 +5339,6 @@ function Inbox() {
     <InitiativeTagsContext.Provider value={initiativeTags}>
     <LiveInitiativesContext.Provider value={liveTags}>
     <ThreadTagsContext.Provider value={threadTagsHost}>
-    <LifecycleContext.Provider value={lifecycleHost}>
     <SideButtonContext.Provider value={ask.sideButton}>
     <BesideContext.Provider value={!windowPanes.allowed ? null : besideOf(windowPanes,route.page === 'inbox' && !phone && !fileOpen && !fromCard && !stack.thread && !route.reviews && !route.full ? route.thread : null, holdSidebarIfTight, { toast: showToast, dismiss: (undo) => void (toastNow.current?.onUndo === undo && dismissToast()), rowOf: (id) => latestRows.get(id) ?? null })}>
     <div
@@ -6044,7 +6029,6 @@ function Inbox() {
     </div>
     </BesideContext.Provider>
     </SideButtonContext.Provider>
-    </LifecycleContext.Provider>
     </ThreadTagsContext.Provider>
     </LiveInitiativesContext.Provider>
     </InitiativeTagsContext.Provider>

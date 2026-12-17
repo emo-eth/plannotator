@@ -5,7 +5,7 @@
  *
  *  - Move to project… with 24 projects (the GRO-498 fix: every row whole, the list scrolls);
  *  - a thread with its Open action items dock (GRO-508) above the composer;
- *  - the list on its Needs you tab (GRO-509).
+ *  - the attention and activity groups (GRO-666).
  *
  * Pixels depend on the fonts and the rasterizer, so the PNGs (inbox-fork-baselines.spec.ts-snapshots/*-linux.png) are
  * made and compared only in the pinned Playwright image (mcr.microsoft.com/playwright:v<@playwright/test>-noble, as
@@ -69,13 +69,12 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
   const ids: Record<string, string> = {};
   try {
-    // One news thread per project (working: not on Needs you), oldest first, so Move to project lists all 24.
+    // One update per project, oldest first, so Move to project lists all 24.
     for (const [i, name] of PROJECTS.entries()) {
       const sent = await agent.send({ project_path: scratchProject(deep, name), subject: `${name}: the release checklist is ready for review`, thread: `p${i}`, body: 'The nightly build is green. Nothing to answer.' });
       ids[`p${i}`] = String(sent.thread_id);
       await sleep(25);
     }
-    // Threads that need the person, in a fixed order: the Needs you tab and the dock's thread.
     const billing = scratchProject(deep, 'saddle');
     for (const [key, subject, body] of [
       ['stopped', 'Retry worker', `The draft is ready.\n\n${question('Retry on a 409?', 'Stopped: the retry worker cannot ship without this.')}`],
@@ -98,21 +97,14 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     await agent.close().catch(() => {});
   }
   world = { url: new URL(started.stdout.trim()).origin, root, move: ids.p0!, dock: ids.dock! };
-  // Opening a thread marks it read, which changes its row (weight, the "New since you looked" count). Both threads the
-  // tests open are read here, so every capture sees the same state whatever ran before it (a failed test restarts the
-  // worker, and with it this Inbox).
+  // Read both before any capture so the row weights are independent of test order.
   const { context, page } = await open(browser, `#thread=${world.move}`);
   try {
     await expect(page.locator('[data-reply-button]')).toBeVisible();
     await page.goto(`${world.url}/#thread=${world.dock}`);
     await expect(page.locator('[data-action-items-dock]')).toBeVisible();
-    // Back on the list: the 24 news threads less the one read (the dock's thread is in Needs you). Each reload reads
-    // the Inbox again, so the poll ends once the read has landed.
-    const band = page.locator('.ib-lbody .ib-group', { hasText: 'New since you looked' }).locator('.ib-band');
-    await expect.poll(async () => {
-      await page.goto(`${world.url}/`);
-      return (await band.textContent())?.trim();
-    }).toBe('New since you looked 23');
+    await page.goto(world.url);
+    await expect(page.locator(`[data-thread-id="${world.move}"]`)).not.toHaveClass(/\bib-u\b/);
   } finally {
     await context.close();
   }
@@ -122,9 +114,8 @@ test.afterAll(async () => {
   await removeInboxScratch();
 });
 
-async function open(browser: Browser, hash: string, tab: 'all' | 'action' = 'all'): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
+async function open(browser: Browser, hash: string): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: 'dark', reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'UTC' });
-  await context.addCookies([{ name: 'plannotator-inbox-lifecycle-tab', value: tab, url: world.url }]);
   // Headless Chromium reports notifications as denied (grantPermissions did not hold on CI), and the list then shows
   // a "Chrome blocks notifications" banner (askKind in packages/inbox/notify.ts), in some captures and not others.
   // Reported as granted, the list draws no banner.
@@ -181,12 +172,11 @@ test('desktop: a thread with its action items dock matches its baseline', async 
   }
 });
 
-test('desktop: the Needs you tab matches its baseline', async ({ browser }) => {
-  const { context, page, errors } = await open(browser, '', 'action');
+test('desktop: waiting and working groups match their baseline', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, '');
   try {
-    await expect(page.locator('[data-lifecycle-tabs] [data-lifecycle-tab="action"]')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('.ib-lbody .ib-group[data-section-id="needs"] [data-thread-id]')).toHaveCount(4);
-    await expectBaseline(page, 'needs-you-tab.png');
+    await expect(page.locator('.ib-lbody .ib-group .ib-band')).toHaveText([/Stopped on you\s*1/, /Holding up work\s*1/, /Waiting on you\s*2/, /Working\s*24/]);
+    await expectBaseline(page, 'thread-groups.png');
     expect(errors).toEqual([]);
   } finally {
     await context.close();

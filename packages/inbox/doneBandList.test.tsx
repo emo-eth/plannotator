@@ -119,7 +119,7 @@ describe.skipIf(!hasDom)('Smart groups', () => {
     expect(band(el, 'done').getAttribute('aria-expanded')).toBe('false');
     expect(band(el, 'done').textContent).toContain('Done 2 today · 3 this week');
     expect(rowsIn(el, 'done')).toEqual([]);
-    expect(rowsIn(el, 'quiet')).not.toContain('d-214');
+    expect(rowsIn(el, 'stalled')).toEqual(['calm']);
   });
 
   test('opened, its rows the latest to end first, the older ones below, pull requests as the icon alone', () => {
@@ -134,7 +134,7 @@ describe.skipIf(!hasDom)('Smart groups', () => {
     for (const hidden of seen.querySelectorAll('.ib-sr')) hidden.remove();
     expect(seen.textContent).not.toMatch(/Merged|Closed|#\d/);
     // A row that is not done keeps its place and its plain mark.
-    expect(rowsIn(el, 'new')).toEqual(['news']);
+    expect(rowsIn(el, 'working')).toEqual(['news']);
   });
 });
 
@@ -185,7 +185,6 @@ describe.skipIf(!hasDom)('the return mark', () => {
         ],
       }),
     );
-    act(() => band(el, 'quiet').click());
     expect(mark(el, 'fresh')).not.toBeNull();
     expect(mark(el, 'weeks')).toBeNull();
     expect(el.querySelector('[data-thread-id="read"]')).not.toBeNull();

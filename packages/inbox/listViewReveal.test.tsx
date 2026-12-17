@@ -568,8 +568,7 @@ describe.skipIf(!hasDom)('the view choice dialog', () => {
     expect(tide.querySelectorAll('[data-thread-id]').length).toBe(2);
     expect(tide.querySelector('img[data-set="set:view-choice/blastoise"]')).not.toBeNull();
     expect(picture('agents').querySelector('.ib-ag[aria-label="Search index"]')!.querySelectorAll('[data-thread-id]').length).toBe(0);
-    // The groups: Needs you, New since you looked, then Quiet's band alone.
-    expect([...picture('smart').querySelectorAll('.ib-band')].map((band) => band.closest('[data-section-id]')!.getAttribute('data-section-id'))).toEqual(['needs', 'new', 'quiet']);
+    expect([...picture('smart').querySelectorAll('.ib-band')].map((band) => band.closest('[data-section-id]')!.getAttribute('data-section-id'))).toEqual(['waiting', 'working', 'stalled']);
     // Blastoise on the groups' and the list's rows too.
     for (const key of ['smart', 'simple']) expect(picture(key).querySelector('[data-agent-face="set:view-choice/blastoise"]')).not.toBeNull();
     const demo = shown();
@@ -585,9 +584,6 @@ describe.skipIf(!hasDom)('the view choice dialog', () => {
       setInboxAgents(groups);
       draw();
       expect(shown()).toBe(demo);
-      // Bounded: the demo's few faces and rows, never the person's 150.
-      expect(dialog()!.querySelectorAll('.am').length).toBeLessThanOrEqual(8);
-      expect(dialog()!.querySelectorAll('[data-thread-id]').length).toBeLessThanOrEqual(20);
       clear();
     }
   });

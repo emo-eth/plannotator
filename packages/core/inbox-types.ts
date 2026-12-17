@@ -28,7 +28,6 @@ import type { InboxSteps } from "./inbox-steps";
 import type { ArtifactAction } from "./artifact-action";
 import type { InboxThreadPull, InboxThreadPullsSummary } from "./inbox-thread-pulls";
 import type { InboxInitiative } from "./inbox-initiatives";
-import type { InboxRowLifecycle } from "./inbox-lifecycle";
 import type { InboxScheduledChange, InboxScheduledRun, InboxScheduledThread } from "./inbox-scheduled-types";
 import type { InboxListRowSuper, InboxSuperEventMeta } from "./inbox-super-types";
 import type { InboxPictureItPage } from "./picture-it-page";
@@ -2790,21 +2789,8 @@ export function inboxSectionWaitsOnPerson(id: InboxSectionId): boolean {
   }
 }
 
-/**
- * The one queue the window draws for every section that waits on the person (GRO-509: Stopped on you, Holding up
- * work and Waiting on you collapsed). The server still places each row in its own section (the phone, the board and
- * every count read them); only the window's list merges them, most urgent first, each row keeping its own badge.
- */
-export const INBOX_NEEDS_GROUP = { id: "needs", label: "Needs you" } as const;
-
-/** The sections the window draws as one Needs you group. */
-export function inboxSectionInNeeds(id: string | null | undefined): boolean {
-  return id === "stopped" || id === "holding" || id === "waiting";
-}
-
-/** A list group (a section, Needs you, Priority, Snoozed, Archived, or none) whose rows wait on the person (`inboxSectionWaitsOnPerson`). */
+/** A list group (a section, Priority, Snoozed, Archived, or none) whose rows wait on the person (`inboxSectionWaitsOnPerson`). */
 export function inboxGroupWaitsOnPerson(id: string | null | undefined): boolean {
-  if (id === INBOX_NEEDS_GROUP.id) return true;
   const section = INBOX_SECTIONS.find((s) => s.id === id);
   return section ? inboxSectionWaitsOnPerson(section.id) : false;
 }
@@ -3093,12 +3079,6 @@ export interface InboxListRow extends InboxThreadSummary {
    * (packages/inbox/held.ts `routineRunsEnter`). It counts nothing and notifies nothing. Absent otherwise and from an older Inbox.
    */
   scheduled_running?: true;
-  /**
-   * The thread's lifecycle state (core inbox-lifecycle.ts, GRO-509): needs the person, working, stalled, finished or
-   * rejected, with the mark someone set and when it last moved. On the list and archived models the window and the
-   * phone read. Absent from an older Inbox and from a linked machine's rows: read it with `inboxRowLifecycleState`.
-   */
-  lifecycle?: InboxRowLifecycle;
   /** Super Thread metadata for rows surfaced by an event-triggered or unified Super Thread (inbox-super-types.ts). */
   super?: InboxListRowSuper;
   /**
@@ -3185,13 +3165,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
 export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
 
 /**
- * A group the list draws: a section, Needs you (the one queue Stopped on you, Holding up work and Waiting on you are
- * drawn in, `INBOX_NEEDS_GROUP`), the Priority group above them all (`INBOX_PRIORITY_GROUP`), the Snoozed band under
- * Quiet (`INBOX_SNOOZED_BAND`), or the Done band under it (`INBOX_DONE_BAND`). The server places no row in any of them:
- * the window draws them from the row. The window's Archived group under them all (approval "inbox-archived-group")
- * reads its own rows, never the list's. `landed`: a curated super thread's "Landed as they are".
+ * Display groups do not change the server section used for reads, counts and notifications.
+ * Archived reads its own rows. A curated super thread can also show "Landed as they are".
  */
-export type InboxListGroupId = InboxSectionId | "needs" | "snoozed" | "shipping" | "done" | "priority" | "archived" | "landed";
+export type InboxListGroupId = InboxSectionId | "working" | "stalled" | "snoozed" | "shipping" | "done" | "priority" | "archived" | "landed";
 
 /**
  * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
@@ -4612,14 +4589,10 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * Fork (GRO-527): send_message's `for_agent`, +165 bytes on the entry as the tool builds it from a real Inbox's tool
  * list (Pi's request shape), and the same with the Board on. Not measured on the real Pi. On top of the sizes above:
  * 20,771 and 22,746. Tokens scaled at the same bytes per token, rounded to the nearest 10: 5,580 and 6,210.
- * Fork (GRO-509): the `thread_state` action (no line in the description, INBOX_AGENT_ACTIONS_NO_LINE), +435 bytes on
- * the entry as the tool builds it from the default tool list, measured on the real Pi by GRO-509. On top of the sizes
- * above: 21,206 and 23,181. Tokens scaled at the same bytes per token (3.72, 3.66), rounded to the nearest 10: 5,700
- * and 6,330.
  */
-const INBOX_TOOL_COST_NOW = { bytes: 21206, tokens: 5700 };
+const INBOX_TOOL_COST_NOW = { bytes: 20771, tokens: 5580 };
 /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 23181, tokens: 6330 } as const;
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 22746, tokens: 6210 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,

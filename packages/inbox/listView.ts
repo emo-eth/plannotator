@@ -147,7 +147,8 @@ export function flatRows(sections: readonly InboxListSection[], places: ListPlac
   return { rows: rows.map(({ row, drawn }) => ({ row, drawn })), places: { epoch: sort.epoch, keys, by: sort.by } };
 }
 
-const shippingQuiet = (section: InboxListSection, row: InboxListRow) => section.id === 'quiet' && shipItOn(row.ship_it) && !inboxRowArchived(row);
+const shippingQuiet = (section: InboxListSection, row: InboxListRow) =>
+  (section.id === 'quiet' || section.id === 'working' || section.id === 'stalled') && row.section === 'quiet' && shipItOn(row.ship_it) && !inboxRowArchived(row);
 
 /**
  * List has no Quiet to put a thread set to Ship it in (core inbox-ship-it.ts): while it ships and waits on nobody, it
@@ -157,7 +158,7 @@ const shippingQuiet = (section: InboxListSection, row: InboxListRow) => section.
 export function shippingPile(sections: readonly InboxListSection[]): readonly InboxListSection[] {
   const shipping = sections.flatMap((section) => section.threads.filter((row) => shippingQuiet(section, row)));
   if (shipping.length === 0) return sections;
-  const out = sections.map((section) => (section.id === 'quiet' ? { ...section, threads: section.threads.filter((row) => !shippingQuiet(section, row)) } : section));
+  const out = sections.map((section) => ({ ...section, threads: section.threads.filter((row) => !shippingQuiet(section, row)) }));
   const at = out.findIndex((section) => section.id === INBOX_DONE_BAND.id);
   const pile = { ...INBOX_SHIPPING_BAND, threads: shipping.sort((l, r) => r.last_at.localeCompare(l.last_at) || l.thread_id.localeCompare(r.thread_id)) };
   return at < 0 ? [...out, pile] : [...out.slice(0, at), pile, ...out.slice(at)];
