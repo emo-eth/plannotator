@@ -116,6 +116,12 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - verify: `u2-scratch bun test apps/hook/server/inbox-agent-profile.test.ts tests/agent-cli-stubs.test.ts tests/never-touch-the-real-inbox.test.ts`; `u2-scratch bun test apps/hook/server/inbox-call-paired.test.ts apps/hook/server/card-command.test.ts apps/hook/server/routine-command.test.ts apps/hook/server/routine-command-cli.test.ts apps/hook/server/inbox-help.test.ts apps/marketing/inbox-launch.test.ts` (78 pass, 1 skip); `u2-scratch bun run typecheck`.
 - retire-if: Upstream lands named per-agent pairing profiles (its own `--agent` profile selection and profile file). Then delete this branch's change and keep upstream's, moving any profile path or exit code that its implementation does not carry.
 
+## ci-release-isolation: run the full release test sweep in Test's lanes
+- status: active, CI and tests only, no separate patch file. https://linear.app/emo-eth/issue/GRO-283
+- intent: A manual release dry run must test the same files without carrying state from earlier files into the next one. A single Bun process left 2,930 unrelated refresh timers in the boat scale measurement. Use `laneNames()` from `scripts/ci-test-lane.ts` for every heavy and unit lane. Typecheck always runs. Keep the version-only reuse decision, Feedback index test and publishing gates. Register `test-plan` in `scripts/ci-affected.ts`.
+- tests: `packages/inbox/usageWindowCounts.test.ts` reads the actual pending batch and resets it between tests. Its old process-wide mock left the list counters empty when their imports had already loaded. `packages/server/inbox-launch-boat-tools.test.ts` checks marker removal after the shell joins its writers, not while it can still be printing the answer.
+- verify: run `scripts/ci-test-lanes.test.ts`, `scripts/ci-affected-map.test.ts`, `scripts/ci-full-tier.test.ts`, `scripts/release-test-reuse.test.ts`, `tests/release-gate-subjects.test.ts`, then dispatch Release with `dry-run=true`. Retire when upstream isolates these suites and the release sweep passes on a tagless clone.
+
 ## ci-picker-knows-patch-records: the CI guards know PATCH.md and .patches
 - status: active. Added by https://github.com/emo-eth/plannotator/pull/2 (GRO-283).
 - intent: The CI guards `scripts/ci-affected-map.test.ts` (Checks, "Guard the tree") and `scripts/ci-docs-only.test.ts` (a unit lane) pass with the fork's patch record in the tree.
