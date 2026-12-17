@@ -837,7 +837,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
 /* While working, progress lives above Reply. An empty run line takes no room.
    Right under a message the person sent it keeps its room (the rules for `data-send-tail` below): taking it away as the agent starts would move that message. */
 .ib-co-runfoot .ib-run-main:has(> .ib-run-text:empty), .ib-co-runfoot .ib-run-acts:empty { display: none; }
-.ib-pbody:not(:has([data-send-tail])) .ib-co-runfoot:has(.ib-run-text:empty):not(:has(.ib-run > :not(.ib-run-main, .ib-run-acts:empty))) { display: none; }
+/* The held-write live region stays mounted even when it has nothing to announce. */
+.ib-pbody:not(:has([data-send-tail])) .ib-co-runfoot:has(.ib-run-text:empty):not(:has(.ib-run > :not(.ib-run-main, .ib-run-acts:empty, [data-held-live]:empty))) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .pn-inbox [data-co-chat] .ib-message > .ib-fline, .pn-inbox [data-co-chat] .ib-message > .ib-fline > .ib-fl-tm > * { transition: none; }
