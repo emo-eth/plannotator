@@ -3418,6 +3418,11 @@ export interface InboxThread {
   pull_keys?: string[];
   /** The window's read only: the thread is in Priority because an agent added it (`InboxPriorityEntry.by`), and when. */
   priority_by?: { at: string; by: InboxLineBy };
+  /**
+   * The window's read only, with the experimental switch `coordinator` on: the thread is a live coordinator's chat, so the
+   * window draws it once the coordinators' record is in (coordinator/chatReady.ts). Absent otherwise and from an older Inbox.
+   */
+  coordinator_chat?: true;
   messages: InboxMessageWire[];
 }
 
@@ -3518,6 +3523,12 @@ export interface InboxHealth {
    * from an older Inbox).
    */
   window_controls?: number;
+  /**
+   * The Inbox's own timers and named sections over the last few minutes (additive; packages/server/inbox-perf.ts
+   * `inboxTimerStats`): how often each ran, their total and longest run in ms, the costliest first. Names only. Only
+   * for a read that asks (`?timers=1`), never through a phone's or a linked machine's door.
+   */
+  timers?: { name: string; runs: number; ms: number; max_ms: number }[];
 }
 
 /** What an Inbox window reports about its browser's notification permission for its own origin. */

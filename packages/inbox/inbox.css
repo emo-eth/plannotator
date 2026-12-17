@@ -3393,6 +3393,7 @@ pre code.pn-code[data-keep-layout] {
    words mark up there. The pencil icon works best."): a square the paperclip's size. */
 .pn-inbox .ib-ccard .ib-cbtn { width: 34px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--muted-foreground); }
 .pn-inbox .ib-ccard .ib-cbtn:hover:not(:disabled) { background: var(--muted); color: var(--foreground); }
+.pn-inbox .ib-ccard .ib-cbtn[aria-pressed="true"] { color: var(--primary); background: color-mix(in oklch, var(--primary) 13%, transparent); }
 .pn-inbox .ib-ccard .ib-btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .pn-inbox .ib-ccard .ib-csave { padding: 0 12px; }
 .ib-ccard .ib-markup { position: relative; align-self: center; width: 48px; height: 34px; flex: none; margin-left: 1px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
@@ -6753,7 +6754,7 @@ svg.ib-ic.ib-openin-check { width: 14px; height: 14px; stroke: currentColor; fil
 /* Several agents on one thread: overlapping marks (the row, the thread head). */
 .ib-tg-stack { display: inline-flex; align-items: center; flex: none; }
 /* The scale's 20, square like every agent mark (was an 18 px circle). */
-.ib-tg-stack .ib-mk { width: var(--ib-mark-20); height: var(--ib-mark-20); border-radius: var(--ib-mark-20-r); background: var(--muted); box-shadow: 0 0 0 1.5px var(--card); }
+.ib-tg-stack .ib-mk { width: var(--ib-mark-20); height: var(--ib-mark-20); border-radius: var(--ib-mark-20-r); }
 .ib-tg-stack .ib-mk > svg, .ib-tg-stack .ib-mk > img { width: var(--ib-mark-20-g); height: var(--ib-mark-20-g); }
 .ib-tg-stack .ib-mk + .ib-mk { margin-left: -5px; }
 .ib-tg-plus { display: inline-flex; align-items: center; height: 16px; margin-left: 3px; padding: 0 5px; border-radius: 999px; font-size: var(--ib-fs-10-5, 10.5px); font-weight: 600; color: var(--muted-foreground); background: var(--muted); }
@@ -6769,9 +6770,17 @@ svg.ib-ic.ib-openin-check { width: 14px; height: 14px; stroke: currentColor; fil
 .ib-ss-pile { display: inline-flex; align-items: center; flex: none; }
 .ib-ss .ib-mk { width: var(--ib-mark-20); height: var(--ib-mark-20); border-radius: var(--ib-mark-20-r); background: var(--muted); }
 .ib-ss .ib-mk > svg, .ib-ss .ib-mk > img { width: var(--ib-mark-20-g); height: var(--ib-mark-20-g); }
-/* Positioned, all of them: one with a badge would else be drawn over the mark after it. */
-.ib-ss-pile .ib-mk { position: relative; box-shadow: 0 0 0 2px var(--card); }
-.ib-ss-pile .ib-mk + .ib-mk { margin-left: -6px; }
+.ib-ss-pile .ib-mk + .ib-mk { margin-left: -5px; }
+/* A pile (the stack above, a thread's sessions, the swarm line) draws as a row's tiles (.ib-atiles): every mark, face and
+   status mark whole (the owner, 2026-10-31: every logo whole). No ring; each tile's fill is its ::before, under every
+   drawing of the pile (z -1 in the isolated pile), so the fills run together and no tile covers the one before. The
+   tiles overlap by their empty edge only, 2 px clear between drawings: 5 px between marks, 1.5 px beside a face (it
+   fills its tile), none between two faces. */
+:is(.ib-tg-stack, .ib-ss-pile) { isolation: isolate; }
+:is(.ib-tg-stack, .ib-ss-pile) > .ib-mk { position: relative; background: none; box-shadow: none; }
+:is(.ib-tg-stack, .ib-ss-pile) > .ib-mk:not(.ib-own, .ib-set)::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--ib-pile-fill, var(--muted)); }
+:is(.ib-tg-stack, .ib-ss-pile) > .ib-mk:is(.ib-own, .ib-set) + .ib-mk, :is(.ib-tg-stack, .ib-ss-pile) > .ib-mk + .ib-mk:is(.ib-own, .ib-set) { margin-left: -1.5px; }
+:is(.ib-tg-stack, .ib-ss-pile) > .ib-mk:is(.ib-own, .ib-set) + .ib-mk:is(.ib-own, .ib-set) { margin-left: 2px; }
 .ib-ss-n { font-size: var(--ib-fs-13, 13px); font-weight: 500; color: var(--muted-foreground); }
 .ib-ss-band { position: absolute; z-index: 3; left: 0; top: 0; max-width: 100%; box-sizing: border-box; padding: 5px 14px 5px 4px; border-radius: 15px; background: var(--muted); cursor: pointer; }
 .ib-ss-list { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 0; list-style: none; }
@@ -9601,8 +9610,9 @@ dialog.ib-dlg.ib-fbk { --ib-fbk-top: max(24px, min(calc(50vh - 223px), calc(100v
 .ib-fcomp .ib-ccard > :is(.ib-kept, .ib-tipwrap:has(> :is(.ib-markup, .ib-vframe))) { grid-area: thumbs; justify-self: start; margin: 10px 0 0 4px; }
 .ib-fcomp .ib-ccard > :is(.ib-vtime, .ib-tipwrap:has(> .ib-vtime)) { grid-area: mid; justify-self: start; margin-left: 6px; }
 .pn-inbox .ib-fcomp .ib-ccard > .ib-ta { grid-area: field; width: 100%; min-width: 0; box-sizing: border-box; min-height: 52px; max-height: 30vh; padding: 12px 6px 6px; border: 0; background: transparent; box-shadow: none; resize: none; font-size: var(--ib-fs-14, 14px); line-height: 1.5; outline: none; field-sizing: content; }
-.ib-fcomp .ib-ccard > .ib-tipwrap:has(> .ib-cbtn) { grid-area: tools; }
+.ib-fcomp .ib-ccard > :is(.ib-cbtn, .ib-tipwrap:has(> .ib-cbtn)) { grid-area: tools; }
 .pn-inbox .ib-fcomp .ib-ccard .ib-cbtn { height: 30px; width: 30px; margin: 0; padding: 0; justify-content: center; border: 0; background: none; color: var(--muted-foreground); }
+.pn-inbox .ib-fcomp .ib-ccard .ib-cbtn[aria-pressed="true"] { color: var(--primary); background: color-mix(in oklch, var(--primary) 13%, transparent); }
 .ib-fcomp-cend { grid-area: end; display: inline-flex; align-items: center; }
 /* The comment button (the same as the comment card's, comment-card.css): the solid primary, squarer than Send's pill
    (8 px, 12 px on a phone), "Comment" and no icon. Empty, only its fill lightens (65% of the primary on the card). */
@@ -10703,7 +10713,6 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
 .ib-rto-c, .ib-rto-q { flex: none; color: var(--muted-foreground); }
 .pn-inbox .ib-rto[data-ended] .ib-atile { opacity: 0.55; }
 .pn-inbox .ib-rto[data-ended] .ib-rto-n { color: var(--muted-foreground); }
-.ib-rto .ib-tg-stack .ib-mk { box-shadow: 0 0 0 1.5px var(--card); }
 .ib-rto-wrap { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: 100%; }
 /* A wide window: the slot keeps the widest name's width (the names stacked, hidden), so nothing moves when the
    recipient changes. */
@@ -10727,7 +10736,7 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
 /* The one recipient there is, with nothing else to pick (a host's box; the Inbox never draws it): words, not a control. */
 .pn-inbox .ib-rto-chip[data-recipient-plain], .pn-inbox .ib-rto-chip[data-recipient-plain]:hover { background: var(--ib-fill, color-mix(in oklch, var(--foreground) 7%, transparent)); color: var(--muted-foreground); cursor: default; }
 .ib-rto-chip .ib-atile { width: var(--ib-mark-16); height: var(--ib-mark-16); border-radius: var(--ib-mark-16-r); background: transparent; }
-.ib-rto-chip .ib-tg-stack .ib-mk { width: var(--ib-mark-16); height: var(--ib-mark-16); border-radius: var(--ib-mark-16-r); box-shadow: 0 0 0 1.5px var(--card); }
+.ib-rto-chip .ib-tg-stack .ib-mk { width: var(--ib-mark-16); height: var(--ib-mark-16); border-radius: var(--ib-mark-16-r); }
 .ib-rto-chip .ib-tg-stack .ib-mk > svg, .ib-rto-chip .ib-tg-stack .ib-mk > img { width: var(--ib-mark-16-g); height: var(--ib-mark-16-g); }
 .pn-inbox .ib-rto-chip[data-ended] .ib-atile { opacity: 0.55; }
 .pn-inbox .ib-rto-chip[data-ended] .ib-rto-n { color: var(--muted-foreground); }
@@ -12396,6 +12405,8 @@ a.ib-prd-rlink:hover .ib-prd-rname { text-decoration: underline; }
 /* The scroll region (D1): the words grow and the region scrolls (no box inside a box). A voice note stays in view at
    its foot while the words run on. With a phone's keyboard up, a third of what is left. */
 .ib-rscroll { flex: 0 1 auto; min-height: 0; max-height: max(150px, calc(52vh - 120px)); overflow-y: auto; overscroll-behavior: contain; }
+/* Under the last line, a status's 1px would overflow a one-line box and show a scrollbar. */
+.ib-rscroll .ib-sr { top: 0; }
 .pn-inbox .ib-pfoot .ib-rscroll :is(.ib-rtext, .ib-rmirror) { max-height: none; }
 .ib-pfoot .ib-rscroll :is(.ib-rtext, .ib-rmirror) { padding: 14px 48px 8px 16px; min-height: 64px; }
 .pn-inbox .ib-pfoot .ib-rscroll .ib-vnote { position: sticky; bottom: 0; z-index: 1; padding: 4px 16px; background: var(--card); overflow: hidden; transition: height 160ms ease-out, opacity 160ms ease-out; }
