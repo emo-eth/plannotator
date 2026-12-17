@@ -8638,6 +8638,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     connected: (session) => live.connectionOf(session) !== null,
     // A linked machine's window, through the door (mark `side-chat`): the person's own window there.
     linkedWindow: (req) => ((door) => door?.platform === MACHINE_PLATFORM && door.window)(fromDeviceDoor.get(req)),
+    // A stopped session this Inbox started: a question starts it again first, through its Restart (GRO-702).
+    starts: { can: (threadId, session) => launch.askStartable(threadId, session), start: (threadId, session) => launch.startForAsk(threadId, session) },
     ...(options.askTimes ? { times: options.askTimes } : {}),
   });
   askRecheck = () => ask.recheck();

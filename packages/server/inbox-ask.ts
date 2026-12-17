@@ -70,6 +70,11 @@ function agentOf(thread: InboxThread, owner: { host: string | null; session: str
 /** The linked windows' far-read threads kept for `recheck`: the most recent ones. */
 const FAR_READ_KEPT = 256;
 
+/** How long a question waits for a stopped session it started to connect (GRO-702): Oh My Pi can take 20 seconds. */
+const START_WAIT_MS = 60_000;
+/** How often that wait looks. */
+const START_CHECK_MS = 250;
+
 export function createInboxAsk(options: {
   store: InboxStore;
   serverSession: string;
@@ -88,10 +93,43 @@ export function createInboxAsk(options: {
   connected?: (session: string) => boolean;
   /** A press in a linked machine's window, through this Inbox's door (inbox-machine-ask.ts): answered as this Inbox's window is. */
   linkedWindow?: (req: Request) => boolean;
+  /**
+   * A stopped session the Inbox started, which a question starts again before it asks (GRO-702): `can` says whether
+   * this thread's owner is one (inbox-launch.ts `askStartable`), `start` is its Restart. Absent: only a running
+   * session is asked.
+   */
+  starts?: { can: (threadId: string, session: string) => boolean; start: (threadId: string, session: string) => Promise<void> };
   times?: InboxAskTimes;
 }) {
   const { store, serverSession, json } = options;
   const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, times: options.times });
+  const startWaitMs = options.times?.startWaitMs ?? START_WAIT_MS;
+
+  /**
+   * Whether a question may start the owner's session first: a stopped session the Inbox started, of an agent that
+   * answers Ask, not connected now (a connected one that can't answer is not restarted under it).
+   */
+  const startsFor = (threadId: string, owner: { host: string | null; session: string }): boolean =>
+    !!options.starts &&
+    INBOX_ASK_HOSTS.includes(owner.host ?? "") &&
+    options.connected?.(owner.session) !== true &&
+    options.starts.can(threadId, owner.session);
+
+  /** Start the owner's session and wait until it can answer, at most `startWaitMs`; false when it did not come. */
+  const startThenWait = async (threadId: string, owner: { host: string | null; session: string }): Promise<boolean> => {
+    try {
+      await options.starts!.start(threadId, owner.session);
+    } catch (error) {
+      // Already starting (another question, a reply): wait for that start. Anything else is the person's to read.
+      if (!(error instanceof InboxError) || error.code !== "not_restarted") throw error;
+    }
+    const until = Date.now() + startWaitMs;
+    while (!live.canAnswer(owner.session, owner.host)) {
+      if (Date.now() >= until) return false;
+      await new Promise((done) => setTimeout(done, START_CHECK_MS));
+    }
+    return true;
+  };
   const stopDeletions = store.onDeletion(() => live.sweep((threadId) => store.thread(threadId) !== null));
 
   const fromWindow = (req: Request): boolean => req.headers.get("sec-fetch-site")?.trim().toLowerCase() === "same-origin" || options.linkedWindow?.(req) === true;
@@ -113,10 +151,13 @@ export function createInboxAsk(options: {
   /** Whether the thread's owner can take a question now, and why not (Side's dimmed words). */
   const askability = (thread: InboxThread) => {
     const owner = ownerOf(thread);
-    const canAsk = !!owner && live.canAnswer(owner.session, owner.host);
+    const answersNow = !!owner && live.canAnswer(owner.session, owner.host);
+    // A stopped session the Inbox started takes a question too: the question starts it again (GRO-702).
+    const starts = !!owner && !answersNow && startsFor(thread.thread_id, owner);
+    const canAsk = answersNow || starts;
     // A connected session that can't take one (a mod whose polls don't say `ask`, a linked computer's) is not "not connected".
     const reason: InboxAskReason | null = !owner || canAsk ? null : !live.hostAnswers(owner.host) || options.connected?.(owner.session) ? "agent_cannot_answer" : options.ended?.(owner.session) ? "session_ended" : "not_connected";
-    return { owner, canAsk, reason, key: `${canAsk}|${reason ?? ""}|${owner?.session ?? ""}` };
+    return { owner, canAsk, starts, reason, key: `${canAsk}|${starts}|${reason ?? ""}|${owner?.session ?? ""}` };
   };
   /**
    * The threads a linked computer's window read the chat of (mark `side-chat`), with what it was told of their
@@ -162,7 +203,7 @@ export function createInboxAsk(options: {
     if (!action && req.method === "GET") {
       const thread = store.thread(threadId);
       if (!thread) return json({ error: `No thread ${threadId}.`, code: "thread_not_found" }, 404);
-      const { owner, canAsk, reason, key } = askability(thread);
+      const { owner, canAsk, starts, reason, key } = askability(thread);
       if (options.linkedWindow?.(req)) {
         farRead.delete(threadId);
         farRead.set(threadId, key);
@@ -187,6 +228,8 @@ export function createInboxAsk(options: {
         ...(damaged ? { damaged: true } : {}),
         running: live.running(threadId),
         can_ask: canAsk,
+        // The owner's session is not running: a question starts it first (the window says "Starting <agent>…").
+        ...(starts ? { ask_starts: true } : {}),
         ...(reason ? { ask_reason: reason } : {}),
         ask_possible: askPossible,
         agent: agentOf(thread, owner ?? store.threadOwner(threadId)),
@@ -232,6 +275,10 @@ export function createInboxAsk(options: {
       if (!isOpen(thread)) throw new InboxError("thread_resolved", "This thread is resolved; reopen it to ask.");
       throw new InboxError("ask_no_owner", "No agent owns this thread: nothing was saved.");
     }
+
+    // A stopped session the Inbox started: started again first, as a reply would (GRO-702). One that does not come
+    // in time leaves the question to the claim below, which refuses it with nothing saved.
+    if (!live.canAnswer(owner.session, owner.host) && startsFor(threadId, owner)) await startThenWait(threadId, owner);
 
     // The slot first: a question the agent can't take now is refused with nothing saved.
     let claim: InboxAskClaim;
