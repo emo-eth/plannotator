@@ -1,0 +1,652 @@
+diff --git a/docs/agent-guides/inbox-window.md b/docs/agent-guides/inbox-window.md
+index 4a0cd8b2c1..00637a5859 100644
+--- a/docs/agent-guides/inbox-window.md
++++ b/docs/agent-guides/inbox-window.md
+@@ -361,6 +361,7 @@
+   - Every command names this CLI's absolute path (`mcp_command` from `GET /api/inbox/settings`).
+   - Proofs: `packages/inbox/connectSteps.test.ts`, the DOM test `packages/inbox/connectNextStep.test.tsx` (each of the mock's computers, `connectSteps.fixtures.ts`), and `tests/e2e/inbox-first-run.spec.ts` (compiled binary, scratch HOME and stub PATH per computer; Turn on, the auto-advance after an install, shots desktop and phone, light and dark, into `PLANNOTATOR_FIRST_RUN_SHOTS`).
+ - Settings, in sections (design of record `.product/approved/inbox-settings-tabs/`, approved 2026-10-12; `components/Settings.tsx`): Workspaces' SettingsFrame in the Inbox's scale. A focused page: "← Inbox" on top (`data-settings-back`, back to the last hash that was not a Settings page, so moving between sections never changes where it goes), then a 184 px section nav (eyebrow "Settings"; a `nav` of links with `aria-current="page"` on the section shown; a count on Archived, a dot on About while an update is available, ready or failed, and a warning dot on Devices while a way a phone reaches this computer, or Over your tailnet, is switched on and not working) beside one section's page: an `h1` that takes focus on each section change (not on the first load), a one-line lede, and grouped cards of rows. The Inbox sidebar slides away while Settings is open and comes back on leaving, without writing its cookie (`settingsSidebar` in `App.tsx`; ⌘B there opens it for that visit only). A section change is a new history entry, so Back and Forward walk the sections. On a phone `#settings` is a list of the sections with a value on each (Appearance's the theme, and the palette once one is picked; General has none; the agents with the tool on, phones paired, archived count, store size, version; Capabilities' value, the last row of the first group, names what is on: "Board", "Decision mode", "2 on" or "Off") and a section opens with "‹ Settings", the browser's Back when it was opened from the list (`history.ts`); back on the list, focus is on the row of the section just left. A failed settings read shows "Settings did not load" with Try again. The sections:
++  - **Search settings** above the sections (on a phone, on their list) finds sections by name, control, description or keyword. Enter opens the first result. The filter stays while you change a setting or go back to the list. Clear search or Escape in the field shows every section again. `/` and Cmd/Ctrl+K still belong to Inbox search.
+   - General: first the version row (`GeneralUpdateRow` in `components/Updates.tsx`): the version this Inbox runs, the sidebar's own update action (Update to X, Updating…, restart, Update failed…) and Check now. With update checks off it still offers Update to X for a newer release this machine knows of, and says why checks are off and how to turn them back on (started with `PLANNOTATOR_UPDATE_CHECK=0`: restart without it; or the config switch in About), as its status when there is nothing to offer, else on a second line (`data-general-checks-off`). Then Getting started (the tour), Keyboard, "When an agent sends you something" (Desktop notifications with the browser's permission, the blocked warning, the sound's row, the Mark read warning and "Put new messages straight into the list" (see Held order); renamed from "When an agent asks you" by the owner, 2026-11-18, when the sound's default became every agent message), and "This browser" (Open Plannotator at plannotator.localhost). Lede "How the Inbox gets your attention."
+   - Appearance (`#settings/appearance`, `brush` icon, right after General; `components/AppearanceSettings.tsx`; its own page since 2026-12-04, when General had grown too long): how the Inbox looks, lede "How the Inbox looks.", one card with the rows General held under its old "Appearance" heading, in the same order and row look: Theme, Text size, Font, Sidebar (Customize…), Threads side by side (not on a phone), Show agent status, Annotation minimap (not on a phone), Colors. (Favicon was a row here until 2026-12-16, when the owner made Tater sitting the one favicon for everybody.) The card is `data-settings-theme` and has no `h2` of its own (the page's `h1` names it). Every way in that landed on those rows on General lands here: the theme chooser's "Choose your own" (`openThemeSettings`, focus on the Colors half in use), the tour's "N more in Settings" link (step 10), the Feedback dialog's known answer for themes ("Open Settings → Appearance"), and Rows' note ("Text size is in Appearance"). `#settings/general` still opens General. Rows and Reviews keep their own pages: each is a whole page of choices about one surface. Test: `packages/inbox/settingsAppearance.test.tsx` (DOM).
+   - **Text size** (owner, 2026-10-18: "it's default 14, but I could also go to 13 or 15 or even 12 ... I have to be able to test it"; `packages/inbox/textSize.ts`): a segmented 12 / 13 / 14 / 15 control in Appearance, the Theme control's style, applied at once with no reload. It sets `--inbox-text-size` on the document element (removed at 14), which `inbox.css` reads as the window's one type knob, `--ib-type: var(--inbox-text-size, 14)`: every size `inbox.css` sets is `font-size: var(--ib-fs-N, Npx)` with `--ib-fs-N = max(min(N, 11) px, N px × --ib-type / 14)`, so the whole ramp (rows, subjects, the sidebar, message bodies, question cards, Settings, timestamps, chips, badges) keeps its relative steps, nothing goes under 11 px (a size already under 11 never under its own), and at 14 each size is exactly today's (a screenshot at 14 is byte-identical to the window before the setting); the file trees on the PR page and in a thread's guided review (the review window's tree) keep their own fixed 13 px rows. Phone controls' 16 px take `--ib-fs-16-in = max(16px, …)`, so iOS never zooms. ui's drawing inside the window follows through Tailwind's `--text-xs` (never under 11 px) … `--text-5xl` scaled on `.pn-inbox`, ui's fixed `text-[12.5px]` … `text-[15px]` in the `ib-type` layer after Tailwind's utilities, and the code blocks (`pre code.pn-code`); ui's other fixed sizes under 12 px are left as they are. Row and control heights keep today's pitch, so phones keep 44 px targets. Kept in config.json `inboxTextSize` through `POST /api/inbox/settings` `{ text_size }`, and adopted from the first settings read like the theme (never over a pick made on the page first); the `plannotator-inbox-text-size` cookie keeps the last size this browser showed, so a reload paints at it before the read answers. Not on the phone's door. `packages/inbox/softType.test.ts` fails on a bare `font-size` or a token without its floor; `packages/inbox/textSize.test.tsx` (DOM) proves a pick moves a row's subject and a message body and 14 is today's.
+diff --git a/packages/inbox/components/Settings.tsx b/packages/inbox/components/Settings.tsx
+index b247428b89..5be6f5366e 100644
+--- a/packages/inbox/components/Settings.tsx
++++ b/packages/inbox/components/Settings.tsx
+@@ -57,6 +57,9 @@ import { useFullInboxRow } from './FullInboxRow';
+ import { LoadError } from './SettingsLoadError';
+ import { ReviewsSection, useReviewsShown } from '../reviewSettings/ReviewsSection';
+ import { OldArchivedDelete } from './OldArchivedDelete';
++import { SettingsSearch } from './SettingsSearch';
++import { LEDE, matchSettings } from '../settingsSearch';
++import { settingsSearchIndex } from '../settingsSearchIndex';
+ 
+ const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
+   { host: 'claude-code', name: 'Claude Code' },
+@@ -873,26 +876,6 @@ function StoreTable({
+   );
+ }
+ 
+-const LEDE: Record<SettingsSection, string> = {
+-  general: 'How the Inbox gets your attention.',
+-  appearance: 'How the Inbox looks.',
+-  // Rows draws its own lede, with Undo and Reset beside it (RowsSettings.tsx).
+-  rows: '',
+-  reviews: 'How a review reads, here and in code review. A change made in either holds in both.',
+-  agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
+-  'cloud-agents': 'Agents that run on other machines: on your own cloud accounts, and ones you pair.',
+-  accounts: '',
+-  prompts: "What Plannotator tells your agents. A change applies to each agent's next session.",
+-  devices: 'Your phone, and browsers on your other devices.',
+-  machines: 'Your other computers with Plannotator. Each keeps its own Inbox; this one shows their threads too.',
+-  voice: 'Speak a reply instead of typing it.',
+-  archived: 'Threads you archived stay out of the list. Unarchive one to put it back and open it.',
+-  storage: '',
+-  about: 'The version, and how Plannotator keeps itself up to date.',
+-  capabilities: 'What the Inbox does beyond your messages. Each switch turns a whole feature on or off.',
+-  activity: 'Your threads hour by hour: one row per thread in the order they began, a mark for each hour with messages. Under it, the decisions you made.',
+-};
+-
+ /**
+  * Settings (design of record `.product/approved/inbox-settings-tabs/`,
+  * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
+@@ -1021,15 +1004,34 @@ export function SettingsPage(props: SettingsPageProps) {
+   const voice = useVoiceSettings();
+   const [look] = useListLook();
+   const reviewsShown = useReviewsShown(settings);
+-  const sections = SETTINGS_SECTIONS.filter(
++  const available = SETTINGS_SECTIONS.filter(
+     (id) => (id !== 'reviews' || reviewsShown) && (id !== 'capabilities' || board !== null || steps !== null || decisionMode !== null || scheduled !== null || codeReview !== null || floatDrafts !== null || experimental !== null) && (id !== 'cloud-agents' || cloudShown === true) && (id !== 'machines' || machines.length > 0) && (id !== 'voice' || voice !== null),
+   );
++  // Filter only the navigation. Opening a result uses the ordinary route and its live controls;
++  // typing must not mount every page (Storage walks the disk, Accounts reads each machine).
++  const [query, setQuery] = useState('');
++  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props)) : null;
++  const sections = matches ? [...matches.keys()] : available;
++  const sectionName = (id: SettingsSection) => {
++    const labels = matches?.get(id);
++    if (!labels?.length) return SETTINGS_SECTION_LABEL[id];
++    return (
++      <span className="ib-sfind-hit">
++        {SETTINGS_SECTION_LABEL[id]}
++        <small>{labels.join(' · ')}</small>
++      </span>
++    );
++  };
+   /** The phone's list of sections, in its groups: settings, then your data and Plannotator. */
+   const dataSection = (id: SettingsSection) => id === 'activity' || id === 'archived' || id === 'storage' || id === 'about';
+-  const phoneGroups: { label: string; ids: SettingsSection[] }[] = [
++  const phoneGroups = matches ? [{ label: 'Search results', ids: sections }] : [
+     { label: 'Settings', ids: sections.filter((id) => !dataSection(id)) },
+     { label: 'Your data and Plannotator', ids: sections.filter(dataSection) },
+-  ].filter((group) => group.ids.length > 0);
++  ];
++  const search = <SettingsSearch query={query} onQuery={setQuery} results={sections} onOpen={(id) => {
++    if (id === section && !historyOpen && !pairing) heading.current?.focus();
++    else onSection?.(id);
++  }} />;
+ 
+   const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
+   const loadFailed = !settings && error !== null;
+@@ -1304,7 +1306,8 @@ export function SettingsPage(props: SettingsPageProps) {
+           <SidebarTrigger />
+           <h1>Settings</h1>
+         </div>
+-        {phoneGroups.map((group) => (
++        {search}
++        {phoneGroups.filter((group) => group.ids.length > 0).map((group) => (
+           <ul className="ib-card" key={group.label} aria-label={group.label}>
+             {group.ids.map((id) => (
+               <li key={id}>
+@@ -1312,8 +1315,8 @@ export function SettingsPage(props: SettingsPageProps) {
+                   <span className="ib-tile">
+                     <Icon name={SECTION_ICON[id]} />
+                   </span>
+-                  {SETTINGS_SECTION_LABEL[id]}
+-                  <span className="ib-v">{value(id)}</span>
++                  {sectionName(id)}
++                  {!matches && <span className="ib-v">{value(id)}</span>}
+                   {/* The archived count is the row's value here; only the dots add to it. */}
+                   {id !== 'archived' && badge(id)}
+                   <Icon name="chevR" size={15} className="ib-chev" />
+@@ -1404,12 +1407,13 @@ export function SettingsPage(props: SettingsPageProps) {
+               <div className="ib-eyebrow" aria-hidden="true">
+                 Settings
+               </div>
++              {search}
+               <ul>
+                 {sections.map((id) => (
+                   <li key={id}>
+                     <a href={`#${settingsHash({ section: id })}`} aria-current={id === section ? 'page' : undefined} onClick={go(id)} data-settings-link={id}>
+                       <Icon name={SECTION_ICON[id]} />
+-                      {SETTINGS_SECTION_LABEL[id]}
++                      {sectionName(id)}
+                       {badge(id)}
+                     </a>
+                   </li>
+diff --git a/packages/inbox/components/SettingsSearch.tsx b/packages/inbox/components/SettingsSearch.tsx
+new file mode 100644
+index 0000000000..9ce2e75142
+--- /dev/null
++++ b/packages/inbox/components/SettingsSearch.tsx
+@@ -0,0 +1,53 @@
++import { useRef } from 'react';
++import { Icon } from '../icons';
++import { isComposingKey } from '../shortcuts/guards';
++import type { SettingsSection } from '../settingsRoute';
++
++interface Props {
++  query: string;
++  onQuery: (query: string) => void;
++  results: readonly SettingsSection[];
++  onOpen?: (section: SettingsSection) => void;
++}
++
++export function SettingsSearch({ query, onQuery, results, onOpen }: Props) {
++  const input = useRef<HTMLInputElement>(null);
++  const searching = !!query.trim();
++  const clear = () => {
++    onQuery('');
++    input.current?.focus();
++  };
++  return (
++    <>
++      <div className="ib-sfind">
++        <Icon name="search" size={15} />
++        <input
++          ref={input}
++          type="search"
++          aria-label="Search settings"
++          placeholder="Search settings"
++          value={query}
++          onChange={(event) => onQuery(event.currentTarget.value)}
++          onKeyDown={(event) => {
++            if (isComposingKey(event.nativeEvent)) return;
++            if (event.key === 'Escape' && query) {
++              event.preventDefault();
++              clear();
++            } else if (event.key === 'Enter' && searching && results.length) {
++              event.preventDefault();
++              onOpen?.(results[0]);
++            }
++          }}
++        />
++        {query && (
++          <button type="button" className="ib-lflt-clear" aria-label="Clear search" onClick={clear}>
++            <Icon name="x" />
++          </button>
++        )}
++      </div>
++      <div role="status" className={results.length ? 'ib-sr' : 'ib-sfind-empty'}>
++        {searching && (results.length ? `${results.length} matching ${results.length === 1 ? 'section' : 'sections'}` : 'No settings found')}
++      </div>
++    </>
++  );
++}
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index 4fd9d83231..73dbb90213 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -2007,6 +2007,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-band-hover-s, var(
+ .ib-scols { display: flex; gap: 44px; align-items: flex-start; }
+ .ib-snav { width: 184px; flex: none; position: sticky; top: 0; }
+ .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
++.ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
++.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
++.ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
++.pn-inbox .ib-sfind input:focus { outline: none; }
++.ib-sfind input::-webkit-search-cancel-button { display: none; }
++.ib-sfind-empty { padding: 10px; font-size: var(--ib-fs-13, 13px); color: var(--muted-foreground); }
++.ib-snav a:has(.ib-sfind-hit) { height: auto; padding-block: 7px; align-items: flex-start; }
++.ib-sfind-hit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
++.ib-sfind-hit small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 3px; font-size: var(--ib-fs-12, 12px); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); }
+ .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
+ .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
+ .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
+@@ -4503,6 +4512,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
+   .pn-inbox .ib-del-l { min-height: 44px; }
+   /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
+   .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
++  .ib-plist .ib-sfind { height: 44px; margin-top: 8px; }
++  .ib-plist .ib-sfind input { font-size: var(--ib-fs-16-in, 16px); }
++  .ib-plist .ib-sfind .ib-lflt-clear { width: 44px; height: 44px; }
++  .ib-plist .ib-sfind-hit small { font-size: var(--ib-fs-13-5, 13.5px); }
+   .ib-scols { display: block; }
+   .ib-spg { max-width: none; }
+   .ib-spg > h1 { font-size: var(--ib-fs-24, 24px); margin-top: 4px; }
+diff --git a/packages/inbox/settingsSearch.test.ts b/packages/inbox/settingsSearch.test.ts
+new file mode 100644
+index 0000000000..81d5eec439
+--- /dev/null
++++ b/packages/inbox/settingsSearch.test.ts
+@@ -0,0 +1,48 @@
++import { expect, test } from 'bun:test';
++import { matchSettings } from './settingsSearch';
++import { settingsSearchIndex } from './settingsSearchIndex';
++import { SETTINGS_SECTIONS, type SettingsSection } from './settingsRoute';
++import type { SettingsPageProps } from './components/Settings';
++import type { SettingsModel } from './api';
++
++const base: SettingsPageProps = {
++  settings: null, context: null, error: null, permission: 'default', tailscaleBusy: false,
++  onToggleTool() {}, onToggleTailscale() {}, onToggleNotifications() {},
++  async onDeleteThread() {}, async onDeleteProject() {},
++};
++const index = settingsSearchIndex(base);
++const find = (query: string, visible: readonly SettingsSection[] = SETTINGS_SECTIONS) => matchSettings(query, visible, index);
++
++test('setting terms combine with section names, regardless of spacing, case or order', () => {
++  expect([...find('  SIZE   Appearance text  ')]).toEqual([['appearance', ['Text size']]]);
++  expect(find('appearance whole inbox').get('appearance')).toContain('Text size');
++  expect(find('looks inbox').has('appearance')).toBe(true);
++  expect(find('appearance dark sidebar').size).toBe(0);
++});
++
++test('choice labels find the control, including settings behind More choices', () => {
++  expect(find('rows roomy').get('rows')).toContain('Spacing');
++  expect(find('rows badge shape').get('rows')?.join(' ')).toContain('Badge shape');
++});
++
++test('a hidden section does not leak into search; the same query finds it when available', () => {
++  expect(find('wrap long lines', ['general', 'appearance']).size).toBe(0);
++  expect(find('wrap long lines', ['general', 'appearance', 'reviews']).get('reviews')).toContain('Wrap long lines');
++});
++
++test('an exact section name opens that section first, ahead of mentions in other sections', () => {
++  expect([...find('agents').keys()][0]).toBe('agents');
++  expect([...find('remote devices').keys()][0]).toBe('devices');
++});
++
++test('an exact control wins over a mention; review-only and phone layouts omit unavailable switches', () => {
++  const settings = { notifications: { enabled: false, dismissed: false, allowed_origin: null }, code_review: { on: true }, board: { on: true } } as SettingsModel;
++  const props = { ...base, settings, onToggleCodeReview() {}, onToggleBoard() {} };
++  const results = matchSettings('code review', SETTINGS_SECTIONS, settingsSearchIndex(props));
++  expect([...results.keys()][0]).toBe('capabilities');
++  expect(results.has('appearance')).toBe(true);
++  const limited = settingsSearchIndex({ ...props, phone: true, settings: { ...settings, full_inbox: { on: false } } });
++  expect(matchSettings('kanban', SETTINGS_SECTIONS, limited).size).toBe(0);
++  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, limited).size).toBe(0);
++  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, index).has('appearance')).toBe(true);
++});
+diff --git a/packages/inbox/settingsSearch.ts b/packages/inbox/settingsSearch.ts
+new file mode 100644
+index 0000000000..19efc47995
+--- /dev/null
++++ b/packages/inbox/settingsSearch.ts
+@@ -0,0 +1,56 @@
++import { SETTINGS_SECTION_LABEL, type SettingsSection } from './settingsRoute';
++import type { SettingEntry } from './settingsSearchIndex';
++
++export const LEDE: Record<SettingsSection, string> = {
++  general: 'How the Inbox gets your attention.',
++  appearance: 'How the Inbox looks.',
++  // Rows draws its own lede, with Undo and Reset beside it (RowsSettings.tsx).
++  rows: '',
++  reviews: 'How a review reads, here and in code review. A change made in either holds in both.',
++  agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
++  'cloud-agents': 'Agents that run on other machines: on your own cloud accounts, and ones you pair.',
++  accounts: '',
++  prompts: "What Plannotator tells your agents. A change applies to each agent's next session.",
++  devices: 'Your phone, and browsers on your other devices.',
++  machines: 'Your other computers with Plannotator. Each keeps its own Inbox; this one shows their threads too.',
++  voice: 'Speak a reply instead of typing it.',
++  archived: 'Threads you archived stay out of the list. Unarchive one to put it back and open it.',
++  storage: '',
++  about: 'The version, and how Plannotator keeps itself up to date.',
++  capabilities: 'What the Inbox does beyond your messages. Each switch turns a whole feature on or off.',
++  activity: 'Your threads hour by hour: one row per thread in the order they began, a mark for each hour with messages. Under it, the decisions you made.',
++};
++
++const normalize = (text: string) => text.toLowerCase().replace(/[-‑–—]/g, ' ').replace(/[’']/g, '');
++
++/** All words must describe the same setting, not unrelated controls on one page. */
++export function matchSettings(query: string, visible: readonly SettingsSection[], index: Record<SettingsSection, SettingEntry[]>) {
++  const terms = normalize(query).trim().split(/\s+/);
++  const phrase = terms.join(' ');
++  const results = new Map<SettingsSection, string[]>();
++  // Enter on “Agents” or “Code review” should open that page or switch, not a mention in another description.
++  const exact = visible.find((id) => normalize(SETTINGS_SECTION_LABEL[id]) === phrase);
++  if (exact) results.set(exact, []);
++  const related = new Map<SettingsSection, string[]>();
++  for (const id of visible) {
++    const title = normalize(SETTINGS_SECTION_LABEL[id]);
++    const remaining = terms.filter((word) => !title.includes(word));
++    if (!remaining.length) {
++      if (id !== exact) related.set(id, []);
++      continue;
++    }
++    const matches = (text: string) => {
++      const words = normalize(text);
++      return remaining.every((word) => words.includes(word));
++    };
++    const labels: string[] = [];
++    for (const [label, keywords] of index[id]) {
++      if (normalize(label) === phrase) labels.unshift(label);
++      else if (matches(`${label} ${keywords}`)) labels.push(label);
++    }
++    if (labels.length && normalize(labels[0]) === phrase) results.set(id, labels);
++    else if (labels.length || matches(LEDE[id])) related.set(id, labels);
++  }
++  for (const [id, labels] of related) results.set(id, labels);
++  return results;
++}
+diff --git a/packages/inbox/settingsSearchIndex.ts b/packages/inbox/settingsSearchIndex.ts
+new file mode 100644
+index 0000000000..f265012bc2
+--- /dev/null
++++ b/packages/inbox/settingsSearchIndex.ts
+@@ -0,0 +1,185 @@
++import { DIFF_FONT_OPTIONS, DISPLAY_WORDS, FONT_WORDS, POWER_UP_WORDS, SECTION_WORDS, SEMANTIC_WORDS } from '@plannotator/ui/components/settings/reviewSettingsWords';
++import { AGENT_STATUS_DESC, AGENT_STATUS_LABEL } from './agents/agentStatus';
++import { cloudAgentsOnOf } from './cloud/cloudAgentsOn';
++import { INBOX_SYSTEM_SWITCH_SHOWN } from '@plannotator/core/inbox-types';
++import type { SettingsPageProps } from './components/Settings';
++import { STRAIGHT_IN_DESC, STRAIGHT_IN_LABEL } from './components/StraightInRow';
++import { WRITING_STYLE_TITLE } from './components/WritingStyleSettings';
++import { CONTENTS_DOTS_DESC, CONTENTS_DOTS_LABEL } from './data/contentsDots';
++import { LIST_LOOK_DEFAULT, LIST_LOOK_OFF } from './listLook';
++import { HARNESSES } from './harnesses';
++import { isTouchPhone } from './phone';
++import { ROWS_MAIN_CONTROLS, ROWS_MORE_CONTROLS, ROWS_PRESETS, type RowsControl } from './rowsControls';
++import type { SettingsSection } from './settingsRoute';
++import { splitViewSetting } from './panes/beside';
++import { straightInSetting } from './data/actions/straightIn';
++
++/** A setting's visible label, then the other words a person may type for it (never its section's name). */
++export type SettingEntry = readonly [label: string, keywords: string];
++
++const rowsControlEntry = (prefix: string) => (control: RowsControl): SettingEntry => [
++  prefix + control.label,
++  [control.desc?.(LIST_LOOK_DEFAULT), control.desc?.(LIST_LOOK_OFF), ...(control.kind === 'seg' ? control.choices.map((choice) => choice.label) : [])].join(' '),
++];
++
++const rowEntries: SettingEntry[] = [
++  ...ROWS_PRESETS.map((preset): SettingEntry => [preset.label, 'Start from preset look']),
++  ['Undo', 'Revert changes'],
++  ['Reset', 'Reset to default Balanced'],
++  ...ROWS_MAIN_CONTROLS.map(rowsControlEntry('')),
++  ...ROWS_MORE_CONTROLS.map(rowsControlEntry('More choices › ')),
++];
++
++/** The entries while `shown`, else none: a row that is not on the page must not match. */
++const when = (shown: unknown, ...entries: SettingEntry[]): SettingEntry[] => (shown ? entries : []);
++
++/**
++ * Every setting a person can find in Settings, by section, as words only (Settings.tsx and its section files hold the
++ * rows; this is their searchable form). Built from the page's props, so a row that the page leaves out (an older
++ * Inbox, a phone, Code review only, a switch without its handler) is left out here too. Reuse the words, never
++ * load the lazy Reviews page or search personal values like prompts, messages and account details.
++ */
++export function settingsSearchIndex(props: SettingsPageProps): Record<SettingsSection, SettingEntry[]> {
++  const { settings, phone = false } = props;
++  const reviewOnly = settings?.full_inbox?.on === false;
++  const experimental = settings?.experimental && props.onToggleExperimental ? settings.experimental : null;
++  const codeReviewOn = settings?.code_review?.on === true && !!props.onToggleCodeReview;
++  const fullInbox = settings?.full_inbox;
++  const launch = settings?.launch;
++  const richAgents = !!props.onAgents && !!(props.agents || launch);
++  const phonesOn = settings?.phones === true;
++  const full = !reviewOnly;
++
++  const prompts = settings?.prompts;
++
++  return {
++    general: [
++      ...when(props.updateRow, ['Plannotator version', 'Check now for updates new release']),
++      ...when(settings?.cookie_host && props.onToggleCookieHost, ['Open Plannotator at plannotator.localhost', 'This browser the computer’s browser cookie host url address localhost']),
++      ...when(props.onTakeTour, ['Tour', 'Getting started take the tour walkthrough onboarding demo']),
++      ...when(!isTouchPhone(), ['Single-key shortcuts', 'Keyboard keys hotkeys when you are not typing speech input screen reader quick keys Escape'], ['Show keys on buttons', 'Keyboard key hints shortcuts letters sidebar Help menu']),
++      ['Desktop notifications', 'When an agent sends you something alerts browser permission notify push new threads and questions'],
++      ...when(settings?.notifications.enabled && props.permission === 'granted', ['Test notification', 'Send a test notification alert']),
++      ...when(props.permission !== 'unsupported', ['Notifications reach you', 'Tabs allowed per address browsers devices']),
++      ...when(props.sound, ['Play a sound', 'Audio chime volume mute questions and new threads every agent message ring']),
++      ...when(settings?.mark_read_warning && props.onToggleMarkReadWarning, ['Warn before Mark read sets questions aside', 'Confirm confirmation dialog warning close open questions']),
++      ...when(straightInSetting(settings), [STRAIGHT_IN_LABEL, `${STRAIGHT_IN_DESC} auto insert`]),
++    ],
++    appearance: [
++      ['Theme', 'Light dark match system color scheme mode night day also plan review code review and annotate'],
++      ['Colors', 'Palette themes light half dark half color scheme'],
++      ['Text size', 'Font size default applies to the whole Inbox bigger smaller larger zoom scale 12 13 14 15 px'],
++      ['Font', 'Applies to the whole Inbox code keeps its own font custom font name theme default typeface family document serif sans monospace'],
++      ['Sidebar', 'What shows and where right-click layout customize sections order pin hide'],
++      [AGENT_STATUS_LABEL, `${AGENT_STATUS_DESC} activity icons dots`],
++      ...when(!phone, [CONTENTS_DOTS_LABEL, CONTENTS_DOTS_DESC]),
++      ['Copy shimmer', 'A band of light crosses the highlight when you copy animation'],
++      ...when(splitViewSetting(settings) && !phone, ['Threads side by side', 'Panes split view open several threads at once right-click a thread and choose open to the side or drag it next to the open one layout columns']),
++    ],
++    capabilities: [
++      ...when(fullInbox && props.onToggleFullInbox && (reviewOnly || fullInbox.chosen), ['Full Inbox', 'Questions decisions finished work code review only']),
++      ...when(full && settings?.board && props.onToggleBoard, ['Board', 'A page of the work in flight one card per piece that your agents keep current cards kanban']),
++      ...when(full && settings?.steps && props.onToggleSteps, ['Checklist', 'Your agents plan for the work in a thread one step per line steps tasks todo progress']),
++      ...when(settings?.decision_mode && props.onToggleDecisionMode, ['Decision mode', 'Answer a thread’s questions one at a time in a focused window from its open questions answers wait as drafts until you press Send approvals']),
++      ...when(full && settings?.scheduled_threads && props.onToggleScheduled, ['Routines', 'An agent runs a saved prompt on the schedule you pick scheduled threads recurring cron repeat']),
++      ...when(experimental?.swarm, ['Swarm', 'Several agents work one thread as a team ghost thread parallel']),
++      ...when(full && settings?.code_review && props.onToggleCodeReview, ['Code review', 'Review your agents code changes and your pull requests from GitHub and GitLab guided reviews diffs PR feedback']),
++      ...when(codeReviewOn && settings?.chapter_diagrams && props.onToggleChapterDiagrams, ['Chapter diagrams', 'Agents may add a diagram above a chapter’s code review visual mermaid']),
++      ...when(codeReviewOn && settings?.system && props.onToggleSystem && (INBOX_SYSTEM_SWITCH_SHOWN || settings.system.on), ['System', 'A drawing of each project’s system code review']),
++      ...when(experimental?.thread_pane, ['Work and decisions', 'Experimental side pane in each thread what agents are working on waiting decided']),
++      ...when(experimental?.coordinator, ['Coordinators', 'Experimental orchestrator for your agents one chat starts and manages threads across your projects']),
++      ...when(experimental?.assistant, ['Inbox assistant', 'Experimental New message runs as agent model effort']),
++      ...when(experimental?.super, ['Super threads', 'Experimental events from GitHub and your apps']),
++      ...when(settings?.float_drafts && props.onToggleFloatDrafts, ['Float reply drafts', 'Experimental floating keep an unsent reply in a small window in the corner when you leave its thread']),
++      ...when(experimental?.grid, ['Grid', 'Deprecated agent grid page']),
++    ],
++    rows: rowEntries,
++    reviews: [
++      [SECTION_WORDS.display.title, SECTION_WORDS.display.description],
++      ...when(!phone, [DISPLAY_WORDS.layout, 'Diff layout side by side']),
++      [DISPLAY_WORDS.wrap, 'Diff wrapping overflow'],
++      [DISPLAY_WORDS.lineNumbers, 'Diff gutter'],
++      [DISPLAY_WORDS.backgrounds, 'Diff line colors'],
++      [DISPLAY_WORDS.backgroundStrength, 'Diff intensity'],
++      [DISPLAY_WORDS.changeMarks, 'Diff indicators bars signs'],
++      [DISPLAY_WORDS.changedWords, 'Diff word highlighting'],
++      [DISPLAY_WORDS.tabSize, 'Diff indentation'],
++      [DISPLAY_WORDS.wholeFile, 'Diff expand unchanged lines'],
++      [FONT_WORDS.label, `${FONT_WORDS.description} ${DIFF_FONT_OPTIONS.map((option) => option.label).join(' ')}`],
++      [FONT_WORDS.sizeLabel, FONT_WORDS.sizeDescription],
++      [SEMANTIC_WORDS.master, SEMANTIC_WORDS.masterDescription],
++      [SEMANTIC_WORDS.moved, SEMANTIC_WORDS.movedDescription],
++      [POWER_UP_WORDS.label, 'Semantic diffs provider model Jev TypeSafe OpenAI API key Clef Workers AI token Cloudflare account ID custom endpoint URL auth header'],
++      [POWER_UP_WORDS.motion, `Power Up still ${POWER_UP_WORDS.motionDescription}`],
++    ],
++    agents: richAgents
++      ? [
++          ...when(launch && !launch.unsupported, ['Start agents from New message', 'Launch start sessions compose Windows']),
++          ...when(launch?.enabled && launch.defaults, ['Inbox defaults', 'Agent model selection choose model effort reasoning level default for new sessions Claude Code Codex Pi OpenCode Oh My Pi Conductor']),
++          ...when(launch?.enabled, ['Start new sessions with full permissions', 'Bypass permissions yolo sandbox approvals never ask'], ['Start new agents in', 'Rex T3 Code Orca Boat terminal app background'], ['Scratch folders', 'Scratch directory folder path']),
++          ...when(launch?.enabled && launch.settings_file !== undefined, ['Claude settings file', 'Claude Code settings.json path']),
++          ['Reaches the Inbox', 'Agent connection tool MCP found detected'],
++          ['The Inbox tool', 'plannotator_inbox tool switch Claude Code Pi OpenCode'],
++          ...when(full, ['Reminder at session start', 'Inbox reminder prompt']),
++          ['Note in its instructions', 'Agent rules file CLAUDE.md AGENTS.md'],
++          ['Connect agent', `Copy prompt harness not found on this computer ${HARNESSES.map((harness) => harness.label).join(' ')}`],
++          ['Open sessions', 'Reload restart commands older plugin'],
++          ['Account', 'Sign in Codex OpenCode usage'],
++        ]
++      : [
++          ['The Inbox in your agent’s tools', 'plannotator_inbox tool switch Claude Code Pi OpenCode environment'],
++          ['Connect an agent', `Copy prompt harness picker ${HARNESSES.map((harness) => harness.label).join(' ')}`],
++        ],
++    'cloud-agents': [
++      ['Paired agents', 'Cloud agent Claude Code routine Grok Bot Muse Hermes Agent OpenClaw remote server'],
++      ['Pair a cloud agent', 'Pair another cloud agent link'],
++      ...when(cloudAgentsOnOf(settings), ['Start agents in the cloud', 'Link your own boat or Conductor account key Keychain Make a key']),
++    ],
++    prompts: [
++      ...when(prompts?.rules, ['Rules for your agents', 'Your own words all agents edit add rule don’t ask again agent decisions']),
++      ...when(prompts?.writing_style, [WRITING_STYLE_TITLE, 'Writing style tone default custom added to what every agent reads before it writes to your Inbox']),
++      ...when(prompts, ['Inbox reminder', 'Sent once when a session starts reminder text shared custom per agent']),
++      ...when(prompts?.guide, ['Guided reviews', 'Guide instructions standing brief from the Inbox review page or VS Code']),
++      ...when(prompts, ['Plan, review and annotate', `Read-only config.json ${prompts?.others.map((item) => `${item.group_label} ${item.label} ${item.key}`).join(' ')}`]),
++    ],
++    devices: [
++      ...when(phonesOn, ['Phones', 'Paired phone pair a phone QR code mobile iPhone Android'], ['How your phone reaches this computer', 'Wi-Fi LAN local network tailnet']),
++      ...when(settings?.tailscale, ['Over your tailnet', 'Reach the Inbox over Tailscale remote access VPN serve expose https laptop tablet']),
++      ['Cloudflare', 'Reach the Inbox through Cloudflare access tunnel remote Zero Trust domain e-mail token setup sessions address'],
++    ],
++    machines: [
++      ['Linked machines', 'Link another machine link code address six digits unlink update merged view'],
++      ['Not sent', 'Unsent messages waiting for a machine no longer linked'],
++    ],
++    accounts: [
++      ['Plannotator account', 'Sign in sign out cloud login'],
++      ...when(settings?.linear_key, ['Linear', 'API key token LINEAR_API_KEY']),
++      ['Claude Code', 'Usage meter limits add remove account switch machines refresh'],
++    ],
++    voice: [
++      ['Voice', 'Adds a microphone to the reply box hold it to talk or tap it dictation speech to text transcribe audio'],
++      ['Phones only', 'Hide the microphone on computers'],
++      ['Transcribed by', 'Transcription engine Codex login OpenAI API key own server address OPENAI_API_KEY'],
++    ],
++    activity: [
++      ['Activity', 'Chart range 7 days 30 days 90 days All usage'],
++      ['Insights', 'Decisions by day who asks trends answered skipped waiting'],
++      ['Download as CSV', 'Export data'],
++    ],
++    archived: [
++      ['Archived threads', 'Unarchive restore archive list by project'],
++    ],
++    storage: [
++      ['By project', 'Disk space size bytes threads delete thread delete project messages attached files annotations'],
++      ['Delete old archived threads', 'Clean up free space older than 30 90 days a year'],
++    ],
++    about: [
++      ['Plannotator version', 'Update now restart to update check now release build what’s new'],
++      ['Tell me when a new version is out', 'Update checks notice'],
++      ['Keep Plannotator up to date', 'Automatic auto update install'],
++      ['Reload sessions after an update', 'Idle Pi Claude Code reload'],
++      ['Privacy', 'Usage data analytics telemetry stats collected'],
++      ['Where things are', 'Data folder directory MCP for other agents URL command'],
++    ],
++  };
++}
+diff --git a/packages/inbox/settingsSections.test.tsx b/packages/inbox/settingsSections.test.tsx
+index 1e21a3edb3..63fce9ecdb 100644
+--- a/packages/inbox/settingsSections.test.tsx
++++ b/packages/inbox/settingsSections.test.tsx
+@@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
+   // Focus returns to the row of the section just left.
+   await until(() => document.activeElement === el.querySelector('[data-settings-list] [data-settings-link="devices"]'), 'focus on the Devices row');
+ });
++
++// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
++const SECTIONS = 14;
++const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
++const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
++const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';
++const typeSearch = (el: ParentNode, text: string) =>
++  act(() => {
++    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchbox(el), text);
++    searchbox(el).dispatchEvent(new Event('input', { bubbles: true }));
++  });
++async function searched(hash: string, text: string, section: string) {
++  const el = await renderApp(hash);
++  await until(() => shown(el).length === SECTIONS, 'every section');
++  typeSearch(el, text);
++  await until(() => shown(el).includes(section) && shown(el).length < SECTIONS, `"${text}" filtering to ${section}`);
++  return el;
++}
++
++test.skipIf(!hasDom)('search finds a setting by its description or label in any section, whatever the case; the match follows the section name', async () => {
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  expect(rowText(el, 'capabilities')).toContain('Decision mode');
++  for (const [query, label] of [['TEXT SIZE', 'Text size'], ['dark', 'Theme']]) {
++    typeSearch(el, query);
++    await until(() => rowText(el, 'appearance').includes(label) && !shown(el).includes('about'), `${label} in Appearance`);
++  }
++});
++
++test.skipIf(!hasDom)('a found section opens at its own address, the search stays, and its control saves: Decision mode, both ways', async () => {
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  act(() => navLink(el, 'capabilities').click());
++  await until(() => heading(el) === 'Capabilities' && switchNamed(el, 'Decision mode') !== null, 'Capabilities with its switch');
++  expect([window.location.hash, navLink(el, 'capabilities').getAttribute('aria-current')]).toEqual(['#settings/capabilities', 'page']);
++  try {
++    for (const on of [false, true]) {
++      act(() => switchNamed(el, 'Decision mode')!.click());
++      await until(() => readConfig(current!).inboxDecisionMode === on && switchNamed(el, 'Decision mode')!.getAttribute('aria-checked') === String(on), `Decision mode ${on}, saved`);
++    }
++  } finally {
++    await call(current!.port, '/api/inbox/settings', 'POST', JSON.stringify({ decision_mode: { on: true } }));
++  }
++  expect(searchbox(el).value).toBe('focused window');
++});
++
++test.skipIf(!hasDom)('Clear search and Escape in the field empty it and keep the person in Settings; nothing found says so and offers no section', async () => {
++  const el = await searched('#settings/appearance', 'text size', 'appearance');
++  act(() => (el.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement).click());
++  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Clear search');
++  typeSearch(el, 'dark');
++  act(() => void searchbox(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
++  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Escape');
++  expect(window.location.hash).toBe('#settings/appearance');
++  typeSearch(el, 'zzqx no such setting');
++  await until(() => [...el.querySelectorAll('[role="status"]')].some((n) => n.textContent === 'No settings found'), 'No settings found');
++  expect(shown(el)).toEqual([]);
++});
++
++test.skipIf(!hasDom)('on a phone: the list has the search; a found section opens, and ‹ Settings returns to the list still filtered', async () => {
++  phone = true;
++  const el = await searched('#settings', 'focused window', 'capabilities');
++  expect(el.querySelector('[data-settings-list]')!.contains(searchbox(el))).toBe(true);
++  act(() => el.querySelector<HTMLAnchorElement>('[data-settings-list] a[data-settings-link="capabilities"]')!.click());
++  await until(() => switchNamed(el, 'Decision mode') !== null, 'Capabilities on a phone');
++  act(() => (el.querySelector('.ib-sphead .ib-pback') as HTMLAnchorElement).click());
++  await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
++  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
++});
+diff --git a/tests/e2e/inbox-settings.spec.ts b/tests/e2e/inbox-settings.spec.ts
+index a0a5464611..45a0c1ecf8 100644
+--- a/tests/e2e/inbox-settings.spec.ts
++++ b/tests/e2e/inbox-settings.spec.ts
+@@ -204,6 +204,29 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
+   expect(world.errors).toEqual([]);
+ });
+ 
++test('Settings search owns typed slashes and Escape, and Enter opens the matching controls without losing the query', async () => {
++  const { page } = world;
++  await page.goto(`${world.url}#settings/general`);
++  const search = page.getByRole('searchbox', { name: 'Search settings' });
++  await search.fill('whole inbox');
++  await expect(page.getByRole('link', { name: /Appearance.*Text size/ })).toBeVisible();
++  await search.press('Enter');
++  await expect(page).toHaveURL(/#settings\/appearance$/);
++  await expect(search).toHaveValue('whole inbox');
++  await page.getByRole('radio', { name: '15 px' }).check();
++  await expect(page.locator('[data-settings-text-size]')).toHaveAttribute('data-settings-text-size', '15');
++  await page.getByRole('button', { name: 'Clear search' }).click();
++  await expect(search).toBeFocused();
++  await search.pressSequentially('/nonexistent');
++  await expect(search).toHaveValue('/nonexistent');
++  await expect(page.getByText('No settings found', { exact: true })).toBeVisible();
++  await search.press('Escape');
++  await expect(search).toHaveValue('');
++  await expect(page.getByRole('link', { name: 'General', exact: true })).toBeVisible();
++  await expect(page).toHaveURL(/#settings\/appearance$/);
++  expect(world.errors).toEqual([]);
++});
++
+ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pair a phone from step 1 to the code', async () => {
+   // The config's launch args are Chromium-only; Linux WebKit refuses them (inbox-mobile.spec.ts does the same).
+   const phoneBrowser = await webkit.launch({ args: [] });
+@@ -219,6 +242,8 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
+     await expect(page.locator('.ib-snav')).toHaveCount(0);
+     await shot(page, 'phone-1-list');
+ 
++    const search = list.getByRole('searchbox', { name: 'Search settings' });
++    await search.fill('Tailscale');
+     await list.getByRole('link', { name: /Remote devices/ }).click();
+     await expect(page).toHaveURL(/#settings\/devices$/);
+     await expect(page.getByRole('heading', { name: 'Remote devices', level: 1 })).toBeVisible();
+@@ -244,6 +269,9 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
+ 
+     await back.click();
+     await expect(list).toBeVisible();
++    await expect(search).toHaveValue('Tailscale');
++    await list.getByRole('button', { name: 'Clear search' }).click();
++    await expect(list.getByRole('link', { name: /General/ })).toBeVisible();
+     expect(errors).toEqual([]);
+   } finally {
+     await phoneBrowser.close();

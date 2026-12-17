@@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
   // Focus returns to the row of the section just left.
   await until(() => document.activeElement === el.querySelector('[data-settings-list] [data-settings-link="devices"]'), 'focus on the Devices row');
 });
+
+// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
+const SECTIONS = 14;
+const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
+const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
+const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';
+const typeSearch = (el: ParentNode, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchbox(el), text);
+    searchbox(el).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+async function searched(hash: string, text: string, section: string) {
+  const el = await renderApp(hash);
+  await until(() => shown(el).length === SECTIONS, 'every section');
+  typeSearch(el, text);
+  await until(() => shown(el).includes(section) && shown(el).length < SECTIONS, `"${text}" filtering to ${section}`);
+  return el;
+}
+
+test.skipIf(!hasDom)('search finds a setting by its description or label in any section, whatever the case; the match follows the section name', async () => {
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  expect(rowText(el, 'capabilities')).toContain('Decision mode');
+  for (const [query, label] of [['TEXT SIZE', 'Text size'], ['dark', 'Theme']]) {
+    typeSearch(el, query);
+    await until(() => rowText(el, 'appearance').includes(label) && !shown(el).includes('about'), `${label} in Appearance`);
+  }
+});
+
+test.skipIf(!hasDom)('a found section opens at its own address, the search stays, and its control saves: Decision mode, both ways', async () => {
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  act(() => navLink(el, 'capabilities').click());
+  await until(() => heading(el) === 'Capabilities' && switchNamed(el, 'Decision mode') !== null, 'Capabilities with its switch');
+  expect([window.location.hash, navLink(el, 'capabilities').getAttribute('aria-current')]).toEqual(['#settings/capabilities', 'page']);
+  try {
+    for (const on of [false, true]) {
+      act(() => switchNamed(el, 'Decision mode')!.click());
+      await until(() => readConfig(current!).inboxDecisionMode === on && switchNamed(el, 'Decision mode')!.getAttribute('aria-checked') === String(on), `Decision mode ${on}, saved`);
+    }
+  } finally {
+    await call(current!.port, '/api/inbox/settings', 'POST', JSON.stringify({ decision_mode: { on: true } }));
+  }
+  expect(searchbox(el).value).toBe('focused window');
+});
+
+test.skipIf(!hasDom)('Clear search and Escape in the field empty it and keep the person in Settings; nothing found says so and offers no section', async () => {
+  const el = await searched('#settings/appearance', 'text size', 'appearance');
+  act(() => (el.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement).click());
+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Clear search');
+  typeSearch(el, 'dark');
+  act(() => void searchbox(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Escape');
+  expect(window.location.hash).toBe('#settings/appearance');
+  typeSearch(el, 'zzqx no such setting');
+  await until(() => [...el.querySelectorAll('[role="status"]')].some((n) => n.textContent === 'No settings found'), 'No settings found');
+  expect(shown(el)).toEqual([]);
+});
+
+test.skipIf(!hasDom)('on a phone: the list has the search; a found section opens, and ‹ Settings returns to the list still filtered', async () => {
+  phone = true;
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  expect(el.querySelector('[data-settings-list]')!.contains(searchbox(el))).toBe(true);
+  act(() => el.querySelector<HTMLAnchorElement>('[data-settings-list] a[data-settings-link="capabilities"]')!.click());
+  await until(() => switchNamed(el, 'Decision mode') !== null, 'Capabilities on a phone');
+  act(() => (el.querySelector('.ib-sphead .ib-pback') as HTMLAnchorElement).click());
+  await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
+  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
+});
