@@ -1,8 +1,8 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 9e56aa5fc4..c075de8e0c 100644
+index 2aa93afa19..deb3f85c26 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
-@@ -730,8 +730,14 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
+@@ -719,8 +719,14 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
  const INBOX_PAIRED_CALL_ACTIONS = INBOX_AGENT_CALL_ACTIONS;
  
  export const INBOX_PAIRED_CALL_USAGE = [
@@ -19,7 +19,7 @@ index 9e56aa5fc4..c075de8e0c 100644
    "",
    "Talks to the person's Plannotator Inbox as the cloud agent the pairing string names, through",
    "the Inbox's relay, sealed end to end. You can read, search and write in every thread of every",
-@@ -816,6 +822,7 @@ export const INBOX_COMMAND_USAGE = [
+@@ -804,6 +810,7 @@ export const INBOX_COMMAND_USAGE = [
    "  plannotator inbox capability [<capability> on|off] [--thread <id>]",
    "  plannotator inbox pulls ls|add|rm [--session <id>] <thread> [<ref>... | --all]",
    "  plannotator inbox export-decisions --thread <id> [--format md|html] [--out <file>] [--pr <ref>]",
@@ -27,7 +27,7 @@ index 9e56aa5fc4..c075de8e0c 100644
    "  plannotator inbox link --offer [--tailscale] | link <code> | link --list",
    "  plannotator inbox unlink <machine>",
    "  plannotator inbox --notes <ids>",
-@@ -872,6 +879,13 @@ export const INBOX_COMMAND_USAGE = [
+@@ -862,6 +869,13 @@ export const INBOX_COMMAND_USAGE = [
    "  plannotator inbox export-decisions",
    "                                  A thread's decisions as a file; --pr puts them on",
    "                                  one of its PRs, updated in place when run again.",
@@ -780,10 +780,10 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index c87b99429c..42a1b89d66 100644
+index 9385fcee24..396193cb09 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
-@@ -259,6 +259,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
+@@ -260,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
  import { runCardCommand } from "./card-command";
  import { inboxHelpTopic } from "./inbox-help-before-after";
  import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
@@ -792,7 +792,7 @@ index c87b99429c..42a1b89d66 100644
  import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
  import { runRoutineCommand } from "./routine-command";
  import { runInboxStepsCommand } from "./inbox-steps-command";
-@@ -352,7 +354,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
+@@ -353,7 +355,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
  // environment are not the shell's; it also works on Windows without a POSIX
  // env prefix. Read only in the first position, and removed before every
  // subcommand parser sees the arguments.
@@ -863,11 +863,11 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index e0dcbd5eb0..8de4f1250a 100644
+index ae63764168..f058394a9b 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
-@@ -36,6 +36,7 @@ Off words are read in any case, with spaces around them ignored. Only from the r
- | `PLANNOTATOR_RELAY_URL` | The Inbox relay a new mailbox is made at (`packages/server/inbox-relay.ts`). Default `https://relay.plannotator.ai`. Proofs point it at a `wrangler dev` relay; tests at a closed loopback port. A mailbox, once made, stays at the URL `inbox/relay.json` names. |
+@@ -61,6 +61,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
+ | `PLANNOTATOR_RELAY_URL` | The Inbox relay a new mailbox is made at (`packages/server/inbox-relay.ts`). Default `https://relay.plannotator.ai`. Proofs point it at a local relay; tests at a closed loopback port. A mailbox, once made, stays at the URL `inbox/relay.json` names. |
  | `PLANNOTATOR_ACCOUNT_URL` | The Plannotator sign-in service that computer sign-in uses (`plannotator login`, `logout`, `whoami` and Settings → Accounts → Plannotator; `accountOrigin` in `packages/server/plannotator-account.ts`), and the hosted service `plannotator space` calls (the same front door; unset and not signed in, every `space` action prints one line saying the address is not set; see "The spaces command" in `plan-review.md`). Unset: signing in is off until the real sign-in site is live (`ACCOUNT_SIGN_IN_LIVE` false: no Settings row, `GET /api/inbox/account` answers `{ state: "off" }` and the other account routes 404, `plannotator login` says "Signing in isn't available yet."); once the constant is flipped, `https://spaces.plannotator.ai` (`PLANNOTATOR_ACCOUNT_ORIGIN`). Set, signing in is on against that origin: `https`, or `http` on this computer only; anything else leaves signing in off. The owner points it at the staging sign-in service. A computer already signed in keeps calling the origin it signed in at (`inbox/account.json`), whatever this says later. Tests pin it to a closed loopback port (the bun preload, the Playwright config and its global setup) and start a stand-in (`tests/helpers/stand-in-sign-in.ts`). |
  | `PLANNOTATOR_PAIRING` | A paired cloud agent's pairing string (contract section 13 in `adr/implementation/inbox-mobile.md`), set in its routine. With it, `plannotator inbox call` goes through the agent door as that agent, never `/mcp` (`runPairedCall` in `apps/hook/server/inbox-call-command.ts`); `--session` is refused. A version 2 string (made while the relay answered) names the relay, and the call goes through it sealed (`packages/core/inbox-agent-relay-client.ts`); a version 1 string works only with `PLANNOTATOR_PAIRING_DOOR`. Nothing else to set: the relay's address comes from the string. |
 +| `PLANNOTATOR_AGENT` | The name of a paired cloud agent's pairing profile, on a command with a paired path (`plannotator inbox call`, `projects`, `rows`, `icon`, `export-decisions`, `canvas`, `capability`, `pulls`, `steps`, `plannotator card`, and `plannotator routine`). It reads `<data dir>/agents/<name>.pairing` (default `~/.plannotator/agents/<name>.pairing`; name `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`) and hands its string to the paired code as if `PLANNOTATOR_PAIRING` were set, so many agents can share one computer. `plannotator inbox pair --agent <name>` saves one, from stdin only; the file is mode 0600 and is replaced by pairing the same name again. `--agent <name>` on those commands selects the same profile and wins over this variable. **No fallback:** a selected agent with no profile exits 1 (`agent_not_paired`); a selected agent beside `PLANNOTATOR_PAIRING` exits 2 (`agent_conflict`); a profile another user can read, or one that is not a regular file, is refused unread (`agent_profile_unsafe`). Unset, nothing changes. `plannotator routine --agent <harness>` keeps its own meaning: only this variable selects a profile there. |
