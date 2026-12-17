@@ -10587,6 +10587,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
 .pn-inbox .ib-ask-notebtn:disabled { opacity: 0.5; cursor: default; }
 .pn-inbox .ib-ask-notebtn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .ib-ask-problem { margin: 0 0 6px; font-size: var(--ib-fs-12, 12px); color: var(--destructive); }
+/* A stopped session the Inbox started, being started for the question (GRO-702): a plain status line, not a problem. */
+.ib-ask-starting { margin: 0 0 6px; font-size: var(--ib-fs-12, 12px); color: var(--muted-foreground); }
 
 /*
  * Snooze (approval "inbox-snooze"): the row's return time where its words go, the small clock of a thread back

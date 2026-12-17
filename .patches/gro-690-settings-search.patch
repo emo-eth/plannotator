@@ -185,7 +185,7 @@ index 0000000000..9ce2e75142
 +  );
 +}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 6fd279e2a4..3766bc93ff 100644
+index 4fd9d83231..73dbb90213 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -2007,6 +2007,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-band-hover-s, var(
