@@ -244,6 +244,22 @@ describe("Mistral Vibe through the launch engine, against the fake vibe-acp", ()
     expect(pick(again)).toBe("devstral-2");
   }, 30_000);
 
+  test("a stopped Vibe loads the chosen model without changing global settings", async () => {
+    const t = setup({ state: { models: ["mistral-medium-latest", "devstral-2"] } });
+    const root = await t.sendWith("A SLOW job.", { model: "devstral-2" });
+    await until("working", async () => (await t.launch.runOf(root.id))?.state === "working");
+    const { id, session } = t.store.message(root.id)!.launch!;
+    const path = `/api/inbox/launch/${id}/model`;
+    const change = () => t.launch.route(new Request(`http://127.0.0.1${path}`, { method: "POST", body: JSON.stringify({ session, model: "mistral-medium-latest" }) }), path, "local");
+    await expect(change()).rejects.toMatchObject({ code: "model_unavailable" });
+    await t.stopRoute(id);
+    expect((await change())?.status).toBe(200);
+    t.store.sendReply(root.id, { words: "Continue.", idempotency_key: "continue" });
+    await until("loaded", () => t.starts()[1]);
+    expect(t.starts()[1]!.env.VIBE_ACTIVE_MODEL).toBe("mistral-medium-latest");
+    expect(t.rpc("session/set_config_option")).toHaveLength(0);
+  }, 30_000);
+
   test("no API key: the start fails with how to sign in, and the message is kept", async () => {
     const t = setup({ state: { signedOut: true } });
     const root = await t.send("Hello");

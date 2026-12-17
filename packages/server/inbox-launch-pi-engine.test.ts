@@ -8,7 +8,7 @@
  * Inbox's: no Inbox is started.
  */
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { InboxMessage } from "@plannotator/core/inbox-types";
@@ -90,7 +90,7 @@ function setup(options: { folderName?: string } = {}) {
 describe("Pi through the launch engine, against the fake pi", () => {
   test("To offers Pi once pi and Plannotator's Pi extension are there, and not before", async () => {
     const { fake, launch } = setup();
-    expect((await launch.composeBlock())!.agents).toContainEqual({ agent: "pi", name: "Pi", scratch_trusted: true });
+    expect((await launch.composeBlock())!.agents).toContainEqual(expect.objectContaining({ agent: "pi", name: "Pi", scratch_trusted: true }));
 
     const absent = setup();
     absent.fake.setInstalled(false);
@@ -132,6 +132,43 @@ describe("Pi through the launch engine, against the fake pi", () => {
     expect(store.message(root.id)!.delivery).toMatchObject({ host: "pi", session });
     await until("the line follows that session: working", async () => (await launch.runOf(root.id))?.state === "working");
   });
+
+  test("Pi reports its default model and switches mid-turn only after the session accepts it", async () => {
+    const { store, project, fake, launch } = setup();
+    fake.configure({ hold: true, setModelError: "Provider signed out" });
+    const target = launch.target({ launch: { agent: "pi", project_id: project.id } })!;
+    const body = "Check the export format.";
+    const prepared = await launch.prepare(target, { name: "Export", body, resolveProject: async () => project });
+    const root = store.startPersonThread({ project_id: project.id, body, to: prepared.to, idempotency_key: "export", launch: prepared.launch }).message;
+    launch.begin(root);
+    await until("Pi working", async () => (await launch.runOf(root.id))?.state === "working");
+    const record = () => store.message(root.id)!.launch!;
+    const session = record().session_ref!;
+    const path = `/api/inbox/launch/${prepared.launch.id}`;
+    const status = async (query = "") => (await launch.route(new Request(`http://127.0.0.1${path}/session${query}`), `${path}/session`, "local"))!.json();
+    const model = "openrouter/meta/llama-4";
+    const change = (id: string, pick = model) => launch.route(new Request(`http://127.0.0.1${path}/model`, {
+      method: "POST", headers: { Origin: "http://127.0.0.1", Host: "127.0.0.1" }, body: JSON.stringify({ serverSession: "srv", session: id, model: pick }),
+    }), `${path}/model`, "local");
+    const initial = { session, model: "openai-codex/gpt-5.5", can_switch: true, can_restart: false };
+    expect(await status()).toEqual(initial);
+    expect(await status("?models=1")).toMatchObject({ choices: { models: expect.arrayContaining([model]) } });
+    const before = record().model;
+    await expect(change("a-different-session")).rejects.toMatchObject({ code: "session_changed" });
+    await expect(change(session, "unlisted/model")).rejects.toMatchObject({ code: "model_unavailable" });
+    await expect(change(session)).rejects.toMatchObject({ code: "model_unavailable", message: expect.stringContaining("Provider signed out") });
+    expect(record().model).toBe(before);
+    expect(await status()).toEqual(initial);
+
+    fake.configure({ setModelError: null });
+    expect(await (await change(session))!.json()).toMatchObject({ session, model, can_restart: false });
+    expect(record().model).toBe(model);
+    const entries = readFileSync(fake.sessionFiles()[0]!, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(entries.filter((entry) => entry.type === "model_change")).toMatchObject([{ provider: "openrouter", modelId: "meta/llama-4" }]);
+    expect((await launch.runOf(root.id))?.state).toBe("working");
+    expect(fake.starts()).toHaveLength(1);
+    expect(fake.alive(fake.starts()[0]!.pid)).toBe(true);
+  }, 30_000);
 
   /** Send to a new Pi session whose extension does not connect: started, with its session id. */
   async function sendUnconnected(t: ReturnType<typeof setup>) {
@@ -178,11 +215,21 @@ describe("Pi through the launch engine, against the fake pi", () => {
     await replyContinues(t, after, root, session);
   }, 30_000);
 
-  test("a Pi that runs but never connected: the line offers Try again, and a reply starts nothing beside it", async () => {
+  test("a Pi that runs but never connected: neither a stale Try again nor Restart nor a reply replaces its process", async () => {
     const t = setup();
-    const { root } = await sendUnconnected(t);
+    const { root, session } = await sendUnconnected(t);
     t.clock.ahead = 120_000;
     expect(await t.launch.runOf(root.id)).toMatchObject({ state: "failed", cause: "Started, but not connected to the Inbox. Is Plannotator's extension on in that folder?" });
+    const pid = t.fake.starts()[0]!.pid;
+    const path = `/api/inbox/launch/${root.launch!.id}`;
+    const status = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
+    expect(await status!.json()).toMatchObject({ session, can_restart: false });
+    for (const action of ["retry", "restart"]) {
+      const url = `${path}/${action}`;
+      const req = new Request(`http://127.0.0.1${url}`, { method: "POST", headers: { Origin: "http://127.0.0.1", Host: "127.0.0.1" }, body: JSON.stringify({ serverSession: "srv", session }) });
+      await expect(t.launch.route(req, url, "local")).rejects.toMatchObject({ code: "not_restarted" });
+    }
+    expect(t.fake.alive(pid)).toBe(true);
     t.store.sendReply(root.id, { words: "Hello?", idempotency_key: "reply-1" });
     await Bun.sleep(500);
     t.launch.sweep(true);

@@ -8826,6 +8826,9 @@
         "agent": {
           "$ref": "#/$defs/InboxLaunchAgent"
         },
+        "session_model": {
+          "type": "string"
+        },
         "project": {
           "type": "string"
         },

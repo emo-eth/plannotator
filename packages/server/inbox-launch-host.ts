@@ -422,6 +422,14 @@ export interface LaunchHost {
    * running anything there); absent, none.
    */
   choices?(options?: { defaultIn?: string | null }): Promise<Omit<InboxLaunchChoices, "last"> | null>;
+  /** Provider/model as reported by the session, including when no model was picked at launch. */
+  sessionModel?(launch: InboxLaunchRecord): string | null;
+  /** The next turn can have a different model than the request still in flight. */
+  nextModel?(launch: InboxLaunchRecord): string | null;
+  /** Change this writer's model without restarting it. Reject if the host did not take the change. */
+  setModel?(launch: InboxLaunchRecord, model: string): Promise<void>;
+  /** A writer outside this Inbox or a handoff can outlive the bridge connection. */
+  canRestart?(launch: InboxLaunchRecord): boolean;
   /**
    * Runs its own usage read (OpenCode: `opencode api`, inbox-opencode-usage.ts; Antigravity: `agy usage`,
    * inbox-antigravity-usage.ts) with the binary, env and turn its model

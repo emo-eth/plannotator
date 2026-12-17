@@ -20,7 +20,7 @@ describe("the model button names OpenCode's default", () => {
 
   test('a picked model shows itself, never the default', () => {
     expect(launchChoiceButtonParts({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBeNull();
-    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('qwen2.5-coder:32b');
+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('ollama/qwen2.5-coder:32b');
   });
 
   test("an unknown default reads exactly as before: \"Default model\"; a host with no models still reads its effort's word", () => {

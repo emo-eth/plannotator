@@ -30,7 +30,7 @@ export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaun
   const models = launchChoiceHasModels(choices);
   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
   if (!choice.model && models) return choice.effort || choice.primary_agent ? ['Default model', choice.effort, choice.primary_agent].filter(Boolean).join(' · ') : fallback;
-  return launchChoiceLine(choice, shortLaunchModel) ?? fallback;
+  return launchChoiceLine(choice) ?? fallback;
 }
 
 /** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */

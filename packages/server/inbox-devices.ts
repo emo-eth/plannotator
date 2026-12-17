@@ -503,6 +503,8 @@ const ALLOWLIST: readonly DoorRoute[] = [
   // A launched agent's Stop, Try again, Trust folder and Delete from a linked machine's window (remote launch). Open in
   // Terminal and the launch settings never cross: they are this computer's.
   { method: "POST", route: /^launch\/([^/]+)\/(stop|retry|trust|delete)$/, window: (m) => `/api/inbox/launch/${m[1]}/${m[2]}`, machineOnly: true },
+  { method: "GET", route: /^launch\/([^/]+)\/session$/, window: (m) => `/api/inbox/launch/${m[1]}/session`, machineOnly: true },
+  { method: "POST", route: /^launch\/([^/]+)\/(model|restart)$/, window: (m) => `/api/inbox/launch/${m[1]}/${m[2]}`, machineOnly: true },
   // A launched agent's steps in its turn (mark `run-steps`; inbox-machine-run-steps.ts): a linked machine's window
   // reads them for that machine's open thread, and that machine names which launches its windows show, so this
   // Inbox's stream to it carries their steps alone (a read: in memory, the whole set each time, never logged).

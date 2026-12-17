@@ -1011,7 +1011,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
     await d.locator('[data-compose-choice-menu="model"] [data-compose-choice-value="opencode/flint-40b-free"]').click();
     await d.locator('[data-compose-choice-menu="effort"] [data-compose-choice-value="high"]').click();
     await page.keyboard.press('Escape');
-    await expect(d.locator('[data-compose-choice]')).toHaveText('flint-40b-free · high');
+    await expect(d.locator('[data-compose-choice]')).toContainText('opencode/flint-40b-free · high');
     await d.getByRole('textbox', { name: 'Message' }).fill('Bump the parser.');
     const answer = await nextPostAnswer<{ thread_id: string }>(page, '/api/inbox/messages');
     await d.locator('[data-compose-send]').click();
@@ -1019,7 +1019,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
     const created = await waitFor('the session', () => opencode.http('POST', /^\/api\/session$/)[0]);
     expect(created.body.model).toEqual({ providerID: 'opencode', id: 'flint-40b-free', variant: 'high' });
     await openThread(page, thread_id);
-    await expect(pane(page).locator('[data-launched] [data-launch-choice]')).toHaveText('flint-40b-free · high');
+    await expect(pane(page).locator('[data-launched] [data-launch-choice]')).toContainText('opencode/flint-40b-free · high');
     await expect(pane(page)).toContainText('Done:', { timeout: 20_000 });
   } finally {
     rmSync(join(world.home, '.config', 'opencode'), { recursive: true, force: true });

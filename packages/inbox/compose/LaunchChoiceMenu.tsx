@@ -177,31 +177,35 @@ function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
   );
 }
 
-function ModelFilterColumn({ models, picked, choices, onPick }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void }) {
+export function ModelFilterColumn({ models, picked, choices, onPick, sessionOnly = false }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void; sessionOnly?: boolean }) {
   const uid = useId();
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
   const shown = query.trim() ? filterLaunchModels(models, query) : models;
-  const rows: (string | null)[] = [null, ...shown];
+  const rows: (string | null)[] = sessionOnly ? shown : [null, ...shown];
   const [hl, setHl] = useState(() => Math.max(0, rows.indexOf(picked)));
   const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sessionOnly && !window.matchMedia?.('(pointer: coarse)').matches) list.current?.querySelector('input')?.focus();
+  }, [sessionOnly]);
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-row="${hl}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [hl, query]);
   const onFilter = (next: string) => {
     setQuery(next);
-    const found = next.trim() ? filterLaunchModels(models, next) : models;
-    setHl(next.trim() ? (found.length > 0 ? 1 : 0) : Math.max(0, [null, ...found].indexOf(picked)));
+    if (sessionOnly) setHl(next.trim() ? 0 : Math.max(0, models.indexOf(picked ?? '')));
+    else setHl(next.trim() ? (filterLaunchModels(models, next).length ? 1 : 0) : Math.max(0, [null, ...models].indexOf(picked)));
   };
   const pick = (value: string | null) => {
     setQuery('');
-    setHl(Math.max(0, [null, ...models].indexOf(value)));
+    if (!sessionOnly) setHl(Math.max(0, [null, ...models].indexOf(value)));
     onPick(value);
   };
   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (holdsImeEscape(event) || isImeCompositionKey(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      if (!rows.length) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setHl((at) => (at + step + rows.length) % rows.length);
     } else if (event.key === 'Enter') {
@@ -225,7 +229,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
           aria-expanded="true"
           aria-autocomplete="list"
           aria-controls={`${uid}-rows`}
-          aria-activedescendant={`${uid}-${hl}`}
+          aria-activedescendant={rows.length ? `${uid}-${hl}` : undefined}
           aria-label="Find a model"
           placeholder="Find a model"
           autoComplete="off"

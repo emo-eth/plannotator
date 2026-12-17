@@ -211,6 +211,36 @@ describe("OpenCode through the launch engine, against the fake opencode2", () =>
     await until("the root marked delivered", () => t.store.message(root.id)!.delivery);
   });
 
+  for (const shares of [false, true]) test(`OpenCode switches only the chosen session, including before its first resumed reply (shared: ${shares})`, async () => {
+    const t = setup({ shares, state: { loadMs: 0, turnMs: 60_000, defaultModel: { providerID: "opencode", id: "flint-40b-free" } } });
+    const root = await t.send("First job.");
+    await until("working", async () => (await t.launch.runOf(root.id))?.state === "working");
+    const { id, session_ref: session } = t.store.message(root.id)!.launch!;
+    const path = `/api/inbox/launch/${id}`;
+    const current = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
+    expect(await current!.json()).toMatchObject({ model: "opencode/flint-40b-free" });
+    const switchTo = (model: string) => t.launch.route(new Request(`http://127.0.0.1${path}/model`, {
+      method: "POST", headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify({ server_session: "srv", session, model }),
+    }), `${path}/model`, "local");
+    expect(await (await switchTo("opencode/big-pickle"))!.json()).toMatchObject({ session, model: "opencode/big-pickle" });
+    expect(t.fake.http("POST", /\/model$/)[0]).toMatchObject({ pid: t.fake.starts()[0]!.pid, path: `/api/session/${session}/model`, body: { model: { providerID: "opencode", id: "big-pickle" } } });
+    expect(t.fake.http("POST", /\/interrupt$/)).toHaveLength(0);
+    t.fake.set({ loadMs: 0, modelRefusal: "Model unavailable" });
+    await expect(switchTo("opencode/flint-40b-free")).rejects.toThrow("Model unavailable");
+    expect(t.store.message(root.id)!.launch!.model).toBe("opencode/big-pickle");
+
+    await t.stopRoute(id);
+    t.fake.set({ loadMs: 0 });
+    expect((await switchTo("opencode/flint-40b-free"))!.status).toBe(200);
+    expect(t.fake.turns()).toHaveLength(1);
+    expect(t.fake.starts().slice(1).every((start) => !start.env.PLANNOTATOR_INBOX_LAUNCHED_SESSION)).toBe(true);
+    t.store.sendReply(root.id, { words: "Go on.", idempotency_key: "resume" });
+    const next = await until("the resumed reply", () => t.fake.turns().find((turn) => turn.text.includes("Go on.")));
+    expect(next).toMatchObject({ session, model: { providerID: "opencode", id: "flint-40b-free" } });
+    expect(t.fake.http("POST", /^\/api\/session$/)).toHaveLength(1);
+    if (shares) expect(t.fake.starts()).toHaveLength(1);
+  }, 30_000);
+
   test("OpenCode's own agents are offered beside the model; the one picked is the new session's agent, and one it does not list is refused", async () => {
     const t = setup({
       state: {

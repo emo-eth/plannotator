@@ -34,6 +34,7 @@ export interface FakeOpenCodeLaunchState {
    * `{PASSWORD}` in it become the server's HOME and its own password, as an error that quotes them would.
    */
   sessionRefusal?: { status: number; body: unknown };
+  modelRefusal?: string;
   /** `GET /api/info` never answers (a hung server): every server's, or the one with this pid. */
   infoHangs?: boolean | number;
   /** How long listing a session's pending permissions takes. */
@@ -43,7 +44,7 @@ export interface FakeOpenCodeLaunchState {
 export type FakeOpenCodeLaunchCall =
   | { event: "start"; pid: number; argv: string[]; cwd: string; env: Record<string, string> }
   | { event: "http"; pid: number; method: string; path: string; body: any; query?: Record<string, string> }
-  | { event: "turn"; pid: number; session: string; text: string }
+  | { event: "turn"; pid: number; session: string; text: string; model?: { providerID: string; id: string; variant?: string } }
   | { event: "stop"; pid: number; why: string }
   | { event: "cli"; pid: number; argv: string[]; password?: string | null }
   | { event: "listed" | "unlisted"; pid: number; session: string };
@@ -155,7 +156,7 @@ async function watch(session) {
 async function turn(session, text, command) {
   const s = sessions.get(session) || { busy: false };
   sessions.set(session, s);
-  log({ event: "turn", session, text });
+  log({ event: "turn", session, text, model: savedInfo(session).model });
   s.busy = true;
   emit("session.execution.started", { sessionID: session });
   // "APPROVE": a shell command's ask; "APPROVE:<tool>": the ask before a call of that tool (its action is the tool's id).
@@ -251,14 +252,23 @@ const server = http.createServer(async (req, res) => {
     }
     const id = "ses_" + Math.random().toString(36).slice(2, 14);
     sessions.set(id, { busy: false, model: body && body.model, dir: body && body.location && body.location.directory });
-    saveInfo(id, { permissions: body && body.permissions, metadata: body && body.metadata });
+    const model = body?.model ?? now.defaultModel;
+    saveInfo(id, { model, permissions: body && body.permissions, metadata: body && body.metadata });
     emit("session.created", { sessionID: id, location: body && body.location });
     if (launched) void watch(id);
-    return send(200, { data: { id, model: body && body.model, title: body && body.title, location: body && body.location } });
+    return send(200, { data: { id, model, title: body && body.title, location: body && body.location } });
   }
   let m;
   if ((m = /^\/api\/session\/([^/]+)$/.exec(url.pathname)) && req.method === "GET") return send(200, { data: { id: m[1], ...savedInfo(m[1]) } });
-  if (m && req.method === "PATCH") { saveInfo(m[1], { ...savedInfo(m[1]), ...body }); return send(204); }
+  if (m && req.method === "PATCH") {
+    saveInfo(m[1], { ...savedInfo(m[1]), ...body });
+    return send(204);
+  }
+  if ((m = /^\/api\/session\/([^/]+)\/model$/.exec(url.pathname)) && req.method === "POST") {
+    if (now.modelRefusal) return send(400, { message: now.modelRefusal });
+    saveInfo(m[1], { ...savedInfo(m[1]), model: body.model });
+    return send(204);
+  }
   if ((m = /^\/api\/session\/([^/]+)\/prompt$/.exec(url.pathname))) { void turn(m[1], String((body && body.text) || "")); return send(200, { data: {} }); }
   if ((m = /^\/api\/session\/([^/]+)\/interrupt$/.exec(url.pathname))) { const s = sessions.get(m[1]); if (s) { s.busy = false; emit("session.execution.interrupted", { sessionID: m[1] }); } return send(204); }
   if ((m = /^\/api\/session\/([^/]+)\/permission\/([^/]+)\/reply$/.exec(url.pathname))) {

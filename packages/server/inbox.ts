@@ -1231,6 +1231,9 @@ const ERROR_STATUS: Record<string, number> = {
   // … or that runtime couldn't list its places in time: nothing was sent, and the pick stays for the next Send.
   place_unread: 409,
   launch_not_found: 404,
+  session_changed: 409,
+  model_unavailable: 409,
+  not_restarted: 409,
   // Stop of a session that runs in Rex: Rex owns it.
   launch_in_rex: 409,
   // Stop, Open or Try again of an agent that runs in T3 Code: T3 Code owns it.
@@ -7456,6 +7459,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     // The person's Restart: a start that never ran is Try again (the run line's own); else the watch's note starts it again.
     restart: async (c) => {
       const run = launch.threadRun(c.thread_id)?.run ?? null;
+      if (!run?.turn_error && launch.restartHeld(c.thread_id)) throw new InboxError("not_restarted", "The session is still running or its writer could not be checked.");
       if (run?.state === "failed" && !run.again && !run.turn_error) {
         await launch.retryLatest(c.thread_id);
         // Started: the warning goes at once (the route's answer reads it), not at the watch's next look.

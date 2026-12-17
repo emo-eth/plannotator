@@ -545,12 +545,21 @@ describe("Pi's launch host, against the fake pi", () => {
     expect((await host.sessions())(a.session)).toMatchObject({ state: "stopped" });
   });
 
-  test("Try again on a Pi that runs but never connected: that process ends, a new one starts", async () => {
+  test("a Pi that would overwrite the global default cannot change just this session", async () => {
+    const { host, fake, started } = setup({ noConnect: true, version: "0.84.2" });
+    const { launch, pid } = await started();
+    await expect(host.setModel(launch, "openrouter/meta/llama-4")).rejects.toThrow(/default model/);
+    expect(host.sessionModel(launch)).toBe("openai-codex/gpt-5.5");
+    expect(fake.alive(pid)).toBe(true);
+  });
+
+  test("a missing bridge poll cannot make resume abort the running writer", async () => {
     const { fake, host, started } = setup({ noConnect: true });
     const { launch, pid } = await started();
-    expect((await host.resume(launch)).failure).toBeNull();
-    expect(fake.starts()).toHaveLength(2);
-    expect(fake.exits()).toMatchObject([{ pid, why: "stdin", aborted: true }]);
+    await host.resume(launch);
+    expect(fake.alive(pid)).toBe(true);
+    expect(fake.starts()).toHaveLength(1);
+    expect(fake.exits()).toEqual([]);
   });
 
   test("the stopped line's cause is this launch's: ended on its own, open in Terminal, back from it, or the Inbox restarted", async () => {
@@ -584,6 +593,8 @@ describe("Pi's launch host, against the fake pi", () => {
     const { fake, host, makeHost, started } = setup();
     const { launch, session } = await started();
     const restarted = makeHost().host;
+    expect(restarted.canRestart(launch)).toBe(false);
+    await expect(restarted.setModel(launch, "openrouter/meta/llama-4")).rejects.toThrow(/another process/);
     const refused = await restarted.resume(launch);
     expect(refused.failure).toMatchObject({ code: "failed", text: expect.stringContaining(`(pid ${fake.starts()[0]!.pid})`) });
     expect(fake.starts()).toHaveLength(1);

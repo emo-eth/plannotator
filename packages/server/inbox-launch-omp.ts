@@ -205,6 +205,8 @@ export const OMP_FLAVOR: PiLaunchFlavor = {
   name: OMP_NAME,
   bin: "omp",
   minVersion: OMP_LAUNCH_MIN_VERSION,
+  // The same session-only model_change role as Oh My Pi's own /model picker.
+  modelRole: "temporary",
   shellNames: ["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR", "OMP_PROFILE", "PI_PROFILE", "XDG_DATA_HOME", "TMPDIR"],
   ids: "agent",
   // The launch's model and thinking (`choice`) on a resume too, as Pi's: a reply continues on what the thread started with.
