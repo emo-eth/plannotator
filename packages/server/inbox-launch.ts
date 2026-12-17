@@ -87,7 +87,7 @@ import { checkGitRemote, cloneTarget, defaultCloneFolder, originKeyOf, readLastC
 import { COORDINATOR_CAPS } from "@plannotator/shared/inbox/coordinator-fields";
 import { parseInboxGitUrl } from "@plannotator/core/inbox-git-url";
 import { inboxLaunchNotReadyWords } from "@plannotator/core/inbox-launch-ready";
-import { LaunchChoiceError, launchChoicesReadable, parseLaunchChoice, type InboxLaunchChoice } from "@plannotator/core/inbox-launch-choice";
+import { inboxLaunchTokenOk, launchEffortsFor, LaunchChoiceError, launchChoicesReadable, parseLaunchChoice, type InboxLaunchChoice } from "@plannotator/core/inbox-launch-choice";
 import { readLastLaunchChoice, withinLaunchWait, writeLastLaunchChoice } from "./inbox-launch-choice";
 import { claudeSettingsFilePath, readClaudeSettingsFile } from "./inbox-launch-claude-settings-file";
 import { accessSync, appendFileSync, constants as fsConstants, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -110,6 +110,7 @@ import { createAgentEnvironmentFor, type AgentEnvironment, type AgentRunResult }
 import { createClaudeLaunchHost } from "./inbox-launch-claude";
 import { claudeWithBoat, createClaudeBoatLaunchHost } from "./inbox-launch-claude-boat";
 import { createPiLaunchHost } from "./inbox-launch-pi";
+import { savedPiActivity } from "./inbox-pi-activity";
 import { createOhMyPiLaunchHost } from "./inbox-launch-omp";
 import { BoatNotLinked, type LaunchBoat } from "./inbox-launch-boat";
 import { createConductorLaunchHost, type ConductorHostOptions } from "./inbox-launch-conductor";
@@ -293,7 +294,7 @@ interface Memo {
    * pending reply's id). `connected` once it polled again; `failed` when it
    * exited non-zero. Never retried by itself: Try again or a new reply.
    */
-  respawn: { for: string; connected: boolean; failed: string | null; untrusted?: boolean } | null;
+  respawn: { for: string; connected: boolean; failed: string | null; untrusted?: boolean; manual?: boolean } | null;
   /**
    * The session polled busy since the latest start or respawn. Until then a
    * turn it took (delivered) has not visibly begun: the line stays Starting
@@ -378,7 +379,7 @@ export function createInboxLaunch(options: {
   limitRead?: (host: "codex" | "claude-code") => Promise<LimitReading | null>;
   store: InboxStore;
   /** The mod's bridge poll: Claude Code's sessions say through it whether they are live and busy. */
-  live: { runStateOf(session: string): LaunchLive | null; lastHeardOf?(session: string): number | null };
+  live: { runStateOf(session: string): LaunchLive | null; lastHeardOf?(session: string): number | null; modelOf?(session: string): string | null };
   /** Whether a turn runs in a T3 Code thread, as T3's own state says (inbox-t3-turns.ts): a launch in T3 Code's. */
   t3BusyOf?: (thread: string) => boolean | null;
   runSteps?: RunSteps;
@@ -1332,7 +1333,7 @@ export function createInboxLaunch(options: {
       // On boat the agent's CLI is the machine's: whether it is installed here says nothing of it.
       cliAvailable: launch.boat || last === null ? null : !(last.ok === false && last.missing),
       live,
-      turnWaiting: turnWaitingOf(root, memo),
+      turnWaiting: memo.respawn?.manual && !memo.respawn.connected ? true : turnWaitingOf(root, memo),
       seenLive: heard ?? !!root.delivery,
       host: hostState,
       waitingSince: memo.waitingSince,
@@ -1550,6 +1551,7 @@ export function createInboxLaunch(options: {
   const trusting = new Map<string, Promise<Record<string, unknown>>>();
   /** A Stop under way, by launch id: no reply starts the session again until it is done. */
   const stopping = new Set<string>();
+  const switchingModel = new Set<string>();
   const limits = createLimitWaits({
     store, now, changed: options.onChange,
     latest: options.limitLatest,
@@ -2056,7 +2058,7 @@ ${result.text}`);
   };
 
   /** The host's `resume` once; a failure is kept (and the CLI looked at again, for screen 15). */
-  const respawn = (root: InboxMessage, host: LaunchHost, forReply: string) => {
+  const respawn = (root: InboxMessage, host: LaunchHost, forReply: string, manual = false) => {
     const launch = root.launch!;
     // T3 Code runs it: never "started again" here, and its polls never counted as quiet (that would read it stopped
     // while it runs).
@@ -2071,8 +2073,8 @@ ${result.text}`);
     memo.stoppedByCoordinator = false;
     forgetStop(root.id);
     memo.quietPolls = host.live(root.to!.session)?.polls ?? memo.quietPolls;
-    memo.respawn = { for: forReply, connected: false, failed: null };
-    memo.busySeen = false;
+    memo.respawn = { for: forReply, connected: false, failed: null, manual };
+    memo.busySeen = manual && !!root.delivery;
     memo.heldReply = null;
     memo.openReply = null;
     memo.paneClosed = false;
@@ -2275,7 +2277,7 @@ ${result.text}`);
       }
       return;
     }
-    if (!host || launch.deleted_at || launch.error || !launch.session_ref || !root.to || respawning.has(launch.id) || starting.has(launch.id)) return;
+    if (!host || launch.deleted_at || launch.error || !launch.session_ref || !root.to || respawning.has(launch.id) || starting.has(launch.id) || switchingModel.has(launch.id)) return;
     // T3 Code runs it: a reply goes in through the T3 wake, and nothing here starts it again.
     if (isAppOwned(launch)) return;
     // Only a session that connected once: one that never did is "not connected", and respawning it would not help.
@@ -2482,6 +2484,83 @@ ${result.text}`);
   };
 
   // ── Routes ──
+
+  interface CurrentSession {
+    root: InboxMessage;
+    host: LaunchHost;
+    launch: InboxLaunchRecord;
+    session: string;
+  }
+  const currentSession = (id: string, expected?: string): CurrentSession => {
+    const { root, host } = launchById(id);
+    const launch = root.launch!;
+    const session = inboxLaunchedSession(root);
+    if (!launch.session_ref || launch.deleted_at || !session || session.startsWith("launch:") || threadLaunch(root.thread_id)?.id !== root.id || (expected !== undefined && session !== expected)) {
+      throw new InboxError("session_changed", "This thread no longer has that session. Reopen the thread.");
+    }
+    return { root, host, launch, session };
+  };
+  const sessionState = ({ root, host, launch, session }: CurrentSession) => {
+    const ref = launch.session_ref!;
+    const owned = !isAppOwned(launch) && !inboxLaunchInRex(launch) && !launch.adopted_session;
+    const id = launch.id;
+    const stable = owned && !launch.error && root.to?.session === session &&
+      !starting.has(id) && !respawning.has(id) && !stopping.has(id) && !deleting.has(id) && !trusting.has(id);
+    const run = runOfRoot(root);
+    const ended = run?.state === "stopped" || (run?.state === "failed" && !run.turn_error);
+    const supervised = host.agent === "claude-code" && !launch.boat;
+    const known = sessionIn(host, ref);
+    const canRestart = stable && ended && !run.held && !run.untrusted && !switchingModel.has(id) &&
+      (host.canRestart ? host.canRestart(launch) : supervised || !host.processEnded
+        ? !known || known === "absent" || known.state === "stopped" || known.state === "done"
+        : host.processEnded(ref));
+    const reported = host.sessionModel?.(launch) ?? options.live.modelOf?.(session);
+    const onResume = respawning.has(id) || (ended && host.processEnded?.(ref) === true);
+    const model = launch.inner ? `${launch.inner.provider}/${launch.inner.model}` : (onResume && launch.model ? launch.model : reported ?? launch.model ?? null);
+    const next = host.nextModel?.(launch);
+    const switchable = !!host.setModel || (launch.agent === "mistral-vibe" && ended && host.processEnded?.(ref) === true);
+    return { session, model, ...(next ? { next_model: next } : {}), can_switch: stable && !!host.choices && switchable && !launch.boat, can_restart: canRestart };
+  };
+  const sessionChoices = async ({ host }: CurrentSession) => {
+    if (!host.choices || !(await available(host)).ok) return null;
+    return host.choices();
+  };
+  const switchModel = async (current: CurrentSession, model: unknown) => {
+    const { host, session, launch: { id } } = current;
+    if (!inboxLaunchTokenOk(model)) throw new InboxError("validation_error", "Pick a model from the list.", { field: "model" });
+    if (!sessionState(current).can_switch || switchingModel.has(id)) throw new InboxError("model_unavailable", "The session cannot switch models right now.");
+    switchingModel.add(id);
+    try {
+      const choices = launchChoicesReadable(await sessionChoices(current));
+      if (!choices?.models.includes(model)) throw new InboxError("model_unavailable", `${host.name} does not list that model.`);
+      const target = currentSession(id, session);
+      if (!sessionState(target).can_switch) throw new InboxError("session_changed", "The session changed while loading models. Try again.");
+      const { launch, root } = target;
+      const effort = launch.effort && launchEffortsFor(choices, model).includes(launch.effort) ? launch.effort : undefined;
+      try {
+        if (host.setModel) await host.setModel(launch, model);
+      } catch (error) {
+        throw new InboxError("model_unavailable", error instanceof Error ? error.message : `${host.name} did not accept the model.`);
+      }
+      currentSession(id, session);
+      store.settleLaunch(root.id, { model, ...(effort ? { effort } : {}) });
+      options.onChange();
+    } finally {
+      switchingModel.delete(id);
+    }
+  };
+  const restartSession = async ({ host, launch, session }: CurrentSession) => {
+    if (!host.processEnded || (host.agent === "claude-code" && !launch.boat)) {
+      await refreshHost(host);
+      if (!sessionIn(host, launch.session_ref)) throw new InboxError("not_restarted", `Could not check whether ${host.name} is still running.`);
+    }
+    const current = currentSession(launch.id, session);
+    if (!sessionState(current).can_restart) {
+      throw new InboxError("not_restarted", "This session is still running or already starting.");
+    }
+    if (!isFolder(launch.folder)) throw new InboxError("folder_missing", `${options.displayFolder(launch.folder)} isn't there any more.`);
+    respawn(current.root, host, personPending(session).at(-1)?.id ?? current.root.id, true);
+  };
 
   /**
    * Settings → Agents: the "Start agents from New message" switch (`enabled`), and while it is on the full-permissions
@@ -2695,7 +2774,38 @@ ${result.text}`);
     const stepsOf = /^\/api\/inbox\/launch\/(lch_[0-9A-HJKMNP-TV-Z]{26})\/steps$/.exec(path);
     if (stepsOf && req.method === "GET") {
       if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
-      return json({ steps: runSteps.read(stepsOf[1]!) });
+      const id = stepsOf[1]!;
+      const steps = runSteps.read(id);
+      if (steps?.steps.length) return json({ steps });
+      const record = roots().find((root) => root.launch!.id === id)?.launch;
+      const saved = record && await savedPiActivity(launchDir(id), record);
+      const latest = runSteps.read(id);
+      return json({ steps: latest?.steps.length ? latest : saved?.steps ?? latest });
+    }
+    const control = /^\/api\/inbox\/launch\/(lch_[0-9A-HJKMNP-TV-Z]{26})\/(session|model|restart)$/.exec(path);
+    if (control) {
+      if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
+      const id = control[1]!;
+      if (control[2] === "session") {
+        if (req.method !== "GET") return json({ error: "Use GET." }, 405);
+        const current = currentSession(id);
+        const status = sessionState(current);
+        if (new URL(req.url).searchParams.get("models") !== "1") {
+          if (!status.model) status.model = (await savedPiActivity(launchDir(id), current.launch))?.model ?? null;
+          return json(status);
+        }
+        const choices = status.can_switch ? await sessionChoices(current) : null;
+        return json({ ...sessionState(currentSession(id, current.session)), choices });
+      }
+      if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+      if (door && !door.window) return json(INBOX_MACHINE_WINDOW_ONLY_BODY, 403);
+      const body = await options.readBody(req);
+      if (checkServerSession(body, options.serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
+      if (typeof body.session !== "string") throw new InboxError("validation_error", "A session ID is required.", { field: "session" });
+      const current = currentSession(id, body.session);
+      if (control[2] === "model") await switchModel(current, body.model);
+      else await restartSession(current);
+      return json(sessionState(currentSession(id, body.session)));
     }
     const match = /^\/api\/inbox\/launch\/(settings|lch_[0-9A-HJKMNP-TV-Z]{26})(?:\/(stop|open|delete|retry|trust))?$/.exec(path);
     if (!match) return null;
@@ -3006,6 +3116,7 @@ ${result.text}`);
   const retryLaunch = async (root: InboxMessage, host: LaunchHost): Promise<InboxRun | null> => {
     const launch = root.launch!;
     if (starting.has(launch.id) || respawning.has(launch.id) || trusting.has(launch.id)) throw new InboxError("validation_error", "It is starting already.");
+    if (switchingModel.has(launch.id)) throw new InboxError("model_unavailable", "The session is changing models.");
     // A clone that failed or was cancelled (or cut off by a restart): clone again, then start.
     if (launch.clone && (launch.clone.state === "failed" || launch.clone.state === "cancelled" || (launch.clone.state === "cloning" && !clones.has(launch.id)))) {
       cloneAgain(root, host);
@@ -3039,9 +3150,12 @@ ${result.text}`);
       if (memo.turnError.item !== null) sendAgain(root, memo);
       return;
     }
-    // A reply's respawn that did not take: respawn once more (the session exists; a new start would make a second).
+    if (launch.session_ref && !inboxLaunchInRex(launch) && host.canRestart && !host.canRestart(launch)) {
+      throw new InboxError("not_restarted", "The session is still running. Stop it before restarting.");
+    }
+    // A failed respawn already has a session. A fresh start would make a second one.
     if (!launch.error && launch.session_ref && root.to && respawnFailedOf(memo)) {
-      respawn(root, host, memo.respawn!.for);
+      respawn(root, host, memo.respawn!.for, memo.respawn!.manual);
       return;
     }
     if (!launch.error) {
@@ -3730,7 +3844,12 @@ ${result.text}`);
         await Promise.race([Promise.all(reads), new Promise<void>((done) => (timer = setTimeout(done, RUN_FIRST_READ_WAIT_MS)))]);
         clearTimeout(timer);
       }
-      const runLine = runOfRoot(store.message(root.id)!);
+      const current = store.message(root.id)!;
+      const runLine = runOfRoot(current);
+      if (runLine?.state === "working" && current.launch) {
+        const model = host.sessionModel?.(current.launch);
+        if (model) runLine.session_model = model;
+      }
       // Trust that would cover home, or `/`: the how-to says to start in a project with its own repository.
       // The home folder is never trusted: the how-to says to start in a folder inside it. Home in a repository rooted
       // there carries both: this window reads the first, and a window from before it, which knows only the second, keeps
@@ -4009,6 +4128,12 @@ ${result.text}`);
     /** The thread's launch as its run line follows it (`threadLaunch`), deleted or not; null when its agent was not launched here. */
     launchOfThread(threadId: string): InboxLaunchRecord | null {
       return threadLaunch(threadId)?.launch ?? null;
+    },
+    restartHeld(threadId: string): boolean {
+      const launch = threadLaunch(threadId)?.launch;
+      if (!launch?.session_ref || launch.deleted_at || inboxLaunchInRex(launch)) return false;
+      const host = hostOf(launch);
+      return !!host?.canRestart && !host.canRestart(launch);
     },
     /** Try again for the launch the thread's run line follows (a coordinator's chat after a switch: its agent now), not its root's. */
     async retryLatest(threadId: string): Promise<InboxRun | null> {

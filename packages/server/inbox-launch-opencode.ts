@@ -402,6 +402,7 @@ interface OpenCodeServer {
   launchId: string;
   folder: string;
   session: string | null;
+  model?: string | null;
   proc: ServerProc;
   url: string;
   auth: string;
@@ -556,18 +557,21 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
     return (text ? JSON.parse(text) : null) as T;
   };
 
-  /** A start again opens the folders on record now. One that fails leaves the session as it was: OpenCode asks there. */
-  const refreshAlsoFolders = async (s: OpenCodeServer, launch: InboxLaunchRecord, session: string): Promise<void> => {
-    if (!launch.also_folders) return;
-    const route = `/api/session/${session}`;
-    try {
-      const info = await json<{ data?: { permissions?: unknown; metadata?: unknown } } | null>(s, "GET", route);
-      if (!info?.data) return;
-      const next = openCodeAlsoFolders(launch.also_folders, info.data);
-      if (next) await json(s, "PATCH", route, next);
-    } catch (error) {
-      ctx.startLog(launch.id, `the other projects' folders: ${error instanceof Error ? error.message : String(error)}`);
+  const switchSessionModel = async (s: OpenCodeServer, session: string, model: string, effort?: string) => {
+    const ref = openCodeSessionModel(model, effort);
+    if (!ref) throw new Error("OpenCode takes a model as provider/model.");
+    const response = await call(s, "POST", `/api/session/${session}/model`, { model: ref });
+    if (!response.ok) {
+      const reason = openCodeReason(await response.text(), { home: ctx.homeDir, hidden: s.hidden });
+      throw new Error(reason || `OpenCode refused the model (HTTP ${response.status}).`);
     }
+    s.model = model;
+  };
+
+  const readSession = async (s: OpenCodeServer, session: string) => {
+    const info = await json<{ data?: { model?: unknown; permissions?: unknown; metadata?: unknown } } | null>(s, "GET", `/api/session/${session}`).catch(() => null);
+    s.model ??= parseOpenCodeDefaultModel({ data: info?.data?.model });
+    return info?.data;
   };
 
   const note = (launchId: string, session: string, body: string, key: string) => {
@@ -592,6 +596,9 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
     else if (typeof data.id === "string" && (event.type === "session.tool.success" || event.type === "session.tool.failed")) s.openTools.delete(data.id);
     else if (TURN_EDGES.has(event.type)) s.openTools.clear();
     switch (event.type) {
+      case "session.updated":
+        if (data.info?.model) s.model = parseOpenCodeDefaultModel({ data: data.info.model });
+        return;
       case "session.execution.started":
         s.busySince ??= Date.now();
         s.failed = null;
@@ -968,10 +975,12 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
   };
   /** What a session on an adopted server waits on: OpenCode's asks raised while no Inbox listened. */
   const replayPending = async (h: OpenCodeServer) => {
+    const reading = readSession(h, h.session!);
     for (const [route, type] of [["permission", "permission.asked"], ["form", "form.created"]] as const) {
       const pending = await json<{ data?: Record<string, unknown>[] }>(h, "GET", `/api/session/${h.session}/${route}`).catch(() => null);
       for (const data of pending?.data ?? []) onEvent(h, { type, data });
     }
+    await reading;
   };
   /**
    * Whether a recorded pid is still its server: it answers with its own password (a wrong one: another server took the
@@ -1168,17 +1177,24 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
   type ResumeResult = LaunchHostResult & { failure: { code: "untrusted" | "failed"; text: string } | null };
   const nothing = (text: string): ResumeResult => ({ exitCode: 0, text, failure: null });
 
-  /** OpenCode's session for a launch, on a server made for it: `start` keeps that server, `rexCommand` ends it. */
-  // `unwatched`: Rex's tab runs it, not the shared server.
-  const makeSession = async (launch: InboxLaunchRecord, input: { name: string; login: LaunchEnv; unwatched?: boolean }): Promise<{ ok: true; session: string; server: OpenCodeServer } | ({ ok: false } & LaunchStartFailure)> => {
+  const unwatchedServer = async (launch: InboxLaunchRecord, login: LaunchEnv) => {
     const sharing = sharesNow();
-    const result = sharing ? await sharedServer(input.login) : await spawnServer(launch, null, input.login, () => false);
+    const result = sharing ? await sharedServer(login) : await spawnServer(launch, null, login, () => false);
     if (!result.ok) {
       ctx.startLog(launch.id, result.output);
       return { ok: false as const, code: result.missing ? ("missing" as const) : ("failed" as const), text: result.text };
     }
     const s = sharing ? hostOn(result.server, launch, null) : result.server;
     if (sharing) ctx.startLog(launch.id, `on the shared opencode serve at ${s.url}`);
+    return { ok: true as const, server: s };
+  };
+
+  /** OpenCode's session for a launch, on a server made for it: `start` keeps that server, `rexCommand` ends it. */
+  // `unwatched`: Rex's tab runs it, not the shared server.
+  const makeSession = async (launch: InboxLaunchRecord, input: { name: string; login: LaunchEnv; unwatched?: boolean }): Promise<{ ok: true; session: string; server: OpenCodeServer } | ({ ok: false } & LaunchStartFailure)> => {
+    const result = await unwatchedServer(launch, input.login);
+    if (!result.ok) return result;
+    const s = result.server;
     const failed = async (text: string) => {
       await end(s, "close");
       return { ok: false as const, code: "failed" as const, text: openCodeCause(text) };
@@ -1205,7 +1221,7 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
           return null;
         }
         try {
-          return (text ? JSON.parse(text) : null) as { data?: { id?: unknown } } | null;
+          return (text ? JSON.parse(text) : null) as { data?: { id?: unknown; model?: unknown } } | null;
         } catch {
           ctx.startLog(launch.id, `POST /api/session answered ${response.status}, not JSON: ${text.slice(0, 300)}`);
           return null;
@@ -1220,6 +1236,7 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
     const session = created?.data?.id;
     if (!openCodeSessionIdOk(session)) return failed(said ? `OpenCode did not make a session: ${said}` : "OpenCode did not make a session");
     s.session = session;
+    s.model = parseOpenCodeDefaultModel({ data: created?.data?.model ?? model });
     if (s.shared && !input.unwatched) register(s);
     ctx.startLog(launch.id, `session ${session}${model ? ` on ${model.providerID}/${model.id}${model.variant ? `#${model.variant}` : ""}` : ""}${agent ? `, agent ${agent}` : ""}`);
     return { ok: true as const, session, server: s };
@@ -1461,6 +1478,30 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
       return model ? { ...lists, default_model: model } : lists;
     },
 
+    sessionModel(launch: InboxLaunchRecord): string | null {
+      return launch.session_ref ? procs.get(launch.session_ref)?.model ?? null : null;
+    },
+
+    async setModel(launch: InboxLaunchRecord, model: string): Promise<void> {
+      await adopted;
+      const session = launch.session_ref;
+      if (!openCodeSessionIdOk(session)) throw new Error("The OpenCode session has not started.");
+      const effort = launch.effort && (await choiceLists(listKeyAsked))?.model_efforts?.[model]?.includes(launch.effort) ? launch.effort : undefined;
+      const s = running(session);
+      if (spawning.has(session) || s?.ending) throw new Error("The OpenCode session is restarting or stopping.");
+      if (s) return switchSessionModel(s, session, model, effort);
+      const last = procs.get(session);
+      if (ctx.bridge.runStateOf(session) && (!last || last.ending === "handoff")) throw new Error("This OpenCode session is running outside the Inbox.");
+      const result = await unwatchedServer(launch, await ctx.loginEnv());
+      if (!result.ok) throw new Error(result.text);
+      try {
+        await switchSessionModel(result.server, session, model, effort);
+        if (last) last.model = model;
+      } finally {
+        await end(result.server, "close");
+      }
+    },
+
     /** Settings → Agents' full permissions switch, once the person turned it on: every ask of the session is allowed once, with no card. */
     startOf: () => launchSettingStartOf(ctx),
     trusts: () => true,
@@ -1550,7 +1591,11 @@ export function createOpenCodeLaunchHost(ctx: LaunchHostContext, options: { read
         }
         if (!result.ok) return { exitCode: 1, text: result.output, failure: { code: "failed", text: result.text } };
         const s = running(session);
-        if (s) await refreshAlsoFolders(s, launch, session);
+        if (s) {
+          const info = await readSession(s, session);
+          const next = launch.also_folders && info && openCodeAlsoFolders(launch.also_folders, info);
+          if (next) await json(s, "PATCH", `/api/session/${session}`, next).catch((error) => ctx.startLog(launch.id, `the other projects' folders: ${error}`));
+        }
         return nothing(`opencode serve, session ${session}: ready`);
       } finally {
         spawning.delete(session);

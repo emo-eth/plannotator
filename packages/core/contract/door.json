@@ -2871,6 +2871,60 @@
       "relay": true
     },
     {
+      "name": "GET launch/:id/session",
+      "method": "GET",
+      "path": "launch/{launch}/session",
+      "params": [
+        "launch"
+      ],
+      "call": "getLaunchSession",
+      "window": "/api/inbox/launch/{launch}/session",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "read",
+      "write": null,
+      "key": null,
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
+      "name": "POST launch/:id/model",
+      "method": "POST",
+      "path": "launch/{launch}/model",
+      "params": [
+        "launch"
+      ],
+      "call": "postLaunchModel",
+      "window": "/api/inbox/launch/{launch}/model",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "now",
+      "write": "now",
+      "key": "body",
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
+      "name": "POST launch/:id/restart",
+      "method": "POST",
+      "path": "launch/{launch}/restart",
+      "params": [
+        "launch"
+      ],
+      "call": "postLaunchRestart",
+      "window": "/api/inbox/launch/{launch}/restart",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "now",
+      "write": "now",
+      "key": "body",
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
       "name": "GET launch/steps-watch",
       "method": "GET",
       "path": "launch/steps-watch",

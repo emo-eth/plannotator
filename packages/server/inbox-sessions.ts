@@ -1877,6 +1877,12 @@ export function createInboxLiveSessions(options: {
     /** The sessions' clock (ms): "today" for the Agents section is by it. */
     clock: now,
     isSessionLive,
+    modelOf(session: string) {
+      const entry = sessions.get(session);
+      if (!entry?.model) return null;
+      const provider = entry.runsOn?.provider;
+      return provider && !entry.model.startsWith(`${provider}/`) ? `${provider}/${entry.model}` : entry.model;
+    },
     runStateOf,
     tookItem,
     pollsNow,

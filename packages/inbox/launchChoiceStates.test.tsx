@@ -71,7 +71,7 @@ test.skipIf(!hasDom)('a known default is named on the button and on the Default 
   expect(row.querySelector('.ib-cp-lchprov')!.textContent).toBe('opencode');
   expect(t.notice()).toBeNull();
   act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="ollama/qwen2.5-coder:32b"]')!.click());
-  expect(t.button()!.dataset.composeChoice).toBe('qwen2.5-coder:32b');
+  expect(t.button()!.textContent).toContain('ollama/qwen2.5-coder:32b');
   expect(t.button()!.querySelector('.ib-cp-lchw')).toBeNull();
   expect(sent).toEqual({ model: 'ollama/qwen2.5-coder:32b' });
 });

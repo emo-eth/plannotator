@@ -531,6 +531,10 @@ type Rpc = Record<string, any>;
 interface CodexProcess {
   launchId: string;
   thread: string;
+  model?: string;
+  provider?: string;
+  /** A live switch takes effect on turn/start, never by steering the current turn. */
+  turnModel?: string;
   proc: LaunchChild;
   exited: boolean;
   /** Its boat machine fell asleep between turns: still this idle agent, and the next turn wakes it (`deliver`). */
@@ -996,6 +1000,8 @@ export function createCodexLaunchHost(
           ctx.startLog(launch.id, `thread/name/set: ${error instanceof Error ? error.message : String(error)}`);
         });
       }
+      if (typeof opened?.model === "string" && opened.model) p.model = opened.model;
+      if (typeof opened?.modelProvider === "string" && opened.modelProvider) p.provider = opened.modelProvider;
       p.ready = true;
       if (launch.boat && !p.turn) ctx.boat?.turn(launch.id, false);
       ctx.startLog(launch.id, `codex app-server in ${launch.folder}\nready: thread ${id}${thread ? " (resumed)" : ""}${launch.full_permissions && refusedFull === undefined ? ", full permissions" : ""}`);
@@ -1162,6 +1168,27 @@ export function createCodexLaunchHost(
 
     choices: () => choiceLists(choiceKey),
 
+    sessionModel(launch: InboxLaunchRecord): string | null {
+      const p = launch.session_ref ? procs.get(launch.session_ref) : null;
+      if (!p?.model) return null;
+      return p.provider ? `${p.provider}/${p.model}` : p.model;
+    },
+
+    nextModel(launch: InboxLaunchRecord): string | null {
+      const p = launch.session_ref ? running(launch.session_ref) : null;
+      if (!p?.turnModel || p.turnModel === p.model) return null;
+      return p.provider ? `${p.provider}/${p.turnModel}` : p.turnModel;
+    },
+
+    async setModel(launch: InboxLaunchRecord, model: string): Promise<void> {
+      const thread = launch.session_ref;
+      if (!thread) throw new Error("The Codex thread has not started.");
+      const p = running(thread);
+      if (spawning.has(thread) || p?.ending) throw new Error("The Codex session is restarting or stopping.");
+      // A stopped thread gets the saved choice on thread/resume.
+      if (p) p.turnModel = model;
+    },
+
     /** Settings → Agents' full permissions switch, once the person turned it on (never set: Codex's own config). */
     startOf: () => launchSettingStartOf(ctx),
     /** An app-server never refuses a folder: its trust only decides Codex's own defaults there. */
@@ -1259,7 +1286,9 @@ export function createCodexLaunchHost(
         else if (p.failed?.item === null) p.failed = { ...p.failed, item: item ?? null };
       };
       try {
-        const started = await request(p, "turn/start", { threadId: thread, input });
+        const model = p.turnModel ?? launch.model;
+        const started = await request(p, "turn/start", { threadId: thread, input, ...(model ? { model } : {}) });
+        if (model) p.model = model;
         const id = started.turn?.id;
         forTurn(id);
         if (typeof id === "string" && id !== p.endedTurn && !p.turn && started.turn?.status === "inProgress" && started.turn?.startedAt !== null) turnTo(p, { id, since: Date.now() });

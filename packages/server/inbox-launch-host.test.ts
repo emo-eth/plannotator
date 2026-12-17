@@ -197,6 +197,29 @@ describe("a second agent behind LaunchHost", () => {
     expect(store.message(root.id)!.launch!.deleted_at).toBeTruthy();
   });
 
+  test("Restart checks the writer, surfaces a failed resume without a pending message, and never replays the answer", async () => {
+    const { store, project, fake, launch, post, clock } = setup();
+    const prepared = await launch.prepare(launch.target({ launch: { agent: FAKE, project_id: project.id } })!, { name: "Notes", body: "Review", resolveProject: async () => project });
+    const root = store.startPersonThread({ project_id: project.id, body: "Review", to: prepared.to, idempotency_key: "review", launch: prepared.launch }).message;
+    launch.begin(root);
+    await until(() => !!store.message(root.id)?.launch?.session_ref);
+    const session = store.message(root.id)!.to!.session;
+    store.recordDelivery(root.id, { host: FAKE, session });
+    store.sendMessage({ project_id: project.id, author: { kind: "agent", host: FAKE, session, name: "Reviewer" }, body: "Reviewed.", reply_to: root.id, idempotency_key: "answered" });
+    clock.now += 120_000;
+    const path = `/api/inbox/launch/${prepared.launch.id}/restart`;
+    const restart = () => launch.route(new Request(`http://127.0.0.1${path}`, { method: "POST", body: JSON.stringify({ session }) }), path, "local");
+    await expect(restart()).rejects.toMatchObject({ code: "not_restarted" });
+    expect(fake.calls).not.toContain("resume f1");
+    await post(prepared.launch.id, "stop");
+    fake.faults.resumeFails = "Session unavailable.";
+    await restart();
+    await until(() => launch.threadRun(root.id)?.run?.state === "failed");
+    expect(launch.threadRun(root.id)?.run).toMatchObject({ again: true, cause: "Session unavailable." });
+    expect(store.message(root.id)?.delivery?.session).toBe(session);
+    expect(store.threadMessageIds(root.id)).toHaveLength(2);
+  });
+
   test("a host whose resume throws: a failed restart on the line, never an unhandled rejection (it would end the Inbox)", async () => {
     const { store, clock, project, fake, launch, post } = setup();
     const target = launch.target({ launch: { agent: FAKE, project_id: project.id } })!;

@@ -20,6 +20,7 @@ import { ThreadTagLine } from './ThreadTagLine';
 import { INBOX_ASSISTANT_WAITING_HOST, INBOX_UPLOAD_MAX_BYTES, inboxReplyGroupKey, inboxActionInDraft, inboxActionPersonMark, inboxLaunchInOrca, inboxLaunchInRex, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxLaunchStops, inboxPersonAnsweredSince, inboxSessionlessSend, inboxTagsOnly, isInboxAssistantRelay, isInboxNote, isInboxT3WaitReason, type InboxAnnotationRecord, type InboxAttachmentState, type InboxDraftFile, type InboxInlineImage, type InboxMessageWire, type InboxQuestion, type InboxReplyDraft, type InboxThread, type InboxUpload } from '@plannotator/core/inbox-types';
 import type { QuestionAnswer } from '@plannotator/core/question-block';
 import { SentBy, StartedBy } from './StartedBy';
+import { LaunchSession } from './LaunchSession';
 import { EarlierMessages } from '../thread/EarlierMessages';
 import { commentGroups } from '../thread/sentFeedbackRows';
 import { PersonMessage, openPersonMessage } from '../coordinator/PersonMessage';
@@ -311,7 +312,6 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   // Launch: the person started this agent from New message, or a reply started a new session (packages/server/inbox-launch.ts). A saved reply's Resume not taken yet is no launch here: the saved line speaks for it.
   const { launchedAt, switched, otherPrompts } = launchedAtOf(thread.messages);
   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
-  // Launch is on for this thread (a launched thread whose read carries a run line).
   const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -5200,7 +5200,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         </ThreadArtifactBody>
       )}
       <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
-        {/* Open action items (GRO-508): the thread's unanswered questions above the composer, each a jump to its card. */}
+        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} />}
         {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
         {footNote}
         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}

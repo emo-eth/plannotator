@@ -273,9 +273,9 @@ function handle(msg) {
       return setTimeout(() => reply({ outcome: "reset" }), now.consumeMs || 0);
     }
     case "thread/start": if (now.refuseNever && p.approvalPolicy === "never") return fail("approval policy never is not allowed here");
-      config = p.config || {}; thread = uuid7(); reply({ thread: { id: thread, cwd: p.cwd } }); return send({ method: "thread/started", params: { thread: { id: thread } } });
+      config = p.config || {}; thread = uuid7(); reply({ thread: { id: thread, cwd: p.cwd }, model: p.model || "gpt-6.1-sol", modelProvider: "openai" }); return send({ method: "thread/started", params: { thread: { id: thread } } });
     case "thread/resume": if (now.refuseNever && p.approvalPolicy === "never") return fail("approval policy never is not allowed here");
-      if (now.heldElsewhere) return fail("thread " + p.threadId + " already has an active writer"); config = p.config || {}; thread = p.threadId; return reply({ thread: { id: thread } });
+      if (now.heldElsewhere) return fail("thread " + p.threadId + " already has an active writer"); config = p.config || {}; thread = p.threadId; return reply({ thread: { id: thread }, model: p.model || "gpt-6.1-sol", modelProvider: "openai" });
     case "thread/name/set": return reply({});
     case "turn/start": {
       const turn = { id: "turn-" + (++seq), text: textOf(p.input), startedAt: Date.now() };
