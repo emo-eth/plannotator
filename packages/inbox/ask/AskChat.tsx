@@ -352,6 +352,11 @@ export function AskChat({ threadId, store, model, picked, phone, focusRequest, s
                 <p role="alert" className="ib-ask-problem">
                   {problem ?? "This chat's file is damaged and can't be shown. Your next question moves it aside and tells you where."}
                 </p>
+              ) : posting && model?.ask_starts ? (
+                // A stopped session the Inbox started is started again before the question goes (GRO-702): the post waits for it.
+                <p role="status" className="ib-ask-starting" data-ask-starting="">
+                  Starting {name}… Your question goes once it is up.
+                </p>
               ) : undefined
             }
           />

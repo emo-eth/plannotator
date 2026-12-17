@@ -1,0 +1,483 @@
+diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
+index 4f89bcc41a..9a6f233c79 100644
+--- a/docs/agent-guides/inbox-messages.md
++++ b/docs/agent-guides/inbox-messages.md
+@@ -63,7 +63,7 @@
+ **A Send carries the comments still saving** (`packages/inbox/commentSaves.ts`; the owner's debug log, 2026-11-12: on a phone over a tailnet, Send pressed while the seventh comment's save had not answered went with six, and the seventh stayed as a draft). The list a Send reads is the window's, and a comment's save answers it late on a slow link, though the server already holds it. Every comment write (`saveMessageAnnotation`, `saveGuideAnnotation`, `saveAnnotation`, `saveLiveAnnotation`, `removeAnnotation` in `api.ts`) is tracked; a Send watches them from its press, waits until none is on its way (one started during the wait too), and names the comments with what their answers brought: added, edited, or gone once removed (`withCommentWrites`). A write for this thread that failed and was not saved again stops the Send with "The comment was not saved." (or "…removed."), so the reply never goes without it. The review's verdict (`ReviewPane.tsx`) waits the same way; the verdict stays the one pressed. The server is unchanged: the reply still names its comments (`annotation_ids`), and the feedback the agent reads is written by the window. Tests: `packages/inbox/commentSaves.test.ts`, `packages/inbox/sendWaitsForComments.test.tsx`, the held-save case in `packages/inbox/reviewPane.test.tsx`.
+ 
+ **Ask AI** (approval `.product/approved/inbox-ask-ai-flow/`, not in this repo; on in every Inbox, with no switch and no env var (addendum 2026-11-07). Off only in the tour and on a linked machine's thread (no chat there): off, the window reads nothing and draws nothing). The person asks about a thread and the agent that owns it answers in a floating window, outside the thread.
+-- **The window** (`packages/inbox/ask/`, the shared `ChatFrame` and `ChatTranscript`, and the Inbox's own box, `AskBox` in `AskChat.tsx`; `useInboxAsk` is App.tsx's one seam, and its `corner` is what the corner reads, see "Floating reply drafts"). One window follows the open thread, and a thread comes back as it was left, open or minimized. Everything waits for the settings and stays off in the tour (`inboxAskOn` in `packages/inbox/api.ts`); the settings still send `ask_ai: true`, for older windows that read it. No top bar has an Ask icon (the owner, 2026-11-09: the two bubbles beside ⋯ and × are gone, with no ⋯ item in their place). A chat starts from **Side** (below) or from `/side` in the reply box's `/` list (the words typed in the reply go to the chat's box, unquoted; see "`/side`, a command, not a skill" in `inbox-compose.md`), both of which show while `can_ask` says so: an open thread whose owner has a live connection that can answer, on this Inbox, or whose owner's conversation goes on in such a session of the same agent (after `/clear`, a fork or a resume; the question goes there); a linked machine's thread has none. Side on a thread that already has a chat reopens that chat, and the window's dropdown reaches every chat. The drafts' corner has no Ask row; a minimized chat is its own circle in the window's corner ("The minimized chat" below). No Ask on phones for now (the owner, 2026-11-09): a phone's selection bar has no Side and its reply box lists no `/side`, so a phone has no way into Ask, a new chat or an existing one. The header has the chevron, which minimizes, and no × (the owner, 2026-11-20); End is not here. Its ground is tinted by the theme's accent over the popover colour (7% in light themes, 13% in dark ones; `floaters/floaters.css`), so it reads apart from a draft's window.
++- **The window** (`packages/inbox/ask/`, the shared `ChatFrame` and `ChatTranscript`, and the Inbox's own box, `AskBox` in `AskChat.tsx`; `useInboxAsk` is App.tsx's one seam, and its `corner` is what the corner reads, see "Floating reply drafts"). One window follows the open thread, and a thread comes back as it was left, open or minimized. Everything waits for the settings and stays off in the tour (`inboxAskOn` in `packages/inbox/api.ts`); the settings still send `ask_ai: true`, for older windows that read it. No top bar has an Ask icon (the owner, 2026-11-09: the two bubbles beside ⋯ and × are gone, with no ⋯ item in their place). A chat starts from **Side** (below) or from `/side` in the reply box's `/` list (the words typed in the reply go to the chat's box, unquoted; see "`/side`, a command, not a skill" in `inbox-compose.md`), both of which show while `can_ask` says so: an open thread whose owner has a live connection that can answer, on this Inbox, or whose owner's conversation goes on in such a session of the same agent (after `/clear`, a fork or a resume; the question goes there), or whose owner is a stopped session this Inbox started that its Restart would start again (`ask_starts`; an Inbox restart ends every Pi and Oh My Pi session it runs): the question starts it through that Restart, waits up to 60 seconds for its connection, then asks, and while it waits the box says "Starting <agent>… Your question goes once it is up." (`data-ask-starting`). Never a connected session that can't answer, a session another process runs, or an agent that never answers Ask (fork GRO-702); a linked machine's thread has none. Side on a thread that already has a chat reopens that chat, and the window's dropdown reaches every chat. The drafts' corner has no Ask row; a minimized chat is its own circle in the window's corner ("The minimized chat" below). No Ask on phones for now (the owner, 2026-11-09): a phone's selection bar has no Side and its reply box lists no `/side`, so a phone has no way into Ask, a new chat or an existing one. The header has the chevron, which minimizes, and no × (the owner, 2026-11-20); End is not here. Its ground is tinted by the theme's accent over the popover colour (7% in light themes, 13% in dark ones; `floaters/floaters.css`), so it reads apart from a draft's window.
+ - **Side** (addenda 2026-11-08 12:52Z and 13:24Z): words selected in an agent's message that takes comments, or in an open file (markdown or HTML), offer **Side** in the selection bar: Copy · Delete · Comment · 👍 | Side | ×. **Side is an icon-only button, the mark of the agent that owns the thread** (approval `inbox-side-button`, 2026-11-09, the owner: "the side chat takes up too much space"; it replaced the two bubbles and the word "Side"; record in `.product/approved/inbox-side-button/`, not in this repo): the same size as its neighbours, in the same place between the same dividers, drawn with `HostMark` (the mark beside the agent's messages) for the host in the thread's Ask model (`agent.host`), never with the agent's state on it (the person, 2026-12-15), with the bar's own tooltip, which is also its accessible name, "Side chat with <agent>" ("Side chat with Claude" on every Claude host, the others by `INBOX_HOST_NAMES`: "Side chat with Codex"). An agent with no mark of its own (ui `hostHasMark` false: T3 Code, a host the Inbox does not know) or an unknown owner keeps the two bubbles with "Side chat", never the neutral code glyph and never a blank; a mark whose host has no name here (Gemini, Zed, VS Code) keeps its mark and says "Side chat". `ask/sideButton.tsx` (`sideButtonFor`) decides, `useInboxAsk().sideButton` carries it, App provides it through `SideButtonContext`, and the message's `Viewer` and the file's `Viewer` / `HtmlViewer` pass it as ui's opt-in `sideButton`. A touch bar draws the mark at 20 px in a 44 px target (inbox.css). It opens the thread's chat with the words quoted (`sideQuote` in `askWords.ts`: each line behind `> `, then an empty line) after any words in the box, through `askWith`, and the box takes focus. **Where the words came from** goes to the agent, not into the box (the owner, 2026-11-08): `ask/sideSource.ts` writes one bracketed line per quote, for a message its sender, id, time and the heading above the words, for a file its name, the path the agent sent (`named_path`, else `path`), which version, the line and the heading (markdown only), and for either a comment or delete mark the person already has on those words, e.g. `[Quoted from retry-notes.md (/work/retry-notes.md, attached to this thread; the version sent Nov 8, 11:55 AM), line 5, under "Backoff".]`. AskChat keeps the lines beside the box's words (sessionStorage, `askWords.ts`), sends those whose quote the question still holds as the turn's `source` (`POST …/ask`, kept, so Ask again sends it too) and as useAIChat's `contextPreamble`, which leads the message: the agent reads the line(s), an empty line, then the question. The transcript shows only the question. ui hands `onSide` the selection's `SelectionActionContext` (its `blockId`) for this. When the thread cannot ask (`can_ask` false) and the Inbox says why (`ask_reason`), Side stays in the bar, in the same place and size, but disabled: dimmed, `aria-disabled` (still focusable), a press does nothing, and its tooltip (ui's, never a native `title`) and accessible name are the reason (`sideOffWords` in `ask/sideButton.tsx`, `sideButton.off`): "<agent> isn't connected to this Inbox" (the name the Side tooltip uses, "Claude" on every Claude host; "This agent" for an unknown one), "This session has ended", or "This agent can't be asked from here"; the words await the owner's look. **Debug** (the owner, 2026-12-14: "In the tooltip, there should be a button that says Debug"): while this computer can start the owner's agent in the thread's folder (New message's launch block, `GET /api/inbox/sessions`'s `launch`, read once per thread for the page when the dimmed Side first shows in the selection bar, never before and never on a timer; the same agent only, never another), the dimmed Side opens a hover card in place of the tooltip (ui `SideOffCard`, ui's Popover opened on hover and kept on a press; `sideButton.offAction`): the reason and one Debug button. The pointer can move into it, Enter or Space on Side opens it with focus on Debug, Escape closes the card alone and focus goes back to Side; Side's accessible name stays the reason and it is not `aria-disabled` then (it opens the card). Debug starts a new thread through New message's Send (`POST /api/inbox/messages` with `to.launch`: that agent, the thread's project, the model and effort the Inbox picks by default) and opens it; its first message is `sideDebugMessage` (`ask/sideDebug.ts`, words an agent reads: owner-approved only): the thread's id and subject, the agent, `ask_reason` and the words shown, this Inbox's version, the docs to read and the facts to check, and what to answer; never the thread's messages. One Send per thread at a time (`ask/useSideDebug.ts`): a press while one is out sends nothing, a repeat of a held Enter never presses Debug, and a second press opens the thread it started. The Send's idempotency key is the thread's (`side-debug:<thread id>`), kept by the Inbox on the debug thread, so a press from another page or after a reload opens the debug thread this thread started (replayed, or `idempotency_key_reused`, whose refusal names its `thread_id`, when the words have changed since). The thread is named "Debug side chat: <subject>" (the subject on one line, bidi and control characters dropped, cut grapheme-safe) as a name the person gives (no `thread_name_auto`, so the agent never renames it); when another thread already has that name (`thread_name_taken`: a same-subject thread's debug), the same Send goes once more with the name ending in a short piece of this thread's id, "Debug side chat: Runner (BUGSI1)". In the first message the subject is one line, cut, with its double quotes made single. Debug is offered only where a debug can find something (the owner, 2026-12-14; `sideDebugHelps`): `not_connected` or `agent_cannot_answer` (an older plugin, live on a linked computer), both only with `ask_possible` true (a kind of agent that can answer Ask: Claude Code today); never `session_ended`, never a kind that can't answer Ask at all, nor from an older Inbox that does not say. Starting agents off, that agent not startable here, or no debug to offer: no card and no Debug, Side as above. A drawing's part actions still offer nothing then; the reply box's `/side` and `/btw` say the same words, with the same Debug, under the box (`inbox-compose.md`). `useInboxAsk().side` is undefined while the thread cannot ask with no reason (an older Inbox, a resolved thread, no owner, Ask off), and in the phone layout (`phone`, App's `usePhone()`; the owner, 2026-11-08): a phone's selection bar has no Side, with a reason or without. It is ui's opt-in `AnnotationToolbar` `onSide` (through `Viewer`'s text-selection toolbar and `HtmlViewer`), absent in plan review, annotate and Workspaces; a host that passes `onSide` without `sideButton` still gets ui's two bubbles and the word "Side". No shortcut. Tests: DOM `packages/inbox/ask/side.test.tsx`, `packages/inbox/ask/sideOff.test.tsx` (the disabled Side), `packages/inbox/ask/sideDebug.test.tsx` (Debug's card and press), server `packages/server/inbox-reply-launch-route.test.ts` (Debug's Send starts one session; a twin thread gets its own), `packages/ui/components/AnnotationToolbar.side.test.tsx`, unit `packages/inbox/ask/sideSource.test.ts`, the stored `source` in `packages/server/inbox-ask.test.ts`.
+ - **On a linked computer's thread** (mark `side-chat`): Ask AI, Side and `/side` work as on this computer's threads; the chat is that computer's, asked of its session there and kept with the thread there ("Side chat on a linked computer's thread" in `inbox-machines.md`).
+ - **The minimized chat** (the owner, 2026-11-20, the 28 px circle of the mock "idea-side-chat-corner", not in this repo; it replaces the 2026-11-09 removal of the corner button). While the open thread has a chat (a turn saved) and its window is minimized, a 28 px circle holding the agent's mark (`HostMark`) sits in the window's bottom-right corner on the ground, 5 px from both edges, and the pane at that corner (the thread, or the file beside it) has that corner cut inward around it: a concave pocket of radius 19 px (the circle and a 5 px ring) with 5 px fillets (`packages/inbox/ask/scoop.ts`, `SideChatCorner.tsx`). The cut is a CSS mask on the pane (an SVG corner piece and two plain layers that overlap by 2 px, so no seam opens at a fractional zoom); while cut, the pane's outer shadows are off and one aria-hidden layer behind it (`data-side-scoop-edge`, z-index -1 in the shell's stacking context) redraws what the pane wears round its edge (its computed `box-shadow`, read before the cut takes it): a hairline as a 1 px rim and each outer shadow as a drop-shadow of the cut shape, so they follow the curve in both themes and every palette. Flush panes wear nothing, so nothing is drawn along the cut. The pane is found by layout, never by hit testing (a menu or a dialog over the corner does not drop the cut): a laid-out pane holding the point 40 px in from the corner, its corner within 19 px of both edges, the docked one or else the later one when two qualify. The pane at that corner runs flush to the window's right and bottom edges (the flush panes in `inbox-window.md`'s Soft look), so the pocket opens onto both edges and the window's corner, and the fillets round the pane's ends (`scoopFits` takes a pane flush with one edge or both; only a pocket that reaches neither edge would be a hole); the edge layers keep the pane's own corners. With no such pane, the flat look (the panes switch off, read as `--ib-pane-r-s`: no ground behind the panes to show through the cut), a phone, a placeholder pane with no thread in it (`.ib-pempty`, Reviews with code review off) or a whole-window layer over the corner (`.ib-wlayer`: a file's full view, a guided or PR review; that corner is the layer's), the circle is hidden, and a minimize from inside the window puts focus back where the chat was opened from, or in that pane. Measures are coalesced to one a frame and run only on a resize, a theme change, a pane's own size (ResizeObserver) or a change to the panes' containers; changes inside a pane (a message's body, a code highlight, the reply box's words) measure nothing. A switch between threads keeps what the corner last knew of each thread's chat until the new thread's read lands, so the circle and the cut do not blink. Nothing else moves: the reply box, Send, the bin, the Reply / Looks good bar keep their place. States: a new answer (`corner.unseen`) puts an accent dot on the circle's shoulder; an answer running (`corner.answering`, the read's `running`) turns a short arc on its rim, held still under reduced motion; hover and focus show the Tip "Side chat"; focus draws the 2 px ring inside the pocket. The name is "Side chat", "Side chat, new answer", "Side chat, answering". It is a real button rendered through ui's `ChatFrameLauncher` (shown only while minimized) and wears `data-chat-launcher`, so ui's `useChatFrameFocusReturn` moves focus to it when the window is minimized from inside; in tab order it comes after the panes, right after the thread's foot when the thread is the last pane. Its box is 44 x 44 at the corner, but its hit area is clipped (`sideCornerHitPath`) to the pocket's 38 px disc, the square from its centre to the window's corner (always inside the cut) and any strip of ground between the pane and the window's edges (none with flush panes), so no click on the pane, Send or the bin can reach it. A press reopens the chat. Minimizing (the chevron, or Reply in the thread) flies a copy of the window into the circle in 240 ms; under reduced motion it just swaps; reopening is a plain open. The header has the chevron and no × (the owner, 2026-11-20: "Drop the ×, keep the chevron"; the × only minimized). A floating draft's window opened while the circle shows rests 52 px up from the bottom (clear of the circle's 44 px box, the same size), moves up when the circle comes while it rests on the corner, and its layer goes above Ask's (`data-rf-over-circle`) so a window dragged onto the circle is above it and keeps its clicks. The floating drafts' pile never takes the corner from the circle (the owner's pick, 2026-11-22: "Both show"): with no reply foot on screen (a thread's Artifacts view) it rests 52 px up, straight above the circle, its right edge the circle's own (5 px in; exactly centred, the 44 px tile and its badge would run past the window's edge), and spread its rows stay clear of the circle's 44 px box; with the foot on screen it is level with Send, beside the circle, as before. The circle and the pile are window-level, so in split view the pile is above the circle on whichever pane holds the window's corner. Only a folded file's open comments panel at the corner hides the circle (`cornerOwned`), and then the pile rests 16 px in as with no circle. No circle on a phone (no Ask there), without a chat, or with no thread open. No shortcut. **Close** (the owner, 2026-11-21: "how about a right-click on the circle and close?"; their pick: "Hide the circle and keep the conversation. It comes back if the agent answers, or when you start a side chat on that thread again"): a right-click on the circle, a finger held on it (`LONG_PRESS_MS`), or the context-menu key or Shift+F10 on it opens the Inbox's menu (`.ib-pm`, `packages/inbox/parts/SideCircleMenu.tsx`, the thread rows' `useContextMenuTrigger` with `longPress`) with one item, "Close", anchored to the circle rather than the pointer: just above it, right edges aligned, a 4 px gap, however it was opened. A right-click is never a click, the lift after a long press opens nothing, a plain click or a short tap still opens the chat. Close takes the circle and the pane's cut away for that thread and writes nothing: the conversation file, the dropdown's row and Side's reopen of the same chat stay as they were; focus that was on the circle goes where a minimize with no circle puts it. It is kept per thread in sessionStorage (`packages/inbox/data/sideCircleClosed.ts`, as the box's unsent words are; the open or minimized state is only the page's memory), as the newest answer's time at Close: the circle is back as soon as a read shows a newer answer (one running at Close, or one that came while the thread was off screen), or when a side chat opens on that thread (Side, `/side`, a pick in the dropdown) and is minimized again. While closed a floating draft's window rests as it does with no circle. Tests: `packages/inbox/ask/sideCorner.test.tsx` and `packages/inbox/ask/sideCircleClose.test.tsx` (DOM), `packages/inbox/ask/scoop.test.ts`, and the corner case in `tests/e2e/inbox-ask-window.spec.ts`.
+diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
+index cc2d5c9d61..60f5699b2d 100644
+--- a/docs/agent-guides/server-and-storage.md
++++ b/docs/agent-guides/server-and-storage.md
+@@ -421,8 +421,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+ | `/api/inbox/threads/:id/comment-draft/delete` | POST | `{ key }`: drop it (Comment, Discard); `{ ok, deleted }` |
+ | `/api/inbox/threads/:id/draft` | POST | `{ serverSession?, body, base, base_body?, files_add?, files_remove?, files_place?, files_order?, files?, base_files?, all_files?, recipients?, quote?, sent_as? }`: save the reply draft (`sent_as`: the `updated_at` a Send of these same words, its answer not read, carries as `clear_draft`; while only such saves follow it, that Send landing late takes the words and leaves the files it did not carry; any other save ends it, and it is kept in memory only; `quote`: the reply-with-a-quote line, `{ of, words? }`; absent keeps it, `null` clears it, a malformed one is `422`; see "Reply with a quote" in `inbox-compose.md`; `mentions`: the threads mentioned in the words, `[{ thread_id, title, label, at, project?, archived?, machine? }]`, each kept only while its label stands exactly at `at` (others dropped, never `422`; not a list is `422`), absent keeps the draft's own moved with its words, see "Mention a thread in a reply" in `inbox-compose.md`; `recipients`: the recipient pill's choice, at most 9 session ids, each once and shaped as a tag's session (`INBOX_SESSION_ID_PATTERN`), else `422`; absent keeps the saved list, `[]` clears it; the GET's draft carries it; compare-and-set on `updated_at`: `409 draft_conflict` with the newer draft; `base_body`, the words this window saved last, is accepted in place of a stale `base` while the draft still holds them, and, with `base_files`, the files it saved last, an id no longer an upload, a file a Send took, skipped); `files_add` / `files_remove` / `files_place` (the window's save): the box's file changes, applied to the draft's files as they are (a file the save does not name stays; an added file no longer pending is left out, no error, and an entry with no upload id is `422`; a long paste the save neither adds nor places moves with changed words; `files_place`: `[{ upload_id, pasted }]` for long pastes still there; `files_order`: the box's upload ids in the person's order, which the draft's files it names take among themselves, whichever upload finished first), and the compare-and-set is then on the words alone; `files`: `[upl_id \| { upload_id, pasted?: { at, lead?, preview } }]`, every file in the box (`pasted` for a long paste, approval "inbox-paste-attachment"; `at` a place in `body`, `lead` at most 2 spaces or line breaks; `422` for a bad place), `404 upload_not_found` for one no longer pending; `all_files: true`: the list is all of the box's files (without it, an older page's save, the list replaces only the long pastes and the other files stay); an empty body with no files deletes it; `{ draft }`. A save under the `idempotency_key` of the save that made the draft (kept as `last_key`) answers that draft: nothing is written and nothing is sent. Sends `event: drafts` to every window, and to a linked machine whose stream asks `drafts=1`. The upload sweep keeps the uploads a reply draft names, at any age |
+ | `/api/inbox/threads/:id/draft/delete` | POST | `{ serverSession? }`: Discard; `{ ok, deleted }` |
+-| `/api/inbox/threads/:id/ask` | GET | Ask AI, on in every Inbox (no switch): `{ serverSession, subject, project, conversation, damaged?, running, can_ask, ask_reason?, ask_possible, agent }`, the thread's questions and answers (`{ v, thread_id, seen_at, turns: [{ id, at, session, host, question, passage?, answer?, answered_at?, stopped?, failure? }] }`) or null (null with `damaged: true` for a file that doesn't parse, not a refusal, so the window keeps Ask AI and says so), and the turn id being answered or null (`running`, never in the file: a saved turn with no answer is "Answering…" while it is named here, else "No answer arrived"). `can_ask`: an open thread whose owner has a live connection that said `ask`, or whose owner's conversation goes on in a live session of the same agent that said `ask` (after `/clear`, a fork or a resume: `standInOf`, inbox-continuations.ts; the question then goes to that session and its answer to this thread), which is when Side shows in a selection. `ask_reason` (`InboxAskReason` in core's `inbox-types.ts`), only on an open thread whose owner can't be asked: `agent_cannot_answer` (a host with no live answer path: not Claude Code, OpenCode, Pi or T3 Code; or a session the Inbox has a live connection to, `connectionOf`, that can't take a question: its polls don't say `ask`, as an older Claude Code mod's, or it is live on a linked computer), `session_ended` (a session whose connection wakes it and that `askerLive` reads as gone, the rows' "Session ended" rule), else `not_connected` (no live connection to the session); the window then draws Side disabled with the reason. `ask_possible`: whether the owner's kind of agent can answer Ask at all, its Inbox connection able to say `ask` (`INBOX_ASK_HOSTS` in shared `inbox/connection.ts`: Claude Code only today), so Side's Debug is offered only where a debug can find something. An older Inbox sends none, and the window shows no Debug (the dimmed Side still shows, with its reason). `agent` is `{ host, name }`, the agent that owns the thread as the thread names it, with or without a connection. The owner's window only:, `403 window_only` without `Sec-Fetch-Site: same-origin` (an agent's curl, another site). Not on the phone's door. A file that can't be read is `503 ask_unreadable`, never a null conversation. One that doesn't parse answers `damaged: true` with a null conversation, while the POST and `/seen` refuse it with `409 ask_damaged` A linked machine's window reads it through that machine's door (`GET threads/:id/ask`, machine only, mark `side-chat`; "Side chat on a linked computer's thread" in `inbox-machines.md`), as do the POSTs below and `/api/inbox/ask`: the window asks `/api/inbox/m/<machine>/…`, this Inbox's own window only (`403 window_only` otherwise), sent now, never held (`503 machine_offline` while that machine is away). |
+-| `/api/inbox/threads/:id/ask` | POST | `{ serverSession?, turn_id, question, passage?, source? }` (`source`: where a Side's quoted words came from, kept on the turn): claim the slot of the session that owns the thread now (`store.threadOwner`, read again at each ask), save the question, and wait up to 5 seconds for that session's client to poll; `{ turn, conversation, provider_id, reason?, running? }`. Run the query on `provider_id` (`/api/ai/session` with `providerId`, then `/api/ai/query`): the value names this turn, not only the agent, so a window that stalled cannot bind to a later turn. `provider_id` is null for an answered turn, with `running: true` for a turn already being answered, and with `reason: "no_connection"` (no poll in 5 seconds; the turn stays saved) or `"no_live_path"`. `turn_id` is made by the window: a retry finds the turn it wrote before any check below, so a saved turn on a thread archived since still comes back, and an unanswered one claims the slot again, from the owner of now. For a new turn, `409 ask_busy` (a turn holds this session's slot or this thread), `409 ask_no_live_path` (the session is not connected, or its connection did not say `ask`), `409 ask_no_owner`, `409 thread_resolved` or `409 ask_full` (the file would pass `INBOX_ASK_FILE_MAX`; End frees it): nothing is saved. `503 ask_unreadable`: nothing is saved and the file is left as it is. `409 ask_damaged`: nothing is saved, the file is set aside whole as `<id>.json.<time>.bad`, and the next question starts a new conversation. Same guards |
++| `/api/inbox/threads/:id/ask` | GET | Ask AI, on in every Inbox (no switch): `{ serverSession, subject, project, conversation, damaged?, running, can_ask, ask_starts?, ask_reason?, ask_possible, agent }` (`ask_starts: true`: the owner is a stopped session this Inbox started, which a question starts again first; `can_ask` is true then), the thread's questions and answers (`{ v, thread_id, seen_at, turns: [{ id, at, session, host, question, passage?, answer?, answered_at?, stopped?, failure? }] }`) or null (null with `damaged: true` for a file that doesn't parse, not a refusal, so the window keeps Ask AI and says so), and the turn id being answered or null (`running`, never in the file: a saved turn with no answer is "Answering…" while it is named here, else "No answer arrived"). `can_ask`: an open thread whose owner has a live connection that said `ask`, or whose owner's conversation goes on in a live session of the same agent that said `ask` (after `/clear`, a fork or a resume: `standInOf`, inbox-continuations.ts; the question then goes to that session and its answer to this thread), which is when Side shows in a selection. `ask_reason` (`InboxAskReason` in core's `inbox-types.ts`), only on an open thread whose owner can't be asked: `agent_cannot_answer` (a host with no live answer path: not Claude Code, OpenCode, Pi or T3 Code; or a session the Inbox has a live connection to, `connectionOf`, that can't take a question: its polls don't say `ask`, as an older Claude Code mod's, or it is live on a linked computer), `session_ended` (a session whose connection wakes it and that `askerLive` reads as gone, the rows' "Session ended" rule), else `not_connected` (no live connection to the session); the window then draws Side disabled with the reason. `ask_possible`: whether the owner's kind of agent can answer Ask at all, its Inbox connection able to say `ask` (`INBOX_ASK_HOSTS` in shared `inbox/connection.ts`: Claude Code only today), so Side's Debug is offered only where a debug can find something. An older Inbox sends none, and the window shows no Debug (the dimmed Side still shows, with its reason). `agent` is `{ host, name }`, the agent that owns the thread as the thread names it, with or without a connection. The owner's window only:, `403 window_only` without `Sec-Fetch-Site: same-origin` (an agent's curl, another site). Not on the phone's door. A file that can't be read is `503 ask_unreadable`, never a null conversation. One that doesn't parse answers `damaged: true` with a null conversation, while the POST and `/seen` refuse it with `409 ask_damaged` A linked machine's window reads it through that machine's door (`GET threads/:id/ask`, machine only, mark `side-chat`; "Side chat on a linked computer's thread" in `inbox-machines.md`), as do the POSTs below and `/api/inbox/ask`: the window asks `/api/inbox/m/<machine>/…`, this Inbox's own window only (`403 window_only` otherwise), sent now, never held (`503 machine_offline` while that machine is away). |
++| `/api/inbox/threads/:id/ask` | POST | `{ serverSession?, turn_id, question, passage?, source? }` (`source`: where a Side's quoted words came from, kept on the turn): claim the slot of the session that owns the thread now (`store.threadOwner`, read again at each ask; a stopped session this Inbox started is started again first through its Restart, and the POST waits up to 60 seconds for it to connect, else `409 ask_no_live_path` with nothing saved), save the question, and wait up to 5 seconds for that session's client to poll; `{ turn, conversation, provider_id, reason?, running? }`. Run the query on `provider_id` (`/api/ai/session` with `providerId`, then `/api/ai/query`): the value names this turn, not only the agent, so a window that stalled cannot bind to a later turn. `provider_id` is null for an answered turn, with `running: true` for a turn already being answered, and with `reason: "no_connection"` (no poll in 5 seconds; the turn stays saved) or `"no_live_path"`. `turn_id` is made by the window: a retry finds the turn it wrote before any check below, so a saved turn on a thread archived since still comes back, and an unanswered one claims the slot again, from the owner of now. For a new turn, `409 ask_busy` (a turn holds this session's slot or this thread), `409 ask_no_live_path` (the session is not connected, or its connection did not say `ask`), `409 ask_no_owner`, `409 thread_resolved` or `409 ask_full` (the file would pass `INBOX_ASK_FILE_MAX`; End frees it): nothing is saved. `503 ask_unreadable`: nothing is saved and the file is left as it is. `409 ask_damaged`: nothing is saved, the file is set aside whole as `<id>.json.<time>.bad`, and the next question starts a new conversation. Same guards |
+ | `/api/inbox/threads/:id/ask/seen` | POST | `{ serverSession?, seen_at }`: the person saw the answers up to then; the mark only moves forward, stops at the newest `answered_at` and is stored as an ISO time (with no answer yet, it does not change). `{ conversation }`. `422` on a value that is not a time. Same guards |
+ | `/api/inbox/threads/:id/ask/stop` | POST | `{ serverSession?, turn_id }`: stop that turn if it is the one running, and mark it `stopped`. No AI session needed, so Stop works after a reload and from another window; a late Stop never stops the next question. `{ ok, stopped }`. Same guards |
+ | `/api/inbox/assistant` | GET, POST | The Inbox assistant (hidden behind the experimental switch `assistant`; `packages/server/inbox-assistant-routes.ts`, see `inbox-assistant.md`). Every route under it answers `404 assistant_off` while the switch is off. GET `{ assistant: { on, agent, model?, effort?, notes } }` for Settings; POST `{ serverSession?, on?, agent?, model?, effort? }` saves it, from the Inbox window only. |
+diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
+index 44df49bdb0..c59ef394a4 100644
+--- a/packages/core/inbox-types.ts
++++ b/packages/core/inbox-types.ts
+@@ -671,6 +671,8 @@ export interface InboxAskReasonField {
+   ask_reason?: InboxAskReason;
+   /** Whether the owner's kind of agent can answer Ask at all (the server's `hostAnswers`); absent from an older Inbox. */
+   ask_possible?: boolean;
++  /** The owner is a stopped session the Inbox started: a question starts it again first (GRO-702). Absent from an older Inbox. */
++  ask_starts?: true;
+ }
+ 
+ /** How the person sees an agent: the name it gave, else its host's name, else "An agent". */
+diff --git a/packages/inbox/ask/AskChat.tsx b/packages/inbox/ask/AskChat.tsx
+index 200037e64a..1aa152fd15 100644
+--- a/packages/inbox/ask/AskChat.tsx
++++ b/packages/inbox/ask/AskChat.tsx
+@@ -352,6 +352,11 @@ export function AskChat({ threadId, store, model, picked, phone, focusRequest, s
+                 <p role="alert" className="ib-ask-problem">
+                   {problem ?? "This chat's file is damaged and can't be shown. Your next question moves it aside and tells you where."}
+                 </p>
++              ) : posting && model?.ask_starts ? (
++                // A stopped session the Inbox started is started again before the question goes (GRO-702): the post waits for it.
++                <p role="status" className="ib-ask-starting" data-ask-starting="">
++                  Starting {name}… Your question goes once it is up.
++                </p>
+               ) : undefined
+             }
+           />
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index 6fd279e2a4..4fd9d83231 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -10574,6 +10574,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
+ .pn-inbox .ib-ask-notebtn:disabled { opacity: 0.5; cursor: default; }
+ .pn-inbox .ib-ask-notebtn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+ .ib-ask-problem { margin: 0 0 6px; font-size: var(--ib-fs-12, 12px); color: var(--destructive); }
++/* A stopped session the Inbox started, being started for the question (GRO-702): a plain status line, not a problem. */
++.ib-ask-starting { margin: 0 0 6px; font-size: var(--ib-fs-12, 12px); color: var(--muted-foreground); }
+ 
+ /*
+  * Snooze (approval "inbox-snooze"): the row's return time where its words go, the small clock of a thread back
+diff --git a/packages/server/inbox-ask-live.ts b/packages/server/inbox-ask-live.ts
+index bff9be2a03..2742c155b5 100644
+--- a/packages/server/inbox-ask-live.ts
++++ b/packages/server/inbox-ask-live.ts
+@@ -65,6 +65,8 @@ export interface InboxAskTimes {
+   goneAfterMs?: number;
+   /** How long a host with a question may say `ready`, with no word of it, before the question counts as lost. */
+   readyGraceMs?: number;
++  /** How long a question waits for a stopped session it started to connect (inbox-ask.ts, GRO-702). */
++  startWaitMs?: number;
+ }
+ 
+ const WRITE_TRIES = 30;
+diff --git a/packages/server/inbox-ask-starts.test.ts b/packages/server/inbox-ask-starts.test.ts
+new file mode 100644
+index 0000000000..dcd1530105
+--- /dev/null
++++ b/packages/server/inbox-ask-starts.test.ts
+@@ -0,0 +1,184 @@
++/**
++ * Side on a thread whose session the Inbox started and that has stopped (GRO-702): an Inbox restart ends every Pi and
++ * Oh My Pi session it runs, and before this Side stayed dimmed until the person replied. Now the read says a question
++ * starts the session (`ask_starts`), and the question starts it through the thread's Restart, waits for its
++ * connection, and is answered there. A session that does not come in time is refused with nothing saved. A connected
++ * session that can't answer, and an agent that never answers Ask, are never started.
++ *
++ * The live sessions and the ask routes over a real store in a temp folder, called directly, as
++ * inbox-ask-continued.test.ts does: no server, no Inbox process, no agent CLI. `starts` stands in for the launch
++ * engine (inbox-launch.ts `askStartable` / `startForAsk`); its start is the session's first poll after a restart.
++ */
++import { afterEach, expect, test } from "bun:test";
++import { mkdtempSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import type { SessionBridge } from "@plannotator/ai/session-bridge";
++import { runPullSessionBridgeClient } from "@plannotator/ai/session-bridge-pull-client";
++import { INBOX_ASK_POLL_FIELD, inboxAskBridgeBase } from "@plannotator/shared/inbox/connection";
++import { InboxStore } from "@plannotator/shared/inbox/store";
++import { InboxError } from "@plannotator/shared/inbox/schema";
++import { createInboxAsk } from "./inbox-ask";
++import type { InboxAskTimes } from "./inbox-ask-live";
++import { createInboxLiveSessions } from "./inbox-sessions";
++
++const cleanups: (() => void)[] = [];
++afterEach(() => {
++  for (const cleanup of cleanups.splice(0)) cleanup();
++});
++
++const BASE = "http://127.0.0.1:1";
++const TOKEN = "test-token";
++const SESSION = "ses-pi";
++
++/**
++ * A thread whose owner is `SESSION` of `host`. `startable`: what the launch engine says of it. `onStart`: what its
++ * Restart does (by default nothing comes up).
++ */
++function world(options: { host?: string; startable?: boolean; onStart?: (poll: (body: Record<string, unknown>) => Promise<void>) => Promise<void> | void; times?: InboxAskTimes } = {}) {
++  const host = options.host ?? "pi";
++  const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-ask-starts-"));
++  const store = InboxStore.open(dir);
++  const live = createInboxLiveSessions({ store, serverSession: "s", resolveRoot: async (path) => path });
++  const poll = async (body: Record<string, unknown>) => (await live.pollStarted(SESSION, host, body))();
++  const starts: { thread: string; session: string }[] = [];
++  const ask = createInboxAsk({
++    store,
++    serverSession: "s",
++    readBody: async (req) => (await req.json()) as Record<string, unknown>,
++    json: (body, status = 200) => Response.json(body, { status }),
++    onChange: () => {},
++    token: TOKEN,
++    askerOf: (session, asker) => live.askerOf(session, asker),
++    // As the Inbox wires them (inbox.ts).
++    ended: (session) => store.hasWakingMessage(session) && !live.askerLive(session),
++    connected: (session) => live.connectionOf(session) !== null,
++    starts: {
++      can: () => options.startable ?? true,
++      start: async (thread, session) => {
++        starts.push({ thread, session });
++        await options.onStart?.(poll);
++      },
++    },
++    times: { connectWaitMs: 2_000, ...options.times },
++  });
++  cleanups.push(() => {
++    ask.stop();
++    rmSync(dir, { recursive: true, force: true });
++  });
++  const project = store.ensureProject({ name: "creatordex", root: "/work/creatordex" });
++  const thread = store.sendMessage({ project_id: project.id, author: { kind: "agent", host, session: SESSION, name: "Pi" }, body: "It picks the topic words and the place.", subject: "GRO-659", wakes: true }).message;
++  const window = (path: string, body?: Record<string, unknown>) =>
++    new Request(`${BASE}${path}`, { method: body ? "POST" : "GET", headers: { "sec-fetch-site": "same-origin", "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
++  const route = (req: Request) => ask.route(req, new URL(req.url), "local");
++  const askPath = `/api/inbox/threads/${thread.thread_id}/ask`;
++  const read = async () => (await (await route(window(askPath)))!.json()) as { can_ask: boolean; ask_starts?: true; ask_reason?: string; conversation: { turns: { id: string; answer?: string }[] } | null };
++  return { ask, poll, window, route, read, starts, askPath, threadId: thread.thread_id };
++}
++
++/** A session's Ask client at its own id's path, as Pi's extension runs it; returns its stop. */
++function connect(ask: ReturnType<typeof createInboxAsk>, bridge: SessionBridge): () => Promise<void> {
++  const stop = new AbortController();
++  const client = runPullSessionBridgeClient({
++    baseUrl: `${BASE}${inboxAskBridgeBase(SESSION)}`,
++    token: TOKEN,
++    bridge,
++    signal: stop.signal,
++    pollWaitMs: 100,
++    fetch: (async (input: Request | string | URL, init?: RequestInit) => {
++      const req = new Request(input, init);
++      return ask.hostRoute(req, new URL(req.url));
++    }) as typeof fetch,
++  });
++  cleanups.push(() => stop.abort());
++  return async () => {
++    stop.abort();
++    await client.catch(() => {});
++  };
++}
++
++const until = async (check: () => boolean) => {
++  for (let i = 0; i < 500 && !check(); i++) await Bun.sleep(10);
++};
++
++test("a stopped session the Inbox started: Side is on, and the read says a question starts it", async () => {
++  const { read } = world();
++  const model = await read();
++  expect(model).toMatchObject({ can_ask: true, ask_starts: true });
++  expect(model).not.toHaveProperty("ask_reason");
++});
++
++test("a question starts the session through its Restart, waits for it to connect, and is answered there", async () => {
++  // The Restart brings Pi up a moment later: its extension's first poll says it can answer.
++  const { ask, window, route, read, starts, askPath } = world({ onStart: (poll) => void Bun.sleep(300).then(() => poll({ [INBOX_ASK_POLL_FIELD]: true })) });
++  const asked = route(window(askPath, { turn_id: "turn-start-1", question: "How does it pick the place?" }));
++  await until(() => ask.waits(SESSION));
++  expect(ask.waits(SESSION)).toBe(true);
++  expect(starts).toHaveLength(1);
++
++  const heard: string[] = [];
++  const stopClient = connect(ask, {
++    host: "pi",
++    modes: { turn: true, transient: false },
++    status: () => "ready",
++    ask(request, sink) {
++      heard.push(request.text);
++      sink.delta("From the request's own words.");
++      sink.done("From the request's own words.");
++    },
++  });
++  const claim = (await (await asked)!.json()) as { provider_id: string | null };
++  expect(claim.provider_id).not.toBeNull();
++  const made = (await (await ask.aiRoute(window("/api/ai/session", { providerId: claim.provider_id }), "/api/ai/session", "local"))!.json()) as { sessionId: string };
++  await (await ask.aiRoute(window("/api/ai/query", { sessionId: made.sessionId, prompt: "How does it pick the place?" }), "/api/ai/query", "local"))!.text();
++  expect(heard).toHaveLength(1);
++  expect((await read()).conversation?.turns).toEqual([expect.objectContaining({ id: "turn-start-1", answer: "From the request's own words." })]);
++  // Running now: the next read is the ordinary live one, and nothing starts it again.
++  expect(await read()).not.toHaveProperty("ask_starts");
++  await stopClient();
++  expect(starts).toHaveLength(1);
++});
++
++test("a session that does not come up in time: the question is refused and nothing is saved", async () => {
++  const { route, window, read, starts, askPath } = world({ times: { startWaitMs: 400 } });
++  await expect(route(window(askPath, { turn_id: "turn-start-2", question: "Still there?" }))).rejects.toMatchObject({ code: "ask_no_live_path" });
++  expect(starts).toHaveLength(1);
++  expect((await read()).conversation).toBeNull();
++});
++
++test("a start already under way (a reply, another question) is waited for, not refused", async () => {
++  const { ask, route, window, starts, askPath } = world({
++    onStart: (poll) => {
++      void Bun.sleep(200).then(() => poll({ [INBOX_ASK_POLL_FIELD]: true }));
++      throw new InboxError("not_restarted", "This session is still running or already starting.");
++    },
++  });
++  const asked = route(window(askPath, { turn_id: "turn-start-3", question: "Which events?" }));
++  await until(() => ask.waits(SESSION));
++  expect(ask.waits(SESSION)).toBe(true);
++  expect(starts).toHaveLength(1);
++  const stopClient = connect(ask, { host: "pi", modes: { turn: true, transient: false }, status: () => "ready", ask: (_request, sink) => sink.done("Coachella.") });
++  expect(((await (await asked)!.json()) as { provider_id: string | null }).provider_id).not.toBeNull();
++  await stopClient();
++});
++
++test("never started: a connected session that can't answer, one the engine can't start, an agent that never answers Ask", async () => {
++  // Connected, its poll without `ask` (an older extension): restarting it under itself would be wrong.
++  const older = world();
++  await older.poll({});
++  expect(await older.read()).toMatchObject({ can_ask: false, ask_reason: "agent_cannot_answer" });
++  await expect(older.route(older.window(older.askPath, { turn_id: "turn-never-1", question: "?" }))).rejects.toMatchObject({ code: "ask_no_live_path" });
++  expect(older.starts).toEqual([]);
++
++  // Not one the launch engine starts (a terminal's session, or one still starting): as before.
++  const terminal = world({ startable: false });
++  expect(await terminal.read()).toMatchObject({ can_ask: false, ask_reason: "not_connected" });
++  expect(terminal.starts).toEqual([]);
++
++  // Codex never answers Ask, however it was started.
++  const codex = world({ host: "codex" });
++  expect(await codex.read()).toMatchObject({ can_ask: false });
++  expect((await codex.read()).ask_starts).toBeUndefined();
++  await expect(codex.route(codex.window(codex.askPath, { turn_id: "turn-never-2", question: "?" }))).rejects.toMatchObject({ code: "ask_no_live_path" });
++  expect(codex.starts).toEqual([]);
++});
+diff --git a/packages/server/inbox-ask.ts b/packages/server/inbox-ask.ts
+index 0726fec0b3..16b4fdefd4 100644
+--- a/packages/server/inbox-ask.ts
++++ b/packages/server/inbox-ask.ts
+@@ -70,6 +70,11 @@ function agentOf(thread: InboxThread, owner: { host: string | null; session: str
+ /** The linked windows' far-read threads kept for `recheck`: the most recent ones. */
+ const FAR_READ_KEPT = 256;
+ 
++/** How long a question waits for a stopped session it started to connect (GRO-702): Oh My Pi can take 20 seconds. */
++const START_WAIT_MS = 60_000;
++/** How often that wait looks. */
++const START_CHECK_MS = 250;
++
+ export function createInboxAsk(options: {
+   store: InboxStore;
+   serverSession: string;
+@@ -88,10 +93,43 @@ export function createInboxAsk(options: {
+   connected?: (session: string) => boolean;
+   /** A press in a linked machine's window, through this Inbox's door (inbox-machine-ask.ts): answered as this Inbox's window is. */
+   linkedWindow?: (req: Request) => boolean;
++  /**
++   * A stopped session the Inbox started, which a question starts again before it asks (GRO-702): `can` says whether
++   * this thread's owner is one (inbox-launch.ts `askStartable`), `start` is its Restart. Absent: only a running
++   * session is asked.
++   */
++  starts?: { can: (threadId: string, session: string) => boolean; start: (threadId: string, session: string) => Promise<void> };
+   times?: InboxAskTimes;
+ }) {
+   const { store, serverSession, json } = options;
+   const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, times: options.times });
++  const startWaitMs = options.times?.startWaitMs ?? START_WAIT_MS;
++
++  /**
++   * Whether a question may start the owner's session first: a stopped session the Inbox started, of an agent that
++   * answers Ask, not connected now (a connected one that can't answer is not restarted under it).
++   */
++  const startsFor = (threadId: string, owner: { host: string | null; session: string }): boolean =>
++    !!options.starts &&
++    INBOX_ASK_HOSTS.includes(owner.host ?? "") &&
++    options.connected?.(owner.session) !== true &&
++    options.starts.can(threadId, owner.session);
++
++  /** Start the owner's session and wait until it can answer, at most `startWaitMs`; false when it did not come. */
++  const startThenWait = async (threadId: string, owner: { host: string | null; session: string }): Promise<boolean> => {
++    try {
++      await options.starts!.start(threadId, owner.session);
++    } catch (error) {
++      // Already starting (another question, a reply): wait for that start. Anything else is the person's to read.
++      if (!(error instanceof InboxError) || error.code !== "not_restarted") throw error;
++    }
++    const until = Date.now() + startWaitMs;
++    while (!live.canAnswer(owner.session, owner.host)) {
++      if (Date.now() >= until) return false;
++      await new Promise((done) => setTimeout(done, START_CHECK_MS));
++    }
++    return true;
++  };
+   const stopDeletions = store.onDeletion(() => live.sweep((threadId) => store.thread(threadId) !== null));
+ 
+   const fromWindow = (req: Request): boolean => req.headers.get("sec-fetch-site")?.trim().toLowerCase() === "same-origin" || options.linkedWindow?.(req) === true;
+@@ -113,10 +151,13 @@ export function createInboxAsk(options: {
+   /** Whether the thread's owner can take a question now, and why not (Side's dimmed words). */
+   const askability = (thread: InboxThread) => {
+     const owner = ownerOf(thread);
+-    const canAsk = !!owner && live.canAnswer(owner.session, owner.host);
++    const answersNow = !!owner && live.canAnswer(owner.session, owner.host);
++    // A stopped session the Inbox started takes a question too: the question starts it again (GRO-702).
++    const starts = !!owner && !answersNow && startsFor(thread.thread_id, owner);
++    const canAsk = answersNow || starts;
+     // A connected session that can't take one (a mod whose polls don't say `ask`, a linked computer's) is not "not connected".
+     const reason: InboxAskReason | null = !owner || canAsk ? null : !live.hostAnswers(owner.host) || options.connected?.(owner.session) ? "agent_cannot_answer" : options.ended?.(owner.session) ? "session_ended" : "not_connected";
+-    return { owner, canAsk, reason, key: `${canAsk}|${reason ?? ""}|${owner?.session ?? ""}` };
++    return { owner, canAsk, starts, reason, key: `${canAsk}|${starts}|${reason ?? ""}|${owner?.session ?? ""}` };
+   };
+   /**
+    * The threads a linked computer's window read the chat of (mark `side-chat`), with what it was told of their
+@@ -162,7 +203,7 @@ export function createInboxAsk(options: {
+     if (!action && req.method === "GET") {
+       const thread = store.thread(threadId);
+       if (!thread) return json({ error: `No thread ${threadId}.`, code: "thread_not_found" }, 404);
+-      const { owner, canAsk, reason, key } = askability(thread);
++      const { owner, canAsk, starts, reason, key } = askability(thread);
+       if (options.linkedWindow?.(req)) {
+         farRead.delete(threadId);
+         farRead.set(threadId, key);
+@@ -187,6 +228,8 @@ export function createInboxAsk(options: {
+         ...(damaged ? { damaged: true } : {}),
+         running: live.running(threadId),
+         can_ask: canAsk,
++        // The owner's session is not running: a question starts it first (the window says "Starting <agent>…").
++        ...(starts ? { ask_starts: true } : {}),
+         ...(reason ? { ask_reason: reason } : {}),
+         ask_possible: askPossible,
+         agent: agentOf(thread, owner ?? store.threadOwner(threadId)),
+@@ -233,6 +276,10 @@ export function createInboxAsk(options: {
+       throw new InboxError("ask_no_owner", "No agent owns this thread: nothing was saved.");
+     }
+ 
++    // A stopped session the Inbox started: started again first, as a reply would (GRO-702). One that does not come
++    // in time leaves the question to the claim below, which refuses it with nothing saved.
++    if (!live.canAnswer(owner.session, owner.host) && startsFor(threadId, owner)) await startThenWait(threadId, owner);
++
+     // The slot first: a question the agent can't take now is refused with nothing saved.
+     let claim: InboxAskClaim;
+     try {
+diff --git a/packages/server/inbox-launch-pi-engine.test.ts b/packages/server/inbox-launch-pi-engine.test.ts
+index 1b28c5acc3..eab9275652 100644
+--- a/packages/server/inbox-launch-pi-engine.test.ts
++++ b/packages/server/inbox-launch-pi-engine.test.ts
+@@ -215,6 +215,33 @@ describe("Pi through the launch engine, against the fake pi", () => {
+     await replyContinues(t, after, root, session);
+   }, 30_000);
+ 
++  test("the Inbox restarted: a side question may start Pi again, and its start runs the same session (GRO-702)", async () => {
++    const t = setup();
++    const { root, session } = await sendUnconnected(t);
++    // While the first Pi runs, nothing offers to start it.
++    expect(t.launch.askStartable(root.thread_id, session)).toBe(false);
++    await t.launch.stop();
++    await until("the first Pi ended", () => !t.fake.alive(t.fake.starts()[0]!.pid));
++    const after = t.makeLaunch();
++    t.clock.ahead = 120_000;
++    expect(await after.runOf(root.id)).toMatchObject({ state: "stopped", cause: PI_STOPPED_NOTE });
++    expect(after.askStartable(root.thread_id, session)).toBe(true);
++    // A thread it came to own elsewhere (it wrote there last) finds the same launch; another session's never does.
++    const elsewhere = t.store.sendMessage({ project_id: t.project.id, author: { kind: "agent", host: "pi", session, name: "Pi" }, body: "The other job.", subject: "Other", wakes: true }).message;
++    expect(after.askStartable(elsewhere.thread_id, session)).toBe(true);
++    expect(after.askStartable(root.thread_id, "another-session")).toBe(false);
++
++    t.fake.configure({ noConnect: false });
++    await after.startForAsk(root.thread_id, session);
++    const again = await until("a second start", () => t.fake.starts()[1]);
++    expect(again.argv.slice(0, 4)).toEqual(["--mode", "rpc", "--session-id", session]);
++    // Starting or running: a second question waits for it instead of starting another.
++    expect(after.askStartable(root.thread_id, session)).toBe(false);
++    await expect(after.startForAsk(root.thread_id, session)).rejects.toMatchObject({ code: "not_restarted" });
++    after.sweep(true);
++    expect(t.fake.starts()).toHaveLength(2);
++  }, 30_000);
++
+   test("a Pi that runs but never connected: neither a stale Try again nor Restart nor a reply replaces its process", async () => {
+     const t = setup();
+     const { root, session } = await sendUnconnected(t);
+@@ -224,6 +251,8 @@ describe("Pi through the launch engine, against the fake pi", () => {
+     const path = `/api/inbox/launch/${root.launch!.id}`;
+     const status = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
+     expect(await status!.json()).toMatchObject({ session, can_restart: false });
++    // Nor a side question (GRO-702): it reads the same Restart rule.
++    expect(t.launch.askStartable(root.thread_id, session)).toBe(false);
+     for (const action of ["retry", "restart"]) {
+       const url = `${path}/${action}`;
+       const req = new Request(`http://127.0.0.1${url}`, { method: "POST", headers: { Origin: "http://127.0.0.1", Host: "127.0.0.1" }, body: JSON.stringify({ serverSession: "srv", session }) });
+diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
+index 6c67989d0c..06b336deaa 100644
+--- a/packages/server/inbox-launch.ts
++++ b/packages/server/inbox-launch.ts
+@@ -855,6 +855,12 @@ export function createInboxLaunch(options: {
+   };
+   /** A thread's launched messages, oldest first: its root, when New message launched it, then each reply sent to a new session. */
+   const launchesOf = (threadId: string): InboxMessage[] => store.launchedRoots().filter((m) => m.thread_id === threadId);
++  /**
++   * The launch that started `session`, for a side question in `threadId` (GRO-702): this thread's own, else the one in
++   * the thread it was started in, since an Inbox-started session can come to own other threads (it wrote there last).
++   */
++  const askLaunchOf = (threadId: string, session: string): InboxMessage | null =>
++    launchedRootOf(threadId, session) ?? store.launchedRoots().filter((m) => !m.launch!.deleted_at && inboxLaunchedSession(m) === session).at(-1) ?? null;
+   /**
+    * A session that is not launch `launchId`'s to take: another launch (deleted or not) started it, or its first message
+    * here (one it wrote, or a person's that went to it) is in another thread than that launch's.
+@@ -4295,6 +4301,27 @@ ${result.text}`);
+       return run?.state !== "missing" && (run?.state !== "failed" || run.turn_error === true);
+     },
+ 
++    /**
++     * Whether a side question (inbox-ask.ts) may start this thread's session again: the session its launch started,
++     * ended now, and one the thread's Restart would start (GRO-702). Never one that runs, starts or is held.
++     */
++    askStartable(threadId: string, session: string): boolean {
++      const root = askLaunchOf(threadId, session);
++      if (!root || !hostOf(root.launch!)) return false;
++      try {
++        return sessionState(currentSession(root.launch!.id, session)).can_restart;
++      } catch {
++        return false;
++      }
++    },
++
++    /** Start that session again for a side question: its launch's Restart, which replays no answer. */
++    async startForAsk(threadId: string, session: string): Promise<void> {
++      const root = askLaunchOf(threadId, session);
++      if (!root) throw new InboxError("not_restarted", "This thread no longer has that session.");
++      await restartSession(currentSession(root.launch!.id, session));
++    },
++
+     /** Whether the session this thread's launch started is gone (the line's "missing"), however recently it was heard from. */
+     gone(threadId: string, session: string | null | undefined): boolean {
+       const root = launchedRootOf(threadId, session);
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index 85105ba56d..ccae5b4863 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -8638,6 +8638,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     connected: (session) => live.connectionOf(session) !== null,
+     // A linked machine's window, through the door (mark `side-chat`): the person's own window there.
+     linkedWindow: (req) => ((door) => door?.platform === MACHINE_PLATFORM && door.window)(fromDeviceDoor.get(req)),
++    // A stopped session this Inbox started: a question starts it again first, through its Restart (GRO-702).
++    starts: { can: (threadId, session) => launch.askStartable(threadId, session), start: (threadId, session) => launch.startForAsk(threadId, session) },
+     ...(options.askTimes ? { times: options.askTimes } : {}),
+   });
+   askRecheck = () => ask.recheck();

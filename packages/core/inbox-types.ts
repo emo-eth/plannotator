@@ -671,6 +671,8 @@ export interface InboxAskReasonField {
   ask_reason?: InboxAskReason;
   /** Whether the owner's kind of agent can answer Ask at all (the server's `hostAnswers`); absent from an older Inbox. */
   ask_possible?: boolean;
+  /** The owner is a stopped session the Inbox started: a question starts it again first (GRO-702). Absent from an older Inbox. */
+  ask_starts?: true;
 }
 
 /** How the person sees an agent: the name it gave, else its host's name, else "An agent". */

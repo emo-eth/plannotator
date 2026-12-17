@@ -215,6 +215,33 @@ describe("Pi through the launch engine, against the fake pi", () => {
     await replyContinues(t, after, root, session);
   }, 30_000);
 
+  test("the Inbox restarted: a side question may start Pi again, and its start runs the same session (GRO-702)", async () => {
+    const t = setup();
+    const { root, session } = await sendUnconnected(t);
+    // While the first Pi runs, nothing offers to start it.
+    expect(t.launch.askStartable(root.thread_id, session)).toBe(false);
+    await t.launch.stop();
+    await until("the first Pi ended", () => !t.fake.alive(t.fake.starts()[0]!.pid));
+    const after = t.makeLaunch();
+    t.clock.ahead = 120_000;
+    expect(await after.runOf(root.id)).toMatchObject({ state: "stopped", cause: PI_STOPPED_NOTE });
+    expect(after.askStartable(root.thread_id, session)).toBe(true);
+    // A thread it came to own elsewhere (it wrote there last) finds the same launch; another session's never does.
+    const elsewhere = t.store.sendMessage({ project_id: t.project.id, author: { kind: "agent", host: "pi", session, name: "Pi" }, body: "The other job.", subject: "Other", wakes: true }).message;
+    expect(after.askStartable(elsewhere.thread_id, session)).toBe(true);
+    expect(after.askStartable(root.thread_id, "another-session")).toBe(false);
+
+    t.fake.configure({ noConnect: false });
+    await after.startForAsk(root.thread_id, session);
+    const again = await until("a second start", () => t.fake.starts()[1]);
+    expect(again.argv.slice(0, 4)).toEqual(["--mode", "rpc", "--session-id", session]);
+    // Starting or running: a second question waits for it instead of starting another.
+    expect(after.askStartable(root.thread_id, session)).toBe(false);
+    await expect(after.startForAsk(root.thread_id, session)).rejects.toMatchObject({ code: "not_restarted" });
+    after.sweep(true);
+    expect(t.fake.starts()).toHaveLength(2);
+  }, 30_000);
+
   test("a Pi that runs but never connected: neither a stale Try again nor Restart nor a reply replaces its process", async () => {
     const t = setup();
     const { root, session } = await sendUnconnected(t);
@@ -224,6 +251,8 @@ describe("Pi through the launch engine, against the fake pi", () => {
     const path = `/api/inbox/launch/${root.launch!.id}`;
     const status = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
     expect(await status!.json()).toMatchObject({ session, can_restart: false });
+    // Nor a side question (GRO-702): it reads the same Restart rule.
+    expect(t.launch.askStartable(root.thread_id, session)).toBe(false);
     for (const action of ["retry", "restart"]) {
       const url = `${path}/${action}`;
       const req = new Request(`http://127.0.0.1${url}`, { method: "POST", headers: { Origin: "http://127.0.0.1", Host: "127.0.0.1" }, body: JSON.stringify({ serverSession: "srv", session }) });

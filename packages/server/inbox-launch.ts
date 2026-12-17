@@ -856,6 +856,12 @@ export function createInboxLaunch(options: {
   /** A thread's launched messages, oldest first: its root, when New message launched it, then each reply sent to a new session. */
   const launchesOf = (threadId: string): InboxMessage[] => store.launchedRoots().filter((m) => m.thread_id === threadId);
   /**
+   * The launch that started `session`, for a side question in `threadId` (GRO-702): this thread's own, else the one in
+   * the thread it was started in, since an Inbox-started session can come to own other threads (it wrote there last).
+   */
+  const askLaunchOf = (threadId: string, session: string): InboxMessage | null =>
+    launchedRootOf(threadId, session) ?? store.launchedRoots().filter((m) => !m.launch!.deleted_at && inboxLaunchedSession(m) === session).at(-1) ?? null;
+  /**
    * A session that is not launch `launchId`'s to take: another launch (deleted or not) started it, or its first message
    * here (one it wrote, or a person's that went to it) is in another thread than that launch's.
    */
@@ -4293,6 +4299,27 @@ ${result.text}`);
       const run = runOfRoot(root);
       // A failed turn is no failed start: its session runs on and takes the reply.
       return run?.state !== "missing" && (run?.state !== "failed" || run.turn_error === true);
+    },
+
+    /**
+     * Whether a side question (inbox-ask.ts) may start this thread's session again: the session its launch started,
+     * ended now, and one the thread's Restart would start (GRO-702). Never one that runs, starts or is held.
+     */
+    askStartable(threadId: string, session: string): boolean {
+      const root = askLaunchOf(threadId, session);
+      if (!root || !hostOf(root.launch!)) return false;
+      try {
+        return sessionState(currentSession(root.launch!.id, session)).can_restart;
+      } catch {
+        return false;
+      }
+    },
+
+    /** Start that session again for a side question: its launch's Restart, which replays no answer. */
+    async startForAsk(threadId: string, session: string): Promise<void> {
+      const root = askLaunchOf(threadId, session);
+      if (!root) throw new InboxError("not_restarted", "This thread no longer has that session.");
+      await restartSession(currentSession(root.launch!.id, session));
     },
 
     /** Whether the session this thread's launch started is gone (the line's "missing"), however recently it was heard from. */
