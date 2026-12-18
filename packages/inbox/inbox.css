@@ -14325,8 +14325,8 @@ html[data-desktop] .ib-brand .ib-brand-desk {
 .pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
 .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
 @media (pointer: coarse) {
-  .pn-inbox .ib-aidock-row { min-height: 44px; }
-  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 36px; }
+  .pn-inbox .ib-aidock-row { min-height: 44px; padding-block: 0; }
+  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 44px; }
 }
 
 /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
