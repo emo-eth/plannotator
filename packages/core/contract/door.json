@@ -2120,6 +2120,24 @@
       "relay": true
     },
     {
+      "name": "POST coordinators/:id/hide",
+      "method": "POST",
+      "path": "coordinators/{coordinator}/hide",
+      "params": [
+        "coordinator"
+      ],
+      "call": "postCoordinatorHide",
+      "window": "/api/inbox/coordinators/{coordinator}/hide",
+      "grant": "machine",
+      "auth": "token",
+      "kind": "now",
+      "write": "now",
+      "key": "body",
+      "answer": "json",
+      "range": false,
+      "relay": true
+    },
+    {
       "name": "POST coordinators/:id/restart",
       "method": "POST",
       "path": "coordinators/{coordinator}/restart",
