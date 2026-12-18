@@ -56,7 +56,7 @@ index 200037e64a..1aa152fd15 100644
              }
            />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 6fd279e2a4..4fd9d83231 100644
+index a40ddd3f05..fe0b63c93b 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -10574,6 +10574,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }

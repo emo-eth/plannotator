@@ -380,7 +380,7 @@ index fafb73c394..d191c11f94 100644
  @media (prefers-reduced-motion: reduce) {
    .pn-inbox [data-co-chat] .ib-message > .ib-fline, .pn-inbox [data-co-chat] .ib-message > .ib-fline > .ib-fl-tm > * { transition: none; }
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index bb5bc612a4..6fd279e2a4 100644
+index 39a3d665b5..a40ddd3f05 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14157,6 +14157,22 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
