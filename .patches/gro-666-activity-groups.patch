@@ -2323,7 +2323,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index bc7cfd76a6..056e8b6540 100644
+index 34469a605c..2e03f0d1b0 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its

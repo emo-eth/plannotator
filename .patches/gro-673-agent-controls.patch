@@ -366,10 +366,10 @@ index 64d7eb4983..5adb89f851 100644
  
  /** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
 diff --git a/packages/inbox/coordinator/coordinator.css b/packages/inbox/coordinator/coordinator.css
-index fafb73c394..d191c11f94 100644
+index a54137245d..5d49d7fa54 100644
 --- a/packages/inbox/coordinator/coordinator.css
 +++ b/packages/inbox/coordinator/coordinator.css
-@@ -837,7 +837,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
+@@ -835,7 +835,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
  /* While working, progress lives above Reply. An empty run line takes no room.
     Right under a message the person sent it keeps its room (the rules for `data-send-tail` below): taking it away as the agent starts would move that message. */
  .ib-co-runfoot .ib-run-main:has(> .ib-run-text:empty), .ib-co-runfoot .ib-run-acts:empty { display: none; }

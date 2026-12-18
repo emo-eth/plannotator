@@ -81,10 +81,10 @@ index 6be7af148a..2c9f26baa6 100644
      "1. List first. Each project shows its id, folder and thread count, and what is combined into it. Suggested combines come last, from strong signals only (the same git origin, a folder left in another's worktrees folder, a plain folder whose every agent message was the work of the one repository inside it), each with the command to run. If the list says suggestions are still loading, list again in a moment before you say there is nothing to combine.",
      "2. Combine what the person asked for. If you are not sure two projects are one, ask them first: a suggestion is not their answer. The project after `--into` stays: it keeps its name and id, and its list shows the threads of both. A project already combined must be separated before it can go anywhere else.",
 diff --git a/apps/hook/server/inbox-projects-command.test.ts b/apps/hook/server/inbox-projects-command.test.ts
-index a7cd6ebd84..99642d101e 100644
+index 5d60af1d15..af128b609b 100644
 --- a/apps/hook/server/inbox-projects-command.test.ts
 +++ b/apps/hook/server/inbox-projects-command.test.ts
-@@ -302,6 +302,17 @@ describe("plannotator inbox projects", () => {
+@@ -305,6 +305,17 @@ describe("plannotator inbox projects", () => {
      expect(verbs.filter((verb) => !COMMANDS.some((command) => command.noun === "projects" && command.verb === verb.split("|")[0]))).toEqual([]);
    });
  
