@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { InboxAgentConnection } from "./generated/inbox/agent-link.ts";
 import { INBOX_OFF_AGENT_TEXT } from "./generated/inbox/connection.ts";
 import { clearInboxSessionsOff, setInboxSessionOff } from "./generated/inbox/session-off.ts";
-import { registerPiInbox } from "./inbox.ts";
+import { PI_INBOX_LOAD_LINE, piDefersTools, registerPiInbox } from "./inbox.ts";
 import { PI_INBOX_BRIEFING_CUSTOM_TYPE, PI_INBOX_REMINDER_CUSTOM_TYPE } from "./pi-session-bridge.ts";
 
 const REMINDER = "You have a Plannotator Inbox.";
@@ -49,7 +49,7 @@ function fakeConnection(dataDir: string) {
 }
 
 /** A Pi with one interactive session whose `getActiveTools` follows `setActiveTools` until `breakToolList`. */
-function world() {
+function world(options: { deferred?: boolean; toolSearch?: boolean } = {}) {
 	const dataDir = mkdtempSync(join(tmpdir(), "plannotator-pi-active-tools-"));
 	cleanup.push(() => rmSync(dataDir, { recursive: true, force: true }));
 	mkdirSync(join(dataDir, "inbox"), { recursive: true });
@@ -71,9 +71,13 @@ function world() {
 		ui: { notify: () => {} },
 	};
 	let active: string[] = ["read", "bash"];
+	let registered: Record<string, unknown> = {};
 	const pi: Record<string, unknown> = {
 		on: (event: string, handler: (event: unknown, ctx?: unknown) => unknown) => handlers.set(event, [...(handlers.get(event) ?? []), handler]),
-		registerTool: () => {},
+		registerTool: (definition: Record<string, unknown>) => {
+			registered = definition;
+		},
+		getAllTools: () => [{ name: "read" }, { name: "bash" }, ...(options.toolSearch ? [{ name: "tool_search" }] : []), { name: TOOL }],
 		sendUserMessage: () => {},
 		getActiveTools: () => [...active],
 		setActiveTools: (tools: string[]) => {
@@ -85,7 +89,7 @@ function world() {
 		for (const handler of handlers.get(event) ?? []) results.push(await handler({}, ctx));
 		return results;
 	};
-	registerPiInbox(pi as never, fakeConnection(dataDir), { isAskActive: () => false, reminder: REMINDER });
+	registerPiInbox(pi as never, fakeConnection(dataDir), { isAskActive: () => false, reminder: REMINDER, deferred: options.deferred });
 	cleanup.push(() => emit("session_shutdown").then(() => undefined));
 	/** The hidden messages the next agent turn starts with, by type. */
 	const nextTurn = async () => {
@@ -106,6 +110,8 @@ function world() {
 			active = [...tools];
 		},
 		hasTool: () => active.includes(TOOL),
+		active: () => [...active],
+		registered: () => registered,
 		/** From now on the host cannot list its tools: `getActiveTools` throws, or is gone. */
 		breakToolList: (how: "throws" | "missing") => {
 			if (how === "missing") delete pi.getActiveTools;
@@ -142,6 +148,40 @@ describe("the Pi Inbox follows the session's active tools at each turn", () => {
 		pi.setTools(["codemode", TOOL]);
 		expect((await pi.nextTurn()).briefing).toBe(INBOX_OFF_AGENT_TEXT);
 		expect((await pi.nextTurn()).briefing).toBeUndefined();
+	});
+
+	test("deferred with tool_search: the session activates tool_search, not the tool, and the reminder says to load it", async () => {
+		const pi = world({ deferred: true, toolSearch: true });
+		expect(pi.registered().exposure).toBe("deferred");
+		await pi.emit("session_start");
+		expect(pi.active()).toEqual(["read", "bash", "tool_search"]);
+		expect((await pi.nextTurn()).reminder).toBe(`${REMINDER}\n\n${PI_INBOX_LOAD_LINE}`);
+	});
+
+	test("deferred and already loaded: the reminder carries no load line", async () => {
+		const pi = world({ deferred: true, toolSearch: true });
+		await pi.emit("session_start");
+		pi.setTools(["read", "bash", "tool_search", TOOL]);
+		expect((await pi.nextTurn()).reminder).toBe(REMINDER);
+	});
+
+	test("deferred without tool_search (turned off): the tool itself is activated, no load line", async () => {
+		const pi = world({ deferred: true, toolSearch: false });
+		await pi.emit("session_start");
+		expect(pi.hasTool()).toBe(true);
+		expect((await pi.nextTurn()).reminder).toBe(REMINDER);
+	});
+
+	test("not deferred (Pi before 0.99.0): registered direct and activated as before", async () => {
+		const pi = world({ toolSearch: true });
+		expect(pi.registered().exposure).toBeUndefined();
+		await pi.emit("session_start");
+		expect(pi.active()).toEqual(["read", "bash", TOOL]);
+	});
+
+	test("piDefersTools: 0.99.0 and later", () => {
+		expect(["0.98.9", "0.84.4", null, "", "garbage"].map(piDefersTools)).toEqual([false, false, false, false, false]);
+		expect(["0.99.0", "0.100.1", "1.5.2"].map(piDefersTools)).toEqual([true, true, true]);
 	});
 
 	for (const how of ["throws", "missing"] as const) {

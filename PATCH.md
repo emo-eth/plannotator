@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.42` (`ee022dac3ec375b965f5dc21cacd4a57a321fac6`), merged with a normal merge commit (`b5b5af0328`) for https://linear.app/emo-eth/issue/GRO-283, on top of the earlier `v0.29.17` through `v0.29.24` merges, `v0.29.27` (`76ed8c8`), `v0.29.32` (`bde617b`), `v0.29.33` (`ec28fcb`), `v0.29.34` (`ef32c24`), `v0.29.35` (`a241f14`), `v0.29.36` (`95da1f1`), `v0.29.37` (`2efb902`), `v0.29.38` (`1bb9c23c29`) and `v0.29.41` (`db4ca04f26`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`. Apply all fifteen in order to a clean `v0.29.42` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`, `gro-327-deferred-inbox-tool`. Apply all sixteen in order to a clean `v0.29.42` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
 
 v0.29.42 round: retain all fourteen, including per-agent Inbox defaults from https://github.com/emo-eth/plannotator/pull/38. Automatic usage reads do not choose launch models. Goals & asks is a coordinator history, not a list of jumps to unanswered questions in any thread. Hiding work that belongs to another thread does not replace Working and Stalled or the session controls. Keep upstream's Artifacts button on worker threads. To make room for the thirteen extra lines in `components/Thread.tsx`, shorten the comments on saved questions, landed revisions, the reply box and saved files as in `b5b5af0328`. The earlier comment reductions still apply. No ceiling change.
 
@@ -119,6 +119,24 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - rollback: Reverse the patch with `git apply -R .patches/gro-702-side-starts.patch`. Nothing is stored; an older window ignores `ask_starts`.
 - verify: `bun run typecheck`; `bun run test:sandbox packages/server/inbox-ask-starts.test.ts packages/server/inbox-launch-pi-engine.test.ts packages/server/inbox-ask.test.ts packages/server/inbox-ask-continued.test.ts`; `bun scripts/mobile/check.ts`. With the compiled binary on a scratch data dir: start Pi from New message, restart the Inbox, select words in Pi's message, press Side and ask; the box says "Starting Pi…" and Pi's answer follows.
 - retire-if: upstream starts or wakes a stopped session for a side question, with the same writer checks.
+
+## gro-327-deferred-inbox-tool: Pi loads `plannotator_inbox` on demand through `tool_search`
+
+- status: active. [GRO-327](https://linear.app/emo-eth/issue/GRO-327), pull request https://github.com/emo-eth/plannotator/pull/22. James approved option b1 on 2026-12-14 (Inbox thread `msg_01M91Y6H540S5Y5XVHJE699Q12`).
+- intent: An idle Pi request does not carry the Inbox tool's full schema. The agent loads the tool when it needs it. Reply wakes, the reminder, the poller and the session claims stay.
+- rationale: The tool's schema cost thousands of tokens on every Pi request (measured on Claude Opus 5.5 through cliproxy), and most requests never use the Inbox.
+- behaviour:
+  - On Pi 0.99.0 or later (the SDK's `VERSION`), the extension registers `plannotator_inbox` with `exposure: "deferred"` and the namespace `plannotator`. Where it activated the tool before (the first interactive `session_start`, and the Inbox turned back on), it activates `tool_search` instead.
+  - If Pi has no `tool_search` (`-builtin:tool-search`), the deferred tool itself is activated, as before.
+  - While the tool is not loaded, the reminder and each wake end with `PI_INBOX_LOAD_LINE`: call `tool_search` with the query `plannotator_inbox` first. After `tool_search` loads it, Pi keeps it declared on that branch, and the line stops.
+  - Turning the Inbox off for the session removes only `plannotator_inbox`, never `tool_search`.
+  - Pi before 0.99.0 and Oh My Pi: unchanged.
+- scope: `apps/pi-extension/inbox.ts`, `apps/pi-extension/inbox-active-tools.test.ts`.
+- base: `v0.29.42`. No other fork patch touches these two files, so the patch applies alone.
+- reconstruct: Apply `git apply --binary .patches/gro-327-deferred-inbox-tool.patch` to a clean `v0.29.42`, or after `gro-702-side-starts`. No generated files change.
+- rollback: Reverse the patch with `git apply -R .patches/gro-327-deferred-inbox-tool.patch`. Nothing is stored; Pi starts declaring the Inbox tool on every request again.
+- verify: `bun run typecheck`; `bun run test:sandbox apps/pi-extension/inbox-active-tools.test.ts apps/pi-extension/inbox-async-history.test.ts apps/pi-extension/inbox-side.test.ts apps/pi-extension/inbox-ancestors.test.ts apps/pi-extension/inbox-note-rules.test.ts`. Live: a Pi 1.10.0 RPC session with the built-in extensions sends `tool_search` and not `plannotator_inbox` on an idle request; a reply wake makes the agent call `tool_search`, then `plannotator_inbox` `send_message`.
+- retire-if: upstream registers the Pi Inbox tool deferred (or with codemode exposure) itself.
 
 ## ci-semgrep-registry: fetch the pinned scanner from Google's Docker Hub mirror
 - status: retired in `v0.29.38`. Upstream now tries Docker Hub without the runner login and then the same Google mirror, with the pinned digest. Keeping a mirror prefix here would double it on fallback. https://linear.app/emo-eth/issue/GRO-283

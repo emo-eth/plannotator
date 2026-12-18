@@ -18,6 +18,15 @@
  * interactive UI, never touched again: the tool list is part of the prompt
  * prefix. A print/JSON run has it inactive (nothing could wake that session).
  *
+ * Deferred (GRO-327): on Pi 0.99.0 and later the tool is registered with
+ * `exposure: "deferred"`, and the session start activates Pi's `tool_search`
+ * in its place, so an idle request carries `tool_search` (about 270 tokens)
+ * and not the full Inbox schema (about 6,800). The agent loads the tool with
+ * `tool_search` the first time it needs it; Pi then keeps it declared on that
+ * branch. The reminder and every wake say so. A Pi without `tool_search`
+ * (`-builtin:tool-search`) gets the tool itself activated, and an older Pi
+ * or Oh My Pi registers it as before.
+ *
  * The wake: a reply waits here until the session is idle (`ctx.isIdle()`, no
  * queued messages, no "Ask this session" question running, and the last run
  * settled: `agent_settled` where Pi has it, idle alone on older Pi), goes in
@@ -92,7 +101,39 @@ const DELIVERY_WATCHDOG_MS = 15_000;
 /** `defaultActive: false`, spread in: the Pi floor's types (0.79.1) do not declare it. */
 const NOT_ACTIVE_ON_REGISTRATION = { defaultActive: false } as const;
 
-type InboxPi = Pick<ExtensionAPI, "registerTool" | "sendUserMessage" | "getActiveTools" | "setActiveTools"> & {
+/** Pi's tool that loads deferred tools (Pi 0.99.0+, built-in extension `builtin:tool-search`). */
+export const PI_TOOL_SEARCH = "tool_search";
+/** The first Pi whose `registerTool` takes `exposure` (earendil-works/pi#10212). */
+const DEFERRED_SINCE = [0, 99, 0] as const;
+
+/** The line the reminder and each wake end with while the tool waits behind `tool_search`. */
+export const PI_INBOX_LOAD_LINE =
+	"The plannotator_inbox tool is not declared until you load it: call tool_search with the query `plannotator_inbox` first, then use it.";
+
+/** Whether Pi `version` registers a tool as deferred: 0.99.0 or later. False for an unreadable version. */
+export function piDefersTools(version: string | null | undefined): boolean {
+	const parts = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "");
+	if (!parts) return false;
+	for (let i = 0; i < 3; i++) {
+		const diff = Number(parts[i + 1]) - DEFERRED_SINCE[i]!;
+		if (diff !== 0) return diff > 0;
+	}
+	return true;
+}
+
+/** The running Pi's version (the SDK's `VERSION`), or null when it cannot be read. */
+async function runningPiVersion(): Promise<string | null> {
+	try {
+		// Dynamic on purpose (as index.ts piVersion): the peer is the host's own copy, and an old one may lack VERSION.
+		const sdk: { VERSION?: unknown } = await import("@earendil-works/pi-coding-agent");
+		return typeof sdk.VERSION === "string" ? sdk.VERSION : null;
+	} catch {
+		return null;
+	}
+}
+
+type InboxPi = Pick<ExtensionAPI, "registerTool" | "sendUserMessage" | "getActiveTools" | "setActiveTools"> &
+	Partial<Pick<ExtensionAPI, "getAllTools">> & {
 	on(event: string, handler: (event: any, ctx?: any) => unknown): unknown;
 };
 
@@ -112,6 +153,8 @@ export interface PiInboxOptions {
 	 * (auto-reload.ts: once per version, and never while Pi will reload by itself).
 	 */
 	claimUpdateNotice?: (version: string) => boolean;
+	/** Register the tool deferred, reached through `tool_search` (Pi 0.99.0+, not Oh My Pi). */
+	deferred?: boolean;
 }
 
 /**
@@ -200,12 +243,18 @@ export function setupPiInbox(pi: InboxPi, options: PiInboxOptions): Promise<void
 	// session OMP switches to (piReminderFollower): the line (the person's own from config.json
 	// prompts.inbox, else INBOX_REMINDER_TEXT), or null when the reminder is off.
 	const reminder = piInboxReminder(config, { host, toolOn });
-	return discoverInboxTools(dataDir).then((tools) => {
+	return Promise.all([discoverInboxTools(dataDir), host === "pi" ? runningPiVersion() : null]).then(([tools, version]) => {
 		if (!tools) return;
 		registerPiInbox(
 			pi,
 			new InboxAgentConnection({ dataDir, host: PI_INBOX_HOST, agentName: PI_INBOX_AGENT_NAME, tools }),
-			{ ...options, reminder, reminderNow: () => piInboxReminder(loadConfig(), { host }), words: inboxAgentWords(config) },
+			{
+				...options,
+				reminder,
+				reminderNow: () => piInboxReminder(loadConfig(), { host }),
+				words: inboxAgentWords(config),
+				deferred: host === "pi" && piDefersTools(version),
+			},
 		);
 	});
 }
@@ -478,6 +527,16 @@ export function ompContinuesLine(header: { continuationOf?: unknown; parentSessi
 	return line;
 }
 
+/** Whether Pi registered its `tool_search` tool (the built-in extension can be turned off). */
+function hasToolSearch(pi: InboxPi): boolean {
+	try {
+		const all: unknown = pi.getAllTools?.();
+		return Array.isArray(all) && all.some((tool: { name?: unknown }) => tool?.name === PI_TOOL_SEARCH);
+	} catch {
+		return false;
+	}
+}
+
 /** The line of the Oh My Pi session `ctx` runs (ompContinuesLine), from its header in memory, else its file's. */
 async function ompContinuesLineOf(ctx: ExtensionContext, sessionId: string): Promise<string[]> {
 	try {
@@ -520,6 +579,7 @@ export function registerPiInbox(
 	const spec = inboxAgentTool(connection.tools, { words: options.words ?? inboxAgentWords(null) });
 	const ohMyPi = detectPiHost(pi) === "oh-my-pi";
 	if (!spec) return;
+	const deferred = !ohMyPi && options.deferred === true;
 
 	pi.registerTool({
 		name: spec.name,
@@ -528,6 +588,12 @@ export function registerPiInbox(
 		// Plain JSON Schema, which Pi validates since 0.79.1 (the peer floor).
 		parameters: spec.inputSchema as any,
 		...NOT_ACTIVE_ON_REGISTRATION,
+		...(deferred
+			? {
+					exposure: "deferred" as const,
+					namespace: { name: "plannotator", description: "Plannotator Inbox: leave the person messages and questions; read their replies." },
+				}
+			: {}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			wake?.touch();
 			const result = await connection.callTool(params, { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, wakes: wake !== null });
@@ -566,6 +632,21 @@ export function registerPiInbox(
 	let historySettled: Promise<void> = Promise.resolve();
 	let toldOff = false;
 	let waitingForOn = false;
+	/**
+	 * The tool this session activates to reach the Inbox: `tool_search` while the tool is deferred and Pi has
+	 * `tool_search`, else the Inbox tool itself. Set at the first session start.
+	 */
+	let reacher = spec.name;
+	/** Deferred and not loaded by `tool_search` yet: the wake and the reminder say how to load it. */
+	const needsLoad = (): boolean => {
+		if (reacher === spec.name) return false;
+		try {
+			return !pi.getActiveTools().includes(spec.name);
+		} catch {
+			return true;
+		}
+	};
+	const withLoadLine = (text: string): string => (needsLoad() ? `${text}\n\n${PI_INBOX_LOAD_LINE}` : text);
 	let lastSessionId: string | null = null;
 	const offNow = (current: ExtensionContext | null): boolean => {
 		try {
@@ -638,7 +719,7 @@ export function registerPiInbox(
 				failed(new InboxDeliverLater(`Oh My Pi did not start the message (${error instanceof Error ? error.message : String(error)})`));
 			};
 			try {
-				const sent = pi.sendUserMessage(text, resolveIdleDeliveryOptions(current ?? undefined, { deliverAs })) as unknown;
+				const sent = pi.sendUserMessage(withLoadLine(text), resolveIdleDeliveryOptions(current ?? undefined, { deliverAs })) as unknown;
 				if (sent && typeof (sent as PromiseLike<void>).then === "function") (sent as PromiseLike<void>).then(undefined, dropped);
 			} catch (error) {
 				failed(error);
@@ -744,7 +825,7 @@ export function registerPiInbox(
 		if (!waitingForOn || !current || offNow(current)) return;
 		waitingForOn = false;
 		const active = pi.getActiveTools();
-		if (!active.includes(spec.name)) pi.setActiveTools([...active, spec.name]);
+		if (!active.includes(reacher)) pi.setActiveTools([...active, reacher]);
 		toolActive = true;
 		toldOff = true;
 	});
@@ -754,12 +835,14 @@ export function registerPiInbox(
 		const sessionId = startCtx.sessionManager.getSessionId();
 		if (!activationSettled) {
 			activationSettled = true;
+			if (deferred && hasToolSearch(pi)) reacher = PI_TOOL_SEARCH;
 			const active = pi.getActiveTools();
-			const isActive = active.includes(spec.name);
+			const isActive = active.includes(reacher);
 			waitingForOn = startCtx.hasUI && inboxStartedOff(sessionId);
 			const wanted = startCtx.hasUI && !waitingForOn;
-			if (wanted && !isActive) pi.setActiveTools([...active, spec.name]);
-			else if (!wanted && isActive) pi.setActiveTools(active.filter((tool) => tool !== spec.name));
+			if (wanted && !isActive) pi.setActiveTools([...active, reacher]);
+			// Off: only the Inbox tool goes; `tool_search` may serve other deferred tools.
+			else if (!wanted && active.includes(spec.name)) pi.setActiveTools(active.filter((tool) => tool !== spec.name));
 			toolActive = wanted;
 		}
 		toldOff = false;
@@ -832,7 +915,7 @@ export function registerPiInbox(
 		if (!toolActive) return false;
 		try {
 			const active: unknown = pi.getActiveTools();
-			return Array.isArray(active) ? active.includes(spec.name) : true;
+			return Array.isArray(active) ? active.includes(spec.name) || active.includes(reacher) : true;
 		} catch {
 			return true;
 		}
@@ -860,11 +943,11 @@ export function registerPiInbox(
 			const reminderText = reminderOf();
 			if (!reminderText || reminderDelivered || !toolInTurn()) return undefined;
 			reminderDelivered = true;
-			let content = reminderText;
+			let content = withLoadLine(reminderText);
 			if (afterCompaction) {
 				afterCompaction = false;
 				const threads = await sessionThreadsOf(connection, agentCtx ?? ctx);
-				if (threads) content = `${reminderText}\n\n${threads}`;
+				if (threads) content = `${content}\n\n${threads}`;
 			}
 			return {
 				message: { customType: PI_INBOX_REMINDER_CUSTOM_TYPE, content, display: false },
