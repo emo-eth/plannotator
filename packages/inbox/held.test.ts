@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
-import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
+import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleLateLook, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
 
 /** A row drawn archived on screen: the held rules still take one (the person's own archive leaves at once, archiveLeave.ts). */
 const drawnArchived = (shown: InboxListSection[], threadId: string, at: string): InboxListSection[] =>
@@ -770,5 +770,25 @@ describe('markHeldRowLooked', () => {
     expect(looked.map((s) => `${s.id}:${s.threads.map((r) => r.thread_id).join(',')}`)).toEqual(['stopped:s', 'holding:h', 'waiting:q', 'new:p']);
     for (const id of ['s', 'h', 'q']) expect(rowIn(looked, id)).toMatchObject({ unseen: 0, unread: false });
     expect(rowIn(looked, 'p')).toMatchObject({ unseen: 0, unread: true });
+  });
+});
+
+describe('settleLateLook', () => {
+  test('moves the closed row to the group in the latest list after its look arrives', () => {
+    const unseen = { ...row('late', 'docs-site', '2026-10-12T10:00:00Z', 'agent'), section: 'new', unseen: 1, unread: true, last_agent_at: '2026-10-12T10:00:00Z' } as InboxListRow;
+    const seen = { ...unseen, section: 'quiet', unseen: 0, unread: false } as InboxListRow;
+    const shown: InboxListSection[] = [
+      { id: 'new', label: 'New', threads: [unseen] },
+      { id: 'working', label: 'Working', threads: [] },
+      { id: 'quiet', label: 'Quiet', threads: [] },
+    ];
+    const latest: InboxListSection[] = [
+      { id: 'new', label: 'New', threads: [] },
+      { id: 'working', label: 'Working', threads: [seen] },
+      { id: 'quiet', label: 'Quiet', threads: [] },
+    ];
+
+    const settled = settleLateLook(shown, latest, { threadId: 'late', asOf: unseen });
+    expect(drawnSection(settled ?? [], 'late')).toBe('working');
   });
 });

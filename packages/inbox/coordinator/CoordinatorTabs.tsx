@@ -11,11 +11,13 @@ import { PanelSteps, usePanelSteps } from './coordinatorStepChanges';
 import { MachineGraph } from './MachineGraph';
 import { machinePlaces } from './machinePlaces';
 import { CoordinatorList } from './CoordinatorList';
+import { shownLines } from './hiddenRows';
 import { usePanelSubagents } from './panelSubagents';
 import { CoordinatorWorker, WorkerHistory } from './CoordinatorWorker';
 import { heldEntries, type CoordinatorLines } from './useCoordinatorLines';
 import type { ChatFileTabs, WorkerTarget } from './CoordinatorScreen';
 import { fileKindOf, tabsByCoordinator, type CoordinatorFileTab } from './coordinatorFiles';
+import { useFullFileBack } from './fullFileBack';
 import { paneGutters } from '../stack';
 import { COORDINATOR_SPLIT } from './coordinatorRoom';
 import { CoordinatorDockEdge } from './CoordinatorDockEdge';
@@ -221,12 +223,12 @@ export function CoordinatorTabs({ showWorkers, coordinator, thread, lines, host,
     });
   };
 
-  const closeFile = (owner: string) => {
+  const closeFile = useFullFileBack(thread.thread_id, !phone, target, show, (owner: string) => {
     const next = new Map(workerFiles);
     next.delete(owner);
     setWorkerFiles(next);
     if (id === owner) show({ id: owner });
-  };
+  });
   const chatTab = chatFile?.tab ?? null;
   useLayoutEffect(() => {
     if (!tabs.length && !chatTab) tabsByCoordinator.delete(coordinator.id);
@@ -265,7 +267,7 @@ export function CoordinatorTabs({ showWorkers, coordinator, thread, lines, host,
     </span>;
   };
   const strip: SpaceTab[] = [
-    { key: THREADS, label: 'Threads', name: (className) => <span className={className}>Threads <span className="ib-co-n">{(selectedPlace?.threads.size ?? lines.lines.length) + (subagents?.lines.length ?? 0)}</span></span> },
+    { key: THREADS, label: 'Threads', name: (className) => <span className={className}>Threads <span className="ib-co-n">{(selectedPlace ? shownLines(lines.lines.filter((l) => selectedPlace.threads.has(l.id)), coordinator.hidden) : shownLines(lines.lines, coordinator.hidden)).length + (subagents?.lines.length ?? 0)}</span></span> },
     ...tabs.flatMap((key): SpaceTab[] => {
       const goal = goals.get(key);
       if (goal) return [{ key, label: goal.name, closable: true, icon: <StepIcon status={goal.state === 'complete' ? 'done' : goal.state === 'open' ? 'todo' : 'doing'} /> }];

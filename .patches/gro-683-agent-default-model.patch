@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index 51d1588010..180cb9b01e 100644
+index dde578ff8d..44265b36ce 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -272,7 +272,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
@@ -12,7 +12,7 @@ index 51d1588010..180cb9b01e 100644
  - `theme` (`{ mode?, light?, dark? }`): the palette for each half and the mode, written by Settings, the Inbox and `plannotator theme use`. A palette is a built-in id or the id of a theme added with `plannotator theme add`, kept as `<data dir>/themes/<id>.json` (no env var; see "Theme files" in `guides-and-shared-ui.md`). `plannotator theme remove` sets a half that used the removed theme back to `plannotator`.
  - `tailscale` (`true` / `false`, default `false`): `PLANNOTATOR_TAILSCALE` as a config key, for `review`, `annotate` and `annotate-last`/`last`. The env var wins over it, so `PLANNOTATOR_TAILSCALE=0` runs one session locally.
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index a1da89b061..c2a650902e 100644
+index 7079aaa001..124c85303e 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -219,15 +219,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
@@ -36,7 +36,7 @@ index a1da89b061..c2a650902e 100644
  
  ### Claude settings file
  
-@@ -447,8 +449,8 @@ Same origin and `serverSession`, like every window write (`serverSession` requir
+@@ -448,8 +450,8 @@ Same origin and `serverSession`, like every window write (`serverSession` requir
  - No route: the Inbox's wake of a coordinator whose own session ended (experimental switch `coordinator`, `inbox-coordinator.md`, "Waking an ended coordinator") is its watch note to that session (`store.tellAsCoordinator`, `coordinator_note.kind: "watch"`): a person-authored message waiting for a launched session that is not live, so `personPending` counts it and `maybeRespawn` resumes the same session (`respawn`, never a second start), once per note. The watch never writes one while the chat's line says the person stopped it (`stopped_by_person`), its CLI is gone (`missing`) or it is starting or at work, so a wake never clears the person's Stop; only their own Restart (`POST /api/inbox/coordinators/:id/restart`) does, as their reply would. A wake whose respawn fails reads on the chat's line as a failed restart ("<agent> didn't start. <cause>") with Try again, as for a reply. Test: `packages/server/inbox-launch-coordinator.test.ts` (a session that ended by itself resumed by the note; the person's Stop: nothing written, nothing resumed, until their Restart).
  - No route: a coordinator's `stop` and `restart` (experimental switch `coordinator`, `inbox-coordinator.md`) call the engine's `stopThread` (the Stop above, its line reading "<agent> stopped." rather than "You stopped"; a coordinator's stop after the person's leaves it theirs) and `retryThread` (the Try again above), on the thread root's own launch (`rootRun`, with `taken_over` when a later launch in the thread is its newest, and `to`, the root's own session), and read `threadRun` (the newest launch) for `tell`.
  - A Stop is kept on the launch record: the person's as `stopped_by_person_at`, a coordinator's (when the person had not stopped it) as `stopped_by_coordinator_at`, and with either `held_reply`, the newest reply that waited at the Stop, held for the person's next reply; so is every reply written before it (`heldBy`), so the person taking the newest back leaves the older ones held, never starting the session. A delivery the Stop or an Open in Terminal cut off answers the wake `hold` (never a failure tried again on its own clock), so it goes in order with what waits once the person's next reply starts the session. A respawn, and an Open in Terminal whose Terminal did not open, call the engine's `lookAgain` (the Inbox sweeps every wake that delivers through it), so what waits goes in even when no new line was written. Cleared whenever the session starts again (a start, a respawn, a poll anew). The engine's memory is seeded from it, with no poll count seen yet (`quietPolls` 0: poll counts start again with each Inbox, so any poll of the session after a restart means it started again); so after an Inbox restart the line still reads "You stopped" (or "<agent> stopped." for a coordinator's), the held reply still waits, and for the person's a coordinator's `tell` or `restart` is still refused. Hosts that read a constant `polls: 0` while nothing polls (Orca, T3 Code) still read stopped; Pi's session open in a terminal (`heldElsewhere`) reads as started again. An older record has none of these fields: read as not stopped.
@@ -48,7 +48,7 @@ index a1da89b061..c2a650902e 100644
  ### The window
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index f6ed1f219c..cc2d5c9d61 100644
+index 73051c9dd9..6380ddfd92 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -406,8 +406,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -798,7 +798,7 @@ index da65ae86a3..02fe6e503b 100644
  export const LAUNCH_CHOICES_WAIT_MS = 250;
  export const LAUNCH_CHOICES_RUN_MS = 5_000;
 diff --git a/packages/server/inbox-launch-host.ts b/packages/server/inbox-launch-host.ts
-index 58da3ea3b7..f488d53cf9 100644
+index 2d97d4a6cc..89e8b3f519 100644
 --- a/packages/server/inbox-launch-host.ts
 +++ b/packages/server/inbox-launch-host.ts
 @@ -29,7 +29,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
@@ -1025,7 +1025,7 @@ index 3dcdbf96be..f560d5df39 100644
    test("another site's page is refused, and never starts the login shell; the owner reads it on their phone too", async () => {
      const { get, reads } = setup();
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index 5366893490..6c67989d0c 100644
+index c77a41e340..bbee56c9bc 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -55,7 +55,7 @@
@@ -1055,7 +1055,7 @@ index 5366893490..6c67989d0c 100644
  import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
  import { InboxError } from "@plannotator/shared/inbox/schema";
  import type { InboxStore } from "@plannotator/shared/inbox/store";
-@@ -514,7 +514,7 @@ export function createInboxLaunch(options: {
+@@ -515,7 +515,7 @@ export function createInboxLaunch(options: {
    const bootAt = now();
    const log = options.log ?? (() => {});
    // config.json, parsed again only when the file changed: the list, the sweep and every route ask, flag off included.
@@ -1064,7 +1064,7 @@ index 5366893490..6c67989d0c 100644
    const config = () => {
      let key = "absent";
      try {
-@@ -523,7 +523,11 @@ export function createInboxLaunch(options: {
+@@ -524,7 +524,11 @@ export function createInboxLaunch(options: {
      } catch {
        // No config.json: the defaults.
      }
@@ -1077,7 +1077,7 @@ index 5366893490..6c67989d0c 100644
      return configCache.value;
    };
    /** "Start new agents in" as it counts now: boat only while its switch is on. */
-@@ -2588,6 +2592,7 @@ ${result.text}`);
+@@ -2589,6 +2593,7 @@ ${result.text}`);
        ? {
            enabled: true,
            ...claude.settingsState(),
@@ -1085,7 +1085,7 @@ index 5366893490..6c67989d0c 100644
            // Settings → Agents' "Scratch folders": where new ones go.
            scratch_dir: scratchRoot(),
            scratch_dir_shown: options.displayFolder(scratchRoot()),
-@@ -2862,6 +2867,12 @@ ${result.text}`);
+@@ -2863,6 +2868,12 @@ ${result.text}`);
          return json({ launch: settingsState() });
        }
        if (!enabled()) return json({ error: "Launch is off.", code: "launch_off" }, 404);
@@ -1098,7 +1098,7 @@ index 5366893490..6c67989d0c 100644
        if ("scratch_dir" in body) {
          // Settings → Agents' "Scratch folders": a full path (`~/` is the person's home); empty or null is the default.
          const raw = body.scratch_dir;
-@@ -3545,16 +3556,20 @@ ${result.text}`);
+@@ -3570,16 +3581,20 @@ ${result.text}`);
        // Lists not read yet (a slow CLI) check the tokens only: a slow CLI never refuses the start.
        const lists = host.choices ? launchChoicesReadable(await withinLaunchWait(host.choices())) : null;
        if (target.choice && !host.choices) throw new InboxError("validation_error", `${host.name} takes no model or effort from the Inbox. Nothing was sent.`, { field: "to.launch.model" });
@@ -1129,7 +1129,7 @@ index 5366893490..6c67989d0c 100644
        }
        // OpenCode's own agent (build, plan, …): one it lists, and only for an agent CLI that lists them.
        const primaryAgent = target.choice?.primary_agent;
-@@ -3562,8 +3577,6 @@ ${result.text}`);
+@@ -3587,8 +3602,6 @@ ${result.text}`);
        if (primaryAgent && lists?.primary_agents && !lists.primary_agents.includes(primaryAgent)) {
          throw new InboxError("validation_error", `${host.name} has no agent ${primaryAgent}: ${lists.primary_agents.join(", ") || "none listed"}. Nothing was sent.`, { field: "to.launch.primary_agent" });
        }
@@ -1138,7 +1138,7 @@ index 5366893490..6c67989d0c 100644
        const id = inboxId("lch");
        // How it starts, fixed for this launch (the host's `startOf`: for Claude Code the switch, the person's own
        // setup with this folder's settings, and the last finished shell read, however old; the start reads the
-@@ -3820,18 +3833,20 @@ ${result.text}`);
+@@ -3845,18 +3858,20 @@ ${result.text}`);
        // boat linked here: Claude Code and Codex start on its machines also when they aren't installed or signed in here.
        const boatHere = !!options.boat && options.boatLinked?.() === true;
        const boatOnly = (host: AgentHost, i: number) => boatHere && !answers[i]!.ok && startInTakes("boat", host);
@@ -1161,7 +1161,7 @@ index 5366893490..6c67989d0c 100644
            const namedProject =
              namedHere && namedHere !== INBOX_SCRATCH_PICK
                ? projects.find((p) => p.id === namedHere && p.exists && !p.slow && !onNetworkDrive(p.root, mounted) && !outsideHome(options.homeDir, p.root))
-@@ -3840,10 +3855,7 @@ ${result.text}`);
+@@ -3865,10 +3880,7 @@ ${result.text}`);
            // A list still being read past the wait, or one that could not be read: compose has Default and says so
            // (OpenCode), with no last pick (Default stays picked).
            const lists = host.choices ? await withinLaunchWait(host.choices(defaultIn === undefined ? {} : { defaultIn }), undefined, host.choicesWhileReading ?? null) : null;
