@@ -154,14 +154,15 @@ index 0000000000..a31c8a4e04
 +}
 diff --git a/packages/inbox/components/ActionItemsDock.tsx b/packages/inbox/components/ActionItemsDock.tsx
 new file mode 100644
-index 0000000000..d8f0a0c608
+index 0000000000..52f57c5495
 --- /dev/null
 +++ b/packages/inbox/components/ActionItemsDock.tsx
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,47 @@
 +import { useId } from 'react';
 +import { formatCount } from '../format';
 +import { Icon } from '../icons';
 +import type { OpenQuestion } from '../openQuestions';
++import { Tip } from './Tip';
 +
 +/** The questions the dock lists: open and not yet picked. A pick (saved or still saving) answers it, so it leaves. */
 +export function dockQuestions(questions: readonly OpenQuestion[]): OpenQuestion[] {
@@ -191,9 +192,9 @@ index 0000000000..d8f0a0c608
 +      <ul className="ib-aidock-list" data-action-items-list="">
 +        {open.map((q) => (
 +          <li key={q.id} className="ib-aidock-row" data-action-item={q.id}>
-+            <span className="ib-aidock-p" title={q.prompt}>
-+              {q.prompt}
-+            </span>
++            <Tip content={q.prompt} cut>
++              <span className="ib-aidock-p">{q.prompt}</span>
++            </Tip>
 +            <button type="button" className="ib-btn ib-ghost ib-aidock-jump" onClick={() => onJump(q)} aria-label={`Jump to: ${q.prompt}`} data-action-item-jump="">
 +              Jump
 +              <Icon name="arrowUp" size={13} />
@@ -226,7 +227,7 @@ index f2648e160b..d71463942d 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 4fda1d8241..bb5bc612a4 100644
+index 4fda1d8241..39a3d665b5 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14296,6 +14296,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
@@ -244,8 +245,8 @@ index 4fda1d8241..bb5bc612a4 100644
 +.pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
 +.pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
 +@media (pointer: coarse) {
-+  .pn-inbox .ib-aidock-row { min-height: 44px; }
-+  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 36px; }
++  .pn-inbox .ib-aidock-row { min-height: 44px; padding-block: 0; }
++  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 44px; }
 +}
  
  /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
@@ -437,6 +438,35 @@ index 0000000000..439e9d7b48
 +    }
 +  });
 +}
+diff --git a/tests/e2e/inbox-subagents.spec.ts b/tests/e2e/inbox-subagents.spec.ts
+index f63456795a..e5c6cee95d 100644
+--- a/tests/e2e/inbox-subagents.spec.ts
++++ b/tests/e2e/inbox-subagents.spec.ts
+@@ -142,7 +142,8 @@ test('a hundred subagents stay under their session’s thread, live', async ({ b
+   if (shots) await page.screenshot({ path: join(shots, '5-own.png') });
+   await block.locator('[data-subagent="a1"] .ib-co-row').click();
+   await block.locator('[data-subagent="a1"] .ib-sub-asked').click();
+-  await expect(pane.getByText('Should the changelog name the people')).toBeInViewport();
++  // The question's own card: the dock above Reply (GRO-508) repeats the prompt, so its text alone names two places.
++  await expect(pane.locator('[data-question-part="prompt"]', { hasText: 'Should the changelog name the people' })).toBeInViewport();
+   if (shots) await page.screenshot({ path: join(shots, '6-question.png') });
+   const listed = (await (await fetch(`http://127.0.0.1:${port}/api/inbox/threads`)).json()) as { sections: { threads: unknown[] }[] };
+   expect(listed.sections.flatMap((section) => section.threads)).toHaveLength(1);
+diff --git a/tests/e2e/inbox-supersede-read-webkit.spec.ts b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+index 85b70da589..b9108e16bb 100644
+--- a/tests/e2e/inbox-supersede-read-webkit.spec.ts
++++ b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+@@ -51,7 +51,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
+   const claude = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
+   for (let i = 0; i < 6; i++) await claude.send({ project_path: project, subject: `Other ${i}`, body: `Another thread ${i}.` });
+   const first = (await claude.send({ project_path: project, subject: 'Superseded soon', thread: 'super', body: ASK }, { wakes: true })) as { thread_id: string; message_id: string };
+-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
++  // 1000 px tall: the open action items dock (GRO-508) takes about 70 px above Reply, and at 800 the new message's first
++  // lines never stay in view for the dwell, so no look is sent.
++  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'light' });
+   const page = await context.newPage();
+   await page.goto(started.stdout.trim());
+   world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
 index 4c04b0650e..2bd0bdfa4f 100644
 --- a/tests/e2e/shard-times.json

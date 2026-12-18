@@ -3414,6 +3414,25 @@ index 985e9d1d29..c93c3ba70e 100644
    await shot('2-reply-moves-a-to-sent');
  });
  
+diff --git a/tests/e2e/inbox-outside-line.spec.ts b/tests/e2e/inbox-outside-line.spec.ts
+index 9a209a6324..e442074c25 100644
+--- a/tests/e2e/inbox-outside-line.spec.ts
++++ b/tests/e2e/inbox-outside-line.spec.ts
+@@ -224,11 +224,11 @@ test('the list, while a session opened by hand works', async ({ browser }) => {
+   await state(studio, true);
+   const desk = await open(browser);
+   await desk.goto(studio.url);
+-  // Both threads tell, ask nothing: they wait folded under Quiet.
+-  const band = desk.locator('.ib-lbody [data-section-id="quiet"] button.ib-band');
++  // Both threads tell, ask nothing. The fork's list has no Quiet band (GRO-666): they sit in Working, which starts open, and a session at work never stalls.
++  const band = desk.locator('.ib-lbody [data-section-id="working"] button.ib-band');
+   await expect(band).toBeVisible({ timeout: 15_000 });
+   if ((await band.getAttribute('aria-expanded')) !== 'true') await band.click();
+-  await expect(desk.locator(`.ib-lbody [data-section-id="quiet"] [data-row="${studio.thread}"]`)).toBeVisible();
++  await expect(desk.locator(`.ib-lbody [data-section-id="working"] [data-row="${studio.thread}"]`)).toBeVisible();
+   await desk.waitForTimeout(1_500);
+   await shoot(desk, 'list.png');
+   await desk.context().close();
 diff --git a/tests/e2e/inbox-phone-list-mount-webkit.spec.ts b/tests/e2e/inbox-phone-list-mount-webkit.spec.ts
 index 7ae7e834aa..1c2c54ad4b 100644
 --- a/tests/e2e/inbox-phone-list-mount-webkit.spec.ts
@@ -4024,6 +4043,22 @@ index cb5c5461d5..5b9a904314 100644
    await expect(rowButton(page, threads.notes)).toBeVisible();
    await expect(rowButton(page, threads.signing)).toBeVisible();
    await expect(rowButton(page, threads.index)).toHaveCount(0);
+diff --git a/tests/e2e/inbox-tidy.spec.ts b/tests/e2e/inbox-tidy.spec.ts
+index bc5650e790..5adb199050 100644
+--- a/tests/e2e/inbox-tidy.spec.ts
++++ b/tests/e2e/inbox-tidy.spec.ts
+@@ -380,9 +380,8 @@ test('Tidy: one wake per agent, no banner, the rows stay put, the pick is not se
+   const [claude, pi] = world.connections as [Connection, Connection];
+   await page.goto(world.url);
+   await expect(page.locator(`.ib-lbody [data-thread-id="${world.t.deploy.thread}"]`).first()).toBeVisible();
+-  // The hover thread (the person wrote last) sits in Quiet: open it so its row is compared too.
+-  await page.locator('.ib-lbody').getByRole('button', { name: /^Quiet/ }).click();
+-  await expect(page.locator(`.ib-lbody [data-thread-id="${world.t.hover.thread}"]`).first()).toBeVisible();
++  // The hover thread (the person wrote last, 45 minutes ago) sits in Working, which starts open: the fork's list has no Quiet band (GRO-666).
++  await expect(page.locator(`.ib-lbody [data-section-id="working"] [data-thread-id="${world.t.hover.thread}"]`).first()).toBeVisible();
+   const before = await rows(page);
+   const releaseBefore = (await threadMessages(world.t.release.thread))[0]!.questions!;
+   expect(releaseBefore[0]!.state).toBe('picked');
 diff --git a/tests/e2e/inbox-toast-fit.spec.ts b/tests/e2e/inbox-toast-fit.spec.ts
 index b82de2cad0..638815eb49 100644
 --- a/tests/e2e/inbox-toast-fit.spec.ts

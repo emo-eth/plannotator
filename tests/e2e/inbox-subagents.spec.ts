@@ -142,7 +142,8 @@ test('a hundred subagents stay under their session’s thread, live', async ({ b
   if (shots) await page.screenshot({ path: join(shots, '5-own.png') });
   await block.locator('[data-subagent="a1"] .ib-co-row').click();
   await block.locator('[data-subagent="a1"] .ib-sub-asked').click();
-  await expect(pane.getByText('Should the changelog name the people')).toBeInViewport();
+  // The question's own card: the dock above Reply (GRO-508) repeats the prompt, so its text alone names two places.
+  await expect(pane.locator('[data-question-part="prompt"]', { hasText: 'Should the changelog name the people' })).toBeInViewport();
   if (shots) await page.screenshot({ path: join(shots, '6-question.png') });
   const listed = (await (await fetch(`http://127.0.0.1:${port}/api/inbox/threads`)).json()) as { sections: { threads: unknown[] }[] };
   expect(listed.sections.flatMap((section) => section.threads)).toHaveLength(1);
