@@ -37,7 +37,7 @@ const reading: Lists = { models: [], efforts: [], effort_word: "Variant", readin
 const unread: Lists = { models: [], efforts: [], effort_word: "Variant", unread: "exit" };
 
 /** `lists`: what the fake's `choices` answers (a function of what it was asked; a never-settling promise for "slow"). */
-function setup(lists: (options: { defaultIn?: string | null }) => Promise<Lists | null>, extra: { loginReadThrows?: boolean } = {}) {
+function setup(lists: (options: { defaultIn?: string | null }) => Promise<Lists | null>, extra: { loginReadThrows?: boolean; defaults?: Record<string, { model?: string; effort?: string }> } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-launch-choice-engine-")));
   restore.push(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, "data");
@@ -52,7 +52,7 @@ function setup(lists: (options: { defaultIn?: string | null }) => Promise<Lists 
   setEnv("PLANNOTATOR_TEST_SANDBOX", "1");
   setEnv("PLANNOTATOR_RELAY_URL", "http://127.0.0.1:9");
   setEnv("PLANNOTATOR_TEST_DRIVES", JSON.stringify({ drives: [{ path: nas, network: true }], slow: [nas] }));
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true } }));
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true, ...(extra.defaults ? { defaults: extra.defaults } : {}) } }));
   const store = InboxStore.open(dataDir);
   const project = store.ensureProject({ name: "harbor-api", root: folder });
   const fake = fakeLaunchHost();
@@ -130,6 +130,21 @@ describe("compose's lists while they are being read or could not be read", () =>
     writeLastLaunchChoice(t.dataDir, FAKE, { model: "ollama/qwen2.5-coder:32b" });
     await t.send({});
     expect(t.saved()).toEqual({});
+  });
+});
+
+describe("an Inbox default and the remembered pick", () => {
+  test("a configured model hides the remembered model and effort from compose; a configured effort alone hides only the effort; the file keeps the pick", async () => {
+    const pick = { model: "ollama/qwen2.5-coder:32b", effort: "high" };
+    const withModel = setup(async () => listed, { defaults: { [FAKE]: { model: "opencode/big-pickle" } } });
+    writeLastLaunchChoice(withModel.dataDir, FAKE, pick);
+    expect((await withModel.agentOf()).choices!.last).toBeUndefined();
+    expect(withModel.saved()).toEqual(pick);
+
+    const effortOnly = setup(async () => listed, { defaults: { [FAKE]: { effort: "low" } } });
+    writeLastLaunchChoice(effortOnly.dataDir, FAKE, pick);
+    expect((await effortOnly.agentOf()).choices!.last).toEqual({ model: pick.model });
+    expect(effortOnly.saved()).toEqual(pick);
   });
 });
 

@@ -61,6 +61,7 @@ import { installFakeCodexLaunch } from '../helpers/fake-codex-launch';
 import { installFakeOpenCodeLaunch } from '../helpers/fake-opencode-launch';
 import { installFakeVibeLaunch } from '../helpers/fake-vibe-launch';
 import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
+import { WINDOW_READS } from './agent-cli-stubs';
 import { nextPostAnswer } from './page-answer';
 
 const repo = resolve(__dirname, '../..');
@@ -295,7 +296,8 @@ test('flag off: no start rows and the launch routes answer 404; an old Claude Co
   await expect(dialog(page).locator('[data-compose-note="held"] b')).toHaveText(/^Claude Code 2\.1\.200 is too old for Plannotator \S+\.$/);
   await expect(dialog(page).locator('[data-compose-note="held"] p')).toHaveText('A session started now would never answer. Update Claude Code to 2.1.314 or newer.');
   await expect(dialog(page).locator('[data-compose-send]')).toHaveAttribute('aria-disabled', 'true');
-  expect(world.fake.calls().every((c) => c.argv[0] === '--version')).toBe(true);
+  // Its version, and the usage read every window makes: never a start.
+  expect(world.fake.calls().filter((c) => c.argv[0] !== '--version' && !WINDOW_READS.includes(['claude', ...c.argv].join(' ')))).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toBeHidden();
   world.fake.configure({ version: '2.1.326' });
@@ -1011,7 +1013,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
     await d.locator('[data-compose-choice-menu="model"] [data-compose-choice-value="opencode/flint-40b-free"]').click();
     await d.locator('[data-compose-choice-menu="effort"] [data-compose-choice-value="high"]').click();
     await page.keyboard.press('Escape');
-    await expect(d.locator('[data-compose-choice]')).toHaveText('flint-40b-free · high');
+    await expect(d.locator('[data-compose-choice]')).toContainText('opencode/flint-40b-free · high');
     await d.getByRole('textbox', { name: 'Message' }).fill('Bump the parser.');
     const answer = await nextPostAnswer<{ thread_id: string }>(page, '/api/inbox/messages');
     await d.locator('[data-compose-send]').click();
@@ -1019,7 +1021,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
     const created = await waitFor('the session', () => opencode.http('POST', /^\/api\/session$/)[0]);
     expect(created.body.model).toEqual({ providerID: 'opencode', id: 'flint-40b-free', variant: 'high' });
     await openThread(page, thread_id);
-    await expect(pane(page).locator('[data-launched] [data-launch-choice]')).toHaveText('flint-40b-free · high');
+    await expect(pane(page).locator('[data-launched] [data-launch-choice]')).toContainText('opencode/flint-40b-free · high');
     await expect(pane(page)).toContainText('Done:', { timeout: 20_000 });
   } finally {
     rmSync(join(world.home, '.config', 'opencode'), { recursive: true, force: true });
@@ -1069,7 +1071,7 @@ test('Vibe: New message offers New Vibe session only once vibe-acp is there; a S
     // The root goes in as the first turn; the fake's bash call asks first, and that question is the thread's card.
     await openThread(page, thread_id);
     await expect(card(page)).toBeVisible({ timeout: 20_000 });
-    await expect(card(page).locator('[data-perm-detail]')).toHaveText('touch approved.txt');
+    await expect(card(page).locator('.pc-title')).toHaveText('touch approved.txt');
     // Vibe's session-only choice is offered; its permanent "Always allow" never is.
     await expect(card(page).locator('[data-perm="session"]')).toHaveCount(1);
     await expect(card(page)).toHaveAttribute('data-perm-armed', '', { timeout: 30_000 });

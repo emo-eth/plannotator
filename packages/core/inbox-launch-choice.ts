@@ -1,4 +1,4 @@
-/** Absent fields pass no flag: the agent's own CLI decides. */
+/** Omitted model and effort follow the launching Inbox's defaults, then the agent's own CLI. */
 export interface InboxLaunchChoice {
   model?: string;
   effort?: string;
@@ -26,12 +26,14 @@ export interface InboxLaunchChoices {
   /** OpenCode's own agents a session may start as (`GET /api/agent`: primary, not hidden). Absent: no Agent column. */
   primary_agents?: string[];
   /**
-   * The model the agent's CLI most likely starts on when none is picked, provider/model, for the folder picked in To:
+   * The Inbox default, else the model the agent's CLI most likely starts on for the folder picked in To:
    * the project config's own `model` (read as data), else OpenCode's `GET /api/model/default` read in the home folder.
    * Absent: unknown, uncertain, or not read yet for that folder.
    */
   default_model?: string;
-  /** The folder `default_model` was read for: the project id To named, or the scratch pick. The window names it only for that one. */
+  /** The launching machine's configured defaults apply in every folder, including on a linked machine. */
+  inbox_default?: Pick<InboxLaunchChoice, "model" | "effort">;
+  /** A CLI default is only a hint for the folder it was read for: the project id To named, or the scratch pick. */
   default_for?: string;
   /** OpenCode's list could not be read (the lists are empty): the menu has Default and says why. */
   unread?: InboxLaunchChoicesUnread;
@@ -188,8 +190,10 @@ export function parseOpenCodeAgents(answer: unknown): string[] | null {
   return agents;
 }
 
-export function launchEffortsFor(choices: Pick<InboxLaunchChoices, "efforts" | "model_efforts">, model: string | undefined): string[] {
-  return (model && choices.model_efforts?.[model]) || choices.efforts;
+export function launchEffortsFor(choices: Pick<InboxLaunchChoices, "efforts" | "model_efforts" | "inbox_default">, model: string | undefined): string[] {
+  const effective = model ?? choices.inbox_default?.model;
+  const levels = effective && choices.model_efforts?.[effective];
+  return Array.isArray(levels) ? levels : choices.efforts;
 }
 
 export function initialLaunchChoice(choices: InboxLaunchChoices | null | undefined): InboxLaunchChoice {

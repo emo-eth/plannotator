@@ -29,7 +29,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
 import type { INBOX_T3_HOST, InboxCloudFacts, InboxLaunchAgent, InboxLaunchError, InboxLaunchHeld, InboxLaunchInner, InboxLaunchNotReady, InboxLaunchRecord, InboxMessage } from "@plannotator/core/inbox-types";
 import type { InboxRunHostState } from "@plannotator/core/inbox-run-line";
 import type { InboxLaunchChoices } from "@plannotator/core/inbox-launch-choice";
-import type { resolveInboxLaunch } from "@plannotator/shared/config";
+import type { ResolvedInboxLaunch } from "@plannotator/shared/config";
 import { inboxDir } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { INBOX_UPLOADS_DIR } from "@plannotator/shared/inbox/uploads";
@@ -294,7 +294,7 @@ export interface LaunchHostContext {
    */
   loginEnv: () => Promise<LaunchEnv>;
   /** config.json's `inboxLaunch`. */
-  config: () => ReturnType<typeof resolveInboxLaunch>;
+  config: () => ResolvedInboxLaunch;
   /** `<dataDir>/inbox/launch/<id>`: the launch's own files. */
   launchDir: (id: string) => string;
   /** One entry in `launch/<id>/start.log`, for the person reading it by hand. */
@@ -328,6 +328,11 @@ export interface LaunchHostContext {
    * thread yet: a thread of that title T3 lists may be that start's, whose `thread start` hasn't answered.
    */
   t3StartingBeside?: (launchId: string, folder: string, title: string) => boolean;
+  /**
+   * Keeps the person's skip-rm-prompts switch on launch `launchId`'s record (`skip_rm_prompts`), as the login shell has it
+   * at a start or restart, before the session runs. The Inbox answers the Claude Code mod from the record alone.
+   */
+  skipRmPrompts?: (launchId: string, on: boolean) => void;
   log: (line: string) => void;
 }
 
@@ -422,6 +427,14 @@ export interface LaunchHost {
    * running anything there); absent, none.
    */
   choices?(options?: { defaultIn?: string | null }): Promise<Omit<InboxLaunchChoices, "last"> | null>;
+  /** Provider/model as reported by the session, including when no model was picked at launch. */
+  sessionModel?(launch: InboxLaunchRecord): string | null;
+  /** The next turn can have a different model than the request still in flight. */
+  nextModel?(launch: InboxLaunchRecord): string | null;
+  /** Change this writer's model without restarting it. Reject if the host did not take the change. */
+  setModel?(launch: InboxLaunchRecord, model: string): Promise<void>;
+  /** A writer outside this Inbox or a handoff can outlive the bridge connection. */
+  canRestart?(launch: InboxLaunchRecord): boolean;
   /**
    * Runs its own usage read (OpenCode: `opencode api`, inbox-opencode-usage.ts; Antigravity: `agy usage`,
    * inbox-antigravity-usage.ts) with the binary, env and turn its model
@@ -510,6 +523,11 @@ export interface LaunchHost {
   sessionPids?(session: string, listing: string): number[] | Promise<number[]>;
   /** Every session it knows, read once (the engine caches it 10 s, and only while a line could change); null when it could not be read. */
   sessions(): Promise<LaunchSessions | null>;
+  /**
+   * Proof, read now, that `ref` is exactly the session `session` and that it runs. Open from another computer or a
+   * phone needs it; a host without it has no such Open.
+   */
+  runsNow?(ref: string, session: string): Promise<boolean>;
   /** The session connected to the Inbox now; null when not. `polls` must rise whenever it shows new life (Stop waits for a higher count). */
   live(session: string, launch?: InboxLaunchRecord): LaunchLive | null;
   /** For a host whose `live` can't tell `lastOutputAt`: when the launch's session last wrote anything (ms), and whether a call is open; null: can't tell (nothing found to read). */

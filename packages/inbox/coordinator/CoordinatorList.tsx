@@ -9,11 +9,13 @@ import { rowTimeIso } from '../rowDelivery';
 import { SimilarName, similarNames, type NameParts } from '../similarNames';
 import { titleOf } from '../components/rowParts';
 import { CoordinatorAsks } from './CoordinatorAsks';
+import type { GoalAnswer } from './goalAnswers';
 import { CoordinatorMark, GROUP_WORDS } from './CoordinatorMark';
 import { coordinatorFocus, POINT_FRESH_MS, POINT_SHOWN_MS, useCoordinatorMarks } from './coordinatorFocus';
 import { useRowSteps } from './coordinatorStepChanges';
 import { heldEntries, panelGroups, type CoordinatorLine, type CoordinatorLines } from './useCoordinatorLines';
 import { CoordinatorPeek, OpenThread } from './CoordinatorPeek';
+import { RowGo } from './RowGo';
 import { reasonOf } from './rowReason';
 import { VisibleRows, type RowPlace } from './VisibleRows';
 import { inboxWaitingWords } from '@plannotator/core/inbox-waiting';
@@ -100,10 +102,12 @@ const Row = memo(function Row({ line, parts, onOpen, history, peekOpen, onPeek, 
               {status}
             </span>
           )}
+          {/* The room the Open thread arrow takes, right after the words (the person, 2026-12-17); it lies over this. */}
+          <span className="ib-co-goslot" aria-hidden="true" />
           {line.row.snoozed && <span className="ib-co-snoozed" aria-label="Snoozed in Inbox"><Icon name="clock" size={13} /></span>}
           {asks.length > 0 && <>
-            <span className="ib-co-askn" title={`Goals: ${asks.join(', ')}`} aria-hidden="true">{asks.length}</span>
-            <span className="ib-sr">{`, Goals: ${asks.join(', ')}`}</span>
+            <span className="ib-co-askn" title={`Goals & asks: ${asks.join(', ')}`} aria-hidden="true">{asks.length}</span>
+            <span className="ib-sr">{`, Goals & asks: ${asks.join(', ')}`}</span>
           </>}
           <AgentPlaceName agent={agent} machine={line.machine} />
           {/* Two fixed columns at the row's end, so every agent mark and every count sits on one edge. */}
@@ -112,6 +116,10 @@ const Row = memo(function Row({ line, parts, onOpen, history, peekOpen, onPeek, 
         </span>
         {detail && <span className="ib-sr" data-co-waiting={!reason ? '' : undefined} dir="auto">{detail}</span>}
       </button>
+      {/* Straight to the thread, past the row's details (the person, 2026-12-17). */}
+      <span className="ib-co-gos">
+        <RowGo title="Open thread" label={`Open thread: ${title}`} onPress={() => onOpen(line.id)} />
+      </span>
       {peekOpen && (
         <CoordinatorPeek
           id={peekId}
@@ -187,6 +195,7 @@ export function WorkerGroup({ group, lines, children, point, revealDone }: Panel
 }
 
 interface ListProps {
+  review?: import('./useReview').Review;
   showWorkers?: number;
   coordinator: InboxCoordinator;
   lines: CoordinatorLines;
@@ -195,12 +204,17 @@ interface ListProps {
   selectedPlace?: MachinePlace;
   onOpen: (thread: string) => void;
   onJumpToAsk?: (message: string, key: string) => void;
+  /** Where each completed ask was answered, and the way to a message, for the Goals & asks rows. */
+  askAnswers?: ReadonlyMap<string, GoalAnswer>;
+  onShowMessage?: (at: GoalAnswer) => void;
   /** A worker’s question or file lives in the conversation, outside the goal tabs. */
   onJumpToMessage?: (message: string) => void;
   history?: PeekProps['history'];
 }
 
-export function CoordinatorList({ showWorkers, selectedPlace, coordinator, lines, subagents, onOpen, onJumpToAsk, onJumpToMessage, history }: ListProps) {
+const NO_ANSWERS: ReadonlyMap<string, GoalAnswer> = new Map();
+
+export function CoordinatorList({ review, showWorkers, selectedPlace, coordinator, lines, subagents, onOpen, onJumpToAsk, askAnswers = NO_ANSWERS, onShowMessage, onJumpToMessage, history }: ListProps) {
   const root = useRef<HTMLElement>(null);
   usePointed(coordinator, root);
   // One peek open at a time: opening another closes the first.
@@ -215,12 +229,10 @@ export function CoordinatorList({ showWorkers, selectedPlace, coordinator, lines
     openSubagent?.(id);
   }, [openSubagent]);
   const kindOf = useCallback((line: Worker) => (line.id === peek ? 'open' : 'one'), [peek]);
-  const [search, setSearch] = useState('');
   const [highlight, setHighlight] = useState(false);
   const subs = subagents?.lines;
   useEffect(() => {
     if (!showWorkers) return;
-    setSearch('');
     setHighlight(true);
     const frame = requestAnimationFrame(() => {
       const scroll = root.current?.querySelector('.ib-co-scroll');
@@ -232,13 +244,10 @@ export function CoordinatorList({ showWorkers, selectedPlace, coordinator, lines
   const groups = useMemo(() => {
     const here = (all: readonly CoordinatorLine[]) => (selectedPlace ? all.filter((line) => selectedPlace.threads.has(line.id)) : all);
     if (subs?.length) {
-      const term = search.trim().toLocaleLowerCase();
-      const all: Worker[] = [...here(lines.lines), ...subs];
-      return panelGroups<Worker>(term ? all.filter(line => ('sub' in line ?
-        [line.sub.name, line.of, line.sub.type] : [titleOf(line.row)]).some(word => word?.toLocaleLowerCase().includes(term))) : all);
+      return panelGroups<Worker>([...here(lines.lines), ...subs]);
     }
     return selectedPlace ? lines.groups.flatMap(({ group, lines }) => (here(lines).length ? [{ group, lines: here(lines) }] : [])) : lines.groups;
-  }, [lines, subs, selectedPlace, search]);
+  }, [lines, subs, selectedPlace]);
   const names = useMemo(() => similarNames(lines.lines.map(({ id, row }) =>
     ({ id, name: titleOf(row), project: row.project?.name }))), [lines.lines]);
   const asks = coordinator.asks ?? NO_ASKS;
@@ -257,20 +266,25 @@ export function CoordinatorList({ showWorkers, selectedPlace, coordinator, lines
         <h2>Threads</h2>
         <span className="ib-co-n">{lines.lines.length + (subs?.length ?? 0)}</span>
       </div>
-      {!!subs?.length && (subs.length + lines.lines.length > 5 || search) && (
-        <input type="search" className="ib-sub-search" placeholder="Find a worker" aria-label="Find a worker" value={search}
-          onChange={e => setSearch(e.target.value)} />
-      )}
       <div className="ib-co-scroll"><div className="ib-co-rows">
-        {search && !groups.length && <p className="ib-co-empty">No matching workers</p>}
         {/* Holding none: one quiet line, as a Board lane with no cards says so (`ib-lane-empty`). */}
         {heldEntries(coordinator).length === 0 && !subs?.length && (
           <p className="ib-co-empty" data-co-empty="">
             Threads this coordinator starts or takes on show here.
           </p>
         )}
+        {review && !selectedPlace && (review.groups.waiting.length + review.groups.fresh.length > 0) &&
+          <section className="ib-co-group" aria-label="Review" data-co-group-of="review">
+            <h3 className="ib-co-gh"><button type="button" className="ib-co-fold" onClick={() => review.show(true, 'wall')}>
+              Review <span className="ib-co-n">{review.groups.waiting.length + review.groups.fresh.length}</span>
+            </button></h3>
+            <ul>{[...review.groups.waiting, ...review.groups.fresh].slice(0, 6).map(item =>
+              <li key={item.key}><button type="button" className="ib-review-entry" title={item.list?.why} onClick={() => review.select(item)}>
+                <span aria-hidden="true" /><b dir="auto">{item.title}</b>
+              </button></li>)}</ul>
+          </section>}
         {groups.map(({ group, lines: inGroup }) => (
-          <WorkerGroup key={group} group={group} lines={inGroup} point={coordinator.pointed} revealDone={!!search || (highlight && !!subs?.some(s => s.place.group === 'done'))}>
+          <WorkerGroup key={group} group={group} lines={inGroup} point={coordinator.pointed} revealDone={highlight && !!subs?.some(s => s.place.group === 'done')}>
             <VisibleRows items={inGroup} idOf={idOf} kindOf={kindOf} keep={[peek, coordinator.pointed?.thread_id]}>
               {(line, place) => 'sub' in line
                 ? <SubagentRow sign line={line} held={peek === line.id ? subagents!.held : null} place={place} onPeek={onPeekSubagent} onJump={onJumpToMessage ?? NO_JUMP} />
@@ -278,7 +292,7 @@ export function CoordinatorList({ showWorkers, selectedPlace, coordinator, lines
             </VisibleRows>
           </WorkerGroup>
         ))}
-        {!selectedPlace && onJumpToAsk && asks.length > 0 && <CoordinatorAsks coordinator={coordinator.id} asks={asks} threads={lines.byId} onJump={onJumpToAsk} />}
+        {!selectedPlace && onJumpToAsk && asks.length > 0 && <CoordinatorAsks coordinator={coordinator.id} chat={coordinator.thread_id} asks={asks} threads={lines.byId} onJump={onJumpToAsk} answers={askAnswers} onShow={onShowMessage ?? NO_JUMP} />}
       </div></div>
     </aside>
   );

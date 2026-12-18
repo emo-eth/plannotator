@@ -107,7 +107,7 @@ index 704ac0faf5..3c263b06a4 100644
      const store = open();
      const project = store.ensureProject({ name: "api", root: "/w/api" });
 diff --git a/packages/shared/inbox/search.ts b/packages/shared/inbox/search.ts
-index be0ae15387..a0cc5c2bc1 100644
+index 2675f11bde..a7c3165f03 100644
 --- a/packages/shared/inbox/search.ts
 +++ b/packages/shared/inbox/search.ts
 @@ -26,9 +26,9 @@
@@ -123,7 +123,7 @@ index be0ae15387..a0cc5c2bc1 100644
   * from (ties only, never a filter), then the newest.
   */
  
-@@ -1138,8 +1138,9 @@ export class InboxSearchIndex {
+@@ -1139,8 +1139,9 @@ export class InboxSearchIndex {
        if (tagged && !(doc.threadId && tagged.has(doc.threadId))) return null;
        return { group, facts };
      };

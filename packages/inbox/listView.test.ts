@@ -11,12 +11,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { InboxListRow, InboxListSection, InboxListGroupId } from '@plannotator/core/inbox-types';
 import { resetStorageBackend, setStorageBackend } from '@plannotator/ui/utils/storage';
 import { listGroups, refreshHeldRows, settleOwn } from './held';
-import { flatRows, LIST_VIEW_COOKIE, readListView, resetListViewForTests, shippingPile, writeListView, type ListPlaces } from './listView';
+import { chosenListView, flatRows, LIST_VIEW_COOKIE, readListView, resetListViewForTests, setListStart, shippingPile, writeListView, type ListPlaces } from './listView';
 import { countWords } from './components/rowParts';
 import { doneBandWords } from './components/DoneEnd';
 
 function row(id: string, last_at: string, section: InboxListRow['section'], extra: Partial<InboxListRow> = {}): InboxListRow {
-  return { thread_id: id, project: { id: 'prj_a', name: 'a' }, last_at, last_agent_at: last_at, last_author: 'agent', sent: null, section, ...extra } as InboxListRow;
+  return { thread_id: id, project: { id: 'prj_a', name: 'a' }, last_at, last_agent_at: last_at, last_author: 'agent', sent: null, resolved_at: null, section, ...extra } as InboxListRow;
 }
 
 const T = (minute: number) => `2026-11-05T10:${String(minute).padStart(2, '0')}:00Z`;
@@ -62,7 +62,7 @@ describe('flatRows', () => {
     const first = flatRows(shown, null, { epoch: 1, keep: null });
     // An agent writes again in the oldest row and starts a new thread: the held list keeps both out.
     const latest = listGroups({
-      sections: groups({ ...Object.fromEntries(shown.map((s) => [s.id, s.threads])), new: [row('fresh', T(40), 'new'), row('stop', T(41), 'new'), ...shown.find((s) => s.id === 'new')!.threads] }).filter((s) => s.id !== 'snoozed'),
+      sections: groups({ ...Object.fromEntries(LIST.map((s) => [s.id, s.threads])), new: [row('fresh', T(40), 'new'), row('stop', T(41), 'new'), ...LIST.find((s) => s.id === 'new')!.threads] }).filter((s) => s.id !== 'snoozed'),
       snoozed: [],
     });
     const heldList = refreshHeldRows(shown, latest);
@@ -116,13 +116,13 @@ describe('Ship it in List', () => {
   const main = (sections: readonly InboxListSection[]) => ids(flatRows(sections, null, { epoch: 0, keep: null }).rows);
   const shipping = (id: string, at: string) => row(id, at, 'quiet', { ship_it: SHIP, resolved_at: null });
 
-  test('a shipping thread leaves the main list for its own Shipping pile, between Snoozed and Done; the grouped view keeps it in Quiet', () => {
+  test('a shipping thread leaves the main list for its own Shipping pile, between Snoozed and Done; the grouped view keeps it in Working', () => {
     const sections = shippingPile(listGroups({ sections: groups({ new: [row('new', T(9), 'new', { unread: true })], quiet: [shipping('older', T(5)), shipping('ship', T(8))] }) }));
     expect(main(sections)).toEqual(['new']);
     expect(sections.map((s) => s.id).slice(-3)).toEqual(['snoozed', 'shipping', 'done']);
     expect(band(sections, 'shipping')).toEqual(['ship', 'older']);
     expect(countWords(shipping('ship', T(8)), Date.parse(T(9)))?.full).toBe('Shipping');
-    expect(band(listGroups({ sections: groups({ quiet: [shipping('ship', T(8))] }) }), 'quiet')).toEqual(['ship']);
+    expect(band(listGroups({ sections: groups({ quiet: [shipping('ship', T(8))] }) }, Date.parse(T(9))), 'working')).toEqual(['ship']);
   });
 
   test('its agent asks the person something, or says it is stuck: back in the main list, no pile', () => {
@@ -133,11 +133,11 @@ describe('Ship it in List', () => {
     }
   });
 
-  test('shipped: archived, so in no pile (the archive holds it), saying "Shipped"', () => {
+  test('shipped: archived, so in no pile (the archive holds it), with no words on its row', () => {
     const shipped = row('ship', T(8), 'quiet', { ship_it: { ...SHIP, shipped: { at: T(8), text: 'Merged.' } }, resolved_at: T(8) });
     expect(band(world(shipped), 'shipping')).toBeUndefined();
     expect(band(world(shipped), 'done')).toEqual(['ended']);
-    expect(countWords(shipped, Date.parse(T(9)))?.full).toBe('Shipped');
+    expect(countWords(shipped, Date.parse(T(9)))).toBeNull();
   });
 
   test('nothing shipping: no Shipping pile', () => {
@@ -171,13 +171,27 @@ describe('the remembered choice', () => {
     expect(stored.size).toBe(0);
   });
 
-  test('List is remembered for the next load; Grouped leaves no cookie behind; only "list" counts', () => {
+  test('List is remembered for the next load; a pick of Grouped is remembered too; only the exact words count', () => {
     writeListView('list');
     expect(stored.get(LIST_VIEW_COOKIE)).toBe('list');
     expect(readListView()).toBe('list');
     writeListView('grouped');
-    expect(stored.has(LIST_VIEW_COOKIE)).toBe(false);
+    expect(stored.get(LIST_VIEW_COOKIE)).toBe('grouped');
     stored.set(LIST_VIEW_COOKIE, 'List');
+    expect(readListView()).toBe('grouped');
+  });
+
+  test("a new Inbox's start view: drawn by a browser that picked nothing, at once and on the next load; a pick wins", () => {
+    expect(readListView()).toBe('grouped');
+    setListStart('list');
+    expect(readListView()).toBe('list');
+    expect(chosenListView()).toBeNull();
+    resetListViewForTests();
+    expect(readListView()).toBe('list');
+    // Someone who picked Smart groups keeps it in a new Inbox too.
+    writeListView('grouped');
+    setListStart('list');
+    resetListViewForTests();
     expect(readListView()).toBe('grouped');
   });
 

@@ -205,10 +205,10 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 2d306ed376..d124d766bf 100644
+index f2648e160b..d71463942d 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -230,6 +230,7 @@ import { footAck } from '../thread/footAck';
+@@ -224,6 +224,7 @@ import { footAck } from '../thread/footAck';
  import { ClosedReplyButtons } from '../thread/ClosedReplyButtons';
  import { threadChipName } from '../threadChip';
  import { OpenQuestionsButton } from './OpenQuestions';
@@ -216,7 +216,7 @@ index 2d306ed376..d124d766bf 100644
  import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
  import { useTextUnderFoot } from '../footLine';
  import { usePhoneFootFit } from '../thread/phoneFootFit';
-@@ -5200,6 +5201,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5145,6 +5146,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
@@ -226,10 +226,10 @@ index 2d306ed376..d124d766bf 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 633acdbc07..b83de07540 100644
+index 4fda1d8241..bb5bc612a4 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14269,6 +14269,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
+@@ -14296,6 +14296,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
    min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
    font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
  }
@@ -251,14 +251,17 @@ index 633acdbc07..b83de07540 100644
  /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 4e7ccf6610..4afb1d3ebd 100644
+index 96a836fc5e..bf5e93a1da 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1326,3 +1326,4 @@ packages/inbox/subagents.test.tsx
+@@ -1346,6 +1346,7 @@ packages/inbox/subagents.test.tsx
  packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
 +packages/inbox/actionItemsDock.test.tsx
+ packages/inbox/newMessageProjectSkills.test.tsx
+ packages/inbox/guide/reviewKeysChapters.test.tsx
+ packages/inbox/simpleIntroKeys.test.tsx
 diff --git a/tests/e2e/inbox-action-items-dock.spec.ts b/tests/e2e/inbox-action-items-dock.spec.ts
 new file mode 100644
 index 0000000000..439e9d7b48
@@ -435,7 +438,7 @@ index 0000000000..439e9d7b48
 +  });
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index a0536bb1ad..a88d1d6686 100644
+index 4c04b0650e..2bd0bdfa4f 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
 @@ -124,6 +124,7 @@
@@ -447,7 +450,7 @@ index a0536bb1ad..a88d1d6686 100644
    "inbox-full-view.spec.ts": 57,
    "inbox-fullscreen-close.spec.ts": 13,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index e7988a3a77..17d56d5d84 100644
+index 4ea9f42f1a..05436e48d9 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
 @@ -300,7 +300,7 @@ export const SLICE_RULES: SliceRule[] = [

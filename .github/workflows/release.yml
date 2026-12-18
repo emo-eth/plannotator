@@ -4,26 +4,8 @@ on:
   push:
     tags:
       - 'v*'
-  # On a PR the dry run (test, build, binaries, smokes, packages, release
-  # security; nothing publishes) runs when the release tooling or packaging can
-  # have changed. Every other PR skips the workflow; the tag runs it all.
-  pull_request:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/release.yml'
-      - 'scripts/release-*'
-      - 'scripts/release-security/**'
-      - 'scripts/check-*'
-      - 'scripts/install.*'
-      - 'scripts/smoke-*'
-      - 'scripts/page-digests.ts'
-      - 'scripts/ci-install-bun.sh'
-      - 'build/**'
-      - '**/package.json'
-      - 'bun.lock'
-      - 'apps/pi-extension/vendor.sh'
-      - 'apps/paste-service/targets/**'
+  # No pull_request trigger: a PR starts no run. A dry run is by hand
+  # (`gh workflow run release.yml --ref <branch>`, dry-run on by default).
   workflow_dispatch:
     inputs:
       dry-run:
@@ -40,6 +22,9 @@ concurrency:
   group: release-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Only the build and test jobs (test, build, npm-package) take TEST_RUNNER, on a
+# tag; the gate, attest, release and publish jobs stay on GitHub's runners (npm
+# refuses provenance from elsewhere).
 jobs:
   # A release tag must identify a commit already contained in main. This runs
   # independently of the build graph so an invalid tag cannot attest, publish,
@@ -73,7 +58,8 @@ jobs:
   # The heavy run (heavy.yml) passed on the tagged commit: the full unit and
   # DOM lanes, the browser suites, Windows, the connection suites and DAST no
   # longer run on a PR or a push to main, so a release requires them here.
-  # attest (so release) and npm-publish wait for it: without a green heavy run
+  # test (so every build and smoke after it), attest (so release) and
+  # npm-publish wait for it: without a green heavy run
   # at this commit (on main, or dispatched on this tag) nothing is attested,
   # released or published. A heavy run on the commit that is still going is
   # waited for, up to an hour. Recovery: `gh workflow run heavy.yml --ref
@@ -117,8 +103,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun run scripts/ci-heavy.ts gate
 
-  test:
+  # Wait before deciding reuse: the gate can be waiting for a run on this tag.
+  # A dry run skips the gate, so each downstream job checks its own needs.
+  test-plan:
+    needs: heavy-gate
+    if: ${{ !cancelled() && (needs.heavy-gate.result == 'success' || needs.heavy-gate.result == 'skipped') }}
     runs-on: ubuntu-24.04
+    outputs:
+      lanes: ${{ steps.lanes.outputs.lanes }}
+      index-changed: ${{ steps.reuse.outputs.index-changed }}
     # actions: read lists the heavy runs on main for the reuse check below.
     permissions:
       contents: read
@@ -145,20 +138,9 @@ jobs:
           bun-version: 1.4.4
           no-cache: true
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Generate Pi extension shared copies
-        run: bash apps/pi-extension/vendor.sh
-
-      # A release tag is the version bump, on which a heavy run (heavy.yml:
-      # every unit and DOM lane in full) has passed. When the nearest commit
-      # in the tag's history with a passed heavy run on main differs from the
-      # tag only in the bump files (the version fields and the Feedback search
-      # index), the 40-minute `bun test` below is skipped and the reused run is
-      # linked in the log and the summary. Anything else, or any failure here,
-      # runs the full tests (scripts/release-test-reuse.ts).
-      - name: Reuse main's heavy run for a version-only tag?
+      # Reuse a full run on this tag or a passed main run before a version-only
+      # bump. A failed lookup runs every lane (scripts/release-test-reuse.ts).
+      - name: Reuse a passed heavy run for this tag?
         id: reuse
         if: github.event_name != 'pull_request'
         continue-on-error: true
@@ -166,27 +148,62 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bun run scripts/release-test-reuse.ts
 
+      # Same plain sweep as Test. The scale test measures process-wide timers:
+      # it must run alone, not after thousands of other Inbox instances.
+      - name: Plan the release test lanes
+        id: lanes
+        env:
+          REUSE: ${{ steps.reuse.outputs.reuse }}
+        run: |
+          bun -e 'import { laneNames } from "./scripts/ci-test-lane.ts";
+            const tests = process.env.REUSE === "true" ? [] : laneNames().filter(name => !name.startsWith("dom-"));
+            console.log("lanes=" + JSON.stringify(["typecheck", ...tests]));' >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: [heavy-gate, test-plan]
+    if: ${{ !cancelled() && needs.test-plan.result == 'success' && (needs.heavy-gate.result == 'success' || needs.heavy-gate.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.test-plan.outputs.lanes) }}
+    runs-on: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.TEST_RUNNER || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install Bun 1.4.4 (authenticated download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci-install-bun.sh 1.4.4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
       - name: Type check
+        if: matrix.lane == 'typecheck'
         run: bun run typecheck
-
-      # On a PR the dry run skips its own copy and goes straight to the build:
-      # the PR's light Test run covers what the change affects, and the heavy
-      # run on main runs this whole sweep (split into lanes). Tags and manual
-      # runs still test here before building, unless the step above reused
-      # main's passed heavy run.
-      - name: Run tests
-        if: github.event_name != 'pull_request' && steps.reuse.outputs.reuse != 'true'
-        run: bun test
-
-      # The one bump file with more than a version in it: its test reads the
-      # shipped index.
       - name: Test the Feedback search index (reused run)
-        if: github.event_name != 'pull_request' && steps.reuse.outputs.reuse == 'true' && steps.reuse.outputs.index-changed == 'true'
+        if: matrix.lane == 'typecheck' && needs.test-plan.outputs.index-changed == 'true'
         run: bun test packages/inbox/feedbackSearch.test.ts
+      - name: Generate Pi extension shared copies
+        if: matrix.lane != 'typecheck'
+        run: bash apps/pi-extension/vendor.sh
+      - name: Fetch the released plugins' tags
+        if: matrix.lane == 'heavy-mod'
+        run: git fetch --no-tags --depth 1 https://github.com/backnotprop/plannotator.git tag v0.28.8 tag v0.28.30
+      - name: Run tests
+        if: matrix.lane != 'typecheck'
+        env:
+          LANE: ${{ matrix.lane }}
+        run: bun run scripts/ci-test-lane.ts "$LANE"
 
   build:
     needs: test
-    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.TEST_RUNNER || 'ubuntu-24.04' }}
     outputs:
       viewer-js: ${{ steps.viewer-pin.outputs.js }}
       viewer-css: ${{ steps.viewer-pin.outputs.css }}
@@ -338,6 +355,7 @@ jobs:
 
   smoke-binaries:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -937,6 +955,7 @@ jobs:
 
   pi-extension-ai-runtime-windows:
     needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     # Exercises the Pi extension's Node/jiti server mirror on Windows with an
     # npm-style `pi` shim pair. The binary smoke above covers the compiled Bun
     # CLI, but the published Pi extension uses this separate Node path.
@@ -981,6 +1000,7 @@ jobs:
 
   install-script-smoke:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -1376,7 +1396,8 @@ jobs:
   npm-package:
     needs:
       - build
-    runs-on: ubuntu-24.04
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ${{ startsWith(github.ref, 'refs/tags/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.TEST_RUNNER || 'ubuntu-24.04' }}
     outputs:
       viewer-js: ${{ steps.viewer-pin.outputs.js }}
       viewer-css: ${{ steps.viewer-pin.outputs.css }}
@@ -1481,6 +1502,7 @@ jobs:
     needs:
       - build
       - npm-package
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.npm-package.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -321,6 +321,36 @@ describe("Codex through the launch engine, against the fake codex", () => {
     await until("the command exited", () => rowOf().waiting_on === undefined);
   }, 30_000);
 
+  test("switching a busy Codex changes the next turn on its writer, and a stopped choice follows the same thread on resume", async () => {
+    const t = setup();
+    const root = await t.send("First SLOW job.");
+    await until("working", async () => (await t.launch.runOf(root.id))?.state === "working");
+    const { id, session_ref: session } = t.store.message(root.id)!.launch!;
+    const path = `/api/inbox/launch/${id}`;
+    const current = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
+    expect(await current!.json()).toMatchObject({ model: "openai/gpt-6.1-sol" });
+    const switchTo = (model: string) => t.launch.route(new Request(`http://127.0.0.1${path}/model`, {
+      method: "POST", headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin" }, body: JSON.stringify({ server_session: "srv", session, model }),
+    }), `${path}/model`, "local");
+    expect(await (await switchTo("gpt-5.5"))!.json()).toMatchObject({ session, model: "openai/gpt-6.1-sol", next_model: "openai/gpt-5.5" });
+    expect(t.fake.rpc("turn/start")).toHaveLength(1);
+    const reply = t.store.sendReply(root.id, { words: "Check the tests.", idempotency_key: "next" }).reply!;
+    await until("the queued turn accepted", () => t.store.message(reply.id)!.delivery);
+    const next = t.fake.rpc("turn/start")[1];
+    expect(next).toMatchObject({ pid: t.fake.starts()[0]!.pid, params: { threadId: session, model: "gpt-5.5" } });
+    const accepted = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
+    expect(await accepted!.json()).toMatchObject({ model: "openai/gpt-5.5" });
+    expect(t.fake.rpc("turn/interrupt")).toHaveLength(0);
+
+    await t.stopRoute(id);
+    expect((await switchTo("gpt-6.1-sol"))!.status).toBe(200);
+    expect(t.fake.starts()).toHaveLength(1);
+    t.store.sendReply(root.id, { words: "Go on.", idempotency_key: "resume" });
+    const resumed = await until("the resumed turn", () => t.fake.rpc("turn/start")[2]);
+    expect(t.fake.rpc("thread/resume")[0]).toMatchObject({ pid: resumed.pid, params: { threadId: session, model: "gpt-6.1-sol" } });
+    expect(resumed.params.model).toBe("gpt-6.1-sol");
+  }, 30_000);
+
   test("model and effort: Codex's own list with each model's levels; a pick goes on thread/start and again on thread/resume; a level the model lacks is refused", async () => {
     const t = setup();
     const choices = await until("the lists", async () => (await t.launch.composeBlock())!.agents.find((a) => a.agent === "codex")?.choices);
@@ -692,6 +722,23 @@ describe("Codex through the launch engine, against the fake codex", () => {
       await until("the second turn", () => (t.launch.sweep(true), t.fake.turnTexts().length === 2));
       expect(t.store.message(t.root.id)!.launch!.full_permissions).toBeUndefined();
     });
+  });
+
+  test("Open in Terminal from another computer or a phone never takes a Codex session from the Inbox: refused, and its process goes on", async () => {
+    const t = setup();
+    const osascript = join(t.fake.bin, "osascript");
+    writeFileSync(osascript, `#!/bin/sh\ntouch '${osascript}.ran'\n`);
+    chmodSync(osascript, 0o755);
+    const root = await t.send("Plan the move.");
+    await until("the first turn over", async () => (t.launch.sweep(true), t.fake.turnTexts().length === 1 && (await t.launch.runOf(root.id)) === null));
+    const path = `/api/inbox/launch/${root.launch!.id}/open`;
+    const press = (via: string, door: { platform: string; window: boolean } | null) =>
+      t.launch.route(new Request(`http://127.0.0.1${path}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://127.0.0.1", Host: "127.0.0.1" }, body: JSON.stringify({ serverSession: "srv" }) }), path, via, door);
+    for (const answer of [await press("tailnet", null), await press("local", { platform: "machine", window: true })]) {
+      expect([answer!.status, ((await answer!.json()) as { code: string }).code]).toEqual([403, "owner_only"]);
+    }
+    expect(existsSync(`${osascript}.ran`)).toBe(false);
+    expect(t.fake.alive(t.fake.starts().at(-1)!.pid)).toBe(true);
   });
 
   test("a reply written just after Open in Terminal, while Codex still ends, goes on here without another word", async () => {

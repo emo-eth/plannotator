@@ -194,7 +194,7 @@ describe("remote launch: which forwarded writes start, stop or trust an agent", 
   test("a new message or a reply that starts an agent, and a launch's Stop, Try again, Trust folder and Delete; nothing else", () => {
     expect(startsAgentThere("messages", { to: { launch: { agent: "claude-code", project_id: "prj_1" } } })).toBe(true);
     expect(startsAgentThere("messages", { to: { launch: { agent: "claude-code", scratch: true } } })).toBe(true);
-    for (const action of ["stop", "retry", "trust", "delete"]) expect(startsAgentThere(`launch/lch_1/${action}`, {})).toBe(true);
+    for (const action of ["stop", "retry", "trust", "delete", "model", "restart"]) expect(startsAgentThere(`launch/lch_1/${action}`, {})).toBe(true);
     expect(startsAgentThere("messages", { to: { host: "claude-code", session: "ses_1" } })).toBe(false);
     // A reply sent to a new session in place of one that ended starts an agent there; a reply to a session does not.
     expect(startsAgentThere("messages/m1/reply", { to: { launch: { agent: "claude-code", project_id: "prj_1" } } })).toBe(true);

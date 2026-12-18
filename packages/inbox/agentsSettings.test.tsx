@@ -698,7 +698,7 @@ test.skipIf(!hasDom)('the Inbox tool off says what it means; beside a connected 
 /** The window's last usage read heard these answers (usageReads.ts); later asks are recorded in `asked`. */
 async function heard(answers: { account?: unknown; usage?: unknown }, asked: string[]) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const body = String(input).endsWith('/opencode/usage') ? { usage: answers.usage ?? { state: 'missing' } } : { account: answers.account ?? { state: 'missing' } };
+    const body = String(input).endsWith('/opencode/usage') ? { usage: answers.usage ?? { state: 'missing' } } : { state: 'accounts', accounts: [{ number: 1, name: 'Main', account: answers.account ?? { state: 'missing' } }] };
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   await readUsage();
@@ -725,7 +725,7 @@ test.skipIf(!hasDom)("Codex's group shows the window's last read, never one of i
   await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
   expect(rows(group(el, 'codex')).at(-1)).toEqual({ k: 'Account', v: 'Not signed in', sw: null, sub: 'Run codex login in Terminal to sign in.' });
   expect(group(el, 'codex').querySelector('[data-codex-account] code')?.textContent).toBe('codex login');
-  expect(asked.filter((url) => url.includes('/codex/account') || url.includes('/opencode/usage'))).toEqual([]);
+  expect(asked.filter((url) => url.includes('/accounts/codex') || url.includes('/opencode/usage'))).toEqual([]);
 });
 
 test.skipIf(!hasDom)("OpenCode's group shows the window's last read, never one of its own: OpenCode Go's windows used; no row without a Console login", async () => {
@@ -739,7 +739,7 @@ test.skipIf(!hasDom)("OpenCode's group shows the window's last read, never one o
   expect(el.querySelectorAll('[data-opencode-usage]')).toHaveLength(1);
   await act(async () => heard({ usage: { state: 'signed_out' } }, asked));
   expect(el.querySelector('[data-opencode-usage]')).toBeNull();
-  expect(asked.filter((url) => url.includes('/codex/account') || url.includes('/opencode/usage'))).toEqual([]);
+  expect(asked.filter((url) => url.includes('/accounts/codex') || url.includes('/opencode/usage'))).toEqual([]);
 });
 
 test.skipIf(!hasDom)('Pi and Oh My Pi share one switch: both rows say so when both are shown, neither when Pi is alone; a pinned OMP says why it is off', () => {
@@ -765,4 +765,102 @@ test.skipIf(!hasDom)('a local build of the extension in Oh My Pi is said on its 
   const words = 'A local build is installed in Oh My Pi, left as is.';
   const el = mount(model({ agents: [tool('oh-my-pi', 'Oh My Pi', { reach: { kind: 'tool', on: true, state: 'connected', path: null, locked: false, reason: words } })] }));
   expect(rows(group(el, 'oh-my-pi'))[0]!.sub).toBe(words);
+});
+
+const ompLists = {
+  models: ['cliproxyapi/claude-opus-5-5', 'anthropic/claude-opus-5-5', 'openai-codex/gpt-5.5'],
+  efforts: ['off', 'low', 'high', 'auto'],
+  effort_word: 'Thinking',
+  model_efforts: { 'cliproxyapi/claude-opus-5-5': ['off', 'high', 'auto'], 'anthropic/claude-opus-5-5': ['off', 'low', 'high', 'auto'], 'openai-codex/gpt-5.5': [] },
+};
+
+/** Settings → Agents' "Inbox defaults": sessions answers the lists, a POST to launch/settings answers the saved entry. */
+function defaultsServer(agents: unknown[], start: Record<string, { model?: string; effort?: string }>) {
+  const saved = { ...start };
+  const posts: unknown[] = [];
+  const launch = (): InboxLaunchSettings => ({ enabled: true, full_permissions: false, follows: null, defaults: saved });
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { agent: string; defaults: { model?: string; effort?: string } };
+      posts.push(body);
+      if (Object.keys(body.defaults).length === 0) delete saved[body.agent];
+      else saved[body.agent] = body.defaults;
+    }
+    const answer = url.includes('/sessions') ? { serverSession: 's', home: '/h', projects: [], launch: { agents, projects: [] } } : { launch: launch() };
+    return new Response(JSON.stringify(answer), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }) as typeof fetch;
+  return { posts, launch };
+}
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+const press = async (el: Element | null) => {
+  await act(async () => (el as HTMLButtonElement).click());
+  await settle();
+};
+const defaultRow = (el: HTMLElement, id: string) => el.querySelector(`[data-launch-default="${id}"]`)!;
+
+test.skipIf(!hasDom)('Inbox defaults: Pi and Oh My Pi apart with full provider names; effort follows the model; saving sends the whole entry', async () => {
+  const server = defaultsServer(
+    [
+      { agent: 'pi', name: 'Pi', choices: { ...ompLists, model_efforts: undefined } },
+      { agent: 'oh-my-pi', name: 'Oh My Pi', choices: ompLists },
+      { agent: 'conductor', name: 'Conductor', choices: { models: ['conductor/fast'], efforts: [], effort_word: 'Effort' } },
+    ],
+    { 'oh-my-pi': { model: 'anthropic/claude-opus-5-5', effort: 'low' } },
+  );
+  const el = mount(model({ agents: [tool('pi', 'Pi'), tool('oh-my-pi', 'Oh My Pi')] }), server.launch());
+  await settle();
+  expect([...el.querySelectorAll('[data-launch-default]')].map((r) => [r.querySelector('.ib-agk')!.textContent, r.querySelector('[data-launch-default-value]')!.textContent])).toEqual([
+    ['Pi', "The agent's own default"],
+    ['Oh My Pi', 'anthropic/claude-opus-5-5 · low'],
+    ['Conductor', "The agent's own default"],
+  ]);
+
+  await press(defaultRow(el, 'oh-my-pi').querySelector('[data-launch-default-change]'));
+  const edit = () => el.querySelector('[data-launch-default-edit]')!;
+  // The picker keeps the provider with each model, so the same model under two providers stays apart.
+  expect([...edit().querySelectorAll('[data-compose-choice-value]')].map((b) => b.getAttribute('data-compose-choice-value'))).toEqual(['default', ...ompLists.models]);
+  const efforts = () => [...edit().querySelectorAll('[data-launch-default-effort]')].map((b) => b.getAttribute('data-launch-default-effort'));
+  expect(efforts()).toEqual(['default', 'off', 'low', 'high', 'auto']);
+  // Another model: only its own levels, and the effort it cannot take is dropped.
+  await press(edit().querySelector('[data-compose-choice-value="cliproxyapi/claude-opus-5-5"]'));
+  expect(efforts()).toEqual(['default', 'off', 'high', 'auto']);
+  expect(edit().querySelector('[data-launch-default-effort="default"]')!.getAttribute('aria-checked')).toBe('true');
+  await press(edit().querySelector('[data-launch-default-effort="high"]'));
+  await press(edit().querySelector('[data-launch-default-save]'));
+  expect(server.posts).toEqual([{ agent: 'oh-my-pi', defaults: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } }]);
+  expect(defaultRow(el, 'oh-my-pi').querySelector('[data-launch-default-value]')!.textContent).toBe('cliproxyapi/claude-opus-5-5 · high');
+  expect(defaultRow(el, 'pi').querySelector('[data-launch-default-value]')!.textContent).toBe("The agent's own default");
+
+  // A model with no levels (Codex-style `[]`) offers no effort at all.
+  await press(defaultRow(el, 'oh-my-pi').querySelector('[data-launch-default-change]'));
+  await press(edit().querySelector('[data-compose-choice-value="openai-codex/gpt-5.5"]'));
+  expect(efforts()).toEqual([]);
+});
+
+test.skipIf(!hasDom)('Inbox defaults: a saved default resets even when its agent lists nothing, and Change waits for the lists', async () => {
+  const server = defaultsServer(
+    [
+      { agent: 'pi', name: 'Pi', choices: { models: [], efforts: [], effort_word: 'Thinking', reading: true } },
+      { agent: 'codex', name: 'Codex', choices: { models: [], efforts: [], effort_word: 'Effort', inbox_default: { model: 'gpt-5.5' } } },
+    ],
+    { pi: { model: 'cliproxyapi/claude-opus-5-5' }, 'oh-my-pi': { effort: 'high' }, codex: { model: 'gpt-5.5' } },
+  );
+  const el = mount(model({ agents: [tool('pi', 'Pi')] }), server.launch());
+  await settle();
+  // Still being read, or no list yet: the saved value shows, Change is off, Reset works.
+  expect(defaultRow(el, 'pi').querySelector('[data-launch-default-model]')!.textContent).toBe('cliproxyapi/claude-opus-5-5');
+  expect((defaultRow(el, 'pi').querySelector('[data-launch-default-change]') as HTMLButtonElement).disabled).toBe(true);
+  expect((defaultRow(el, 'codex').querySelector('[data-launch-default-change]') as HTMLButtonElement).disabled).toBe(true);
+  // Saved for an agent the server does not list now: still there to reset.
+  expect(defaultRow(el, 'oh-my-pi').querySelector('[data-launch-default-value]')!.textContent).toBe('high');
+  await press(defaultRow(el, 'oh-my-pi').querySelector('[data-launch-default-reset]'));
+  await press(defaultRow(el, 'pi').querySelector('[data-launch-default-reset]'));
+  expect(server.posts).toEqual([
+    { agent: 'oh-my-pi', defaults: {} },
+    { agent: 'pi', defaults: {} },
+  ]);
+  expect(el.querySelector('[data-launch-default="oh-my-pi"]')).toBeNull();
+  expect(defaultRow(el, 'pi').querySelector('[data-launch-default-value]')!.textContent).toBe("The agent's own default");
+  expect(defaultRow(el, 'pi').querySelector('[data-launch-default-reset]')).toBeNull();
 });

@@ -282,6 +282,10 @@ test("after the person takes the thread over with a session of their own and sto
   // 3. The person presses Stop on f2.
   await w.personStop(launch, mine.launch.id);
   expect(store.message(reply.id)!.launch!.stopped_by_person_at).toBeTruthy();
+  const stale = `/api/inbox/launch/${w.prepared.launch.id}/restart`;
+  await expect(launch.route(new Request(`http://127.0.0.1${stale}`, { method: "POST", body: JSON.stringify({ session: "session-f1" }) }), stale, "local")).rejects.toMatchObject({ code: "session_changed" });
+  const active = `/api/inbox/launch/${mine.launch.id}/session`;
+  expect(await (await launch.route(new Request(`http://127.0.0.1${active}`), active, "local"))!.json()).toMatchObject({ session: "session-f2", can_restart: true });
   // 4. The coordinator's restart, and its stop: refused; the thread is the person's now.
   clock.now += 2_000;
   await expect(coordinator.verb("restart")).rejects.toMatchObject({ code: "person_took_over" });

@@ -19,6 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
+import { InboxStore } from '../../packages/shared/inbox/store';
 import { NO_BROWSER } from '../helpers/no-browser';
 import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
 import { expectSoundLayout } from './layout-invariants';
@@ -49,11 +50,18 @@ test.beforeAll(async () => {
   const root = inboxScratch('plannotator-inbox-fork-layout-e2e-');
   const dataDir = join(root, 'data');
   const env = { PATH: process.env.PATH ?? '', HOME: root, PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9', PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0' };
+  const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
+  const old = new Date(Date.now() - 3 * 86_400_000);
+  const store = InboxStore.open(dataDir, { now: () => old });
+  const project = store.ensureProject({ root: scratchProject(deep, 'saddle'), name: 'saddle' });
+  for (const [subject, hint] of [['Payment retries', 'Stopped: choosing a retry policy'], ['Login screen', 'Holds up: the sign-in change'], ['Documentation', ''], ['Inactive build', null]] as const) {
+    const body = hint === null ? 'No new updates.' : [':::question', 'Keep the current version?', hint, '', '- [ ] Yes', '- [ ] No', ':::'].join('\n');
+    store.sendMessage({ project_id: project.id, author: { kind: 'agent', host: 'pi', session: 'ses_' + subject.replaceAll(' ', '_'), name: 'Pi' }, subject, thread: null, body });
+  }
   const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
   expect(started.status, started.stderr).toBe(0);
   rememberInboxOf(dataDir);
   const agent = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
-  const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
   const threads: string[] = [];
   try {
     for (const [i, name] of PROJECTS.entries()) {
@@ -88,6 +96,29 @@ async function open(browser: Browser, size: (typeof SIZES)[number], hash = `#thr
 }
 
 for (const size of SIZES) {
+  test(`${size.name}: attention and work groups share one list, even with an old tab preference`, async ({ browser }) => {
+    const { context, page, errors } = await open(browser, size, '');
+    try {
+      await context.addCookies([{ name: 'plannotator-inbox-lifecycle-tab', value: 'finished', url: world.url }]);
+      await page.reload();
+      const list = page.locator('.ib-lbody');
+      await expect(list.locator('.ib-group .ib-band')).toHaveText([/Priority\s*4/, /Stopped on you\s*1/, /Holding up work\s*1/, /Waiting on you\s*1/, /Working\s*20/, /Stalled\s*1/]);
+      await expect(page.locator('[data-lifecycle-tabs]')).toHaveCount(0);
+      await expect(list.locator('[data-section-id="stalled"] [data-thread-id]')).toContainText('Inactive build');
+      await expect(list.locator('[data-section-id="working"] [data-thread-id]')).toHaveCount(20);
+      const ids = await list.locator('[data-thread-id]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-thread-id')));
+      expect(new Set(ids).size).toBe(28);
+      await page.screenshot({ path: join(proofDir, `groups-${size.name}.png`) });
+      await list.locator('[data-section-id="working"] .ib-band').click();
+      await expect(list.locator('[data-section-id="working"] [data-thread-id]')).toHaveCount(0);
+      await expect(list.locator('[data-section-id="stalled"] [data-thread-id]')).toBeVisible();
+      await page.screenshot({ path: join(proofDir, `stalled-${size.name}.png`) });
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
   test(`${size.name}: Move to project… keeps every project row whole, and the list scrolls`, async ({ browser }) => {
     const { context, page, errors } = await open(browser, size);
     try {

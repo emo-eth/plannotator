@@ -113,10 +113,11 @@ import { useFileQuestionViewerProps, type FileQuestions } from '../fileQuestions
 import { whenStill } from '../whenStill';
 import { unsavedComposer, unsavedComposers } from './unsavedComposers';
 import { openPaneUnsaved, registerOpenFilePane } from '../fileCommentsUnsaved';
-import { linkedValue, pageStartAt, splitLinked, usePageClear, usePageStart, type LinkedPage, type PageStart } from './htmlPageFrame';
+import { linkedValue, pageStartAt, splitLinked, usePageClear, usePageStart, usePageStack, type LinkedPage, type PageStart } from './htmlPageFrame';
 import { fileVersions } from './FileVersions';
 import { versionLineWords } from './versionLineWords';
 import { useAttachmentView } from '../thread/useAttachmentView';
+import { recordKey, type FileMemory } from './fileMemory';
 export { unsavedComposer, unsavedComposers };
 
 /** Below this a 300px comments column would leave the file less than 480px. */
@@ -242,7 +243,6 @@ export interface AttachmentPaneProps {
    * ends say "Last option" / "First option". Absent: the thread's files.
    */
   optionSet?: OptionSet | null;
-  optionPick?: { picked: boolean; pick: () => void };
   /**
    * The file's place in `steps` when the host knows it: a picture two choices
    * share is in an option set twice, and only the host knows which choice was
@@ -321,17 +321,8 @@ export interface AttachmentPaneHandle {
 /** The panes on screen (one per thread pane) say what they hold in fileCommentsUnsaved.ts: links (App.tsx) and Reload ask. */
 export { openPaneUnsaved };
 
-/** What the pane keeps per file until it closes: the version chosen, where it was read to, and the image's size. */
-interface FileMemory {
-  version?: 'current' | 'sent';
-  scroll?: { top: number; left: number };
-  fit?: 'fit' | 'actual';
-}
-
 const NO_ANNOTATIONS: Annotation[] = [];
 const noop = () => {};
-
-const recordKey = (path: string, version: string) => (version === 'current' ? path : `${path}#${version.slice(0, 12)}`);
 
 /**
  * An attachment opened (record 2.2 to 2.5): beside the thread for markdown,
@@ -1000,17 +991,13 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     return document.querySelector<HTMLTextAreaElement>('[data-comment-popover] textarea') ?? sectionRef.current?.querySelector<HTMLTextAreaElement>('[data-diagram-composer] textarea') ?? null;
   }
 
-  /**
-   * What this Escape does in full screen (escapeLadder.ts), or null when it is
-   * not the pane's: not full screen, a dialog or the image annotator over the
-   * window, a draft that closes itself on this same key (the selection
-   * toolbar), or a text field that keeps its own Escape. `target` is where the
-   * key came from (null: from inside the HTML page).
-   */
+  /** The pane's Escape action, or null for another control. A null target means the key came from inside the HTML page. */
   function ladderRung(target: Element | null): EscapeRung | null {
     if (modalOpen()) return null;
+    const commenting = !!videoRef.current?.leavesComment(target);
     if (!full) {
-      // Beside the thread the one rung is a linked page, for a key from inside the pane (or the page).
+      // Beside the thread: a video's comment mode, else a linked page, for a key from inside the pane (or the page).
+      if (commenting && !(target && (inOverlay(target) || target.closest('[role="menu"], [role="listbox"], [aria-expanded="true"]')))) return 'commenting';
       if (!linkedTop || document.querySelector(SELF_CLOSING_DRAFTS)) return null;
       if (target && (!sectionRef.current?.contains(target) || isEditableTarget(target) || inOverlay(target))) return null;
       return 'linked';
@@ -1022,6 +1009,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
       full: true,
       popoverOpen: menuOpen || moreOpen || !!props.composer?.reply.comments.list,
       composerOpen: !props.readOnly && openComposer() !== null,
+      commenting,
       inField,
       // Gathered with the tools, the panel is not on screen: Escape has nothing of it to close.
       panelOpen: panelOpen && !(drawerMode && toolbar === 'tucked'),
@@ -1064,6 +1052,11 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
         announce('Comment closed.');
         return;
       }
+      case 'commenting':
+        videoRef.current?.leaveComment();
+        sectionRef.current?.focus({ preventScroll: true });
+        announce('Comment mode off.');
+        return;
       case 'field': {
         const fromReply = !!document.activeElement?.closest('[data-fcomp-field]');
         sectionRef.current?.focus({ preventScroll: true });
@@ -1111,8 +1104,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   const [linkedStack, setLinkedStack] = useState<readonly LinkedPage[]>([]);
   const linkedStackRef = useRef(linkedStack);
   linkedStackRef.current = linkedStack;
-  const linkedLast = linkedStack.at(-1);
-  const linkedTop = linkedLast && linkedLast.attachmentId === attachment.id ? linkedLast : null;
+  const { linkedTop, parkPage } = usePageStack(linkedStack, attachment.id, view?.html);
   /** Why a link opened nothing, for a moment. */
   const [linkNote, setLinkNote] = useState<string | null>(null);
   const linkNoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -2160,11 +2152,11 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   const from = (isVideo && inboxVideoMeta(attachment)) || (inline
     ? `${props.fromPerson ? 'You' : props.agent} · ${sentAt}` : `from ${props.agent} in ${props.projectName}`);
   const stepper = multi ? {
-    steps, index, choices: optionSet?.choices, optionPick: props.optionPick,
+    steps, index, choices: optionSet?.choices,
     peek: allSteps !== steps ? { steps: allSteps, index: allIndex, onGo: (target: number) => goTo(target, 'menu', allSteps) } : undefined,
     menuOpen, onMenuOpenChange: setMenuOpen, onStep: step, onGo: (target: number) => goTo(target, 'menu'), endNote, annotationCounts,
   } : null;
-  // A question's picture caption and Pick belong to the question. A touch tablet has its own swipe controls.
+  // A question's picture caption belongs to the question: its options step at the foot. A touch tablet has its own swipe controls.
   const bottom = !!optionSet || !!touch.bar;
   return (
     <section
@@ -2354,7 +2346,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
               onContentWidth={phoneHtml ? onContentWidth : undefined}
               onPageScrollUp={phoneHtml ? sizeIcon.wake : undefined}
               onPageTap={phoneHtml ? onPageTap : undefined}
-              rawHtml={view.html} {...pagePorts}
+              rawHtml={view.html} parkFrame={parkPage} {...pagePorts}
               // Its own document, served under its own policy: web pictures load in the page, never in the window.
               frameUrl={pageFrameTooLarge(source.pageFrameUrl, () => setTooLarge(true))}
               title={attachment.name}
@@ -2442,7 +2434,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
                   <LinkedMarkdown key={`${linkedStack.length}:${linkedTop.path}`} page={linkedTop} attachmentId={attachment.id} onOpenLink={openFromLinked} />
                 ) : <HtmlViewer
                   key={`${linkedStack.length}:${linkedTop.path}`}
-                  rawHtml={linkedTop.html}
+                  rawHtml={linkedTop.html} parkFrame={parkPage}
                   frameUrl={source.pageFrameUrl}
                   title={linkedTop.name}
                   annotations={NO_ANNOTATIONS}
@@ -2538,8 +2530,6 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
               phone={phone}
               poster={source.posterUrl?.(attachment) ?? undefined}
               suggestion={suggestion ?? undefined}
-              onRemove={async id => { await remove(id); }}
-              onNotice={props.onToast}
             />
           )}
           {isDownload && (

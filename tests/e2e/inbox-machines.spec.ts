@@ -284,6 +284,15 @@ test('2b. the merged list labels another machine\'s rows like the project label;
   await expect(row(macThread)).toBeVisible();
   await expect(row(macWaiting)).toBeVisible();
   await expect(row(miniThread)).toBeVisible();
+  const otherWindow = await context.newPage();
+  await otherWindow.goto(macbook.url);
+  for (const window of [page, otherWindow]) {
+    const list = window.locator('.ib-lbody');
+    for (const id of [ownThread, macWaiting]) await expect(list.locator(`[data-section-id="waiting"] [data-thread-id="${id}"]`)).toBeVisible();
+    await expect(list.locator(`[data-section-id="working"] [data-thread-id="${macThread}"]`)).toBeVisible();
+    await expect(list.locator('[data-section-id="working"]')).toContainText('Dark mode tokens are in');
+  }
+  await otherWindow.close();
   // The same folder name on two machines is two machines, not a clash.
   await expect(label(ownThread)).toHaveText('billing-svc');
   await expect(label(macThread)).toHaveText('billing-svc · MacBook');

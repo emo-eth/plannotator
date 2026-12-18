@@ -91,7 +91,7 @@ beforeAll(async () => {
   bin = join(dataDir, 'claude-bin');
   mkdirSync(join(dir, 'projects'), { recursive: true });
   child = Bun.spawn(['bun', SERVER_SCRIPT, dataDir, join(dir, 'projects'), '1', 'accounts'], {
-    env: { ...process.env, DOM_TESTS: '0', PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_EXPERIMENTAL: 'accounts', HOME: dir },
+    env: { ...process.env, DOM_TESTS: '0', PLANNOTATOR_DATA_DIR: dataDir, HOME: dir },
     stdout: 'pipe',
     stderr: 'ignore',
   });
@@ -146,7 +146,7 @@ beforeEach(async () => {
     if (String(input) === '/api/inbox/accounts/switch') {
       switches.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       if (switchRoute) return switchRoute();
-    } else if (/^\/api\/inbox\/(codex\/account|opencode\/usage|accounts\/antigravity)/.test(String(input))) usageAsked.push(String(input));
+    } else if (/^\/api\/inbox\/(accounts\/codex|opencode\/usage|accounts\/antigravity)/.test(String(input))) usageAsked.push(String(input));
     else if (String(input).startsWith('/api/inbox/accounts')) {
       accountReads.push(String(input));
       if (accountsRoute) {
@@ -799,7 +799,7 @@ function sharedLogins() {
 async function openShared() {
   sharedLogins();
   const el = await open('accounts');
-  await until(() => order(el, 'ibx_key').length === 1 && order(el, 'ibx_studio').length === 2 && order(el, 'ibx_mini').length === 2, 'every machine');
+  await until(() => order(el, 'ibx_key').length === 1 && order(el, 'ibx_studio').length === 2 && order(el, 'ibx_mini').length === 2 && machineName(el) !== 'This machine', 'every machine and its name');
   return el;
 }
 
@@ -1002,7 +1002,7 @@ test.skipIf(!hasDom)('the worst case: long unbroken names, 30 logins a machine, 
     { id: 'ibx_vm', name: 'Build VM', answer: () => farList(...worstLogins(30, 200, 0)) },
   ];
   const el = await open('accounts');
-  await until(() => order(el, 'ibx_mini').length === 30 && order(el, 'ibx_vm').length === 30, 'every machine');
+  await until(() => order(el, 'ibx_mini').length === 30 && order(el, 'ibx_vm').length === 30 && machineName(el) !== 'This machine', 'every machine and its name');
   expect(blocks(el)).toEqual([machineName(el)!, 'Mac mini', 'Build VM']);
   for (const key of ['self', 'ibx_mini', 'ibx_vm']) {
     const rows = [...machineOf(el, key)!.querySelectorAll('[data-account]')];

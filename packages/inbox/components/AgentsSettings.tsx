@@ -17,6 +17,7 @@ import { FoldChev } from '@plannotator/ui/components/inbox-thread/FoldChev';
 import { HostMark, Icon } from '../icons';
 import { ConnectPicker } from './ConnectPicker';
 import { LaunchSettingsFile } from './LaunchSettingsFile';
+import { LaunchDefaults } from './LaunchDefaults';
 import { T3AgentGroup } from './T3AgentGroup';
 import { CommandLine, CopyCommand, Fold, OpenCodeQuiet, OpenCodeWords, openCodeCommand, ReloadCopy, ReloadLead, type ReloadSpec } from './RestartNote';
 import type { InboxReloadRuntime } from '@plannotator/core/inbox-types';
@@ -687,7 +688,7 @@ export function AgentsSettings({
   const [launchBusy, setLaunchBusy] = useState(false);
   // `rex_here` (and `rex_shared` with it), and T3 Code's `t3_here` and `t3_open`, come only from this pane's own read (the
   // window's settings model never asks): kept across the model's changes.
-  useEffect(() => setLaunchState((was) => (launch ? { ...launch, rex_here: was?.rex_here, rex_shared: was?.rex_shared, t3_here: was?.t3_here, t3_open: was?.t3_open, orca_here: was?.orca_here, orca_open: was?.orca_open, orca_old: was?.orca_old } : null)), [launch?.enabled, launch?.full_permissions, launch?.follows, launch?.needs_consent, launch?.bypass_off, launch?.own_mode, launch?.scratch_dir, launch?.settings_file]);
+  useEffect(() => setLaunchState((was) => (launch ? { ...launch, rex_here: was?.rex_here, rex_shared: was?.rex_shared, t3_here: was?.t3_here, t3_open: was?.t3_open, orca_here: was?.orca_here, orca_open: was?.orca_open, orca_old: was?.orca_old } : null)), [launch?.enabled, launch?.full_permissions, launch?.follows, launch?.needs_consent, launch?.bypass_off, launch?.own_mode, launch?.scratch_dir, launch?.settings_file, launch?.defaults]);
   // Shown: the switches as they stand now (full permissions never set: it follows the login shell, read again here).
   useEffect(() => {
     if (!launch) return;
@@ -804,6 +805,11 @@ export function AgentsSettings({
               <span className="block" data-launch-start-in-orca="">
                 In Orca, each new agent runs as a chat of Orca for its project, and keeps running there after the Inbox closes. {listWords(orcaNames)} can start in Orca
                 {notOrcaNames.length > 0 ? `; ${listWords(notOrcaNames)} always ${notOrcaNames.length === 1 ? 'starts' : 'start'} in the background.` : '.'}
+              </span>
+            )}
+            {offersBoat && !inRex && !inT3 && !inOrca && (
+              <span className="block" data-launch-start-in-boat="">
+                On boat, each new agent runs on a machine of its own on your boat account. {listWords((launchState.boat_agents ?? []).map(hostLabel))} can start there; the others start in the background.
               </span>
             )}
           </>
@@ -1019,6 +1025,7 @@ export function AgentsSettings({
       )}
       <div className="ib-agents">
         {enabledRow}
+        {launchState?.enabled && launchState.defaults && <LaunchDefaults launch={launchState} busy={launchBusy} onLaunch={takeLaunch} onError={setError} />}
         {shown.map((row) => (
           <Fragment key={row.id}>
           <AgentGroup

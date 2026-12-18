@@ -20,7 +20,7 @@ describe("the model button names OpenCode's default", () => {
 
   test('a picked model shows itself, never the default', () => {
     expect(launchChoiceButtonParts({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBeNull();
-    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('qwen2.5-coder:32b');
+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('ollama/qwen2.5-coder:32b');
   });
 
   test("an unknown default reads exactly as before: \"Default model\"; a host with no models still reads its effort's word", () => {
@@ -58,5 +58,27 @@ describe("the menu says why OpenCode's models are not there", () => {
 
   test('a reason a newer Inbox sends that this window does not know reads as an error, in the approved words', () => {
     expect(launchChoiceNotice(unread('later' as InboxLaunchChoices['unread']))).toBe("Couldn't read OpenCode's models: OpenCode stopped with an error.");
+  });
+});
+
+describe("the Inbox's own default", () => {
+  const inbox = { ...listed, default_model: 'opencode/big-pickle', inbox_default: { model: 'cliproxyapi/claude-opus-5-5' } };
+
+  test('is named whole, provider included, ahead of the folder default; its effort reads after it', () => {
+    expect(launchChoiceButton({}, inbox)).toBe('Default (cliproxyapi/claude-opus-5-5)');
+    expect(launchChoiceButtonParts({}, { ...inbox, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } })).toEqual({ lead: 'Default (', name: 'cliproxyapi/claude-opus-5-5', tail: ') · high' });
+    expect(launchDefaultRow(inbox)).toEqual({ name: 'Default (cliproxyapi/claude-opus-5-5)', provider: null });
+  });
+
+  test("only an effort leaves the folder's default model named; no name at all reads \"Default model\" with the effort", () => {
+    expect(launchChoiceButton({}, { ...named, inbox_default: { effort: 'high' } })).toBe('Default (big-pickle) · high');
+    expect(launchChoiceButton({}, { ...listed, inbox_default: { effort: 'high' } })).toBe('Default model · high');
+    expect(launchChoiceButton({ effort: 'low' }, { ...listed, inbox_default: { effort: 'high' } })).toBe('Default model · low');
+    expect(launchChoiceButton({}, { ...listed, inbox_default: { effort: 'max' } })).toBe('Default model');
+  });
+
+  test('a picked model shows itself; a host with no models still names the Inbox model', () => {
+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('ollama/qwen2.5-coder:32b');
+    expect(launchChoiceButton({}, { models: [], efforts: ['low'], effort_word: 'Thinking', inbox_default: { model: 'cliproxyapi/claude-opus-5-5' } })).toBe('Default (cliproxyapi/claude-opus-5-5)');
   });
 });

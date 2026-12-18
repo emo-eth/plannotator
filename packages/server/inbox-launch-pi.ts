@@ -68,6 +68,8 @@ export const PI = "pi" as const;
 export const PI_NAME = "Pi";
 /** The Plannotator Pi extension's floor (its peer dependency); `--session-id` came in 0.76. */
 export const PI_LAUNCH_MIN_VERSION = "0.79.1";
+/** Earlier Pi releases write the global default on every RPC set_model. */
+const PI_SESSION_MODEL_MIN_VERSION = "0.84.3";
 /** The stopped line's words (`stoppedNote`) when this Inbox never ran the session (it was restarted): said plainly, as it is. */
 export const PI_STOPPED_NOTE = "A Pi session runs only while the Inbox runs. Your reply continues it.";
 /** The stopped line's words while Open in Terminal's hand-off holds. */
@@ -117,6 +119,8 @@ export interface PiLaunchFlavor {
   /** The command on PATH. */
   bin: string;
   minVersion: string;
+  /** Oh My Pi records the role in the transcript. Pi has no role field. */
+  modelRole?: string;
   /** The login-shell names it keeps from each read: where it keeps its settings, plugins and sessions. */
   shellNames: readonly string[];
   /**
@@ -372,28 +376,38 @@ export function piArticled(name: string, capital = true): string {
   return `${capital ? article[0]!.toUpperCase() + article.slice(1) : article} ${name}`;
 }
 
-/** What a `get_state` answer says of the session: its id (a UUID, else nothing), its file, how many messages it holds. */
+function rpcModel(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || !("provider" in value) || !("id" in value)) return;
+  const { provider, id } = value;
+  if (typeof provider === "string" && provider.trim() && !provider.includes("/") && typeof id === "string" && id.trim()) return `${provider}/${id}`;
+}
+
+/** The session `get_state` identified, including its actual model even when the launch chose Default. */
 export interface PiState {
   id: string;
   file: string | null;
   messageCount: number | null;
+  model?: string;
 }
 export function piStateOf(answer: Record<string, unknown> | null): PiState | null {
   if (answer?.success !== true) return null;
-  const data = answer.data as { sessionId?: unknown; sessionFile?: unknown; messageCount?: unknown } | undefined;
-  const id = typeof data?.sessionId === "string" ? data.sessionId.trim() : "";
+  const data = answer.data as { sessionId?: unknown; sessionFile?: unknown; messageCount?: unknown; model?: unknown } | undefined;
+  if (typeof data?.sessionId !== "string") return null;
+  const id = data.sessionId.trim();
   if (!piSessionIdOk(id)) return null;
-  return { id, file: typeof data!.sessionFile === "string" ? data!.sessionFile : null, messageCount: typeof data!.messageCount === "number" ? data!.messageCount : null };
+  return { id, file: typeof data.sessionFile === "string" ? data.sessionFile : null, messageCount: typeof data.messageCount === "number" ? data.messageCount : null, model: rpcModel(data.model) };
 }
 
-/** A session file's header line (its first), read from at most `bytes` of it; null when it is not one. */
+/** Oh My Pi may keep a fixed-width title slot before the session header. */
 export function piSessionHeader(file: string, bytes = 4096): Record<string, unknown> | null {
   let fd: number | null = null;
   try {
     fd = openSync(file, "r");
     const buffer = Buffer.alloc(bytes);
     const read = readSync(fd, buffer, 0, buffer.length, 0);
-    const header = JSON.parse(buffer.subarray(0, read).toString("utf8").split("\n", 1)[0] ?? "") as Record<string, unknown> | null;
+    const [first, second] = buffer.subarray(0, read).toString("utf8").split("\n", 2);
+    const entry = JSON.parse(first ?? "");
+    const header = entry?.type === "title" && second ? JSON.parse(second) : entry;
     return header && typeof header === "object" && header.type === "session" ? header : null;
   } catch {
     return null;
@@ -446,7 +460,7 @@ function sessionFileOfId(id: string, dirs: readonly string[]): string | null {
 // ── The process ──
 
 /** Why the Inbox ended a process (null on the process: it ended on its own). */
-type PiEnding = "stop" | "handoff" | "restart" | "close";
+type PiEnding = "stop" | "handoff" | "close";
 
 interface PiProcess {
   launchId: string;
@@ -460,7 +474,9 @@ interface PiProcess {
   /** This run's tools started and not yet ended (`tool_execution_start` / `_end`): `LaunchLive.callOpen`. */
   openTools: Set<string>;
   ending: PiEnding | null;
-  waiters: Map<string, (event: Record<string, unknown>) => void>;
+  waiters: Map<string, (event: Record<string, unknown> | null) => void>;
+  model?: string;
+  piVersion?: Promise<string | null>;
   stderr: string;
   ended: Promise<number>;
   /** The session's bridge poll count once it ended: a later poll is another Pi's (the bridge keeps this one live for 30 s). */
@@ -499,10 +515,11 @@ interface PiHandoff {
   sawLive: boolean;
 }
 
-/** `launch/<id>/pi-session.json`: the session file Pi named, and whether it was on disk when its last process ended. */
+/** `launch/<id>/pi-session.json`: Pi's last confirmed model and the file it named, if any. */
 interface PiSessionRecord {
-  file: string;
+  file: string | null;
   written: boolean;
+  model?: string;
   /** `--resume` once answered with another session that does not lead back to this one: it is not started again. */
   stray?: true;
 }
@@ -561,8 +578,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
   const recordFile = (launchId: string) => join(ctx.launchDir(launchId), "pi-session.json");
   const readRecord = (launchId: string): PiSessionRecord | null => {
     try {
-      const record = JSON.parse(readFileSync(recordFile(launchId), "utf8")) as { file?: unknown; written?: unknown; stray?: unknown };
-      return typeof record.file === "string" ? { file: record.file, written: record.written === true, ...(record.stray === true ? { stray: true as const } : {}) } : null;
+      const record = JSON.parse(readFileSync(recordFile(launchId), "utf8")) as Record<string, unknown>;
+      if (typeof record.file !== "string" && record.file !== null) return null;
+      return { file: record.file, written: record.written === true, model: typeof record.model === "string" ? record.model : undefined, ...(record.stray === true ? { stray: true as const } : {}) };
     } catch {
       return null;
     }
@@ -576,7 +594,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
   /** Whether Pi has written the session file by now (a process ended, or the Inbox stops). */
   const noteWritten = (launchId: string) => {
     const record = readRecord(launchId);
-    if (record && !record.written && existsSync(record.file)) writeRecord(launchId, { ...record, written: true });
+    if (record?.file && !record.written && existsSync(record.file)) writeRecord(launchId, { ...record, written: true });
   };
 
   /** The last process listing, shared by every session for `LISTING_MS`. */
@@ -654,26 +672,48 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     return false;
   };
 
+  /** A stopped child's own final poll can still look live. Only a later poll means another writer. */
+  const polledSinceChildExit = (session: string) => {
+    const live = ctx.bridge.runStateOf(session);
+    return live !== null && live.polls > (procs.get(session)?.pollsAtExit ?? -1);
+  };
+  const controlConflict = (session: string): string | null => {
+    if (spawning.has(session)) return `${NAME} is starting again.`;
+    if (handingOff(session)) return `This ${NAME} session is opening or running in Terminal.`;
+    const others = othersOn(session, true);
+    if (others === null) return `The Inbox could not check which processes run this ${NAME} session.`;
+    if (others.length || (!running(session) && polledSinceChildExit(session))) return `This ${NAME} session is open in another process.`;
+    return null;
+  };
+
   // A failed write is Pi gone: its exit is recorded by `ended`, which also answers a waiting request null.
   const send = (p: PiProcess, command: Record<string, unknown>) => void writeToChild(p.proc.stdin as ChildInput, `${JSON.stringify(command)}\n`);
-  const request = (p: PiProcess, command: Record<string, unknown>, ms: number): Promise<Record<string, unknown> | null> =>
-    new Promise((done) => {
-      const id = `inbox-${++rpcIds}`;
-      const timer = setTimeout(() => {
-        p.waiters.delete(id);
-        done(null);
-      }, ms);
-      p.waiters.set(id, (event) => {
-        clearTimeout(timer);
-        done(event);
-      });
-      void p.ended.then(() => {
-        clearTimeout(timer);
-        p.waiters.delete(id);
-        done(null);
-      });
-      send(p, { ...command, id });
-    });
+  const request = (p: PiProcess, command: Record<string, unknown>, ms: number): Promise<Record<string, unknown> | null> => {
+    if (p.exited) return Promise.resolve(null);
+    const { promise, resolve } = Promise.withResolvers<Record<string, unknown> | null>();
+    const id = `inbox-${++rpcIds}`;
+    const timer = setTimeout(() => finish(null), ms);
+    const finish = (event: Record<string, unknown> | null) => {
+      clearTimeout(timer);
+      p.waiters.delete(id);
+      resolve(event);
+    };
+    p.waiters.set(id, finish);
+    send(p, { ...command, id });
+    return promise;
+  };
+
+  const reportModel = (p: PiProcess, model: string) => {
+    if (running(p.session) !== p || p.model === model) return;
+    p.model = model;
+    const record = readRecord(p.launchId);
+    if (record) writeRecord(p.launchId, { ...record, model });
+    threads?.onChange();
+  };
+  const refreshModel = async (p: PiProcess) => {
+    const state = piStateOf(await request(p, { type: "get_state" }, readyMs));
+    if (state?.id === p.session && state.model) reportModel(p, state.model);
+  };
 
   /** One note from the session in the launch's thread (a dialog answered Cancel, a session file that is gone). */
   const note = (launchId: string, session: string, body: string, key: string, turnError = false) => {
@@ -715,12 +755,13 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     }
     if (event.type === "response" && typeof event.id === "string") {
       const waiter = p.waiters.get(event.id);
-      if (waiter) {
-        p.waiters.delete(event.id);
-        waiter(event);
-      }
+      if (waiter) waiter(event);
+      // A switch may land after its request timed out. Re-read rather than trusting an out-of-order answer.
+      else if (event.command === "set_model" && event.success === true && !p.ending) void refreshModel(p);
       return;
     }
+    // Oh My Pi also switches on its own, for example on provider fallback. The event carries no model.
+    if (event.type === "model_changed" && p.ready && !p.ending) void refreshModel(p);
     ctx.steps?.pi(p.launchId, event);
     if (event.type !== "agent_start") p.outputAt = Date.now();
     if (typeof event.toolCallId === "string" && event.type === "tool_execution_start") p.openTools.add(event.toolCallId);
@@ -804,7 +845,8 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     // A new session of an agent that picks its own id: should Auto Resume open an earlier one, the extension polls
     // nothing as that one before the `new_session` below (apps/pi-extension/inbox.ts `reopened`).
     if (session === null) env.PLANNOTATOR_INBOX_NEW_SESSION = "1";
-    const path = createAgentEnvironmentFor({ platform: ctx.platform, homeDir: ctx.homeDir, env }).which(BIN) ?? (await ctx.environment()).which(BIN);
+    const environment = createAgentEnvironmentFor({ platform: ctx.platform, homeDir: ctx.homeDir, env });
+    const path = environment.which(BIN) ?? (await ctx.environment()).which(BIN);
     if (!path) return { ok: false, cancelled: false, missing: true, text: `${BIN} is not on the login PATH.`, output: `${BIN} not found` };
     // The last moment a Stop, Delete or Open in Terminal can keep the process from being made at all.
     if (cancelled()) return { ok: false, cancelled: true, missing: false, text: "", output: "" };
@@ -822,9 +864,17 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     // resume keeps the record as it is, so its approvals are answered as that record says.
     const full = launch.full_permissions === true && (withLaunchArgs || session !== null);
     const p: PiProcess = { launchId: launch.id, session: session ?? `launch:${launch.id}`, proc, exited: false, exitCode: null, busy: false, openTools: new Set(), ending: null, waiters: new Map(), stderr: "", ended: null as never, pollsAtExit: null, turnError: null, itemsSince: Date.now(), full };
+    // The login PATH can differ from the menu's, and an update after spawn says nothing about this child.
+    if (flavor.agent === PI) {
+      p.piVersion = environment.run([path, "--version"], { cwd: launch.folder, timeoutMs: 10_000 }).then(({ stdout, exitCode, timedOut }) => {
+        const version = parsePiVersion(stdout);
+        return exitCode === 0 && !timedOut && version === stdout.trim() ? version : null;
+      });
+    }
     p.ended = proc.exited.then((code) => {
       p.exited = true;
       p.exitCode = code;
+      for (const finish of p.waiters.values()) finish(null);
       p.busy = false;
       ctx.steps?.turnEnd(p.launchId);
       p.pollsAtExit = ctx.bridge.runStateOf(p.session)?.polls ?? 0;
@@ -887,7 +937,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
       // `--resume <id>` may open the conversation's newer copy (a sibling file that continues it) or a fork of it
       // (a session that moved away): another id. Taken for this thread only when its header leads back to ours.
       const record = readRecord(launch.id);
-      const dirs = [...new Set([got.file ? dirname(got.file) : null, record ? dirname(record.file) : null].filter((dir): dir is string => !!dir))];
+      const dirs = [...new Set([got.file ? dirname(got.file) : null, record?.file ? dirname(record.file) : null].filter((dir): dir is string => !!dir))];
       // Never an id another thread here has (or another process of the Inbox's runs): that is that thread's conversation.
       if (flavor.ids === "agent" && got.file && !knownIds(p).has(got.id.toLowerCase()) && piSessionContinues(got.file, got.id, session, dirs)) {
         ctx.startLog(launch.id, `${BIN} ${argv.slice(1).join(" ")}: session ${session} continues as ${got.id} (${got.file})`);
@@ -905,12 +955,15 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
         handedBack.delete(id);
         p.session = id;
       }
+      p.model = got.model;
+      const previous = got.file && got.model ? null : readRecord(launch.id);
+      const file = got.file ?? previous?.file ?? null;
+      writeRecord(launch.id, { file, written: !!file && existsSync(file), model: got.model ?? previous?.model });
       if (session === null) {
         for (const write of p.later?.splice(0) ?? []) write();
         // Oh My Pi takes no name on argv: the thread's name, as Pi's `--name` gives it.
         if (name.trim()) await request(p, { type: "set_session_name", name: name.trim() }, 5_000);
       }
-      if (got.file) writeRecord(launch.id, { file: got.file, written: existsSync(got.file) });
       ctx.startLog(launch.id, `${BIN} ${argv.slice(1).join(" ")}\nready: session ${id}${got.file ? `, ${got.file}` : ""}`);
       return { ok: true, session: id };
     }
@@ -1055,6 +1108,50 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
 
     choices: () => choiceLists(choiceKey),
 
+    sessionModel(launch: InboxLaunchRecord): string | null {
+      const session = launch.session_ref;
+      if (!session) return null;
+      const p = procs.get(session);
+      if (p && p.launchId !== launch.id) return null;
+      if (p && !p.exited) return p.model ?? null;
+      if (handoffs.has(session) || polledSinceChildExit(session)) return null;
+      return p?.model ?? readRecord(launch.id)?.model ?? null;
+    },
+
+    canRestart(launch: InboxLaunchRecord): boolean {
+      const session = launch.session_ref;
+      return piSessionIdOk(session) && !running(session) && !controlConflict(session);
+    },
+
+    async setModel(launch: InboxLaunchRecord, model: string): Promise<void> {
+      const session = launch.session_ref;
+      if (!piSessionIdOk(session)) throw new Error(`This ${NAME} session has no valid session ID.`);
+      const slash = model.indexOf("/");
+      if (slash <= 0 || slash === model.length - 1) throw new Error("Choose a model with its provider.");
+      const p = running(session);
+      const version = p?.piVersion ? await p.piVersion : null;
+      const conflict = controlConflict(session);
+      if (conflict) throw new Error(conflict);
+      if (!p) return;
+      if (p.launchId !== launch.id || !p.ready || p.ending || running(session) !== p) throw new Error(`This ${NAME} session is no longer ready to switch models.`);
+      if (flavor.agent === PI && (!version || !versionAtLeast(version, PI_SESSION_MODEL_MIN_VERSION))) {
+        const why = version ? `Pi ${version} would also change your default model.` : "The Inbox could not verify the running Pi version.";
+        throw new Error(`${why} Switching just this session requires Pi ${PI_SESSION_MODEL_MIN_VERSION} or newer.`);
+      }
+      const answer = await request(p, { type: "set_model", provider: model.slice(0, slash), modelId: model.slice(slash + 1), role: flavor.modelRole }, readyMs);
+      if (p.ending || running(session) !== p || handoffs.has(session)) throw new Error(`The ${NAME} session stopped or moved to Terminal during the switch.`);
+      if (!answer) throw new Error(`${NAME} did not confirm the model switch in time.`);
+      if (answer.success !== true) {
+        const reason = typeof answer.error === "string" ? piCause(answer.error) : "";
+        if (answer.code === "session_busy") throw new Error(`${reason || `${NAME} is busy.`} Try again after this turn.`);
+        throw new Error(reason || `${NAME} did not accept that model.`);
+      }
+      const confirmed = answer.command === "set_model" && rpcModel(answer.data);
+      if (!confirmed) throw new Error(`${NAME} did not confirm which model it selected.`);
+      reportModel(p, confirmed);
+      if (confirmed !== model) throw new Error(`${NAME} selected ${confirmed} instead of ${model}.`);
+    },
+
     /** Pi has no permission modes: nothing to fix on the record. */
     // Settings → Agents' full permissions, once turned on, for an agent that asks (Oh My Pi); Pi never asks.
     startOf: () => (flavor.launchArgs ? launchSettingStartOf(ctx) : { full: false, ownMode: false, bypass: false }),
@@ -1155,8 +1252,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
 
     /**
      * A new process on the same `--session-id`: Pi reopens the session file, and the waiting reply is delivered.
-     * Nothing starts while one runs and is connected, while Open in Terminal's hand-off holds, or once a Stop,
-     * Delete or Open in Terminal came during the restart; a process that runs but never connected is ended first.
+     * A missing bridge poll does not mean the child stopped. Only an explicit Stop or hand-off may end it.
      */
     async resume(launch: InboxLaunchRecord): Promise<ResumeResult> {
       const session = launch.session_ref!;
@@ -1164,16 +1260,13 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
       if (!piSessionIdOk(session)) return { exitCode: 1, text: `not a session id: ${JSON.stringify(session).slice(0, 80)}`, failure: { code: "failed", text: `${NAME} did not start again.` } };
       if (spawning.has(session)) return nothing("starting already");
       if (handingOff(session) || heldElsewhere(session)) return nothing(`open in a terminal: that ${NAME} takes the reply; nothing started here`);
-      const old = running(session);
-      if (old && ctx.bridge.runStateOf(session)) return nothing("already running here");
+      if (running(session)) return nothing("already running here");
       // Marked before the first await: a Stop, Delete or Open in Terminal from now on cancels this restart.
       let finish!: () => void;
       const mark: PiSpawning = { cancel: null, done: new Promise<void>((done) => (finish = done)) };
       spawning.set(session, mark);
       const cancelledText = () => (mark.cancel === "stop" ? "stopped during the restart" : "opened in Terminal during the restart");
       try {
-        // Running but never connected (Try again): that one ends, a new one starts.
-        if (old) await end(old, "restart");
         const login = await ctx.loginEnv().catch((): LaunchEnv => ({}));
         if (mark.cancel) return nothing(`${cancelledText()}: nothing started`);
         // Never a second writer: any other process on this session (a terminal's Pi, or the shell about to start
@@ -1194,16 +1287,17 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
           ctx.log(`Inbox launch ${launch.id}: pid ${pid} still runs ${NAME} session ${session}; not started again`);
           return { exitCode: 1, text: `pid ${pid} still runs ${BIN} --mode rpc ${flavor.sessionFlag} ${session}`, failure: { code: "failed", text: `${piArticled(NAME)} process from before (pid ${pid}) still runs this session, so it did not start again.` } };
         }
+        if (polledSinceChildExit(session)) return nothing(`another ${NAME} is connected to this session; nothing started here`);
         const record = readRecord(launch.id);
         // It once answered `--resume` with a session that is not this one: said again, and nothing started (no loop of starts).
         if (record?.stray) return { exitCode: 1, text: `${BIN} ${session}: it answered with another session before; nothing started`, failure: { code: "failed", text: STRAY(NAME) } };
-        const gone = record?.written === true && !existsSync(record.file);
+        const missing = record?.file && !existsSync(record.file) ? record.file : null;
         // An agent that picks its own ids continues a session only from its file (`--resume`): with none on disk there
         // is nothing to continue (it never saved one: stopped before its first answer; or the file was removed).
-        if (flavor.ids === "agent" && record && !existsSync(record.file)) {
-          const text = gone ? `${NAME}'s session file for this thread is gone (${ctx.displayFolder(record.file)}), so it can't continue it.` : `${NAME} had not saved this session yet, so there is nothing to continue.`;
-          ctx.startLog(launch.id, `${BIN} ${session}: no session file at ${record.file}; nothing started`);
-          return { exitCode: 1, text: `no session file at ${record.file}`, failure: { code: "failed", text: `${text} Start a new ${NAME} session.` } };
+        if (flavor.ids === "agent" && missing) {
+          const text = record?.written ? `${NAME}'s session file for this thread is gone (${ctx.displayFolder(missing)}), so it can't continue it.` : `${NAME} had not saved this session yet, so there is nothing to continue.`;
+          ctx.startLog(launch.id, `${BIN} ${session}: no session file at ${missing}; nothing started`);
+          return { exitCode: 1, text: `no session file at ${missing}`, failure: { code: "failed", text: `${text} Start a new ${NAME} session.` } };
         }
         const result = await spawnPi(launch, session, nameOf(launch), login, () => mark.cancel !== null);
         // (Oh My Pi's `--resume` reopens its file; Pi's `--session-id` makes the session when it has none.)
@@ -1218,9 +1312,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
         }
         // Oh My Pi went on in a newer copy of this conversation (another id that leads back to this one): the thread takes it.
         if (result.session !== session) return { exitCode: 0, text: `${BIN} ${flavor.sessionFlag} ${session}: ready as ${result.session}`, failure: null, session: result.session };
-        if (gone) {
-          ctx.startLog(launch.id, `${BIN} ${session}: its session file ${record!.file} is gone; ${NAME} started the session again empty`);
-          note(launch.id, session, `${NAME}'s session file for this thread is gone (${ctx.displayFolder(record!.file)}), so ${NAME} continues with no memory of what came before.`, `pi-gone-${launch.id}-${Date.now()}`);
+        if (missing && record?.written) {
+          ctx.startLog(launch.id, `${BIN} ${session}: its session file ${missing} is gone; ${NAME} started the session again empty`);
+          note(launch.id, session, `${NAME}'s session file for this thread is gone (${ctx.displayFolder(missing)}), so ${NAME} continues with no memory of what came before.`, `pi-gone-${launch.id}-${Date.now()}`);
         }
         return nothing(`${BIN} ${flavor.sessionFlag} ${session}: ready`);
       } finally {
@@ -1298,8 +1392,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     attach(launch: InboxLaunchRecord): string | null {
       const session = launch.session_ref;
       if (!session || running(session) || spawning.has(session) || handingOff(session) || heldElsewhere(session)) return null;
-      const live = ctx.bridge.runStateOf(session);
-      if (live && live.polls > (procs.get(session)?.pollsAtExit ?? -1)) return null;
+      if (polledSinceChildExit(session)) return null;
       return piAttachCommand(launch.folder, session, dataDirArg(), flavor);
     },
     /**
@@ -1393,7 +1486,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
         const record = readRecord(launch.id);
         // `--resume` once answered with a session that is not this one: a reply is refused with these words, so the line says them.
         if (record?.stray) return STRAY(NAME);
-        if (record && !record.written && !existsSync(record.file)) return piUnsavedNote(NAME);
+        if (record?.file && !record.written && !existsSync(record.file)) return piUnsavedNote(NAME);
       }
       if (handedBack.has(session)) return PI_HANDED_BACK_NOTE;
       const p = procs.get(session);

@@ -2,7 +2,7 @@
  * Where focus lands after the browser's Back or Forward (approval
  * "inbox-keyboard-shortcuts", finding F1): where that page's own key puts it,
  * never on the page itself. The Board: its heading (G B). The list: the row
- * of the thread just left (or the Quiet band folding it), else the first row (G I). A thread: its row, else
+ * of the thread just left, else the first row (G I). A thread: its row, else
  * its subject. A file: its pane. Settings: its heading (G S). Reviews' list, a PR's pane just closed: that PR's row.
  *
  * Focus the traversal did not replace stays (focusKept).
@@ -30,12 +30,7 @@ export function backFocusTargets(to: BackFocusRoute, from: BackFocusRoute): stri
   if (to.page !== 'inbox') return ['.ib-main h1'];
   if (to.thread && to.file) return ['[data-attachment-pane]', row(to.thread), 'section.ib-pane h2.ib-subject'];
   if (to.thread) return [row(to.thread), 'section.ib-pane h2.ib-subject'];
-  // The thread just left, else (folded away in Quiet, its row not drawn) the band that holds it, as closing it
-  // by Escape does.
-  const left =
-    from.page === 'inbox' && from.thread
-      ? [row(from.thread), `.ib-main .ib-lbody [data-section-id]:has([data-thread-id="${CSS.escape(from.thread)}"]) button.ib-band`, '.ib-main .ib-lbody [data-section-id="quiet"] button.ib-band']
-      : [];
+  const left = from.page === 'inbox' && from.thread ? [row(from.thread)] : [];
   return [...left, '.ib-main .ib-lbody [data-thread-id]', '.ib-main .ib-lbody button.ib-band', '.ib-main .ib-empty h2', '.ib-main h1'];
 }
 

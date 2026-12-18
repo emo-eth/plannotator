@@ -585,7 +585,7 @@
       "priority": null,
       "snoozed": null,
       "read_at": null,
-      "note": "quiet, seen, nothing waits"
+      "note": "seen, no activity for more than 48 hours"
     },
     {
       "thread_id": "msg_R0000000000000000000000021",

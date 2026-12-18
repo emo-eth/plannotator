@@ -28,10 +28,11 @@ import type {
   InboxQuestion,
   InboxSectionId,
 } from '@plannotator/core/inbox-types';
-import { INBOX_LOCAL_SECTIONS, INBOX_NEEDS_GROUP, inboxSectionInNeeds, readInboxAttachmentKind } from '@plannotator/core/inbox-types';
+import { INBOX_LOCAL_SECTIONS, readInboxAttachmentKind } from '@plannotator/core/inbox-types';
 import { derivePersonThreadSubject, suggestPersonThreadName } from '@plannotator/core/inbox-questions';
 import type { QuestionAnswer } from '@plannotator/core/question-block';
 import { tourAssetLoaded, tourAssetUrl } from './assets';
+import { listGroups } from '../held';
 
 export const TOUR_STEPS = 11;
 /** Step 9: New message, the person starts a thread (then "That's the loop" and "Also in your Inbox"). */
@@ -1197,10 +1198,8 @@ export function tourSections(fixture: TourFixture, state: TourState, now: Date =
     const section: InboxSectionId = state.sent ? (state.arrived > 0 ? 'new' : 'sent') : state.warmSent && !state.warmArrived ? 'sent' : 'waiting';
     add(section, row(fixture, a, state, section, now));
   }
-  // The tour's list is this Inbox's: no Tagged you. It draws what the window draws: Needs you where Stopped was (the
-  // tour only ever places a row in Waiting), not the three sections.
-  const rest = INBOX_LOCAL_SECTIONS.filter((s) => !inboxSectionInNeeds(s.id)).map((s) => ({ id: s.id, label: s.label, threads: placed[s.id] ?? [] }));
-  return [{ ...INBOX_NEEDS_GROUP, threads: placed.waiting ?? [] }, ...rest];
+  // The tour's list is this Inbox's: no Tagged you.
+  return listGroups({ sections: INBOX_LOCAL_SECTIONS.map((s) => ({ ...s, threads: placed[s.id] ?? [] })) }, now.getTime());
 }
 
 /** The sidebar's count for the tour project: threads waiting on the person. */

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboard
 import type { InboxLaunchChoice, InboxLaunchChoices } from '@plannotator/core/inbox-launch-choice';
 import { Icon } from '../icons';
 import { launchEffortsFor } from '@plannotator/core/inbox-launch-choice';
-import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchModelRows, pickLaunchModel, shortLaunchModel } from './launchChoice';
+import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchInboxEffort, launchModelRows, pickLaunchModel } from './launchChoice';
 import { filterLaunchModels, LAUNCH_MODEL_FILTER_FROM } from './modelFilter';
 import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 
@@ -92,6 +92,8 @@ export function LaunchChoiceMenu({
     button?.focus();
   };
   const effortWord = choices.effort_word;
+  // The Inbox's own effort, where Default stands for it (the model it would run on lists it).
+  const inboxEffort = launchInboxEffort(choices, choice.model);
   const column = (field: 'model' | 'effort' | 'primary_agent', caption: string, values: string[], show: (value: string) => string, notice: string | null = null) => (
     <div className="ib-cp-list ib-cp-lchcol" role="group" aria-label={caption} data-compose-choice-menu={field}>
       <div className="ib-cp-cap">{caption}</div>
@@ -116,10 +118,10 @@ export function LaunchChoiceMenu({
               onChoice(next);
             }}
           >
-            {value === null && field === 'model' ? (
-              <DefaultName choices={choices} />
+            {field === 'model' ? (
+              value === null ? <DefaultName choices={choices} /> : <ModelName model={value} />
             ) : (
-              <span className="ib-cp-op">{value === null ? 'Default' : show(value)}</span>
+              <span className="ib-cp-op">{value === null ? (field === 'effort' && inboxEffort ? `Default (${inboxEffort})` : 'Default') : show(value)}</span>
             )}
             <span className="ib-cp-check" aria-hidden="true">
               {on && <Icon name="check" size={15} />}
@@ -152,7 +154,7 @@ export function LaunchChoiceMenu({
         {models.length >= LAUNCH_MODEL_FILTER_FROM ? (
           <ModelFilterColumn models={models} picked={choice.model ?? null} choices={choices} onPick={(value) => onChoice(pickLaunchModel(choice, choices, value))} />
         ) : (
-          (models.length > 0 || notice) && column('model', 'Model', models, shortLaunchModel, notice)
+          (models.length > 0 || notice) && column('model', 'Model', models, (v) => v, notice)
         )}
         {efforts.length > 0 && column('effort', effortWord, efforts, (v) => v)}
         {/* OpenCode's own agents (build, plan, …), the session's from its start. */}
@@ -164,6 +166,16 @@ export function LaunchChoiceMenu({
 
 const providerOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(0, model.indexOf('/')) : null);
 const idOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(model.indexOf('/') + 1) : model);
+
+/** A model row: its name, with its provider muted after it, so cliproxyapi/claude-opus-5-5 and anthropic/claude-opus-5-5 read apart. */
+function ModelName({ model }: { model: string }) {
+  return (
+    <span className="ib-cp-op ib-cp-lchname">
+      <span>{idOf(model)}</span>
+      {providerOf(model) && <span className="ib-cp-lchprov">{providerOf(model)}</span>}
+    </span>
+  );
+}
 
 /** The model menu's Default row: "Default (big-pickle)" with its provider muted after it (under it in a narrow column). */
 function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
@@ -177,31 +189,35 @@ function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
   );
 }
 
-function ModelFilterColumn({ models, picked, choices, onPick }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void }) {
+export function ModelFilterColumn({ models, picked, choices, onPick, sessionOnly = false }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void; sessionOnly?: boolean }) {
   const uid = useId();
   const [query, setQuery] = useState('');
   const [typing, setTyping] = useState(false);
   const shown = query.trim() ? filterLaunchModels(models, query) : models;
-  const rows: (string | null)[] = [null, ...shown];
+  const rows: (string | null)[] = sessionOnly ? shown : [null, ...shown];
   const [hl, setHl] = useState(() => Math.max(0, rows.indexOf(picked)));
   const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (sessionOnly && !window.matchMedia?.('(pointer: coarse)').matches) list.current?.querySelector('input')?.focus();
+  }, [sessionOnly]);
   useEffect(() => {
     list.current?.querySelector<HTMLElement>(`[data-row="${hl}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [hl, query]);
   const onFilter = (next: string) => {
     setQuery(next);
-    const found = next.trim() ? filterLaunchModels(models, next) : models;
-    setHl(next.trim() ? (found.length > 0 ? 1 : 0) : Math.max(0, [null, ...found].indexOf(picked)));
+    if (sessionOnly) setHl(next.trim() ? 0 : Math.max(0, models.indexOf(picked ?? '')));
+    else setHl(next.trim() ? (filterLaunchModels(models, next).length ? 1 : 0) : Math.max(0, [null, ...models].indexOf(picked)));
   };
   const pick = (value: string | null) => {
     setQuery('');
-    setHl(Math.max(0, [null, ...models].indexOf(value)));
+    if (!sessionOnly) setHl(Math.max(0, [null, ...models].indexOf(value)));
     onPick(value);
   };
   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (holdsImeEscape(event) || isImeCompositionKey(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      if (!rows.length) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setHl((at) => (at + step + rows.length) % rows.length);
     } else if (event.key === 'Enter') {
@@ -225,7 +241,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
           aria-expanded="true"
           aria-autocomplete="list"
           aria-controls={`${uid}-rows`}
-          aria-activedescendant={`${uid}-${hl}`}
+          aria-activedescendant={rows.length ? `${uid}-${hl}` : undefined}
           aria-label="Find a model"
           placeholder="Find a model"
           autoComplete="off"
@@ -255,10 +271,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
             {value === null ? (
               <DefaultName choices={choices} />
             ) : (
-              <span className="ib-cp-op ib-cp-lchname">
-                <span>{idOf(value)}</span>
-                {providerOf(value) && <span className="ib-cp-lchprov">{providerOf(value)}</span>}
-              </span>
+              <ModelName model={value} />
             )}
             <span className="ib-cp-check" aria-hidden="true">
               {picked === value && <Icon name="check" size={15} />}

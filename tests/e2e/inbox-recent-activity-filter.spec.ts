@@ -121,14 +121,6 @@ async function chooseView(page: Page, view: 'grouped' | 'list' | 'agents') {
   await expect(page.locator('[data-tidy-menu-popup]')).toHaveCount(0);
 }
 
-/** Quiet's band, opened when it is folded. */
-async function openQuiet(page: Page) {
-  const band = page.locator('.ib-lbody [data-section-id="quiet"] .ib-band');
-  await expect(band).toBeVisible();
-  if ((await band.getAttribute('aria-expanded')) !== 'true') await band.click();
-  await expect(band).toHaveAttribute('aria-expanded', 'true');
-}
-
 /**
  * Three threads whose last act is the person's own reply, minutes apart, so the row times read the order: Ada Novak's
  * reply 4 min ago (Sent), Bob Tully's 18 (Sent), Charlie Dunn's 41, which its agent answered 30 min ago with a
@@ -270,6 +262,7 @@ async function timesReadDown(page: Page, seeded: World['seeded']) {
 
 /** Nothing on the page is wider than the screen: no sideways scroll, every row and its time inside it. */
 async function noOverflow(page: Page) {
+  await expect(page.locator('.ib-lbody .ib-mrow').first()).toBeVisible();
   const widths = await page.evaluate(() => {
     const screen = document.documentElement.clientWidth;
     const rows = [...document.querySelectorAll('.ib-lbody [data-thread-id]')].map((row) => {
@@ -493,10 +486,9 @@ test('Escape, one layer at a time: search closed first leaves no hold; the open 
   await expect.poll(focusedRow).toBe(threads.bob);
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
   await expect(page.locator('[data-list-filter-count]')).toHaveCount(0);
-  await openQuiet(page);
   for (const id of Object.values(threads)) await expect(rowButton(page, id)).toBeVisible();
-  // The groups again: Ada Novak's in Quiet, and Charlie Dunn's newer message above Bob Tully's.
-  await expect(page.locator(`.ib-lbody [data-section-id="quiet"] [data-thread-id="${threads.ada}"]`)).toBeVisible();
+  // The groups again: Ada Novak's in Working, and Charlie Dunn's newer message above Bob Tully's.
+  await expect(page.locator(`.ib-lbody [data-section-id="working"] [data-thread-id="${threads.ada}"]`)).toBeVisible();
   const order = await listOrder(page);
   expect(order.indexOf(threads.charlie)).toBeLessThan(order.indexOf(threads.bob));
   await shot(page, '03-filter-off.png');
@@ -557,6 +549,7 @@ test('the narrowest phone, Not seen at "99+": the views\' bar scrolled to its en
   const notSeen = page.locator('.ib-listcol [data-view-switch-to="notSeen"]');
   await expect(notSeen).toHaveAttribute('aria-pressed', 'true');
   await expect(notSeen.locator('.ib-vsw-n')).toHaveText('99+');
+  await page.locator('.ib-listcol [data-view-switch]').evaluate((bar) => Promise.all(bar.getAnimations().map((animation) => animation.finished)).then(() => {}));
   await noOverflow(page);
   // Scrolled fully toward Done: each button showing is itself at its right edge, and ends before Done begins.
   const ends = await page.evaluate(() => {

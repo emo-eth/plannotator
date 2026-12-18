@@ -36,7 +36,6 @@ const { drawnSidebarItems } = await import('./sidebarItems');
 const { openSidebarCustomizer, resetSidebarLayoutForTests } = await import('./sidebarLayout');
 const { listGroups } = await import('./held');
 const { LIST_FILTER_COOKIE, NO_LIST_FILTER, resetListFilterForTests } = await import('./listFilter');
-const { LIFECYCLE_TAB_COOKIE } = await import('./lifecycleView');
 const { resetRecentViewForTests } = await import('./listRecentView');
 const { resetActedHereForTests } = await import('./listFilterRecent');
 const { resetRecentActsForTests } = await import('./recentActs');
@@ -98,7 +97,6 @@ let sortEpoch = 1;
 beforeEach(() => {
   setSystemTime(NOW);
   stored.clear();
-  stored.set(LIFECYCLE_TAB_COOKIE, 'all'); // the state tabs (lifecycleView.ts): these rows have nothing waiting on the person, so Needs you would hide them
   setStorageBackend({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v), removeItem: (k) => void stored.delete(k) });
   resetListFilterForTests();
   resetRecentViewForTests();
@@ -268,8 +266,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     expectFocusOn(funnel(), 'the filter funnel');
     expect(funnel().hasAttribute('data-set')).toBe(false);
-    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
-    expect(rowIds()).toEqual(['t-fern', 't-harbor']);
+    expect(bands()).toEqual(['waiting', 'working', 'snoozed']);
+    expect(rowIds()).toEqual(['t-fern', 't-harbor', 't-ledger', 't-old']);
     expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
     await press(funnel());
     const row = $('[data-list-filter-menu] [data-list-filter-recent]')!;
@@ -296,8 +294,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     expectFocusOn(funnel(), 'the filter funnel');
     // The list as it was: its groups, every thread.
-    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
-    expect(rowIds()).toEqual(['t-fern', 't-harbor']);
+    expect(bands()).toEqual(['waiting', 'working', 'snoozed']);
+    expect(rowIds()).toEqual(['t-fern', 't-harbor', 't-ledger', 't-old']);
     expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
   });
 
@@ -306,8 +304,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     draw();
     expect(bar()).toBeNull();
     expect(badge()).toBeNull();
-    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
-    expect(rowIds()).toEqual(['t-fern', 't-harbor']);
+    expect(bands()).toEqual(['waiting', 'working', 'snoozed']);
+    expect(rowIds()).toEqual(['t-fern', 't-harbor', 't-ledger', 't-old']);
   });
 
   test('a saved Not seen beside it comes back as the Not seen view: its rows, the bar with Not seen on (the way out), the colour and no badge', () => {
@@ -332,7 +330,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
     expect(bar()).toBeNull();
     draw(INBOX);
     expect(bar()).toBeNull();
-    expect(bands()).toEqual(['needs', 'quiet', 'snoozed']);
+    expect(bands()).toEqual(['waiting', 'working', 'snoozed']);
     // Another page (Artifacts), then back.
     await turnOn();
     draw({ page: 'artifacts', project: null, thread: null } as Route);
@@ -448,8 +446,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", () 
     await escape(harbor);
     expect(bar()).toBeNull();
     expect(document.activeElement?.getAttribute('data-thread-id')).toBe('t-harbor');
+    await press($('.ib-lbody [data-section-id="working"] .ib-band')!);
+    expect(rowIds()).not.toContain('t-ledger');
     await turnOn();
-    // Charlie Dunn's ledger thread: in Quiet, folded once the groups are back.
     const ledger = $('.ib-lbody [data-thread-id="t-ledger"]')!;
     ledger.focus();
     await escape(ledger);
@@ -521,5 +520,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
   const kept = listed.map((section) => ({ ...section, threads: [...section.threads] }));
   const shown = recentViewSections(listed, kept, (_listed, recent) => recent, NOW.getTime());
   expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done']);
-  expect(shown.find((section) => section.id === 'quiet')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
+  expect(shown.find((section) => section.id === 'working')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
 });

@@ -29,6 +29,9 @@
  *  5. A Pi that runs but never connected: Open in Terminal, with Stop not
  *     offered there, ends it only once the Terminal command runs, and that
  *     command waits for it; the Terminal's Pi then takes the message.
+ *  6. Two linked Inboxes control each other's Pi thread and Oh My Pi coordinator.
+ *     Viewing tool work and switching models keep the writer alive. Restart
+ *     opens the same session on its chosen model after Stop.
  *
  * Build the binary first (see inbox.spec.ts), then
  * `bunx playwright test -c tests/e2e/playwright.config.ts inbox-launch-pi.spec.ts`.
@@ -40,7 +43,8 @@ import { join, resolve } from 'node:path';
 import { NO_BROWSER } from '../helpers/no-browser';
 import { markTourDecided } from '../helpers/tour-decided';
 import { installFakePi, type FakePi } from '../helpers/fake-pi';
-import { E2E_GROUP_TIP_SEEN, inboxScratch, rememberInboxOf, removeInboxScratch, stopScratchInbox } from './inbox-scratch';
+import { installFakeOmp } from '../helpers/fake-omp';
+import { E2E_LAUNCH_OFF, inboxScratch, rememberInboxOf, removeInboxScratch, stopScratchInbox } from './inbox-scratch';
 import { nextPostAnswer } from './page-answer';
 
 const repo = resolve(__dirname, '../..');
@@ -65,22 +69,22 @@ interface World {
 }
 let world: World;
 
-function startInbox(): void {
-  const started = spawnSync(binary, ['inbox', '--background'], { env: world.env, encoding: 'utf8', timeout: 60_000 });
-  expect(started.status, started.stderr).toBe(0);
-  rememberInboxOf(world.dataDir);
-  const registry = JSON.parse(readFileSync(join(world.dataDir, 'inbox', 'inbox.json'), 'utf8')) as { port: number };
-  world.url = started.stdout.trim();
-  world.port = registry.port;
+function cli(machine: World, ...args: string[]): string {
+  const run = spawnSync(binary, ['inbox', ...args], { env: machine.env, cwd: machine.home, encoding: 'utf8', timeout: 60_000 });
+  expect(run.status, run.stderr).toBe(0);
+  return run.stdout.trim();
 }
 
-async function newPage(browser: Browser): Promise<void> {
+async function startInbox(browser: Browser, machine: World): Promise<void> {
+  machine.url = cli(machine, '--background');
+  rememberInboxOf(machine.dataDir);
+  machine.port = JSON.parse(readFileSync(join(machine.dataDir, 'inbox', 'inbox.json'), 'utf8')).port;
   const context = await browser.newContext({ viewport: WIDE, deviceScaleFactor: 1, colorScheme: 'light' });
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(world.url).origin });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(machine.url).origin });
   const page = await context.newPage();
-  page.on('pageerror', (error) => world.errors.push(error.message));
-  world.context = context;
-  world.page = page;
+  page.on('pageerror', (error) => machine.errors.push(error.message));
+  machine.context = context;
+  machine.page = page;
 }
 
 async function waitFor<T>(what: string, check: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
@@ -96,30 +100,37 @@ async function waitFor<T>(what: string, check: () => T | null | undefined | fals
 const dialog = (page: Page) => page.locator('dialog[data-compose]');
 const pane = (page: Page) => page.locator('section.ib-pane');
 
-/** New message → To → "Pi New session" → words → Send; the thread opened. */
-async function launch(page: Page, words: string): Promise<{ threadId: string; launchId: string }> {
-  await page.goto(world.url);
-  await page.locator('.ib-side [data-open-compose]').click();
+async function launch(machine: World, words: string, coordinator = false): Promise<{ threadId: string; launchId: string }> {
+  const { page, url } = machine;
+  await page.goto(url);
+  if (coordinator) await page.locator('[data-coordinator-new]').first().click();
+  else await page.locator('.ib-side [data-open-compose]').click();
   const d = dialog(page);
   await expect(d).toBeVisible();
   await d.locator('[data-compose-to]').click();
-  await d.locator('[data-compose-start="pi"]').click();
-  await expect(d.locator('[data-compose-start-name]')).toHaveAttribute('placeholder', 'New Pi session');
+  await d.locator(`[data-compose-start="${coordinator ? 'oh-my-pi' : 'pi'}"]`).click();
+  if (coordinator) {
+    await d.getByRole('textbox', { name: 'Thread name' }).fill('Release desk');
+    await d.locator('[data-compose-choice]').click();
+    await d.locator('[data-compose-choice-value="openai-codex/gpt-5.5"]').click();
+    await page.keyboard.press('Escape');
+    await expect(d.locator('[data-compose-choice]')).toContainText('openai-codex');
+  } else await expect(d.locator('[data-compose-start-name]')).toHaveAttribute('placeholder', 'New Pi session');
   await d.getByRole('textbox', { name: 'Message' }).fill(words);
   const answer = await nextPostAnswer<{ thread_id: string; launch: { id: string; state: string } }>(page, '/api/inbox/messages');
   await d.locator('[data-compose-send]').click();
   const body = await answer();
   expect(body.launch.state).toBe('starting');
   await expect(d).toHaveCount(0);
-  await page.goto(`${world.url}#thread=${body.thread_id}`);
+  await page.goto(`${url}#thread=${body.thread_id}`);
   await page.reload();
-  await expect(pane(page).locator('[data-launched]')).toBeVisible();
+  await expect(pane(page).locator(coordinator ? '[data-co-head]' : '[data-launched]')).toBeVisible();
   return { threadId: body.thread_id, launchId: body.launch.id };
 }
 
 async function readThread(page: Page, threadId: string) {
   return (await page.evaluate(async (id) => (await fetch(`/api/inbox/threads/${id}`)).json(), threadId)) as {
-    thread: { messages: { id: string; body: string; author: { kind: string; host?: string; session?: string; name?: string }; reply_to?: string | null; delivery?: unknown }[] };
+    thread: { messages: { id: string; body: string; author: { kind: string; host?: string; session?: string; name?: string }; reply_to?: string | null; delivery?: unknown; launch?: { id: string; session_ref: string | null; model?: string } }[] };
     run?: { state: string; cause: string | null } | null;
   };
 }
@@ -141,22 +152,27 @@ async function menuItems(page: Page): Promise<string[]> {
 
 test.describe.configure({ mode: 'serial' });
 
-test.beforeAll(async ({ browser }: { browser: Browser }) => {
+async function createWorld(browser: Browser, name: 'Studio' | 'Laptop'): Promise<World> {
   expect(existsSync(binary), `build the binary first: ${binary}`).toBe(true);
   const root = inboxScratch('plannotator-inbox-launch-pi-e2e-');
-  const home = join(root, 'home');
   const bin = join(root, 'bin');
   const dataDir = join(root, 'data');
-  for (const dir of [home, bin, dataDir]) mkdirSync(dir, { recursive: true });
-  const fake = installFakePi({ bin, state: join(root, 'fake-pi'), home });
+  const home = join(dataDir, 'agents-home');
+  const install = name === 'Studio' ? installFakePi : installFakeOmp;
+  const fake = install({ bin, state: join(root, 'fake-pi'), home });
+  writeFileSync(join(dataDir, 'config.json'), JSON.stringify({ ...E2E_LAUNCH_OFF, inboxLaunch: { enabled: true } }));
   markTourDecided(dataDir);
-  writeFileSync(join(dataDir, 'config.json'), JSON.stringify({ inboxLaunch: { enabled: true }, inboxReveals: { ...E2E_GROUP_TIP_SEEN } }));
   const env: Record<string, string> = {
     // Only the fakes and the system's own tools: never the agents installed on the machine running the spec.
     PATH: `${bin}:/usr/bin:/bin`,
     HOME: home,
     SHELL: fake.shell,
     PLANNOTATOR_DATA_DIR: dataDir,
+    NO_ANON_PING: '1',
+    PLANNOTATOR_TEST_SANDBOX: root,
+    PLANNOTATOR_TEST_LAUNCH_PATH: `${bin}:/usr/bin:/bin`,
+    PLANNOTATOR_MACHINE_NAME: name,
+    PLANNOTATOR_EXPERIMENTAL: 'coordinator',
     PLANNOTATOR_BROWSER: NO_BROWSER,
     NO_BROWSER,
     PLANNOTATOR_INBOX_CONNECT: '0',
@@ -166,20 +182,23 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     PLANNOTATOR_UPDATE_CHECK: '0',
     PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9',
   };
-  world = { root, home, bin, dataDir, env, url: '', port: 0, fake, project: '', context: undefined as never, page: undefined as never, errors: [] };
-  startInbox();
-  await fetch(`http://127.0.0.1:${world.port}/api/inbox/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notifications: { dismissed: true } }) });
   const project = join(home, 'notes-app');
   mkdirSync(project, { recursive: true });
-  world.project = realpathSync(project);
+  const machine: World = { root, home, bin, dataDir, env, url: '', port: 0, fake, project: realpathSync(project), context: undefined as never, page: undefined as never, errors: [] };
+  await startInbox(browser, machine);
+  await fetch(`http://127.0.0.1:${machine.port}/api/inbox/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notifications: { dismissed: true } }) });
   // The project exists in the Inbox: an agent wrote from it once.
-  const seeded = await fetch(`http://127.0.0.1:${world.port}/mcp`, {
+  const seeded = await fetch(`http://127.0.0.1:${machine.port}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body: 'The notes app builds again.', project_path: world.project, agent_session: 'ses-seed', agent_host: 'pi' } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body: 'The notes app builds again.', project_path: machine.project, agent_session: 'ses-seed', agent_host: 'pi' } } }),
   });
   expect(seeded.status).toBe(200);
-  await newPage(browser);
+  return machine;
+}
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  world = await createWorld(browser, 'Studio');
 });
 
 test.afterAll(async () => {
@@ -194,9 +213,9 @@ test.afterAll(async () => {
 test('the journey: the Pi row, one RPC process per session, Working → answered, Stop, a reply continues it on the same session, Delete', async () => {
   const { page, fake } = world;
   fake.configure({ workMs: 2_500 });
-  const { threadId, launchId } = await launch(page, 'Rename the notes folder setting to "vault". Keep the old key working.');
+  const { threadId, launchId } = await launch(world, 'Rename the notes folder setting to "vault". Keep the old key working.');
   const p = pane(page);
-  await expect(p.locator('[data-launched]')).toHaveText('You started Pi in notes-app');
+  await expect(p.locator('[data-launched]')).toContainText('You started Pi in notes-app');
 
   const start = await waitFor('pi --mode rpc', () => fake.starts()[0]);
   const session = start.argv[3]!;
@@ -257,15 +276,14 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
 test('the Inbox stops: Pi stops with it; after the restart the line says so plainly, and a reply continues it', async ({ browser }) => {
   const { fake } = world;
   fake.configure({ workMs: 300 });
-  const { threadId } = await launch(world.page, 'Check the sync conflict handling.');
+  const { threadId } = await launch(world, 'Check the sync conflict handling.');
   await expect(pane(world.page).locator('article.ib-message[data-author="agent"]')).toHaveCount(1, { timeout: 30_000 });
   const start = fake.starts().at(-1)!;
   const session = start.argv[3]!;
   await world.context.close();
   await stopScratchInbox(world.dataDir);
   await waitFor('Pi ended with the Inbox', () => fake.exits().some((exit) => exit.pid === start.pid));
-  startInbox();
-  await newPage(browser);
+  await startInbox(browser, world);
   const page = world.page;
   await page.goto(`${world.url}#thread=${threadId}`);
   const p = pane(page);
@@ -282,7 +300,7 @@ test('an extension dialog over RPC: answered Cancel at once, and the thread says
   const title = 'Dangerous command:\n\n  rm -rf ./build\n\nAllow?';
   fake.configure({ dialog: { method: 'select', title, options: ['Yes', 'No'] } });
   try {
-    const { threadId } = await launch(page, 'Clean the build folder.');
+    const { threadId } = await launch(world, 'Clean the build folder.');
     const p = pane(page);
     // As the person reads it (the renderer curls the apostrophe; no backslash may show).
     const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'Pi asked something the Inbox can' });
@@ -306,7 +324,7 @@ test('a turn that ends in a provider error: the thread shows Pi\'s own error in 
   const error = "Codex error: The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.";
   fake.configure({ turnError: error, retries: 1 });
   try {
-    const { threadId } = await launch(page, 'Summarize the open issues.');
+    const { threadId } = await launch(world, 'Summarize the open issues.');
     const p = pane(page);
     const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'turn ended with an error: Codex error' });
     await expect(note).toBeVisible({ timeout: 30_000 });
@@ -329,7 +347,7 @@ test('Stop, then Copy attach command: the Terminal\'s Pi takes the replies throu
   fake.configure({ hold: true });
   let shell: ChildProcess | null = null;
   try {
-    await launch(page, 'Profile the startup.');
+    await launch(world, 'Profile the startup.');
     const p = pane(page);
     await expect(p.locator('[data-work-strip]')).toBeVisible({ timeout: 20_000 });
     const start = fake.starts().at(-1)!;
@@ -382,7 +400,7 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
   fake.configure({ noConnect: true });
   let shell: ChildProcess | null = null;
   try {
-    await launch(page, 'Trace the slow query.');
+    await launch(world, 'Trace the slow query.');
     const p = pane(page);
     await expect(p.locator('[data-run="failed"]')).toContainText('Started, but not connected', { timeout: 90_000 });
     const start = fake.starts().at(-1)!;
@@ -409,5 +427,109 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
   } finally {
     fake.configure({ noConnect: false });
     shell?.kill();
+  }
+});
+
+test('session controls work both ways on linked computers, for a Pi thread and an Oh My Pi coordinator', async ({ browser }) => {
+  const laptop = await createWorld(browser, 'Laptop');
+  try {
+    const cases = [
+      { owner: world, viewer: laptop, kind: 'thread', words: 'Check that exporting a notebook preserves its attachments.', file: 'export.ts' },
+      { owner: laptop, viewer: world, kind: 'coordinator', words: 'Coordinate the notes release. Check the migration before merging.', file: 'migration.ts' },
+    ] as const;
+    const running = await Promise.all(cases.map(async ({ owner, viewer, kind, words, file }) => {
+      const { fake, page } = owner;
+      fake.configure({ hold: true, steps: [
+        { event: { type: 'tool_execution_start', toolName: 'read', toolCallId: 'source', args: { path: `src/${file}` } } },
+        { event: { type: 'tool_execution_end', toolName: 'read', toolCallId: 'source', result: { content: [] }, isError: false } },
+        { gate: 'check', event: { type: 'tool_execution_start', toolName: 'bash', toolCallId: 'test', args: { command: `bun test ${file}` } } },
+        ...(kind === 'coordinator' ? [{ gate: 'fallback', fallback: { provider: 'local', id: 'team/backup' } }] : []),
+      ] });
+      const { threadId, launchId } = await launch(owner, words, kind === 'coordinator');
+      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
+      const session = (await readThread(page, threadId)).thread.messages[0]!.launch!.session_ref!;
+      expect(session).toMatch(/^[0-9a-f-]{36}$/);
+      await waitFor('the session file', () => fake.sessionFiles().some((file) => file.endsWith(`_${session}.jsonl`)));
+      await expect(chat.locator('[data-view-session]')).toBeVisible();
+      await expect(chat).toContainText('openai-codex');
+      await expect(chat).toContainText('gpt-5.5');
+      return { owner, viewer, kind, file, threadId, launchId, session, starts: fake.starts() };
+    }));
+
+    const paired = cli(world, 'link', cli(laptop, 'link', '--offer'), '--address', `http://127.0.0.1:${laptop.port}`, '--back', `http://127.0.0.1:${world.port}`);
+    expect(paired).toContain('both ways');
+    for (const { owner, viewer, kind, file, threadId, launchId, session, starts } of running) {
+      const { page } = viewer;
+      const { fake } = owner;
+      const writer = starts.at(-1)!;
+      const handoffs = fake.osascript().length;
+      await expect.poll(async () => {
+        const response = await page.request.get(`http://127.0.0.1:${viewer.port}/api/inbox/machines`);
+        const { machines } = await response.json() as { machines: { self: boolean; state: string; marks: string[] }[] };
+        return machines.find((machine) => !machine.self);
+      }, { timeout: 45_000 }).toMatchObject({ state: 'online', marks: expect.arrayContaining(['session-controls']) });
+      await page.bringToFront();
+      await page.goto(`${viewer.url}#thread=${threadId}`);
+      await page.reload();
+      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
+      if (kind === 'coordinator') await expect(chat.locator('[data-co-head]')).toContainText('Release desk', { timeout: 30_000 });
+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
+      const view = chat.locator('[data-view-session]');
+      await expect(view).toBeVisible();
+      await view.click();
+      const activity = page.locator('[data-dialog="launch-session"] [data-run-steps-list]');
+      await expect(page.locator('[data-session-id]')).toHaveText(session);
+      await page.locator('[data-copy-session]').click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(session);
+      await expect(activity.getByText(`Read ${file}`, { exact: true })).toBeVisible();
+      fake.configure({ open: ['check'] });
+      await expect(activity.getByText(`Ran bun test ${file}`, { exact: true })).toBeVisible();
+      await expect(page.locator('[data-session-restart]')).toBeHidden();
+      if (kind === 'coordinator') {
+        fake.configure({ open: ['check', 'fallback'] });
+        await expect(page.locator('[data-dialog="launch-session"]')).toContainText('local/team/backup');
+        await expect(chat.locator('.ib-session-model')).toHaveText('local/team/backup');
+      }
+      await page.locator('[data-switch-model]').click();
+      const pick = page.getByText(/llama-4/).filter({ visible: true });
+      await expect(pick).toBeVisible();
+      await pick.click();
+      const model = 'openrouter/meta/llama-4';
+      await expect.poll(async () => (await readThread(owner.page, threadId)).thread.messages[0]!.launch?.model).toBe(model);
+      await page.reload();
+      await expect(chat).toContainText('openrouter');
+      await expect(chat).toContainText('llama-4');
+      await expect(chat.locator('[data-run-stop]')).toBeVisible();
+      expect(fake.alive(writer.pid)).toBe(true);
+      expect(fake.starts()).toHaveLength(starts.length);
+      expect(fake.osascript()).toHaveLength(handoffs);
+
+      await chat.locator('[data-run-stop]').click();
+      await expect(chat.locator('[data-run="stopped"]')).toBeVisible({ timeout: 30_000 });
+      await waitFor('the original writer to exit', () => fake.exits().some((exit) => exit.pid === writer.pid));
+      await view.click();
+      await expect(page.locator('[data-session-id]')).toHaveText(session);
+      await expect(activity.getByText(`Ran bun test ${file}`, { exact: true })).toBeVisible();
+      const restart = page.locator('[data-session-restart]');
+      await expect(restart).toBeEnabled();
+      await restart.click();
+      const resumed = await waitFor('a new writer on the owner', () => fake.starts()[starts.length]);
+      const flag = kind === 'coordinator' ? '--resume' : '--session-id';
+      expect(resumed.argv[resumed.argv.indexOf(flag) + 1]).toBe(session);
+      expect(resumed.argv[resumed.argv.indexOf('--model') + 1]).toBe(model);
+      await expect.poll(async () => {
+        const response = await owner.page.request.get(`http://127.0.0.1:${owner.port}/api/inbox/launch/${launchId}/session`);
+        return response.json();
+      }).toMatchObject({ session, model, can_switch: true, can_restart: false });
+      await expect(chat.locator('[data-run="stopped"]')).toBeHidden();
+      await expect(restart).toBeHidden();
+      expect(fake.alive(resumed.pid)).toBe(true);
+      expect(fake.starts()).toHaveLength(starts.length + 1);
+      expect(viewer.errors).toEqual([]);
+    }
+  } finally {
+    laptop.fake.stopAll();
+    await laptop.context.close();
   }
 });

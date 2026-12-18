@@ -140,24 +140,23 @@ test('Mark all as read takes every waiting thread, warns, and Z undoes the batch
   await expect(page.locator('[data-inbox-live]')).toHaveText('Marked 3 threads read in billing. Claude Code was stopped. Press Z to undo.');
   await page.screenshot({ path: join(proofDir, '02-mark-all-read.png') });
   // The list holds still (approval "inbox-list-view", R7): every row read in place, none moved.
-  for (const [id, group] of [[threads.worker, 'needs'], [threads.search, 'needs'], [threads.news, 'new']] as const) {
+  for (const [id, group] of [[threads.worker, 'stopped'], [threads.search, 'waiting'], [threads.news, 'working']] as const) {
     await expect(page.locator(`.ib-lbody [data-thread-id="${id}"]`)).not.toHaveClass(/\bib-u\b/);
     expect(await sectionOf(page, id)).toBe(group);
   }
-  // The list's title tidies it: each in Quiet.
+  // The list's title tidies it: each in Working.
   await page.locator('[data-list-refresh]').click();
-  await page.locator('[data-section-id="quiet"] .ib-band').click();
-  for (const id of [threads.worker, threads.search, threads.news]) await expect.poll(() => sectionOf(page, id)).toBe('quiet');
+  for (const id of [threads.worker, threads.search, threads.news]) await expect.poll(() => sectionOf(page, id)).toBe('working');
   // The other project is untouched.
-  await expect.poll(() => sectionOf(page, threads.docs)).toBe('needs');
+  await expect.poll(() => sectionOf(page, threads.docs)).toBe('waiting');
   await page.locator('body').focus();
   await page.keyboard.press('z');
   // Undone in place (bold again in Quiet); the next tidy puts each back where it was.
   await expect(page.locator(`.ib-lbody [data-thread-id="${threads.news}"]`)).toHaveClass(/\bib-u\b/);
   await page.locator('[data-list-refresh]').click();
-  await expect.poll(() => sectionOf(page, threads.worker)).toBe('needs');
-  await expect.poll(() => sectionOf(page, threads.search)).toBe('needs');
-  await expect.poll(() => sectionOf(page, threads.news)).toBe('new');
+  await expect.poll(() => sectionOf(page, threads.worker)).toBe('stopped');
+  await expect.poll(() => sectionOf(page, threads.search)).toBe('waiting');
+  await expect.poll(() => sectionOf(page, threads.news)).toBe('working');
 });
 
 test('Archive all hides the project, focus lands on Inbox, and the next reply brings it back', async () => {
@@ -181,7 +180,7 @@ test('Archive all hides the project, focus lands on Inbox, and the next reply br
   await world.agent.send({ project_path: world.billing, body: 'One more thing on search.', reply_to: world.messages.search });
   await page.reload();
   await expect(row(page, 'billing')).toBeVisible();
-  await expect.poll(() => sectionOf(page, threads.search)).toBe('new');
+  await expect.poll(() => sectionOf(page, threads.search)).toBe('working');
   expect(world.errors).toEqual([]);
 });
 
@@ -196,15 +195,15 @@ test('the list: a band’s right-click menu marks that band read or archives it,
     await page.locator('body').focus();
     await page.keyboard.press('z');
   };
-  await expect.poll(() => sectionOf(page, threads.search)).toBe('new');
+  await expect.poll(() => sectionOf(page, threads.search)).toBe('working');
   // At rest the band is its header alone: no button beside it.
-  await expect(page.locator('[data-section-id="new"] > button:not(.ib-band)')).toHaveCount(0);
+  await expect(page.locator('[data-section-id="working"] > button:not(.ib-band)')).toHaveCount(0);
   await page.screenshot({ path: join(proofDir, '05-band-at-rest.png') });
   // A right-click opens the band's menu and never toggles the band.
-  await band('new').click({ button: 'right' });
-  await expect(bandMenu).toHaveAttribute('data-band-menu', 'new');
+  await band('working').click({ button: 'right' });
+  await expect(bandMenu).toHaveAttribute('data-band-menu', 'working');
   await expect(bandMenu.getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all']);
-  await expect(band('new')).toHaveAttribute('aria-expanded', 'true');
+  await expect(band('working')).toHaveAttribute('aria-expanded', 'true');
   await page.screenshot({ path: join(proofDir, '06-band-menu.png') });
   await bandMenu.locator('[data-band-action="read"]').click();
   await expect(toast).toContainText('Marked 1 thread read');
@@ -228,8 +227,8 @@ test('the list: a band’s right-click menu marks that band read or archives it,
   await undo();
   for (const id of [threads.search, threads.docs]) await expect(rowButton(id)).toHaveClass(/\bib-u\b/);
   // Archive all on Waiting: its one thread leaves the list at once (the owner, 2026-11-29), its question counted.
-  await band('needs').click({ button: 'right' });
-  await expect(bandMenu).toHaveAttribute('data-band-menu', 'needs');
+  await band('waiting').click({ button: 'right' });
+  await expect(bandMenu).toHaveAttribute('data-band-menu', 'waiting');
   await bandMenu.locator('[data-band-action="archive"]').click();
   await expect(toast).toContainText('Archived 1 thread');
   await expect(toast.locator('.ib-tdetail')).toHaveText('Closed 1 question');
@@ -240,7 +239,7 @@ test('the list: a band’s right-click menu marks that band read or archives it,
   await undo();
   await expect(page.locator('[data-inbox-live]')).toContainText('Moved back.');
   // Undo puts the row back in Waiting at once, not archived; no tidy needed.
-  await expect.poll(() => sectionOf(page, threads.docs)).toBe('needs');
+  await expect.poll(() => sectionOf(page, threads.docs)).toBe('waiting');
   await expect(archived(threads.docs)).toHaveCount(0);
   expect(world.errors).toEqual([]);
 });

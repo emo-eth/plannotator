@@ -14,8 +14,7 @@ import { stubbedAgentClis } from "../../../tests/helpers/agent-cli-guard";
 import { removeStubbedHtml, stubHookDistHtml } from "../../../tests/helpers/hook-dist-stub";
 import { type InboxEntry, inboxEntryOf, stopInboxesUnder, stopInboxesUnderWhenGone, stopProvenInboxes } from "../../../tests/helpers/inbox-process";
 import { NO_BROWSER } from "../../../tests/helpers/no-browser";
-import { INBOX_PROJECTS_USAGE } from "./cli";
-import { parseProjectsCommand, runInboxProjectsCommand } from "./inbox-projects-command";
+import { runInboxProjectsCommand } from "./inbox-projects-command";
 
 const entry = resolve(import.meta.dir, "index.ts");
 const roots: string[] = [];
@@ -124,12 +123,12 @@ async function against(routes: Record<string, () => Response | Promise<Response>
 }
 
 describe("plannotator inbox projects move", () => {
-  test("parses a move, and the usage prints it", () => {
-    expect(parseProjectsCommand(["move", "msg_a", "--to", "prj_b"])).toEqual({ ok: true, op: "move", thread: "msg_a", to: "prj_b" });
+  test("the usage prints move and incomplete or ambiguous arguments are refused", async () => {
+    const box = sandbox();
+    expect((await projects(box, ["--help"])).stdout).toContain("move <thread id> --to <project id>");
     for (const argv of [["move"], ["move", "msg_a"], ["move", "--to", "prj_b"], ["move", "msg_a", "--to"], ["move", "msg_a", "msg_b", "--to", "prj_b"], ["move", "msg_a", "--to", "prj_b", "--force"], ["move", "msg_a", "--to", "prj_b", "--to", "prj_c"]]) {
-      expect(parseProjectsCommand(argv).ok).toBe(false);
+      expect((await against({ "/api/inbox/projects": () => Response.json({ projects: [] }) }, argv)).code).toBe(2);
     }
-    expect(INBOX_PROJECTS_USAGE).toContain("plannotator inbox projects move <thread id> --to <project id>");
   });
 
   test("moves a thread to another project, says how to undo, and the undo comes back", async () => {
@@ -147,7 +146,7 @@ describe("plannotator inbox projects move", () => {
     expect(again.stdout).toBe("The thread is already in docs-site. Nothing changed.\n");
     const asJson = await projects(box, ["move", docsThread, "--to", site, "--json"]);
     expect(asJson.code).toBe(0);
-    expect(JSON.parse(asJson.stdout)).toEqual({ thread_id: docsThread, from: site, to: site, moved: false });
+    expect(JSON.parse(asJson.stdout)).toEqual({ thread_id: docsThread, from: site, to: site, moved: false, ok: true, undo: null, by: null });
 
     const undone = await projects(box, ["move", docsThread, "--to", docs]);
     expect(undone.code).toBe(0);

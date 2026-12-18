@@ -6,27 +6,25 @@
  * default, Quiet and the Snoozed and Done bands closed, every other group open.
  *
  * A closed group keeps the time it was closed, so the list can tell when
- * something new came into it since (its count goes bold). Quiet and the
- * Snoozed and Done bands, closed by default, count from when this page loaded.
+ * something new came into it since (its count goes bold). Quiet and Snoozed,
+ * closed by default, count from when this page loaded.
  */
 import { useState, useSyncExternalStore } from 'react';
-import type { InboxListGroupId } from '@plannotator/core/inbox-types';
+import { inboxEverySection, type InboxListGroupId } from '@plannotator/core/inbox-types';
 import { storage } from '@plannotator/ui/utils/storage';
 
 export const LIST_GROUPS_COOKIE = 'plannotator-inbox-list-groups';
 
-// The groups the list draws. Needs you stands for Stopped on you, Holding up work and Waiting on you (held.ts `listGroups`):
-// a cookie entry for one of those is ignored. Tagged you (drawn only from a Spaces server) folds like any group and starts open.
-const GROUPS: readonly InboxListGroupId[] = ['priority', 'needs', 'tagged', 'new', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed'];
+// Tagged you (drawn only from a Spaces server) folds like any group and starts open.
+const GROUPS: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'working', 'stalled', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed']);
 const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'shipping', 'done']);
-
 const PAGE_LOADED = Date.now();
 
 /** A group's state: open, or closed since a time (ms). */
 export type GroupState = { open: true } | { open: false; since: number };
 type Choices = ReadonlyMap<InboxListGroupId, GroupState>;
 
-/** The cookie's value ("needs:1762400000000,quiet:open") as the person's choices; anything else is ignored. */
+/** The cookie's value ("waiting:1762400000000,quiet:open") as the person's choices; anything else is ignored. */
 export function parseListGroups(raw: string | null): Choices {
   const out = new Map<InboxListGroupId, GroupState>();
   for (const token of (raw ?? '').split(',')) {

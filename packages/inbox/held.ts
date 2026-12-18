@@ -6,64 +6,90 @@
  * closes (`settleOwn`; when that happens and how it moves: settle.ts). Pure.
  */
 
-import { INBOX_DONE_BAND, INBOX_NEEDS_GROUP, INBOX_PRIORITY_GROUP, INBOX_SECTIONS, inboxDoneOrder, inboxGroupWaitsOnPerson, inboxPriorityOrder, inboxRowInDone, inboxRowInPriority, inboxSectionInNeeds, type InboxListGroupId, type InboxListRow, type InboxListSection, type InboxSectionId } from '@plannotator/core/inbox-types';
+import { INBOX_PRIORITY_GROUP, INBOX_SECTIONS, inboxGroupWaitsOnPerson, inboxHasUnsent, inboxPriorityOrder, inboxRowArchived, inboxRowInPriority, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
 import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
 import { INBOX_SHIPPING_BAND } from '@plannotator/core/inbox-ship-it';
+import { INBOX_DONE_BAND, inboxDoneOrder, inboxRowInDone } from '@plannotator/core/inbox-types';
 
-/**
- * What the list draws from a read: the Priority group (in the person's order:
- * level, then their place in it, `inboxPriorityOrder`), the sections without
- * the rows Priority took, with Stopped on you, Holding up work and Waiting on
- * you drawn as one Needs you group where Stopped was (rows stopped, then
- * holding, then waiting, each section's own newest-first order; a row keeps
- * its own `section` and badge), then the Snoozed band under Quiet and the
- * Done band under it (the rows whose thread ended: `inboxRowInDone`, by when
- * each ended). Only the list goes through here: none of these groups but the
- * sections is a section, so what counts sections (the sidebar, the tab,
- * notifications) counts a row wherever it is drawn. The held rules below treat
- * every group alike, so a row in any of them settles, holds and comes back as
- * any other row does.
- */
-export function listGroups(model: { sections: readonly InboxListSection[]; snoozed?: readonly InboxListRow[] }): InboxListSection[] {
+export const INBOX_STALL_HOURS = 48;
+const STALL_MS = INBOX_STALL_HOURS * 3_600_000;
+const WORKING = { id: 'working', label: 'Working' } as const;
+const STALLED = { id: 'stalled', label: 'Stalled' } as const;
+
+function stallAt(row: InboxListRow): number {
+  if (row.run || row.scheduled_running) return Infinity;
+  const step = row.steps_progress?.at;
+  const last = Date.parse(row.last_at);
+  return (step ? Math.max(last, Date.parse(step)) : last) + STALL_MS + 1;
+}
+
+function workGroup(row: InboxListRow, now: number) {
+  if (row.section !== 'quiet' && row.section !== 'sent' && row.section !== 'new') return null;
+  if (row.section === 'new' && (row.answered_not_sent || inboxHasUnsent(row.unsent) || row.guide_unanswered)) return null;
+  return now >= stallAt(row) ? STALLED : WORKING;
+}
+
+export function groupLabel(row: InboxListRow, now: number): string | undefined {
+  return workGroup(row, now)?.label ?? INBOX_SECTIONS.find((section) => section.id === row.section)?.label;
+}
+
+export function listGroups(model: { sections: readonly InboxListSection[]; snoozed?: readonly InboxListRow[] }, now = Date.now()): InboxListSection[] {
   const first: InboxListRow[] = [];
+  const working: InboxListRow[] = [];
+  const stalled: InboxListRow[] = [];
   const done: InboxListRow[] = [];
-  const out: InboxListSection[] = [];
-  const needs = new Map<string, InboxListRow[]>();
-  let needsAt = -1;
+  const sections: InboxListSection[] = [];
   for (const section of model.sections) {
-    let threads = section.threads;
-    if (threads.some((row) => inboxRowInPriority(row) || inboxRowInDone(row))) {
-      first.push(...threads.filter(inboxRowInPriority));
-      done.push(...threads.filter(inboxRowInDone));
-      threads = threads.filter((row) => !inboxRowInPriority(row) && !inboxRowInDone(row));
+    const threads: InboxListRow[] = [];
+    for (const row of section.threads) {
+      if (inboxRowArchived(row)) continue;
+      if (inboxRowInPriority(row)) first.push(row);
+      else if (inboxRowInDone(row)) done.push(row);
+      else {
+        const group = workGroup(row, now);
+        if (group === WORKING) working.push(row);
+        else if (group === STALLED) stalled.push(row);
+        else threads.push(row);
+      }
     }
-    if (inboxSectionInNeeds(section.id)) {
-      if (needsAt < 0) needsAt = out.length;
-      needs.set(section.id, threads);
-    } else out.push(threads === section.threads ? section : { ...section, threads });
+    if (section.id !== 'quiet' && section.id !== 'sent') sections.push(threads.length === section.threads.length ? section : { ...section, threads });
   }
-  if (needsAt >= 0) out.splice(needsAt, 0, { ...INBOX_NEEDS_GROUP, threads: NEEDS_SECTIONS.flatMap((id) => needs.get(id) ?? []) });
-  return [{ ...INBOX_PRIORITY_GROUP, threads: first.sort(inboxPriorityOrder) }, ...out, { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }, { ...INBOX_DONE_BAND, threads: done.sort(inboxDoneOrder) }];
+  return [
+    { ...INBOX_PRIORITY_GROUP, threads: first.sort(inboxPriorityOrder) }, ...sections,
+    { ...WORKING, threads: working.sort(newestFirst) }, { ...STALLED, threads: stalled.sort(newestFirst) },
+    { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }, { ...INBOX_DONE_BAND, threads: done.sort(inboxDoneOrder) },
+  ];
 }
 
-/** The sections the Needs you group merges, in its order. */
-const NEEDS_SECTIONS: readonly InboxSectionId[] = ['stopped', 'holding', 'waiting'];
-
-/** The group a section's rows are drawn in: Needs you for Stopped, Holding and Waiting, else the section itself. */
-function groupOfSection(section: InboxSectionId): InboxListGroupId {
-  return inboxSectionInNeeds(section) ? INBOX_NEEDS_GROUP.id : section;
+// A step can resume a stalled thread without any new message. Only move work already on screen,
+// never release unseen activity or take the selected row away from its reader.
+export function nextActivityChange(shown: readonly InboxListSection[], open: string | null, now: number): number {
+  let at = Infinity;
+  for (const section of shown) {
+    if (section.id !== 'working' && section.id !== 'stalled') continue;
+    for (const row of section.threads) {
+      if (row.thread_id === open) continue;
+      const deadline = stallAt(row);
+      if (section.id === 'working') at = Math.min(at, deadline);
+      else if (deadline > now) return now;
+    }
+  }
+  return at;
 }
 
-/** The words for the group a section's rows are drawn in ("Needs you" for Stopped, Holding and Waiting), or undefined for a section this code does not know. */
-export function groupLabelOfSection(section: InboxSectionId): string | undefined {
-  return inboxSectionInNeeds(section) ? INBOX_NEEDS_GROUP.label : INBOX_SECTIONS.find((s) => s.id === section)?.label;
-}
-
-/** The group a row's state puts it in. */
-function groupOf(row: InboxListRow): InboxListGroupId {
-  if (row.snoozed) return INBOX_SNOOZED_BAND.id;
-  if (inboxRowInDone(row)) return INBOX_DONE_BAND.id;
-  return inboxRowInPriority(row) ? INBOX_PRIORITY_GROUP.id : groupOfSection(row.section);
+export function regroupActivity(shown: InboxListSection[], open: string | null, now: number): InboxListSection[] {
+  const working = shown.find((section) => section.id === 'working');
+  const stalled = shown.find((section) => section.id === 'stalled');
+  if (!working || !stalled) return shown;
+  const groups: Record<'working' | 'stalled', InboxListRow[]> = { working: [], stalled: [] };
+  for (const section of [working, stalled]) {
+    for (const row of section.threads) {
+      const stays = row.thread_id === open;
+      const isStalled = stays ? section === stalled : now >= stallAt(row);
+      groups[isStalled ? 'stalled' : 'working'].push(row);
+    }
+  }
+  return shown.map((s) => s.id === 'working' || s.id === 'stalled' ? { ...s, threads: groups[s.id].sort(newestFirst) } : s);
 }
 
 /** A folded band under the groups (Snoozed, Simple list's Shipping, Done): Simple list and Agents draw it as the groups do, and it holds nothing the person reads in place. */
@@ -71,21 +97,12 @@ export function foldedBand(id: string): id is typeof INBOX_SNOOZED_BAND.id | typ
   return id === INBOX_SNOOZED_BAND.id || id === INBOX_SHIPPING_BAND.id || id === INBOX_DONE_BAND.id;
 }
 
-/** Needs you's own order: stopped rows, then holding, then waiting, each newest first. */
-function needsOrder(left: InboxListRow, right: InboxListRow): number {
-  const rank = (row: InboxListRow) => {
-    const at = NEEDS_SECTIONS.indexOf(row.section);
-    return at < 0 ? NEEDS_SECTIONS.length : at;
-  };
-  return rank(left) - rank(right) || newestFirst(left, right);
-}
-
 /**
  * A group's own order: the Snoozed band by return time, the Done band by when each ended, Priority the person's
- * (level, then place), Needs you's by its sections, every other newest first.
+ * (level, then place), every other newest first.
  */
 function orderOf(id: string): (left: InboxListRow, right: InboxListRow) => number {
-  return id === INBOX_SNOOZED_BAND.id ? soonestBack : id === INBOX_DONE_BAND.id ? inboxDoneOrder : id === INBOX_PRIORITY_GROUP.id ? inboxPriorityOrder : id === INBOX_NEEDS_GROUP.id ? needsOrder : newestFirst;
+  return id === INBOX_SNOOZED_BAND.id ? soonestBack : id === INBOX_DONE_BAND.id ? inboxDoneOrder : id === INBOX_PRIORITY_GROUP.id ? inboxPriorityOrder : newestFirst;
 }
 
 export interface HeldNotice {
@@ -352,12 +369,9 @@ export function settleOwn(
   openedHere?: ReadonlySet<string>,
   open?: OpenThread | null,
 ): InboxListSection[] {
-  const before = rowsById(shown);
-  const known = new Set<string>(latest.map((section) => section.id));
-  // A row held in the band or in Priority stays there: its own `section` says where it was, not where it is drawn.
-  const inBand = new Set(shown.find((section) => section.id === INBOX_SNOOZED_BAND.id)?.threads.map((row) => row.thread_id));
-  const inPriority = new Set(shown.find((section) => section.id === INBOX_PRIORITY_GROUP.id)?.threads.map((row) => row.thread_id));
-  const inDone = new Set(shown.find((section) => section.id === INBOX_DONE_BAND.id)?.threads.map((row) => row.thread_id));
+  const before = new Map<string, { row: InboxListRow; group: InboxListGroupId }>();
+  for (const section of shown) for (const row of section.threads) before.set(row.thread_id, { row, group: section.id });
+  const known = new Set(latest.map((section) => section.id));
   const buckets = new Map<string, InboxListRow[]>();
   const put = (sectionId: string, row: InboxListRow) => {
     const bucket = buckets.get(sectionId);
@@ -366,7 +380,8 @@ export function settleOwn(
   };
   for (const section of latest) {
     for (const row of section.threads) {
-      const old = before.get(row.thread_id);
+      const held = before.get(row.thread_id);
+      const old = held?.row;
       // The thread just closed settles where its state puts it, an agent
       // message that arrived while it was open included: seen, by its state
       // (often Quiet); not yet seen, back as unread (New, or Waiting when it asks).
@@ -376,21 +391,7 @@ export function settleOwn(
       // back unread when not seen): the archive settles (the row leaves) and that message waits behind
       // "N new", like any agent activity.
       else if (old && (old.resolved_at ?? null) !== null && old.back_from_archive !== true) continue;
-      // Held: the state on screen, in the section that state sits in.
-      else if (old)
-        put(
-          inBand.has(old.thread_id) && known.has(INBOX_SNOOZED_BAND.id)
-            ? INBOX_SNOOZED_BAND.id
-            : inPriority.has(old.thread_id) && known.has(INBOX_PRIORITY_GROUP.id)
-              ? INBOX_PRIORITY_GROUP.id
-              : inDone.has(old.thread_id) && known.has(INBOX_DONE_BAND.id)
-                ? INBOX_DONE_BAND.id
-                : known.has(groupOfSection(old.section))
-                  ? groupOfSection(old.section)
-                  : section.id,
-
-          old,
-        );
+      else if (held) put(known.has(held.group) ? held.group : section.id, held.row);
     }
   }
   return latest.map((section) => ({ ...section, threads: (buckets.get(section.id) ?? []).sort(orderOf(section.id)) }));
@@ -411,16 +412,17 @@ function soonestBack(left: InboxListRow, right: InboxListRow): number {
  * else moves. Without a row for it in `latest` the list stays as it is.
  */
 export function settleThread(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadId: string): InboxListSection[] {
-  const fresh = rowsById(latest);
-  const next = fresh.get(threadId);
-  if (!next) return shown.map((section) => ({ ...section }));
-  const place = groupOf(next);
+  const group = latest.find((s) => s.threads.some((row) => row.thread_id === threadId));
+  if (!group) return shown.map((section) => ({ ...section }));
+  const place = group.id;
+  const next = group.threads.find((row) => row.thread_id === threadId)!;
   return shown.map((section) => {
     const threads = section.threads.filter((row) => row.thread_id !== threadId);
     if (section.id !== place) return { ...section, threads };
     // Priority's order is the person's: a level or a move changes the other rows' places too, so each row there takes
     // its place now (only its `priority`: any other news on it still waits) and the group is drawn in that order.
     if (place === INBOX_PRIORITY_GROUP.id) {
+      const fresh = rowsById([group]);
       const placed = threads.map((row) => {
         const now = fresh.get(row.thread_id)?.priority;
         return now ? { ...row, priority: now } : row;
@@ -496,13 +498,13 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
   if (row.snoozed) return false;
   if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
   if (drawn?.id === INBOX_DONE_BAND.id && !inboxRowInDone(row)) return true;
-  if (row.scheduled_running === true && (drawn?.id === 'quiet' || drawn?.id === 'sent')) return true;
+  if (drawn?.id === 'stalled' && workGroup(row, Date.now()) !== STALLED) return true;
+  if (row.scheduled_running && (drawn?.id === 'quiet' || drawn?.id === 'sent')) return true;
   if (row.unseen > 0) return true;
   if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;
   const onYou = inboxGroupWaitsOnPerson;
-  const group = groupOfSection(row.section);
-  if (!onYou(group)) return onYou(drawn?.id);
-  return drawn?.id !== group;
+  if (!onYou(row.section)) return onYou(drawn?.id);
+  return drawn?.id !== row.section;
 }
 
 /**
@@ -519,18 +521,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
  * after the list settled without the row); a snoozed one goes into the band.
  */
 export function addOwnThreads(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadIds: readonly string[]): InboxListSection[] {
-  const fresh = rowsById(latest);
-  const onScreen = rowsById(shown);
-  const adding = threadIds.map((id) => fresh.get(id)).filter((row): row is InboxListRow => row !== undefined && !onScreen.has(row.thread_id));
-  // The list always carries every section its server places rows in (empty ones included), so the row's section is on screen.
+  const adding = new Set(threadIds);
+  for (const section of shown) for (const row of section.threads) adding.delete(row.thread_id);
   return shown.map((section) => {
-    const threads = [...section.threads];
-    for (const row of adding) {
-      if (groupOf(row) !== section.id) continue;
+    const group = latest.find((s) => s.id === section.id);
+    if (!group) return section;
+    let threads = section.threads;
+    for (const row of group.threads) {
+      if (!adding.has(row.thread_id)) continue;
+      if (threads === section.threads) threads = threads.slice();
       const at = threads.findIndex((other) => orderOf(section.id)(row, other) < 0);
       threads.splice(at < 0 ? threads.length : at, 0, row);
     }
-    return { ...section, threads };
+    return threads === section.threads ? section : { ...section, threads };
   });
 }
 
@@ -647,7 +650,7 @@ export function filterSections(sections: readonly InboxListSection[], projectId:
   return sections.map((s) => ({ ...s, threads: s.threads.filter((row) => row.project.id === projectId) }));
 }
 
-/** The rows that wait on the person (core's `inboxGroupWaitsOnPerson`: Needs you, Tagged you): the sidebar counts. */
+/** The rows that wait on the person (core's `inboxSectionWaitsOnPerson`: Stopped, Holding, Waiting, Tagged you): the sidebar counts. */
 export function waitingCount(sections: readonly InboxListSection[], projectId?: string): number {
   let n = 0;
   for (const section of sections) {
@@ -669,30 +672,20 @@ export function shownAfter(shown: InboxListSection[] | null, latest: InboxListSe
 }
 
 /**
- * A routine's run that starts comes into the held list at once, under New with its Running mark (the owner,
- * 2026-11-24: while a routine's run is going, its thread sits under New until the run ends). Its divider is the
- * person's message, not agent activity, so the held rules would leave it out (a thread not on screen) or folded where
- * it was (Quiet, Sent) until a reload; a run going is shown, not news held back. Only a row the read places in New
- * for its run (`scheduled_running`, shared/inbox/list.ts) moves, and only from Quiet or Sent or from off screen: a row
- * the person put in Priority or snoozed, or one drawn in New or above, stays; the open thread's row never moves under
- * the reader (it settles when it closes); and a row with agent words the list on screen does not show still waits
- * behind "N new", so nothing else comes out of hold this way. When the run ends the row stays where it is on screen
- * until the list settles, as every row does.
+ * A routine's divider is the person's message. Bring a new run into Working immediately, but never
+ * move the open thread or release unseen agent activity from behind Show.
  */
 export function routineRunsEnter(shown: readonly InboxListSection[], latest: readonly InboxListSection[], open?: OpenThread | null): InboxListSection[] {
-  const newRows = latest.find((section) => section.id === 'new')?.threads ?? [];
-  if (!newRows.some((row) => row.scheduled_running === true)) return shown as InboxListSection[];
+  const runs = latest.find((section) => section.id === WORKING.id)?.threads ?? [];
+  if (!runs.some((row) => row.scheduled_running)) return shown as InboxListSection[];
   const drawn = rowsById(shown);
   const entering = new Set<string>();
-  for (const section of latest) {
-    if (section.id !== 'new') continue;
-    for (const row of section.threads) {
-      if (row.scheduled_running !== true || row.thread_id === open?.threadId) continue;
-      const at = drawnSection(shown, row.thread_id);
-      if (at !== null && at !== 'quiet' && at !== 'sent') continue;
-      if (waitsBehindShow(drawn.get(row.thread_id), row)) continue;
-      entering.add(row.thread_id);
-    }
+  for (const row of runs) {
+    if (!row.scheduled_running || row.thread_id === open?.threadId) continue;
+    const at = drawnSection(shown, row.thread_id);
+    if (at !== null && at !== 'stalled') continue;
+    if (waitsBehindShow(drawn.get(row.thread_id), row)) continue;
+    entering.add(row.thread_id);
   }
   if (entering.size === 0) return shown as InboxListSection[];
   return addOwnThreads(withoutRows(shown, entering), latest, [...entering]);
