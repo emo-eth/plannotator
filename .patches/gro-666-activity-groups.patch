@@ -48,7 +48,7 @@ index 42cf6b7729..0fe97c6419 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index beb4987bf2..b67df95d47 100644
+index 39d1b83a31..aad0f85513 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -3229,12 +3229,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
@@ -68,7 +68,7 @@ index beb4987bf2..b67df95d47 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 48bc5a714b..f83ec706b2 100644
+index b9927c1381..b42cdb33a2 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -79,7 +79,7 @@ index 48bc5a714b..f83ec706b2 100644
  import { usePageReload } from './app/usePageReload';
  import { takeBoardChanged } from './board/boardChanged';
  import { WarmWindowParts } from './lazyParts';
-@@ -424,6 +425,7 @@ function Inbox() {
+@@ -425,6 +426,7 @@ function Inbox() {
    const setShown = useCallback<Dispatch<SetStateAction<InboxListSection[] | null>>>((next) => setShownState((current) => keepLeft(typeof next === 'function' ? next(current) : next, leaving)), [leaving]);
    const shownRef = useRef(shown);
    shownRef.current = shown;
@@ -87,7 +87,7 @@ index 48bc5a714b..f83ec706b2 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1818,7 +1820,7 @@ function Inbox() {
+@@ -1825,7 +1827,7 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -96,7 +96,7 @@ index 48bc5a714b..f83ec706b2 100644
      // now and once the thread's pane has gone (what had focus in it may outlive this commit by a frame).
      const keepFocus = () => {
        const active = document.activeElement;
-@@ -1827,7 +1829,7 @@ function Inbox() {
+@@ -1834,7 +1836,7 @@ function Inbox() {
        // The list draws some rows twice (the wide and the three-line row), one hidden: the one on screen.
        const shown = (selector: string) => [...body.querySelectorAll<HTMLElement>(selector)].find((el) => el.getClientRects().length > 0);
        const row = (id: string | null) => (id ? shown(`[data-thread-id="${CSS.escape(id)}"]`) : undefined);
@@ -105,7 +105,7 @@ index 48bc5a714b..f83ec706b2 100644
      };
      keepFocus();
      requestAnimationFrame(() => requestAnimationFrame(keepFocus));
-@@ -2652,7 +2654,7 @@ function Inbox() {
+@@ -2672,7 +2674,7 @@ function Inbox() {
          const restoring = restoreSnooze(threadId, before.snoozed);
          if (!stood) return void restoring.then(() => markRead(threadId, false, listAtPress));
          dismissToast();
@@ -114,7 +114,7 @@ index 48bc5a714b..f83ec706b2 100644
        },
        ...(warn
          ? {
-@@ -2691,7 +2693,6 @@ function Inbox() {
+@@ -2711,7 +2713,6 @@ function Inbox() {
      if (!before || !sections) return;
      armSlide();
      setShown((current) => (current ? settleThread(current, sections, threadId) : current));
@@ -122,7 +122,7 @@ index 48bc5a714b..f83ec706b2 100644
      const { lead, detail } = markReadToast(row, 'list');
      showToast({
        lead,
-@@ -2765,7 +2766,7 @@ function Inbox() {
+@@ -2785,7 +2786,7 @@ function Inbox() {
        else close({ ...routeRef.current, thread: null, file: null });
      }
      showToast({
@@ -131,7 +131,7 @@ index 48bc5a714b..f83ec706b2 100644
        icon: 'unread',
        onUndo: () => {
          dismissToast();
-@@ -2804,7 +2805,7 @@ function Inbox() {
+@@ -2824,7 +2825,7 @@ function Inbox() {
          hidden: true,
          icon: 'thumb',
          lead: words,
@@ -140,7 +140,7 @@ index 48bc5a714b..f83ec706b2 100644
          onUndo:
            was !== undefined
              ? () =>
-@@ -2828,11 +2829,11 @@ function Inbox() {
+@@ -2848,11 +2849,11 @@ function Inbox() {
        icon: 'thumb',
        lead: 'Looks good',
        // One line at 520 px with Undo and its Z for a name up to 40 characters (longer ones are cut, shortAgentName).
@@ -531,7 +531,7 @@ index 92dba7c03c..63578033d1 100644
      expect(mark(el, 'weeks')).toBeNull();
      expect(el.querySelector('[data-thread-id="read"]')).not.toBeNull();
 diff --git a/packages/inbox/held.test.ts b/packages/inbox/held.test.ts
-index 6e54680f01..9cad7fd2cb 100644
+index 6e54680f01..640fa50b08 100644
 --- a/packages/inbox/held.test.ts
 +++ b/packages/inbox/held.test.ts
 @@ -5,14 +5,14 @@
@@ -539,7 +539,7 @@ index 6e54680f01..9cad7fd2cb 100644
  import { describe, expect, test } from 'bun:test';
  import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
 -import { addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
-+import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
++import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleLateLook, settleOwn, settlesOnBack, settleThread, snoozeChangedRows } from './held';
  
  /** A row drawn archived on screen: the held rules still take one (the person's own archive leaves at once, archiveLeave.ts). */
  const drawnArchived = (shown: InboxListSection[], threadId: string, at: string): InboxListSection[] =>
@@ -676,8 +676,32 @@ index 6e54680f01..9cad7fd2cb 100644
    });
  });
  
+@@ -743,3 +772,23 @@ describe('markHeldRowLooked', () => {
+     expect(rowIn(looked, 'p')).toMatchObject({ unseen: 0, unread: true });
+   });
+ });
++
++describe('settleLateLook', () => {
++  test('moves the closed row to the group in the latest list after its look arrives', () => {
++    const unseen = { ...row('late', 'docs-site', '2026-10-12T10:00:00Z', 'agent'), section: 'new', unseen: 1, unread: true, last_agent_at: '2026-10-12T10:00:00Z' } as InboxListRow;
++    const seen = { ...unseen, section: 'quiet', unseen: 0, unread: false } as InboxListRow;
++    const shown: InboxListSection[] = [
++      { id: 'new', label: 'New', threads: [unseen] },
++      { id: 'working', label: 'Working', threads: [] },
++      { id: 'quiet', label: 'Quiet', threads: [] },
++    ];
++    const latest: InboxListSection[] = [
++      { id: 'new', label: 'New', threads: [] },
++      { id: 'working', label: 'Working', threads: [seen] },
++      { id: 'quiet', label: 'Quiet', threads: [] },
++    ];
++
++    const settled = settleLateLook(shown, latest, { threadId: 'late', asOf: unseen });
++    expect(drawnSection(settled ?? [], 'late')).toBe('working');
++  });
++});
 diff --git a/packages/inbox/held.ts b/packages/inbox/held.ts
-index 8ba30ecb77..3902ca4eb1 100644
+index 801305d105..50ae1aacf7 100644
 --- a/packages/inbox/held.ts
 +++ b/packages/inbox/held.ts
 @@ -6,37 +6,90 @@
@@ -864,7 +888,16 @@ index 8ba30ecb77..3902ca4eb1 100644
        const placed = threads.map((row) => {
          const now = fresh.get(row.thread_id)?.priority;
          return now ? { ...row, priority: now } : row;
-@@ -459,7 +498,8 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+@@ -408,6 +447,7 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
+   if (!next) return shown as InboxListSection[];
+   const own = isOpenRow(next, closed);
+   if (own && next.unseen > 0) return undefined;
+-  if (!own || drawnSection(shown, next.thread_id) === groupOf(next)) return shown as InboxListSection[];
++  const group = latest.find((section) => section.threads.some((row) => row.thread_id === next.thread_id));
++  if (!own || !group || drawnSection(shown, next.thread_id) === group.id) return shown as InboxListSection[];
+   return settleThread(shown, latest, closed.threadId);
+ }
+@@ -475,7 +515,8 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
    if (row.snoozed) return false;
    if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
    if (drawn?.id === INBOX_DONE_BAND.id && !inboxRowInDone(row)) return true;
@@ -874,7 +907,7 @@ index 8ba30ecb77..3902ca4eb1 100644
    if (row.unseen > 0) return true;
    if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;
    const onYou = inboxGroupWaitsOnPerson;
-@@ -481,18 +521,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+@@ -497,18 +538,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
   * after the list settled without the row); a snoozed one goes into the band.
   */
  export function addOwnThreads(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadIds: readonly string[]): InboxListSection[] {
@@ -902,7 +935,7 @@ index 8ba30ecb77..3902ca4eb1 100644
    });
  }
  
-@@ -631,30 +672,20 @@ export function shownAfter(shown: InboxListSection[] | null, latest: InboxListSe
+@@ -647,30 +689,20 @@ export function shownAfter(shown: InboxListSection[] | null, latest: InboxListSe
  }
  
  /**
@@ -2323,7 +2356,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index 34469a605c..2e03f0d1b0 100644
+index f5ddbe9dcd..c5c1b08d39 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its
@@ -3069,7 +3102,7 @@ index 1d2ee83d0a..8d0f87bb94 100644
    expect(await messageCount(first)).toBe(1);
    expect(world.errors).toEqual([]);
 diff --git a/tests/e2e/inbox-open-stays-put.spec.ts b/tests/e2e/inbox-open-stays-put.spec.ts
-index c24546fc84..7c606288c7 100644
+index d60bf4d142..4e8d6a7ea0 100644
 --- a/tests/e2e/inbox-open-stays-put.spec.ts
 +++ b/tests/e2e/inbox-open-stays-put.spec.ts
 @@ -4,7 +4,7 @@
@@ -3081,7 +3114,7 @@ index c24546fc84..7c606288c7 100644
   *   unbolds it in place, with keyboard focus kept on it, and no frame moves
   *   it; opening the next row moves nothing; an agent's message that arrives
   *   meanwhile waits behind "1 new". Closing the thread widens the list, then,
-@@ -169,24 +169,25 @@ async function sampleFrames(page: Page, ms: number): Promise<void> {
+@@ -171,24 +171,25 @@ async function sampleFrames(page: Page, ms: number): Promise<void> {
  
  const framesOf = (page: Page) => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
  
@@ -3111,7 +3144,7 @@ index c24546fc84..7c606288c7 100644
    expect(await focused(page)).toBe(first);
    await expect(page.locator(`.ib-lbody [data-thread-id="${first}"]`)).toHaveAttribute('aria-current', 'true');
    await shot(page, '02-opened-stays-unbold');
-@@ -195,7 +196,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
+@@ -197,7 +198,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
    const second = before[1]!;
    await openWithKeyboard(page, second);
    expect(await rowsOf(page)).toEqual(before);
@@ -3120,7 +3153,7 @@ index c24546fc84..7c606288c7 100644
  
    // An agent writes while the person reads: it waits behind "1 new".
    const late = await world.agent.send({ project_path: path, subject: 'Payout export', body: 'The payout export is ready to review.', agent_session: 'ses_desk_late' } as Parameters<SimAgent['send']>[0]);
-@@ -231,7 +232,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
+@@ -233,7 +234,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
    expect(frames.some((f) => f.ghosts > 0), 'the read rows fade where they were').toBe(true);
    expect(last.anims).toBe(0);
    expect(last.ghosts).toBe(0);
@@ -3129,7 +3162,7 @@ index c24546fc84..7c606288c7 100644
    expect(await sectionOf(page, first)).toBeNull();
    expect(await sectionOf(page, second)).toBeNull();
    const slot = before.slice(before.indexOf(second) + 1).find((rowId) => last.order.includes(rowId))!;
-@@ -244,7 +245,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
+@@ -246,7 +247,7 @@ test('desktop: opening rows moves nothing; closing settles with a slide; agent n
    // whose Mark read action shows for the keyboard.
    await page.locator('[data-inbox-notice]').focus();
    await page.keyboard.press('Enter');
@@ -3138,7 +3171,7 @@ index c24546fc84..7c606288c7 100644
    await expect.poll(() => focused(page)).toBe(String(late.thread_id));
    await expect(page.locator(`.ib-lbody [data-row="${late.thread_id}"] [data-row-mark-read]`)).toBeVisible();
    expect(errors).toEqual([]);
-@@ -258,8 +259,9 @@ test('desktop: the settle frame by frame, slowed tenfold', async ({ browser }: {
+@@ -260,8 +261,9 @@ test('desktop: the settle frame by frame, slowed tenfold', async ({ browser }: {
      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
      const page = await context.newPage();
      const { id } = world.projects[scheme === 'dark' ? 'framesDark' : 'framesLight'];
@@ -3149,7 +3182,7 @@ index c24546fc84..7c606288c7 100644
      const news = await rowsOf(page);
      await openWithKeyboard(page, news[0]!);
      await openWithKeyboard(page, news[1]!);
-@@ -281,8 +283,9 @@ test('reduced motion: the close settles in one frame, with nothing animated', as
+@@ -283,8 +285,9 @@ test('reduced motion: the close settles in one frame, with nothing animated', as
    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark', reducedMotion: 'reduce' });
    const page = await context.newPage();
    const { id } = world.projects.reduce;
@@ -3160,7 +3193,7 @@ index c24546fc84..7c606288c7 100644
    const first = (await rowsOf(page))[0]!;
    await openWithKeyboard(page, first);
    await sampleFrames(page, 500);
-@@ -314,9 +317,9 @@ for (const layout of [
+@@ -316,9 +319,9 @@ for (const layout of [
        const page = await context.newPage();
        const { id } = world.projects[layout.key];
        await page.goto(`${world.url}/#project=${id}`);
@@ -3172,7 +3205,7 @@ index c24546fc84..7c606288c7 100644
        expect(news.length).toBeGreaterThanOrEqual(2);
        const [first, second] = news;
        // A tap on a phone, the mouse on the stacked window (a keyboard path is the desktop test's).
-@@ -328,9 +331,8 @@ for (const layout of [
+@@ -330,9 +333,8 @@ for (const layout of [
        await page.locator(`section.ib-pane ${layout.back}`).click();
        await expect(page.locator('section.ib-pane')).toHaveCount(0);
        await page.waitForTimeout(BEAT_MS + 300);
@@ -3183,7 +3216,7 @@ index c24546fc84..7c606288c7 100644
        expect(await isBold(page, first!)).toBe(false);
        // A tap hands no row focus. The stacked window returns focus to the row (as it did before), but a
        // mouse Back is no keyboard focus: the row's Mark read action stays hidden.
-@@ -348,8 +350,9 @@ for (const layout of [
+@@ -350,8 +352,9 @@ for (const layout of [
        await expect.poll(() => isBold(page, second!)).toBe(false);
        await page.locator(`section.ib-pane ${layout.back}`).click();
        await expect(page.locator('section.ib-pane')).toHaveCount(0);
@@ -3195,7 +3228,7 @@ index c24546fc84..7c606288c7 100644
        await shot(page, `07-${layout.key}-after-second-back`);
      } finally {
        await context.close();
-@@ -404,16 +407,15 @@ for (const layout of [
+@@ -406,16 +409,15 @@ for (const layout of [
        // The newest thread (the seed's last), top of New, and the session that wrote it.
        const first = threads[threads.length - 1]!;
        await page.goto(`${world.url}/#project=${id}`);
@@ -3215,7 +3248,7 @@ index c24546fc84..7c606288c7 100644
        // The person opens it and reads the questions (the look is recorded), then goes Back.
        await open(page, first);
        await expect(page.locator('section.ib-pane fieldset[data-question-key]')).toHaveCount(4);
-@@ -439,14 +441,6 @@ async function serverRow(id: string): Promise<{ section: string; unseen: number
+@@ -441,14 +443,6 @@ async function serverRow(id: string): Promise<{ section: string; unseen: number
    return null;
  }
  
@@ -3230,7 +3263,7 @@ index c24546fc84..7c606288c7 100644
  
  // Chromium only: seen on sight needs the page focused and visible, which headless WebKit does not report.
  test('stacked window (Chromium, 900 px): questions that arrive while the thread is open, seen on sight, put the row in Holding up work on a keyboard Back, focus with it, never in Quiet', async ({ browser }: { browser: Browser }) => {
-@@ -466,7 +460,7 @@ test('stacked window (Chromium, 900 px): questions that arrive while the thread
+@@ -468,7 +462,7 @@ test('stacked window (Chromium, 900 px): questions that arrive while the thread
        await page.waitForTimeout(BEAT_MS + 300);
      };
      await page.goto(`${world.url}/#project=${id}`);
@@ -3239,7 +3272,7 @@ index c24546fc84..7c606288c7 100644
      // Read the first, Back; read the second (the first settles behind it, to Quiet), Back.
      await open(first);
      await expect.poll(() => serverRow(first)).toEqual({ section: 'quiet', unseen: 0 });
-@@ -474,8 +468,8 @@ test('stacked window (Chromium, 900 px): questions that arrive while the thread
+@@ -476,8 +470,8 @@ test('stacked window (Chromium, 900 px): questions that arrive while the thread
      await open(second);
      await expect.poll(() => serverRow(second)).toEqual({ section: 'quiet', unseen: 0 });
      await back();
@@ -3250,7 +3283,7 @@ index c24546fc84..7c606288c7 100644
      await open(first);
      await world.agent.send({ project_path: path, reply_to: first, body: HOLDING_QUESTIONS, agent_session: `ses_stackedSeen_${NEWS.length - 1}` } as Parameters<SimAgent['send']>[0]);
      await expect(page.locator('section.ib-pane fieldset[data-question-key]')).toHaveCount(4);
-@@ -502,7 +496,7 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
+@@ -504,7 +498,7 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
      const { id, path, threads } = world.projects.resized;
      const first = threads[threads.length - 1]!;
      await page.goto(`${world.url}/#project=${id}`);
@@ -3259,7 +3292,7 @@ index c24546fc84..7c606288c7 100644
      // Read it wide and close it: it settles to Quiet.
      await page.locator(`.ib-lbody [data-thread-id="${first}"]`).click();
      await expect(page.locator('section.ib-pane')).toBeVisible();
-@@ -511,7 +505,7 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
+@@ -513,7 +507,7 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
      await page.keyboard.press('Escape');
      await expect(page.locator('section.ib-pane')).toHaveCount(0);
      await page.waitForTimeout(BEAT_MS + 300);
@@ -3268,7 +3301,7 @@ index c24546fc84..7c606288c7 100644
      // The agent asks there: held behind "… asked in “…”". The person opens it from Quiet, wide, and reads it.
      await world.agent.send({ project_path: path, reply_to: first, body: HOLDING_QUESTIONS, agent_session: `ses_resized_${NEWS.length - 1}` } as Parameters<SimAgent['send']>[0]);
      await expect(page.locator('[data-inbox-notice]')).toContainText(/^.+ asked in “/);
-@@ -541,13 +535,13 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
+@@ -570,13 +564,13 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
    });
    const { id, threads } = world.projects.mouse;
    await page.goto(`${world.url}/#project=${id}`);
@@ -3284,7 +3317,7 @@ index c24546fc84..7c606288c7 100644
    await page.mouse.move(2, 450);
    await expect(page.locator('.ib-lbody [data-row-mark-read]:visible')).toHaveCount(0);
    expect(threads).not.toContain(await focused(page));
-@@ -557,10 +551,7 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
+@@ -586,10 +580,7 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
    await context.close();
  });
  
@@ -3296,7 +3329,7 @@ index c24546fc84..7c606288c7 100644
    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
    const page = await context.newPage();
    const errors: string[] = [];
-@@ -575,14 +566,13 @@ test('desktop: a seen update held in New keeps Mark read; it moves the row to Qu
+@@ -604,14 +595,13 @@ test('desktop: a seen update held in New keeps Mark read; it moves the row to Qu
    });
    const { id } = world.projects.seen;
    await page.goto(`${world.url}/#project=${id}`);
@@ -3313,7 +3346,7 @@ index c24546fc84..7c606288c7 100644
    await page.locator(`.ib-lbody [data-row="${first}"]`).hover();
    await shot(page, 'seen-held-01-opened');
    await expect(page.locator(`.ib-lbody [data-row="${first}"] [data-row-mark-unread]`)).toBeVisible();
-@@ -592,51 +582,21 @@ test('desktop: a seen update held in New keeps Mark read; it moves the row to Qu
+@@ -621,51 +611,21 @@ test('desktop: a seen update held in New keeps Mark read; it moves the row to Qu
    await expect(page.locator('[data-thread-menu] [data-thread-unread-item]')).toBeVisible();
    await page.keyboard.press('Escape');
    await expect(page.locator('[data-thread-menu]')).toHaveCount(0);
@@ -3375,7 +3408,7 @@ index c24546fc84..7c606288c7 100644
    expect(errors).toEqual([]);
    await context.close();
  });
-@@ -646,6 +606,7 @@ test('a window of about 1000 px with the sidebar held closed beside a file: the
+@@ -675,6 +635,7 @@ test('a window of about 1000 px with the sidebar held closed beside a file: the
    const page = await context.newPage();
    const { id, threads } = world.projects.held;
    const filed = threads[0]!;

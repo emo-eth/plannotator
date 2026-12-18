@@ -447,7 +447,8 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
   if (!next) return shown as InboxListSection[];
   const own = isOpenRow(next, closed);
   if (own && next.unseen > 0) return undefined;
-  if (!own || drawnSection(shown, next.thread_id) === groupOf(next)) return shown as InboxListSection[];
+  const group = latest.find((section) => section.threads.some((row) => row.thread_id === next.thread_id));
+  if (!own || !group || drawnSection(shown, next.thread_id) === group.id) return shown as InboxListSection[];
   return settleThread(shown, latest, closed.threadId);
 }
 
