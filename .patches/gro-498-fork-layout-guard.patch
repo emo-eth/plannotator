@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index f88e21793a..e0c1d3216c 100644
+index 30c4227249..fe718f4c3c 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@
@@ -24,10 +24,10 @@ index 7aa4d47dc4..d2274b35a2 100644
                  <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
                    <Icon name="folder" size={15} />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index a24b263f1e..f61e9836df 100644
+index 3fa7749db2..5911d4a596 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14130,7 +14130,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
+@@ -14144,7 +14144,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
  dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
  dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
  .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
@@ -38,7 +38,7 @@ index a24b263f1e..f61e9836df 100644
  .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
  :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
  .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
-@@ -14141,6 +14143,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14155,6 +14157,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
    .ib-tmv-opt { min-height: 44px; }
    .ib-tmv-acts .ib-btn { min-height: 44px; }
  }

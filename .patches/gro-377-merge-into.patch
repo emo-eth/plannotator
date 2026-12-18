@@ -618,7 +618,7 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index c4f221f46c..4940d2eb70 100644
+index 642f76a325..81da4f428e 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -423,6 +423,7 @@ packages/inbox/skipNote.test.tsx

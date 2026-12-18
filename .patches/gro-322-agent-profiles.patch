@@ -1,5 +1,5 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 389b7c082d..24980cab9b 100644
+index 55d9d4544b..cac5b32bbf 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
 @@ -719,8 +719,14 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
@@ -19,15 +19,15 @@ index 389b7c082d..24980cab9b 100644
    "",
    "Talks to the person's Plannotator Inbox as the cloud agent the pairing string names, through",
    "the Inbox's relay, sealed end to end. You can read, search and write in every thread of every",
-@@ -804,6 +810,7 @@ export const INBOX_COMMAND_USAGE = [
-   "  plannotator inbox capability [<capability> on|off] [--thread <id>]",
+@@ -805,6 +811,7 @@ export const INBOX_COMMAND_USAGE = [
+   "  plannotator inbox later list|reply|new|at|edit|send-now|cancel [<id>] [--at <time>] [--words <text>]",
    "  plannotator inbox pulls ls|add|rm [--session <id>] <thread> [<ref>... | --all]",
    "  plannotator inbox export-decisions --thread <id> [--format md|html] [--out <file>] [--pr <ref>]",
 +  "  plannotator inbox pair --agent <name> [< <file with the pairing string>]",
    "  plannotator inbox link --offer [--tailscale] | link <code> | link --list",
    "  plannotator inbox unlink <machine>",
    "  plannotator inbox --notes <ids>",
-@@ -862,6 +869,13 @@ export const INBOX_COMMAND_USAGE = [
+@@ -863,6 +870,13 @@ export const INBOX_COMMAND_USAGE = [
    "  plannotator inbox export-decisions",
    "                                  A thread's decisions as a file; --pr puts them on",
    "                                  one of its PRs, updated in place when run again.",
@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index 059b0e3a97..1b3fd16959 100644
+index f1b13f7b24..74b71b4410 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -260,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
@@ -792,7 +792,7 @@ index 059b0e3a97..1b3fd16959 100644
  import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
  import { runRoutineCommand } from "./routine-command";
  import { runInboxStepsCommand } from "./inbox-steps-command";
-@@ -355,7 +357,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
+@@ -356,7 +358,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
  // environment are not the shell's; it also works on Windows without a POSIX
  // env prefix. Read only in the first position, and removed before every
  // subcommand parser sees the arguments.
@@ -863,7 +863,7 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index cd43135f2b..dde578ff8d 100644
+index e36bdea916..afd77363f0 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -61,6 +61,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin

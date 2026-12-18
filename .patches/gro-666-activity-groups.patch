@@ -35,10 +35,10 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index 42cf6b7729..0fe97c6419 100644
+index 4db4e69d49..5d5c0983c4 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
-@@ -234,6 +234,8 @@ More rules:
+@@ -235,6 +235,8 @@ More rules:
  
  **The list** (`packages/core/inbox-list.ts`, pure, re-exported by `packages/shared/inbox/list.ts`; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11).
  
@@ -48,10 +48,10 @@ index 42cf6b7729..0fe97c6419 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 39d1b83a31..aad0f85513 100644
+index 02993a7f35..d0ac3ba10f 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3229,12 +3229,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3246,12 +3246,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -68,7 +68,7 @@ index 39d1b83a31..aad0f85513 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index b9927c1381..b42cdb33a2 100644
+index 098fd1bc69..4ac2d90330 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -278,7 +278,7 @@ index 907bbbc159..95cf84f116 100644
  }, 30_000);
  
 diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
-index a81b38e5aa..d1c789d224 100644
+index 282d83d230..5bad57cfab 100644
 --- a/packages/inbox/components/InboxList.tsx
 +++ b/packages/inbox/components/InboxList.tsx
 @@ -1123,7 +1123,7 @@ export function InboxList(props: InboxListProps) {
@@ -701,7 +701,7 @@ index 6e54680f01..640fa50b08 100644
 +  });
 +});
 diff --git a/packages/inbox/held.ts b/packages/inbox/held.ts
-index 801305d105..50ae1aacf7 100644
+index f8034e38ea..1c91823bf3 100644
 --- a/packages/inbox/held.ts
 +++ b/packages/inbox/held.ts
 @@ -6,37 +6,90 @@
@@ -935,7 +935,7 @@ index 801305d105..50ae1aacf7 100644
    });
  }
  
-@@ -647,30 +689,20 @@ export function shownAfter(shown: InboxListSection[] | null, latest: InboxListSe
+@@ -659,30 +701,20 @@ export function laterRowsFollow(shown: readonly InboxListSection[], latest: read
  }
  
  /**
@@ -2356,7 +2356,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index f5ddbe9dcd..c5c1b08d39 100644
+index b35de54c4b..3b4eee8196 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its
@@ -2576,7 +2576,7 @@ index 66c1a02a57..6c0fe60781 100644
          const rows = () =>
            page.evaluate(() => [...new Set([...document.querySelectorAll('.ib-lbody [data-thread-id]')].filter((el) => el.getClientRects().length > 0).map((el) => el.getAttribute('data-thread-id')))].sort());
 diff --git a/tests/e2e/inbox-list-options.spec.ts b/tests/e2e/inbox-list-options.spec.ts
-index 707ecca7c7..41d8034108 100644
+index c9f97e23b5..3ce19c8bb2 100644
 --- a/tests/e2e/inbox-list-options.spec.ts
 +++ b/tests/e2e/inbox-list-options.spec.ts
 @@ -114,12 +114,6 @@ test.afterAll(async () => {
@@ -3792,7 +3792,7 @@ index 1573060111..75c9ea7763 100644
              const where = `${width}px, text ${text_size}, [${look.join(' ')}], ${name}`;
              const line = await lineOf(page, id);
 diff --git a/tests/e2e/inbox-row-unread-size.spec.ts b/tests/e2e/inbox-row-unread-size.spec.ts
-index c8e16a3bdd..6b2fbee5aa 100644
+index 4de20ce5fb..05e6e7ed73 100644
 --- a/tests/e2e/inbox-row-unread-size.spec.ts
 +++ b/tests/e2e/inbox-row-unread-size.spec.ts
 @@ -98,12 +98,6 @@ async function look(page: Page, rowClass: string, titleClass: string, id: string
@@ -3806,9 +3806,9 @@ index c8e16a3bdd..6b2fbee5aa 100644
 -}
 -
  const UNREAD_BESIDE: Omit<Look, 'spacing'> = { unread: true, size: 15, weight: 600 };
- const READ_BESIDE: Omit<Look, 'spacing'> = { unread: false, size: 13.5, weight: 400 };
+ const READ_BESIDE: Omit<Look, 'spacing'> = { unread: false, size: 14, weight: 400 };
  
-@@ -117,7 +111,6 @@ test('beside an open thread: an unread name is 15 px 600, a read one 13.5 px 400
+@@ -117,7 +111,6 @@ test('beside an open thread: an unread name is 15 px 600, a read one 14 px 400,
      await expect(page.locator(`.ib-nrow[data-thread-id="${threads.opened}"]`)).not.toHaveClass(/\bib-u\b/);
      await page.mouse.move(1000, 450);
      await expect(page.locator(`.ib-nrow[data-thread-id="${threads.calendar}"]`)).toBeVisible();
@@ -3916,7 +3916,7 @@ index 60659f2fb5..d70e1291b0 100644
  }
  
 diff --git a/tests/e2e/inbox-snooze-back.spec.ts b/tests/e2e/inbox-snooze-back.spec.ts
-index 06f7997125..82b24b848b 100644
+index 205dfe034b..afb945546b 100644
 --- a/tests/e2e/inbox-snooze-back.spec.ts
 +++ b/tests/e2e/inbox-snooze-back.spec.ts
 @@ -132,11 +132,6 @@ async function shot(page: Page, name: string): Promise<void> {
@@ -4085,7 +4085,7 @@ index 896a711b0f..77b0b977b1 100644
      await shot(page, name);
    }
 diff --git a/tests/e2e/inbox.spec.ts b/tests/e2e/inbox.spec.ts
-index d0b74ec027..f99c8594a8 100644
+index af7a3e824b..3f3f02c6a7 100644
 --- a/tests/e2e/inbox.spec.ts
 +++ b/tests/e2e/inbox.spec.ts
 @@ -548,7 +548,7 @@ test('"N new" waits behind the notice, and the list moves only on an action', as
