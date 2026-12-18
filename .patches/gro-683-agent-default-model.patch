@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index dde578ff8d..44265b36ce 100644
+index afd77363f0..7fc613ead9 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -272,7 +272,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
@@ -12,7 +12,7 @@ index dde578ff8d..44265b36ce 100644
  - `theme` (`{ mode?, light?, dark? }`): the palette for each half and the mode, written by Settings, the Inbox and `plannotator theme use`. A palette is a built-in id or the id of a theme added with `plannotator theme add`, kept as `<data dir>/themes/<id>.json` (no env var; see "Theme files" in `guides-and-shared-ui.md`). `plannotator theme remove` sets a half that used the removed theme back to `plannotator`.
  - `tailscale` (`true` / `false`, default `false`): `PLANNOTATOR_TAILSCALE` as a config key, for `review`, `annotate` and `annotate-last`/`last`. The env var wins over it, so `PLANNOTATOR_TAILSCALE=0` runs one session locally.
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index 7079aaa001..124c85303e 100644
+index 186fde5534..92187f4e9f 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -219,15 +219,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
@@ -48,7 +48,7 @@ index 7079aaa001..124c85303e 100644
  ### The window
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 73051c9dd9..6380ddfd92 100644
+index dc8dc4a1c3..9dc53898fc 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -406,8 +406,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -1194,7 +1194,7 @@ index ddd206a230..fe9714539a 100644
    const w = setup(false, [codexHost()]);
    w.reviewOn(CODEX, "2026-11-18T09:00:00.000Z");
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index 1d6027d225..5d421c3a2c 100644
+index b8a888224e..32f1390890 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -1031,7 +1031,8 @@ export interface PlannotatorConfig {
