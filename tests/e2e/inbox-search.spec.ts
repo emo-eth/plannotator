@@ -25,7 +25,7 @@
  *    darker in light, the text keeps AA, and the key footer's keys work
  *    (approval "inbox-search-contrast", option B);
  *  - searched from a project, a result keeps the list on it; the same thread
- *    again replaces its entry; a stray msg= leaves the address;
+ *    again replaces its entry; a message alone finds its thread;
  *  - a phone: the list header's search icon opens a full-screen sheet with
  *    Cancel; a result opens the thread, and Back returns to the list.
  *
@@ -213,7 +213,8 @@ async function projectOf(p: Page, threadId: string): Promise<string> {
   }, threadId);
 }
 
-test('searched from a project, a result keeps the list on that project; a result in the open thread replaces its entry; a stray msg= leaves the address', async () => {
+test('searched from a project, a result keeps the list on that project; a result in the open thread replaces its entry; a message alone finds its thread', async () => {
+  await page.goto(url);
   const projectId = await projectOf(page, world.threads.retry);
   await page.goto(`${url}#project=${projectId}`);
   await openFromSidebar(page);
@@ -238,9 +239,9 @@ test('searched from a project, a result keeps the list on that project; a result
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.goBack();
   await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#project=${projectId}`);
-  // A msg= with no thread is dropped from the address.
+  // A msg= with no thread finds its own thread and preserves the project.
   await page.goto(`${url}#project=${projectId}&msg=${world.retryBudget}`);
-  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#project=${projectId}`);
+  await expect.poll(() => page.evaluate(() => window.location.hash)).toBe(`#project=${projectId}&thread=${world.threads.retry}`);
   // The next tests search from the whole Inbox.
   await page.goto(url);
 });
@@ -503,16 +504,17 @@ test('every result starts with its mark; the selected row stands apart from the 
   await answered(page, 'retry');
   const rows = palette(page).locator('[role="option"][data-result]');
   await expect(rows.first()).toBeVisible();
-  // Each result's first child is its mark, drawn (a visible icon), and hidden from a screen reader.
+  // Each result's first child is its mark, drawn (a visible icon), and silent to a screen reader: an agent's mark is
+  // open to one for its place's label ("On boat"), and these agents have no place.
   const marks = await rows.evaluateAll((all) =>
     all.map((row) => {
       const mark = row.firstElementChild as HTMLElement;
       const box = mark.querySelector('svg, img')?.getBoundingClientRect();
-      return { type: row.getAttribute('data-result'), id: row.getAttribute('data-result-id'), isMark: mark.classList.contains('ib-sp-mark'), mark: mark.getAttribute('data-row-mark'), hidden: mark.getAttribute('aria-hidden'), drawn: Boolean(box && box.width >= 14 && box.height >= 14) };
+      return { type: row.getAttribute('data-result'), id: row.getAttribute('data-result-id'), isMark: mark.classList.contains('ib-sp-mark'), mark: mark.getAttribute('data-row-mark'), silent: mark.getAttribute('aria-hidden') === 'true' || (mark.textContent === '' && mark.querySelector('[aria-label], title, img[alt]:not([alt=""])') === null), drawn: Boolean(box && box.width >= 14 && box.height >= 14) };
     }),
   );
   expect(marks.length).toBeGreaterThan(3);
-  for (const m of marks) expect(m, JSON.stringify(m)).toMatchObject({ isMark: true, hidden: 'true', drawn: true });
+  for (const m of marks) expect(m, JSON.stringify(m)).toMatchObject({ isMark: true, silent: true, drawn: true });
   const want: Record<string, string> = { thread: 'comment', file: 'doc', guide: 'book', project: 'folder' };
   for (const m of marks.filter((r) => r.type !== 'message')) expect(m.mark).toBe(want[m.type!]);
   expect(new Set(marks.map((m) => m.type))).toEqual(new Set(['thread', 'message', 'file']));

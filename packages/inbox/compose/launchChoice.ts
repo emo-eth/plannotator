@@ -15,26 +15,50 @@ export const shortLaunchModel = (model: string) => model.slice(model.lastIndexOf
 export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
 
 /**
+ * The Inbox's own default effort, when the model it would run on lists it (the picked model's, else the Inbox's or the
+ * agent's own): one another model can't take is left off, as the server leaves it off.
+ */
+export function launchInboxEffort(choices: InboxLaunchChoices, model: string | undefined): string | undefined {
+  const effort = choices.inbox_default?.effort;
+  return effort && launchEffortsFor(choices, model).includes(effort) ? effort : undefined;
+}
+
+/** The effort Default stands for: the Inbox's, while none is picked. */
+export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLaunchChoice) => (choice.effort ? undefined : launchInboxEffort(choices, choice.model));
+
+/**
  * The button's words in three parts, so only the default's name gives way on a narrow line: "Default (" + name +
- * ") · high · build". Null when no named default shows (a model is picked, or the default is unknown).
+ * ") · high · build". Null when no named default shows (a model is picked, or the default is unknown). The Inbox's
+ * own default wins over the folder's and is named whole, provider included (cliproxyapi/claude-opus-5-5 is not
+ * anthropic/claude-opus-5-5), even where the agent lists no models; the folder's is named by its model alone.
  */
 export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
-  if (choice.model || !choices.default_model || !launchChoiceHasModels(choices)) return null;
-  const rest = [choice.effort, choice.primary_agent].filter(Boolean).join(' · ');
-  return { lead: 'Default (', name: shortLaunchModel(choices.default_model), tail: `)${rest ? ` · ${rest}` : ''}` };
+  const inbox = choices.inbox_default?.model;
+  const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
+  if (choice.model || !model) return null;
+  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
+  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
 }
 
 export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
   const parts = launchChoiceButtonParts(choice, choices);
   if (parts) return parts.lead + parts.name + parts.tail;
+  // The Inbox's effort reads where Default's effort is the Inbox's; the Send still omits it.
+  const effort = choice.effort ?? launchDefaultEffort(choices, choice);
+  const shown = effort === choice.effort ? choice : { ...choice, effort };
   const models = launchChoiceHasModels(choices);
   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
-  if (!choice.model && models) return choice.effort || choice.primary_agent ? ['Default model', choice.effort, choice.primary_agent].filter(Boolean).join(' · ') : fallback;
-  return launchChoiceLine(choice, shortLaunchModel) ?? fallback;
+  if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
+  return launchChoiceLine(shown) ?? fallback;
 }
 
-/** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
+/**
+ * The model menu's Default row: "Default", or with the default named "Default (big-pickle)" and its provider. The
+ * Inbox's own default wins over the folder's and is named whole ("Default (cliproxyapi/claude-opus-5-5)").
+ */
 export function launchDefaultRow(choices: InboxLaunchChoices): { name: string; provider: string | null } {
+  const inbox = choices.inbox_default?.model;
+  if (inbox) return { name: `Default (${inbox})`, provider: null };
   const model = choices.default_model;
   if (!model) return { name: 'Default', provider: null };
   const at = model.indexOf('/');

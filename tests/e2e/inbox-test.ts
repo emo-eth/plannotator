@@ -1,19 +1,10 @@
 import { test as base, chromium, webkit, type Browser, type BrowserContext, type BrowserType, type Page, type TestInfo } from '@playwright/test';
 import type { HeldProbe, HeldProbeRead } from '../../packages/inbox/data/heldProbe';
-import { basename } from 'node:path';
 import { listDrift, threadDrift } from '../helpers/inbox-held-drift';
 
 export * from '@playwright/test';
 
 export const HELD_DRIFT_OFF = 'held-drift-off';
-
-/**
- * The Inbox list opens on its "Needs you" tab (GRO-509), which hides every thread with nothing waiting on the person.
- * Every spec but the ones below is about something else and seeds threads of any kind, so its pages start on All (the
- * whole live list) unless the browser already holds a choice. A spec of the tabs themselves keeps the real default.
- */
-const LIFECYCLE_TAB_COOKIE = 'plannotator-inbox-lifecycle-tab';
-const REAL_DEFAULT_TAB_SPEC = 'inbox-lifecycle.spec.ts';
 const SETTLE_MS = 3000;
 const READING_MS = 20_000;
 const RETRY_MS = 100;
@@ -32,27 +23,28 @@ function specFile(): string | null {
 async function prepare(context: BrowserContext): Promise<BrowserContext> {
   contexts.set(context, { file: specFile(), checked: true });
   context.on('close', () => contexts.delete(context));
-  const file = specFile();
-  if (!file || basename(file) !== REAL_DEFAULT_TAB_SPEC) {
-    await context.addInitScript((name) => {
-      try {
-        if (!document.cookie.split('; ').some((pair) => pair.startsWith(`${name}=`))) document.cookie = `${name}=all; path=/; max-age=31536000; SameSite=Lax`;
-      } catch {
-        // A page with no cookies (about:blank, a data: URL): nothing to set.
-      }
-    }, LIFECYCLE_TAB_COOKIE);
-  }
   await context.addInitScript(() => {
     (window as { __plannotatorInboxHeld?: object }).__plannotatorInboxHeld = {};
+    // The specs were written for Smart groups, the default until Simple list took its place (listView.ts): each
+    // browser starts as a person who picked Smart groups, unless the spec picked a view itself.
+    try {
+      if (!/(?:^|; )plannotator-inbox-list-view=/.test(document.cookie)) document.cookie = 'plannotator-inbox-list-view=grouped; path=/; max-age=31536000; SameSite=Lax';
+    } catch {
+      // A page with no cookies (about:blank, a data: URL).
+    }
   });
   return context;
 }
 
+// The Inbox window registers a service worker (/sw.js). Once it controls the page, WebKit's requests no longer pass
+// page.route or context.route, so a spec that counts, holds or fails a request would miss it. Every context a spec
+// makes blocks it, also from a browser the spec launched itself (the config's `use` does not reach those); a spec
+// about the worker passes `serviceWorkers: 'allow'`.
 function track(browser: Browser): Browser {
   if (tracked.has(browser)) return browser;
   tracked.add(browser);
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (options) => prepare(await newContext(options));
+  browser.newContext = async (options) => prepare(await newContext({ serviceWorkers: 'block', ...options }));
   return browser;
 }
 
@@ -60,7 +52,7 @@ for (const type of [chromium, webkit] as BrowserType[]) {
   const launch = type.launch.bind(type);
   type.launch = async (options) => track(await launch(options));
   const persistent = type.launchPersistentContext.bind(type);
-  type.launchPersistentContext = async (dir, options) => prepare(await persistent(dir, options));
+  type.launchPersistentContext = async (dir, options) => prepare(await persistent(dir, { serviceWorkers: 'block', ...options }));
 }
 
 const read = (page: Page): Promise<HeldProbeRead | null> =>

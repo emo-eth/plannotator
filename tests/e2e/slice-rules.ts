@@ -8,7 +8,7 @@
  * that match no spec today are fine: a rule may name a spec a pending PR adds.
  *
  * The slice is a net under a PR, not the proof: the whole suite still runs on
- * main every two hours (inbox-e2e.yml), and its blame job names the merge
+ * main in the heavy run (heavy.yml), and e2e-blame.yml names the merge
  * that turned main red. Keep rules short and by name where the specs are
  * named by area; never list one spec per source file here.
  */
@@ -267,7 +267,7 @@ export const SLICE_RULES: SliceRule[] = [
     ],
     specs: ['inbox-machines.spec.ts', 'inbox-machine-update.spec.ts', 'inbox-phones.spec.ts', 'inbox-accounts*.spec.ts', 'inbox-snooze-machines.spec.ts', 'inbox-reply-drafts-machines.spec.ts', 'inbox-machines-agent-read.spec.ts', 'inbox-cloud-*.spec.ts', 'inbox-routines-machines.spec.ts', 'inbox-artifact-pins-machines.spec.ts', 'inbox-linked-reads-machines.spec.ts', 'inbox-canvas-machines.spec.ts'],
   },
-  { name: 'Inbox: guided reviews', stopgap: true, paths: ['packages/inbox/guide/**', 'packages/server/inbox-guides*'], specs: ['inbox-guides.spec.ts', 'inbox-request-guide.spec.ts'] },
+  { name: 'Inbox: guided reviews', stopgap: true, paths: ['packages/inbox/guide/**', 'packages/server/inbox-guides*'], specs: ['inbox-guides.spec.ts', 'inbox-request-guide.spec.ts', 'inbox-guide-j-unfolds.spec.ts'] },
   { name: 'Inbox: Ask window', stopgap: true, paths: ['packages/inbox/ask/**', 'packages/server/inbox-ask*'], specs: ['inbox-ask-window.spec.ts', 'inbox-reask.spec.ts'] },
   { name: 'Inbox: search', stopgap: true, paths: ['packages/inbox/search/**'], specs: ['inbox-search*.spec.ts', 'inbox-feedback-search*.spec.ts'] },
   {
@@ -300,27 +300,10 @@ export const SLICE_RULES: SliceRule[] = [
     // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
     name: 'Inbox: fork layout (dialogs, menus, CSS)',
     paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
-    specs: ['inbox-fork-layout.spec.ts', 'inbox-action-items-dock.spec.ts'],
+    specs: ['inbox-fork-layout.spec.ts', 'inbox-fork-baselines.spec.ts', 'inbox-action-items-dock.spec.ts'],
     smoke: ['inbox'],
   },
 
-  {
-    // GRO-509: a thread's lifecycle state (needs you, working, stalled, finished, rejected), the tabs over the list, the
-    // row menu's marks and `inbox state`. The Inbox smoke set stays, as for every Inbox change.
-    name: 'Inbox: lifecycle states and tabs',
-    paths: [
-      'packages/core/inbox-lifecycle.ts',
-      'packages/shared/inbox/lifecycle*',
-      'packages/server/inbox-lifecycle*',
-      'packages/server/inbox-mcp-lifecycle*',
-      'packages/inbox/lifecycle*',
-      'packages/inbox/data/actions/lifecycle*',
-      'packages/inbox/components/Lifecycle*',
-      'apps/hook/server/inbox-state-command*',
-    ],
-    specs: ['inbox-lifecycle.spec.ts'],
-    smoke: ['inbox'],
-  },
   // --- Shared UI: one smoke set per surface, also when a closer rule matched (a question card change still runs them) ---
   { name: 'shared UI (every surface renders it)', paths: SHARED_UI_PATHS, smoke: ALL_APPS },
 

@@ -10,13 +10,14 @@
  * of its own. Every way into the thread goes through it while it is on (`intercept`, `land`, `leave`): a card the view
  * draws is ringed in the view; anything else turns the view off and lands in the thread.
  */
+import { FoldChev } from '@plannotator/ui/components/inbox-thread/FoldChev';
 import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { InboxMessageWire, InboxQuestion } from '@plannotator/core/inbox-types';
-import { formatCount, fullTime, whenTime } from '../format';
+import { formatCount, whenTime } from '../format';
 import { Icon } from '../icons';
 import { Tip } from '../components/Tip';
-import { HeadMark } from '../parts/MessageHead';
+import { QuestionGroupHead } from './QuestionGroupHead';
 import type { JumpTarget } from '../components/ReplacedQuestion';
 import { placeOf, type OpenActionItem, type OpenQuestion, type OpenQuestionPlace } from '../openQuestions';
 import type { ThreadSpeaker } from './speaker';
@@ -63,7 +64,7 @@ export function useQuestionsOnly(threadId: string, messages: readonly InboxMessa
     setShownFor(threadId);
     setOnFor(null);
   }
-  const offered = useMemo(() => threadHasQuestions(messages), [messages]) || (!!extra && extra.open + extra.done > 0);
+  const offered = useMemo(() => threadHasQuestions(messages), [messages]) || (!!extra && extra.drawn + extra.done > 0);
   // On as drawn: a landing that turns it off must change what the pane draws, or the thread would wait on it forever.
   const on = onFor === threadId && offered;
   const onRef = useRef(on);
@@ -215,28 +216,10 @@ function Group({ group, props }: { group: QuestionsOnlyGroup; props: QuestionsOn
   const actionRecords = [...(message.questions ?? []), ...(message.actions ?? [])].filter((a, i, all) => group.actions.includes(a.key) && all.findIndex((b) => b.key === a.key) === i);
   return (
     <article className="ib-qo-group" data-qo-message={message.id} aria-label={`${speaker.shown}, ${whenTime(message.created_at)}`}>
-      <div className="ib-qo-head">
-        <HeadMark message={message} />
-        <b className="ib-qo-nm" dir="auto" data-qo-name="">
-          {speaker.shown}
-        </b>
-        <Tip content={fullTime(message.created_at)}>
-          <span className="ib-qo-tm">{whenTime(message.created_at)}</span>
-        </Tip>
-        <button
-          type="button"
-          className="ib-qo-jump"
-          onClick={() => {
-            props.state.set(false);
-            props.jump(first);
-          }}
-          aria-label="Show in thread"
-          data-qo-jump=""
-        >
-          <span className="ib-qo-jump-w">Show in thread</span>
-          <Icon name="arrowUpRight" size={13} />
-        </button>
-      </div>
+      <QuestionGroupHead message={message} shown={speaker.shown} onJump={() => {
+        props.state.set(false);
+        props.jump(first);
+      }} />
       <div className="ib-qo-cards">
         {whole ??
           group.questions.map((key) => {
@@ -264,14 +247,14 @@ function Group({ group, props }: { group: QuestionsOnlyGroup; props: QuestionsOn
 /** The view, in the messages' place: what waits on the person, then the rest behind one fold. */
 export function QuestionsOnlyView(props: QuestionsOnlyViewProps) {
   const { state, messages, open, live } = props;
-  const [doneOpen, setDoneOpen] = useState(false);
+  const [doneOpen, setDoneOpen] = useState(false), drawn = useRef(new Set<string>());
   const openKey = `${open.questions.map((q) => q.id).join(',')}|${open.actions.map((a) => a.id).join(',')}`;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const model = useMemo(() => questionsOnlyModel(messages, open, live), [messages, openKey]), { extra } = state, doneCount = model.doneCount + (extra?.done ?? 0);
+  const model = useMemo(() => questionsOnlyModel(messages, open, live, drawn.current), [messages, openKey]), { extra } = state, doneCount = model.doneCount + (extra?.done ?? 0);
   const plan = usePlanWaiting(messages, false); // a plan waiting for Start: its row, and Open lands on the card (plan/PlanWaiting.tsx)
   return (
     <div className="ib-pbody ib-qo" ref={state.viewRef as RefObject<HTMLDivElement>} role="region" aria-label="Only the questions" data-questions-only="">
-      {model.openCount === 0 && !plan && !extra?.open && (
+      {model.openCount === 0 && !plan && !extra?.drawn && (
         <p className="ib-qo-empty" data-qo-empty="">
           <Icon name="checkCircle" size={18} />
           {doneCount === 0 ? 'No questions in this thread.' : 'Nothing waits on you in this thread.'}
@@ -282,10 +265,9 @@ export function QuestionsOnlyView(props: QuestionsOnlyViewProps) {
       ))}{extra?.draw('open')}
       {doneCount > 0 && (
         <div className="ib-mfold ib-qo-fold" data-qo-done-fold="">
-          <button type="button" className="ib-mfold-b" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}>
+          <button type="button" className="ib-mfold-b" data-fold-row="" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}>
             <span>
-              <Icon name={doneOpen ? 'chevU' : 'chevD'} size={14} />
-              {doneOpen ? 'Hide' : 'Show'} {formatCount(doneCount)} answered or closed
+              {doneOpen ? 'Hide' : 'Show'} {formatCount(doneCount)} answered or closed <FoldChev open={doneOpen} />
             </span>
           </button>
         </div>

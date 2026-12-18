@@ -335,7 +335,7 @@ test('desktop, closed before seeing it: the row settles unread in Waiting; close
     expect(await noticeText(page)).not.toContain('billing-unseen');
     await page.keyboard.press('Escape');
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe('needs');
+    await expect.poll(() => sectionOf(page, unseen)).toBe('waiting');
     expect(await isBold(page, unseen)).toBe(true);
     expect((await storeRow(unseen)).unseen).toBe(1);
     expect(await noticeText(page)).not.toContain('billing-unseen');
@@ -348,8 +348,8 @@ test('desktop, closed before seeing it: the row settles unread in Waiting; close
     await expect.poll(() => isBold(page, seen), { timeout: 5000 }).toBe(false);
     await page.keyboard.press('Escape');
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
-    // Quiet is folded: the row is out of the open sections.
-    await expect.poll(() => sectionOf(page, seen)).toBeNull();
+    await expect.poll(() => sectionOf(page, seen)).toBe('working');
+    await expect(row(page, seen)).not.toHaveClass(/\bib-u\b/);
     expect((await storeRow(seen)).section).toBe('quiet');
     await shot(page, '06-desktop-closed-seen-quiet');
   } finally {
@@ -388,7 +388,7 @@ test('phone (WebKit, iPhone 15): seen on sight with the same rule; Back shows it
     await expect(page.locator('[data-new-pill]')).toHaveText('1 new');
     await page.locator('section.ib-pane [data-phone-back]').click();
     await expect(page.locator('section.ib-pane')).toHaveCount(0);
-    await expect.poll(() => sectionOf(page, unseen)).toBe('needs');
+    await expect.poll(() => sectionOf(page, unseen)).toBe('waiting');
     expect(await isBold(page, unseen)).toBe(true);
     await shot(page, '09-phone-back-unseen-waiting');
   } finally {

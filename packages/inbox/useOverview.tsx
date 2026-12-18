@@ -3,10 +3,11 @@
 // window's first list and an idle moment: nothing is read at window start.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAccounts, type AccountsView } from './useAccounts';
-import { overviewGroups, runningAgents, type OverviewGroup, type Timed } from './accountsOverview';
+import { overviewGroups, piRuns, runningAgents, type OverviewGroup, type Timed } from './accountsOverview';
 import { useInboxAgents } from './agentsList';
 import { firstListDrawn } from './perfMarks';
-import { readUsage, useUsageReads } from './usageReads';
+import { selfMachineId } from './inboxUrl';
+import { readLinkedUsage, readUsage, useUsageReads } from './usageReads';
 
 export const EVERY_MS = 15 * 60_000;
 export const BACK_AFTER_MS = 5 * 60_000;
@@ -35,7 +36,7 @@ function whenIdle(run: () => void) {
 
 export function OverviewProvider({ children }: { children: ReactNode }) {
   const { view, machines, read, asked, reading } = useAccounts();
-  const { codex, opencode } = useUsageReads();
+  const { codex, codexAdded, opencode, antigravity, linked } = useUsageReads();
   const agents = useInboxAgents();
   const [claude, setClaude] = useState<Timed<AccountsView> | null>(null);
   const [machinesAt, setMachinesAt] = useState(() => Date.now());
@@ -47,13 +48,18 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
     if (view) setClaude({ read: view, at: Date.now() });
   }, [view]);
   useEffect(() => setMachinesAt(Date.now()), [machines]);
+  // The linked machines are known once the accounts read has listed them, so the first read of theirs waits for that.
+  const named = useRef<{ id: string; name: string }[]>([]);
+  named.current = machines.map(({ id, name }) => ({ id, name }));
+  const ids = machines.map(({ id }) => id).join();
+  useEffect(() => void readLinkedUsage(named.current), [ids]);
 
   const readAll = useCallback(
     (fresh: boolean, claudeToo: boolean) => {
       lastRead.current = Date.now();
       if (claudeToo) void read({ fresh });
       setOthers((n) => n + 1);
-      void readUsage().finally(() => setOthers((n) => n - 1));
+      void Promise.all([readUsage(), readLinkedUsage(named.current)]).finally(() => setOthers((n) => n - 1));
     },
     [read],
   );
@@ -89,13 +95,16 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   }, [refresh, readIfNone]);
 
   const value = useMemo<Overview>(() => {
-    const groups = overviewGroups({ claude, machines, machinesAt, codex, opencode, running: runningAgents(agents), now });
+    const groups = overviewGroups({ claude, machines, machinesAt, codex, codexAdded, opencode, antigravity, linked, pi: piRuns(agents, selfMachineId()), running: runningAgents(agents, selfMachineId()), now });
     const readAts = groups.flatMap((group) => group.rows.map((row) => row.readAt)).filter((at): at is number => at !== null);
     return { groups, busy: reading || others > 0, newest: readAts.length > 0 ? Math.max(...readAts) : null, now, refresh, readIfNone };
-  }, [claude, machines, machinesAt, codex, opencode, agents, now, reading, others, refresh, readIfNone]);
+  }, [claude, machines, machinesAt, codex, codexAdded, opencode, antigravity, linked, agents, now, reading, others, refresh, readIfNone]);
 
   return <OverviewContext.Provider value={value}>{children}</OverviewContext.Provider>;
 }
+
+/** Null where nothing reads usage: Settings is drawn on its own too. */
+export const useOverviewIfAny = (): Overview | null => useContext(OverviewContext);
 
 export function useOverview(): Overview {
   const overview = useContext(OverviewContext);

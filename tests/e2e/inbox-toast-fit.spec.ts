@@ -270,7 +270,7 @@ for (const vp of VIEWPORTS) {
       const ack = pane(page).locator('[data-ack]');
       await ack.click();
       await expect(ack).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('[data-inbox-live]')).toContainText(`Goes to ${AGENT} in 10 seconds and moves to Quiet.`);
+      await expect(page.locator('[data-inbox-live]')).toContainText(`Goes to ${AGENT} in 10 seconds.`);
       await expect(toast).toHaveCount(0);
       await ack.click();
       await expect(ack).toHaveAttribute('aria-pressed', 'false');

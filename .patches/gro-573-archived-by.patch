@@ -1,0 +1,326 @@
+diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
+index 916e493828..beb4987bf2 100644
+--- a/packages/core/inbox-types.ts
++++ b/packages/core/inbox-types.ts
+@@ -710,6 +710,13 @@ export interface InboxReplyViewing {
+   as_sent?: true;
+ }
+ 
++/**
++ * Who archived a thread (`InboxMessage.resolved_by`, GRO-573): the person (the window, a phone, a linked computer's
++ * forward), or an agent through resolve_message, with the name it is known by (a paired agent's pairing name, else the
++ * name its session wrote under) and its session. Older records have none: read_thread says "by unknown".
++ */
++export type InboxResolvedBy = { kind: "person" } | { kind: "agent"; name: string | null; session: string | null };
++
+ /** Where an archived thread's questions went (`InboxMessage.moved_to`): the thread and its subject when they moved. */
+ export interface InboxMovedTo {
+   thread_id: string;
+@@ -769,6 +776,8 @@ export interface InboxMessage {
+    * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
+    */
+   moved_to?: InboxMovedTo | null;
++  /** On a resolved root: who archived it (GRO-573). Dropped by Unarchive; absent on older records. Additive. */
++  resolved_by?: InboxResolvedBy;
+   /**
+    * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
+    * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press
+diff --git a/packages/server/inbox-agent-door.ts b/packages/server/inbox-agent-door.ts
+index d6b432dab4..dac8574925 100644
+--- a/packages/server/inbox-agent-door.ts
++++ b/packages/server/inbox-agent-door.ts
+@@ -159,6 +159,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
+       spaces: undefined,
+       noLocalReads: true,
+       inlineImageFiles: uploads,
++      pairedAgentName: agent.name,
+       // Projects the Inbox has, and its own place: no folder is looked up, and none is made a project.
+       resolveProject: async (path) => store.projectByRoot(path) ?? (path === homeRoot ? agents.home(agent) : Promise.reject(projectNotFound(path))),
+       projectRootOf: local.projectRootOf ? (path) => (store.projectByRoot(path) && path !== homeRoot ? local.projectRootOf!(path) : Promise.reject(new Error("no root"))) : undefined,
+diff --git a/packages/server/inbox-archived-by.test.ts b/packages/server/inbox-archived-by.test.ts
+new file mode 100644
+index 0000000000..3537365241
+--- /dev/null
++++ b/packages/server/inbox-archived-by.test.ts
+@@ -0,0 +1,127 @@
++/**
++ * Who archived a thread (GRO-573), on a real Inbox (temp data dir, loopback) with the official MCP client: the
++ * window's Archive records the person, an agent's resolve_message records the agent by the name its session wrote
++ * under, Unarchive clears it, and read_thread (text and JSON) says "Archived <time> by <who>", with "by unknown" for a
++ * record written before resolved_by existed.
++ */
++import { afterEach, describe, expect, test } from "bun:test";
++import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
++import { InboxStore } from "@plannotator/shared/inbox/store";
++import { startInboxServer, type InboxServer } from "./inbox";
++
++const roots: string[] = [];
++const servers: InboxServer[] = [];
++const clients: Client[] = [];
++
++afterEach(async () => {
++  for (const client of clients.splice(0)) await client.close().catch(() => {});
++  for (const server of servers.splice(0)) server.stop();
++  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
++});
++
++type Answer = { isError?: boolean; content: { text: string }[]; structuredContent?: Record<string, any> };
++
++async function setup() {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-by-")));
++  roots.push(root);
++  const project = join(root, "billing");
++  mkdirSync(project, { recursive: true });
++  const server = await startInboxServer({ dataDir: join(root, "data") });
++  servers.push(server);
++  const client = new Client({ name: "inbox-archived-by-test", version: "1.0.0" });
++  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
++  clients.push(client);
++  const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as Answer;
++  const send = async (subject: string) => {
++    const sent = await call("send_message", { project_path: project, agent_session: "ses_arch", agent_name: "compass", subject, body: "A note." });
++    return String(sent.structuredContent!.thread_id);
++  };
++  const windowResolve = async (threadId: string, resolved: boolean) => {
++    const res = await fetch(`http://127.0.0.1:${server.port}/api/inbox/messages/${threadId}/resolve`, {
++      method: "POST",
++      headers: { "Content-Type": "application/json" },
++      body: JSON.stringify({ serverSession: server.serverSession, resolved }),
++    });
++    expect(res.status).toBe(200);
++  };
++  const read = async (threadId: string) => {
++    const answer = await call("read_thread", { message_id: threadId, agent_session: "ses_reader" });
++    expect(answer.isError ?? false).toBe(false);
++    return { text: answer.content.map((c) => c.text).join("\n"), json: answer.structuredContent! };
++  };
++  return { root, server, call, send, windowResolve, read };
++}
++
++describe("who archived a thread", () => {
++  test("the window's Archive records the person; read_thread says so; Unarchive clears it", async () => {
++    const { server, send, windowResolve, read } = await setup();
++    const thread = await send("Window archive");
++    await windowResolve(thread, true);
++    expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "person" });
++    const archived = await read(thread);
++    expect(archived.text).toMatch(/, archived\./);
++    expect(archived.text).toMatch(/Archived .+ by the person/);
++    expect(archived.text).not.toMatch(/Resolved /);
++    expect(archived.json.thread.resolved_by).toEqual({ kind: "person" });
++
++    await windowResolve(thread, false);
++    expect(server.store.message(thread)!.resolved_by).toBeUndefined();
++    const open = await read(thread);
++    expect(open.text).not.toMatch(/Archived /);
++    expect(open.json.thread.resolved_by).toBeUndefined();
++  });
++
++  test("an agent's resolve_message records the agent by the name its session wrote under", async () => {
++    const { server, call, send, read } = await setup();
++    const thread = await send("Agent archive");
++    const answer = await call("resolve_message", { message_id: thread, agent_session: "ses_arch" });
++    expect(answer.isError ?? false).toBe(false);
++    expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: "compass", session: "ses_arch" });
++    const archived = await read(thread);
++    expect(archived.text).toMatch(/Archived .+ by agent compass/);
++    expect(archived.json.thread.resolved_by).toMatchObject({ kind: "agent", name: "compass" });
++  });
++
++  test("an agent with no session or name still reads as an agent, not the person", async () => {
++    const { server, call, send, read } = await setup();
++    const thread = await send("Anonymous archive");
++    await call("resolve_message", { message_id: thread });
++    expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: null, session: null });
++    expect((await read(thread)).text).toMatch(/Archived .+ by an agent/);
++  });
++
++  test("a record archived before resolved_by existed reads 'by unknown' after a reload", async () => {
++    const { root, send, read, server, windowResolve } = await setup();
++    const thread = await send("Old archive");
++    await windowResolve(thread, true);
++    // The archive line as an older Inbox wrote it: resolved_at set, no resolved_by.
++    const file = new Bun.Glob("**/messages.jsonl").scanSync({ cwd: join(root, "data"), absolute: true }).next().value as string;
++    writeFileSync(file, readFileSync(file, "utf8").replaceAll(',"resolved_by":{"kind":"person"}', ""));
++    server.store.reload();
++    expect(server.store.message(thread)!.resolved_by).toBeUndefined();
++    const archived = await read(thread);
++    expect(archived.text).toMatch(/Archived .+ by unknown/);
++    expect(archived.json.thread.resolved_by).toBeNull();
++  });
++});
++
++describe("the store", () => {
++  test("a person's archive of an agent-archived thread keeps the first archiver; unarchive then re-archive replaces it", () => {
++    const dir = mkdtempSync(join(tmpdir(), "plannotator-inbox-archived-by-store-"));
++    roots.push(dir);
++    const store = InboxStore.open(dir);
++    const project = store.ensureProject({ name: "p", root: "/work/p" });
++    const { message } = store.sendMessage({ project_id: project.id, author: { kind: "agent", host: null, session: "s", name: "pit" }, subject: "x", body: "y" });
++    store.resolveThread(message.id, true, { kind: "agent", name: "pit", session: "s" });
++    store.resolveThread(message.id, true, "person");
++    expect(store.message(message.id)!.resolved_by).toEqual({ kind: "agent", name: "pit", session: "s" });
++    store.resolveThread(message.id, false, "person");
++    store.resolveThread(message.id, true, "person");
++    expect(store.message(message.id)!.resolved_by).toEqual({ kind: "person" });
++    // Replayed from disk, the same.
++    expect(InboxStore.open(dir).message(message.id)!.resolved_by).toEqual({ kind: "person" });
++  });
++});
+diff --git a/packages/server/inbox-mcp-read.ts b/packages/server/inbox-mcp-read.ts
+index e68f0df4cd..77467eeba1 100644
+--- a/packages/server/inbox-mcp-read.ts
++++ b/packages/server/inbox-mcp-read.ts
+@@ -40,7 +40,7 @@
+ 
+ import { isInboxPermissionSession } from "@plannotator/core/inbox-permission";
+ import { INBOX_ROWS_ASK_BLOCK } from "@plannotator/core/inbox-types";
+-import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion } from "@plannotator/core/inbox-types";
++import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion, type InboxResolvedBy } from "@plannotator/core/inbox-types";
+ import type { QuestionAnswer } from "@plannotator/core/question-block";
+ import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
+ import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
+@@ -274,6 +274,8 @@ export interface ThreadWindowResult {
+     subject: string | null;
+     thread_name: string | null;
+     resolved_at: string | null;
++    /** On an archived thread: who archived it (GRO-573); null on records older than it. Absent on an open thread. */
++    resolved_by?: InboxResolvedBy | null;
+     /** An archived thread whose questions an agent moved to another thread (resolve_message's moved_to). Absent otherwise. */
+     moved_to?: InboxMovedTo;
+     project: { id: string; name: string; root: string };
+@@ -819,6 +821,7 @@ export function windowedThread(
+       subject: thread.subject,
+       thread_name: thread.thread_name,
+       resolved_at: thread.resolved_at,
++      ...(thread.resolved_at ? { resolved_by: store.message(thread.thread_id)?.resolved_by ?? null } : {}),
+       ...(movedTo ? { moved_to: movedTo } : {}),
+       project: { id: thread.project.id, name: thread.project.name, root: thread.project.root },
+       message_count: all.length,
+@@ -975,19 +978,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
+   return lines.join("\n");
+ }
+ 
++/** read_thread's "Archived <time> by <who>" (GRO-573): records older than resolved_by say "unknown". */
++export function archivedByWords(by: InboxResolvedBy | null): string {
++  if (!by) return "unknown";
++  if (by.kind === "person") return "the person";
++  return by.name ? `agent ${by.name}` : "an agent";
++}
++
+ /** The whole windowed read as text: complete for an agent (the JSON adds nothing it needs). */
+ export function windowedThreadText(result: ThreadWindowResult, order: readonly string[], extra = "", steps: readonly string[] = []): string {
+   const { thread, window } = result;
+   const persons = thread.participants.filter((p) => p.kind === "person").reduce((sum, p) => sum + p.messages, 0);
+   const out: string[] = [];
+   out.push(
+-    `Thread ${thread.thread_id}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.message_count} message${thread.message_count === 1 ? "" : "s"}, ${persons} from the person${thread.resolved_at ? ", resolved" : ""}.`,
++    `Thread ${thread.thread_id}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.message_count} message${thread.message_count === 1 ? "" : "s"}, ${persons} from the person${thread.resolved_at ? ", archived" : ""}.`,
+   );
+   const facts = [
+     thread.thread_name ? `Name: ${thread.thread_name}` : null,
+     `Project: ${thread.project.name} (${thread.project.root})`,
+     `From: ${thread.participants.map((p) => `${p.you ? `${p.name} (you)` : p.name} ${p.messages}`).join(", ")}`,
+-    thread.resolved_at ? `Resolved ${shortTime(thread.resolved_at)}` : null,
++    thread.resolved_at ? `Archived ${shortTime(thread.resolved_at)} by ${archivedByWords(thread.resolved_by ?? null)}` : null,
+     thread.moved_to ? `Its questions moved to thread ${thread.moved_to.thread_id}${thread.moved_to.subject ? ` (${thread.moved_to.subject})` : ""}` : null,
+     result.url,
+   ].filter((part): part is string => part !== null);
+diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
+index e7d6545fb1..c351fcb903 100644
+--- a/packages/server/inbox-mcp.ts
++++ b/packages/server/inbox-mcp.ts
+@@ -266,6 +266,8 @@ export const SEND_ROUTING_FIELDS = {
+ };
+ 
+ export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpContext, InboxMoveMcpContext, InboxAddRuleMcpContext, InboxScheduledMcpContext, InboxBranchMcpContext, InboxFarReadMcpContext, InboxFarFindMcpContext, InboxHelpMcpContext, InboxAssistantMcpContext, InboxSpacesMcpContext {
++  /** A paired agent's name from its pairing (the agent door): who resolve_message records as archiving (GRO-573). */
++  pairedAgentName?: string;
+   store: InboxStore;
+   /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
+   quietReaders?: () => ReadonlySet<string>;
+@@ -1928,7 +1930,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+         // A thread on a linked computer: questions move only within this Inbox, said as send_message says where it is.
+         const far = movedTo && !store.message(movedTo.to.trim()) ? (context.farThreadMachine?.(movedTo.to.trim()) ?? null) : null;
+         if (far) throw new InboxError("thread_on_other_machine", `moved_to: ${farThreadWords(movedTo!.to.trim(), far)} Nothing was archived.`, { field: "moved_to" });
+-        const summary = store.resolveThread(ownMessageId(store, input.message_id), input.resolved ?? true, "agent", movedTo);
++        const threadId = ownMessageId(store, input.message_id);
++        const session = input.agent_session?.trim() || null;
++        const name = context.pairedAgentName ?? (session ? store.sessionName(session, store.message(threadId)?.thread_id ?? threadId) : null);
++        const summary = store.resolveThread(threadId, input.resolved ?? true, { kind: "agent", name, session }, movedTo);
+         const moved = summary.resolved_at ? store.message(summary.thread_id)?.moved_to : null;
+         const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
+         return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index eeb5ce789d..4ad3493f0a 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -12376,7 +12376,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+             // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
+             // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
+             const resolvedBy = lineByOf(req, body);
+-            const thread = store.resolveThread(messageId, body.resolved !== false, resolvedBy ? "agent" : "person");
++            const thread = store.resolveThread(messageId, body.resolved !== false, resolvedBy ? { kind: "agent", name: resolvedBy.name ?? (resolvedBy.session ? store.sessionName(resolvedBy.session, messageId) : null), session: resolvedBy.session ?? null } : "person");
+             // Unarchived: a Mark read's set-aside note an archive held back is due again.
+             if (body.resolved === false) {
+               scheduleSetAside(thread.thread_id);
+diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
+index 5f90c7c840..549eaf4d80 100644
+--- a/packages/shared/inbox/store.ts
++++ b/packages/shared/inbox/store.ts
+@@ -110,6 +110,7 @@ import {
+   type InboxListSection,
+   type InboxSuperEventMeta,
+   type InboxMovedTo,
++  type InboxResolvedBy,
+   type InboxThread,
+   type InboxThreadSummary,
+   checkInboxProjectName,
+@@ -7917,9 +7918,11 @@ export class InboxStore {
+   resolveThread(
+     messageId: string,
+     resolved: boolean,
+-    by: "person" | "agent" = "agent",
++    by: "person" | "agent" | InboxResolvedBy = "agent",
+     movedTo?: { to: string; session: string | null },
+   ): InboxThreadSummary {
++    const actor: InboxResolvedBy = typeof by === "object" ? by : by === "person" ? { kind: "person" } : { kind: "agent", name: null, session: null };
++    by = actor.kind;
+     const message = this.messages.get(messageId);
+     if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
+     const root = this.messages.get(message.thread_id);
+@@ -7932,7 +7935,7 @@ export class InboxStore {
+       this.withdrawMovedNotes(root.id, moved.thread_id);
+       const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
+       const at = this.stamp();
+-      this.appendMessage({ ...root, resolved_at: root.resolved_at ?? at, moved_to: moved }, at);
++      this.appendMessage({ ...root, resolved_at: root.resolved_at ?? at, resolved_by: isResolved ? root.resolved_by : actor, moved_to: moved }, at);
+       this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
+     } else if (isResolved !== resolved) {
+       const at = this.stamp();
+@@ -7946,6 +7949,8 @@ export class InboxStore {
+         {
+           ...root,
+           resolved_at: resolved ? at : null,
++          // Unarchive drops it (not null): the root reads as it did before the archive.
++          resolved_by: resolved ? actor : undefined,
+           ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
+           // Unarchive ends "moved to": the thread is the person's open thread again.
+           ...(!resolved && root.moved_to ? { moved_to: null } : {}),
+@@ -8062,6 +8067,13 @@ export class InboxStore {
+     );
+   }
+ 
++  /** The name a session last wrote under in a thread, else anywhere (newest first): for resolve_message's `resolved_by`. */
++  sessionName(session: string, threadId: string): string | null {
++    const named = (m: InboxMessage) => m.author.kind === "agent" && m.author.session === session && !!m.author.name;
++    const found = [...this.threadMessages(threadId)].reverse().find(named) ?? [...this.messages.values()].reverse().find(named);
++    return found?.author.kind === "agent" ? found.author.name : null;
++  }
++
+   /** resolveThread's `movedTo`, checked: the thread it names and its subject, or a refusal (nothing written). */
+   private movedToOf(root: InboxMessage, resolved: boolean, movedTo: { to: string; session: string | null }): InboxMovedTo {
+     const refuse = (why: string, code: "validation_error" | "thread_resolved" = "validation_error") =>

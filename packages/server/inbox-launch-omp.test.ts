@@ -28,6 +28,7 @@ import type { LaunchEnv } from "./inbox-launch-env";
 import { createOhMyPiLaunchHost, ompAgentDir, ompApprovalAnswer, ompPluginInstalled, ompPluginsDirs, ompSessionDirOf, ompSessionsRoot, OMP_STOPPED_NOTE } from "./inbox-launch-omp";
 import { ompApprovalPrompt, ompPermissionEvent } from "./inbox-launch-omp-permission";
 import { piSessionContinues, piSessionProcesses } from "./inbox-launch-pi";
+import { savedPiActivity } from "./inbox-pi-activity";
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -392,6 +393,26 @@ describe("Oh My Pi's launch host, against the fake omp", () => {
     expect(fake.sessionFiles()).toEqual([]);
     const early = await host.resume(launch);
     expect(early.failure).toEqual({ code: "failed", text: "Oh My Pi had not saved this session yet, so there is nothing to continue. Start a new Oh My Pi session." });
+    expect(fake.starts()).toHaveLength(1);
+  });
+
+  test("a restarted Inbox reads an old coordinator's last tool work, not a different session or a half-written line", async () => {
+    const { root, folder, fake, saved } = setup({ noConnect: true, turnOnStart: true, turnError: "offline" });
+    const { launch, session } = await saved();
+    const dir = join(root, "data", "inbox", "launch", launch.id);
+    const file = fake.sessionFiles()[0]!;
+    const entries = [
+      { type: "title", title: "Release" }, { type: "session", id: session, cwd: folder },
+      { type: "message", message: { role: "user", content: "Check status" } },
+      { type: "message", message: { role: "assistant", content: [{ type: "thinking", thinking: "private" }, { type: "toolCall", id: "status", name: "bash", arguments: { command: "git status" } }, { type: "toolCall", id: "diff", name: "bash", arguments: { command: "git diff" } }] } },
+      { type: "message", message: { role: "toolResult", toolCallId: "status", isError: true, content: "x".repeat(70000) } },
+      { type: "model_change", model: "local/team/fast" },
+    ];
+    writeFileSync(file, entries.map((entry) => JSON.stringify(entry)).join("\n") + '\n{"type":');
+    const activity = await savedPiActivity(dir, launch);
+    expect(activity?.model).toBe("local/team/fast");
+    expect(activity?.steps?.steps).toMatchObject([{ label: "Ran git status", failed: true }, { label: "Ran git diff", detail: "No result recorded" }]);
+    expect(await savedPiActivity(dir, { ...launch, session_ref: "unrelated" })).toBeNull();
     expect(fake.starts()).toHaveLength(1);
   });
 

@@ -19,7 +19,7 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,6 +32,10 @@ const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
 const { storage } = (hasDom ? await import('@plannotator/ui/utils/storage') : {}) as typeof import('@plannotator/ui/utils/storage');
 const { PHONE_QUERY } = (hasDom ? await import('./phone') : {}) as typeof import('./phone');
+
+// Pairing a phone walks every step against a real Inbox: most of bun's 5 s on a quiet machine, over it on a loaded one.
+// A test that times out also makes bun end the Inbox servers this file started, so every later test fails with it.
+setDefaultTimeout(30_000);
 
 const SERVER_SCRIPT = resolve(import.meta.dir, '../../tests/helpers/inbox-dom-server.ts');
 const SIDEBAR_COOKIE = 'plannotator-inbox-sidebar-open';
@@ -482,7 +486,7 @@ test.skipIf(!hasDom)('Capabilities: the Checklist switch, on by default under th
   // Code review shows to everyone, off (the owner, 2026-11-17). Decision mode is an ordinary capability now, under
   // the Checklist. The window has no Shape row, and no Canvas row: the canvas has no switch in Settings
   // (inbox-canvas.md "The switch"; config.json `inboxCanvas` and `plannotator inbox capability` turn it on and off).
-  expect(rows).toEqual(['Board', 'Checklist', 'Decision mode', ...SCHEDULED_ROW, 'Code review']);
+  expect(rows).toEqual(['Board', 'Checklist', 'Decision mode', ...SCHEDULED_ROW, 'Swarm', 'Code review']);
   expect(switchNamed(el, 'Canvas')).toBeNull();
   // Peers: each switch has its own element, so the Board's selector finds one switch (e2e inbox-board, inbox-tailnet-owner).
   expect(el.querySelectorAll('[data-settings-board] [role="switch"]').length).toBe(1);
@@ -627,7 +631,7 @@ test.skipIf(!hasDom)(
       const el = await renderApp('#settings/capabilities');
       await until(() => switchNamed(el, 'Code review') !== null, 'the Code review switch');
       const rows = [...el.querySelectorAll('[data-settings-capabilities] .ib-prow')].map((row) => row.querySelector('.ib-l')?.textContent);
-      expect(rows).toEqual(['Board', 'Checklist', 'Decision mode', ...SCHEDULED_ROW, 'Code review']);
+      expect(rows).toEqual(['Board', 'Checklist', 'Decision mode', ...SCHEDULED_ROW, 'Swarm', 'Code review']);
       expect(switchNamed(el, 'Shape')).toBeNull();
       expect(el.querySelector('[data-settings-shape]')).toBeNull();
       for (const held of HELD) {

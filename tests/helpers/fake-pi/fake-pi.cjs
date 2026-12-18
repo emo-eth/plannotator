@@ -6,8 +6,8 @@
  *
  *  - `pi --version` prints the version alone.
  *  - `pi --mode rpc --session-id <uuid> --name <name>`: strict JSONL on stdin
- *    and stdout. `get_state` answers `{ sessionId, sessionFile, messageCount }`;
- *    `abort` answers at once. The session file is
+ *    and stdout. `get_state` reports the session id, file, count and current
+ *    model. `set_model` takes provider and modelId. The session file is
  *    `<agent dir>/sessions/--<cwd with / as ->--/<stamp>_<uuid>.jsonl`, its
  *    first line the header `{ type: "session", id, cwd }`; an existing file
  *    for the id is reopened (its lines are the context); with none, Pi's
@@ -95,28 +95,25 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 
-// Oh My Pi's lists for the model and thinking menus, answered at once (no session): its help's `--thinking=<value>`
-// line, as Oh My Pi 19.5.1 prints it (pi-utils cli.ts), and `omp models --json` (models-cli.ts `toModelJson`, fewer
-// fields). Config `helpNoThinking` leaves the line out; `models: null` makes the list fail; `modelsMs` delays it.
-if (OMP && args[0] === "--help") {
-  const thinking = config().helpNoThinking ? "" : "      --thinking=<value>      Set thinking level: off, minimal, low, medium, high, xhigh, max, auto\n";
+const { models = [
+  { provider: "openai-codex", id: "gpt-5.5", selector: "openai-codex/gpt-5.5", thinking: ["low", "medium", "high", "xhigh"] },
+  { provider: "openrouter", id: "meta/llama-4", selector: "openrouter/meta/llama-4", thinking: null },
+] } = config();
+if (args[0] === "--help") {
+  const thinking = config().helpNoThinking ? "" : OMP
+    ? "      --thinking=<value>      Set thinking level: off, minimal, low, medium, high, xhigh, max, auto\n"
+    : "      --thinking <level>      Set thinking level: off, minimal, low, medium, high, xhigh, max\n";
   process.stdout.write(`FLAGS\n      --tools=<value>         Comma-separated built-in or extension tool names to enable\n${thinking}      --service-tier=<value>  OpenAI service tier for this session (none omits service_tier)\n`);
   process.exit(0);
 }
-if (OMP && args[0] === "models" && args.includes("--json")) {
+if (OMP ? args[0] === "models" && args.includes("--json") : args[0] === "--list-models") {
   // Config `modelsMs`: a slow list (a cold cache loading extensions and asking providers).
   if (config().modelsMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, config().modelsMs);
-  const models = config().models === undefined
-    ? [
-        { provider: "openai-codex", id: "gpt-5.5", selector: "openai-codex/gpt-5.5", thinking: ["low", "medium", "high", "xhigh"] },
-        { provider: "openrouter", id: "meta/llama-4", selector: "openrouter/meta/llama-4", thinking: null },
-      ]
-    : config().models;
   if (models === null) {
     process.stderr.write("Error: no models\n");
     process.exit(1);
   }
-  process.stdout.write(`${JSON.stringify({ models })}\n`);
+  process.stdout.write(OMP ? `${JSON.stringify({ models })}\n` : `provider  model\n${models.map((m) => `${m.provider}  ${m.id}`).join("\n")}\n`);
   process.exit(0);
 }
 
@@ -238,7 +235,12 @@ if (OMP && !terminal && sessionFile && flag("--resume") && config().resumeAs) {
   sessionFile = path.join(sessionDir, `${new Date().toISOString().replace(/[:.]/g, "-")}_${sessionId}.jsonl`);
   fs.writeFileSync(sessionFile, `${JSON.stringify({ type: "session", version: 3, id: sessionId, timestamp: new Date().toISOString(), cwd })}\n`);
 }
-const messageCount = () => (unwritten ? unwritten.join("") : fs.readFileSync(sessionFile, "utf8")).split("\n").filter(Boolean).length - 1;
+const messageCount = () => {
+  const lines = unwritten ?? fs.readFileSync(sessionFile, "utf8").split("\n");
+  let count = 0;
+  for (const line of lines) if (line && JSON.parse(line).type === "message") count++;
+  return count;
+};
 /** One line of the session file (Oh My Pi's: held until an answer is written). */
 const writeLine = (entry, answer = false) => {
   const line = `${JSON.stringify(entry)}\n`;
@@ -250,6 +252,9 @@ const writeLine = (entry, answer = false) => {
   fs.appendFileSync(sessionFile, line);
 };
 let sessionName = flag("--name");
+const available = (models ?? []).map(({ provider, id }) => ({ provider, id }));
+const picked = flag("--model");
+let model = picked ? available.find((m) => `${m.provider}/${m.id}` === picked) : available[0];
 if (OMP && !terminal) lease();
 
 // ── The extension: the session claim (packages/shared/inbox/pi-session-claim.ts) ──
@@ -350,7 +355,7 @@ function handle(command) {
   if (command.type === "get_state") {
     // Config `stateId`: the id it reports instead of its own (an answer that is not a session id).
     const answer = () => {
-      out({ id: command.id, type: "response", command: "get_state", success: true, data: { sessionId: config().stateId ?? sessionId, sessionFile, messageCount: messageCount(), isStreaming: busy, sessionName } });
+      out({ id: command.id, type: "response", command: "get_state", success: true, data: { sessionId: config().stateId ?? sessionId, sessionFile, messageCount: messageCount(), isStreaming: busy, sessionName, model } });
       // Config `turnAfterState`: the start's turn begins only once the client was told the session is up.
       if (!terminal && config().turnOnStart && config().turnAfterState && !startTurnTimer) startTurnTimer = setTimeout(() => void localTurn(), config().turnOnStartMs ?? 200);
     };
@@ -359,6 +364,17 @@ function handle(command) {
     if (delay > 0) setTimeout(answer, delay);
     else answer();
     return;
+  }
+  if (command.type === "set_model") {
+    const { id, provider, modelId } = command;
+    const next = available.find((m) => m.provider === provider && m.id === modelId);
+    const error = config().setModelError;
+    if (!next || error) return out({ id, type: "response", command: "set_model", success: false, error: error || `Model not found: ${provider}/${modelId}` });
+    if (OMP && next !== model) out({ type: "model_changed" });
+    model = next;
+    const change = OMP ? { model: `${provider}/${modelId}`, role: command.role ?? "default" } : { provider, modelId };
+    writeLine({ type: "model_change", ...change, timestamp: new Date().toISOString() });
+    return out({ id, type: "response", command: "set_model", success: true, data: model });
   }
   if (command.type === "abort") aborted = true;
   // Oh My Pi's steer and follow-up: queued for the turn (recorded; the fake's turn takes nothing from them).
@@ -446,7 +462,7 @@ async function localTurn() {
 async function errorEnd() {
   const { turnError, retries = 0, settles } = config();
   if (!turnError) return false;
-  const failed = { role: "assistant", content: [{ type: "text", text: "" }], provider: "openai-codex", model: "gpt-5.5", stopReason: "error", errorMessage: turnError, timestamp: Date.now() };
+  const failed = { role: "assistant", content: [{ type: "text", text: "" }], provider: model?.provider, model: model?.id, stopReason: "error", errorMessage: turnError, timestamp: Date.now() };
   for (let attempt = 1; attempt <= retries; attempt++) {
     out({ type: "agent_end", messages: [failed], willRetry: true });
     out({ type: "auto_retry_start", attempt, maxAttempts: retries, delayMs: 50, errorMessage: turnError });
@@ -560,7 +576,7 @@ async function extension() {
     busy = true;
     out({ type: "agent_start" });
     await post("/api/inbox/bridge/event", { type: "state", busy: true, idle_since: idleSince }).catch(() => {});
-    writeLine({ type: "message", role: "user", text: command.body.split("\n")[0] });
+    writeLine({ type: "message", message: { role: "user", content: command.body.split("\n")[0], timestamp: Date.now() } });
     const generation = turnGeneration;
     const asked = terminal ? null : await askDialog();
     // Config `steps`: the run's own RPC events, as Pi streams them while it works (the rolling lines), each
@@ -570,6 +586,16 @@ async function extension() {
       if (stopped || generation !== turnGeneration) break;
       while (step.gate && !(config().open ?? []).includes(step.gate) && !stopped) await sleep(100);
       await sleep(step.waitMs ?? 0);
+      if (step.fallback) {
+        model = step.fallback;
+        out({ type: "model_changed" });
+      }
+      if (step.event?.type === "tool_execution_start") {
+        // A tool call is already an assistant message, so even a held first turn now has an OMP session file.
+        const { toolCallId, toolName, args } = step.event;
+        const call = { type: "toolCall", id: toolCallId, name: toolName, arguments: args };
+        writeLine({ type: "message", message: { role: "assistant", provider: model?.provider, model: model?.id, content: [call], stopReason: "toolUse", timestamp: Date.now() } }, true);
+      }
       if (step.event) out(step.event);
     }
     const until = Date.now() + (config().workMs ?? 600);
@@ -598,7 +624,7 @@ async function extension() {
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body, reply_to: command.id, project_path: cwd, agent_session: sessionId, agent_host: "pi", agent_name: "Pi" } } }),
     }).catch(() => {});
-    writeLine({ type: "message", role: "assistant", text: body }, true);
+    writeLine({ type: "message", message: { role: "assistant", provider: model?.provider, model: model?.id, content: [{ type: "text", text: body }], stopReason: "stop", timestamp: Date.now() } }, true);
     busy = false;
     idleSince = Date.now();
     await post("/api/inbox/bridge/event", { type: "state", busy: false, idle_since: idleSince }).catch(() => {});

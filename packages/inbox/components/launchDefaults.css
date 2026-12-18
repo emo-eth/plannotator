@@ -1,0 +1,8 @@
+/* Settings → Agents' "Inbox defaults" (components/LaunchDefaults.tsx): the editor under an agent's row. */
+.ib-agdef-edit { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 4px 14px 12px; }
+.ib-agdef-edit .ib-cp-list { max-height: 260px; border: 1px solid var(--border); border-radius: 8px; }
+.ib-agdef-efforts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ib-agdef-efforts .ib-btn[aria-checked="true"] { border-color: var(--primary); color: var(--primary); }
+.ib-agdef-act { display: flex; justify-content: flex-end; gap: 8px; }
+[data-launch-defaults] .ib-aghead b { flex: none; }
+[data-launch-defaults] .ib-agvia { margin-left: 0; }

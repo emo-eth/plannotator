@@ -265,8 +265,9 @@ test.skipIf(!hasDom)('one session asked twice: a pick made and taken back before
   const card = el.querySelector('fieldset[data-question-key]') as HTMLElement;
   act(() => (card.querySelector('[data-question-option] input') as HTMLInputElement).click());
   await until(async () => (await readThread(world.waiting)).thread.messages[0]!.questions![0]!.state === 'picked', 'the pick saved');
-  // Skip on the card, then Unskip: the card holds no answer again.
+  // Skip on the card (counted at once, its agent not told), then Unskip: the question is open again with no answer.
   act(() => button(card, 'Skip').click());
+  await until(async () => (await readThread(world.waiting)).thread.messages[0]!.questions![0]!.state === 'sent', 'the skip saved');
   await settle();
   act(() => button(el.querySelector('fieldset[data-question-key]')!, 'Unskip').click());
   await until(async () => (await readThread(world.waiting)).thread.messages[0]!.questions![0]!.state === 'open', 'the pick taken back');
@@ -278,7 +279,7 @@ test.skipIf(!hasDom)('one session asked twice: a pick made and taken back before
   act(() => button(el, 'Send').click());
   await until(() => el.querySelector('textarea:not([data-question-other])') === null, 'the Send');
   await expectWordsOnly(world.waiting, second, 'Not yet.');
-});
+}, 20_000);
 
 test.skipIf(!hasDom)('one session asked twice, the first message folded: the Send is still words-only', async () => {
   // The person looked at the first message before the second came: it folds when the thread opens again.

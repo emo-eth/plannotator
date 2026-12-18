@@ -221,8 +221,8 @@ export function formatTopLevelHelp(options: { board?: boolean; scheduled?: boole
     "  plannotator inbox [--background | --no-open | --open [<thread>]] [--no-connect] [--tailscale]",
     "  plannotator inbox mcp [--t3]",
     "  plannotator inbox status [--json] | stop | restart",
-    "  plannotator inbox projects [combine <project id> --into <project id> | move <thread id> --to <project id> | undo <project id>] [--json]",
-    "  plannotator inbox state <thread id> [finished | rejected | working | stalled | clear] [--note <text>] | --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
+    "  plannotator inbox projects <list|show|rename|combine|separate|archive|read|delete|…> ...      (plannotator inbox projects --help)",
+    "  plannotator inbox threads <list|show|rename|archive|read|pin|snooze|tag|delete|…> ...      (plannotator inbox threads --help)",
     "  plannotator inbox call [--session <id>] <action> [<json> | -]",
   "  plannotator inbox connection --host <host> [--plugin-version <v>] [--no-wake]",
     "  plannotator t3 login | logout --url <T3 MCP URL>",
@@ -711,35 +711,6 @@ export const SYSTEM_COMMAND_USAGE = [
   "<data dir> is what 'plannotator data-dir' prints (PLANNOTATOR_DATA_DIR when set).",
 ].join("\n");
 
-/** `plannotator inbox projects …` (inbox-projects-command.ts): list, combine and undo, on the person's request. */
-export const INBOX_PROJECTS_USAGE = [
-  "Usage:",
-  "  plannotator inbox projects [--json]",
-  "  plannotator inbox projects combine <project id> --into <project id> [--json]",
-  "  plannotator inbox projects move <thread id> --to <project id> [--json]",
-  "  plannotator inbox projects undo <project id> [--json]",
-  "  plannotator inbox projects add <folder> [--json]",
-  "",
-  "Lists the Inbox's projects, combines one into another, moves one thread to another project, and undoes a combine.",
-  "A combine applies right away, and an undo works at any time, from any session.",
-  "Run 'plannotator inbox --help' for when to use it.",
-].join("\n");
-
-/** `plannotator inbox state …` (inbox-state-command.ts): read, set and list a thread's lifecycle state. */
-export const INBOX_STATE_USAGE = [
-  "Usage:",
-  "  plannotator inbox state <thread id> [--json]",
-  "  plannotator inbox state <thread id> finished | rejected | working | stalled | clear [--note <text>] [--json]",
-  "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
-  "",
-  "A thread is in one state: action (something waits on the person), working, stalled (nothing waits and nothing moved for 48 hours),",
-  "finished or rejected (both archived). The first form prints it. The second sets a mark and prints '<thread id>: <old> -> <new>' with the",
-  "command that undoes it: finished and rejected archive the thread, working and stalled open it again, clear removes the mark only.",
-  "--note keeps up to 500 characters with the mark. The third form lists threads, newest movement first (oldest first for 'stalled' alone),",
-  "one line each: state, thread id, last movement, project, subject. States are separated by commas or spaces; none lists every thread.",
-  "Run 'plannotator inbox --help' for when to use it.",
-].join("\n");
-
 /** What `plannotator inbox call` runs: the Inbox tool's actions. */
 export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
 
@@ -768,7 +739,7 @@ export const INBOX_PAIRED_CALL_USAGE = [
   "answer only while the person has them on in their Inbox.",
   "",
   "  plannotator inbox call whoami        check the setup: who you are, or exactly what is wrong",
-  "  plannotator inbox call read_thread '{\"thread_id\":\"thr_1\"}'",
+  "  plannotator inbox call read_thread '{\"thread_id\":\"msg_1\"}'",
   "  plannotator inbox call send_message '{\"project\":\"api\",\"subject\":\"Release\",\"body\":\"Ready to tag?\"}'",
   "  plannotator inbox call send_message '{\"reply_to\":\"msg_2\",\"body\":\"Done: the tests pass.\"}'",
   "  plannotator inbox call send_message '{\"reply_to\":\"msg_2\",\"body\":\"The screenshot is below.\",\"attachments\":[\"shot.png\"]}'",
@@ -831,13 +802,8 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox restart [--tailscale]",
   "  plannotator inbox off | on [--session <host>:<id>]",
   "  plannotator inbox cloudflare-access setup --email <addr> | teardown | status",
-  "  plannotator inbox projects [--json]",
-  "  plannotator inbox projects combine <project id> --into <project id> [--json]",
-  "  plannotator inbox projects move <thread id> --to <project id> [--json]",
-  "  plannotator inbox projects undo <project id> [--json]",
-  "  plannotator inbox projects add <folder> [--json]",
-  "  plannotator inbox state <thread id> [finished | rejected | working | stalled | clear] [--note <text>] [--json]",
-  "  plannotator inbox state --list [<state>...] [--project <project id>] [--limit <n>] [--json]",
+  "  plannotator inbox projects list|show|rename|archive|unarchive|read|unread|combine|separate|move|add|delete [<project>] [--computer <name>] [--json]",
+  "  plannotator inbox threads list|show|rename|archive|unarchive|read|unread|pin|unpin|snooze|unsnooze|priority|tag|untag|remove-agent|delete [<thread>] [--computer <name>] [--json]",
   INBOX_ROWS_USAGE_LINE,
   "  plannotator inbox icon set <file> --request <id> [--json]",
   "  plannotator inbox call [--session <id>] <action> [<json> | -]",
@@ -849,6 +815,7 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox unlink <machine>",
   "  plannotator inbox --notes <ids>",
   "  plannotator inbox permission-hook",
+  "  plannotator inbox waiting-hook",
   "",
   "  plannotator inbox               Start the Inbox and open it in the browser,",
   "                                  or open the one already running",
@@ -888,8 +855,10 @@ export const INBOX_COMMAND_USAGE = [
   "                                  --tailscale is published again.",
   "  plannotator inbox off | on      Turn the Inbox off for this agent session, or back on",
   "                                  (Codex, Qwen Code, T3 Code).",
-  "  plannotator inbox projects      List the projects, combine one into another, move a",
-  "                                  thread, undo a combine: when the person asks.",
+  "  plannotator inbox projects      List, rename, combine, archive or delete projects,",
+  "                                  when asked: 'plannotator inbox projects --help'.",
+  "  plannotator inbox threads       List, show, rename, archive, read, pin, snooze, tag or",
+  "                                  delete threads: 'plannotator inbox threads --help'.",
   "  plannotator inbox icon set      Hand back an animated agent icon, only when an Inbox",
   "                                  message asked you to (its request id starts ia_).",
   "  plannotator inbox call          Run one Inbox action from a script: JSON in, one JSON",
@@ -918,6 +887,8 @@ export const INBOX_COMMAND_USAGE = [
   "  plannotator inbox permission-hook",
   "                                  Claude Code's permission hook in sessions the Inbox",
   "                                  started (their settings file runs it). Never run it.",
+  "  plannotator inbox waiting-hook  Claude Code's Stop hook in the same sessions: what they",
+  "                                  still wait on in the background. Never run it.",
   "",
   "Over the tailnet at every start: the Inbox's Settings, PLANNOTATOR_INBOX_TAILSCALE=1,",
   "or { \"inboxTailscale\": true } in config.json. Agents and MCP stay on this computer;",
@@ -1436,13 +1407,15 @@ export const SUBCOMMAND_HELP_ALIASES: Record<string, string> = {
  * invocation for a user-facing subcommand, or null otherwise. Lets the CLI
  * print usage and exit before a subcommand branch can launch the UI.
  */
+const INBOX_OWN_HELP = new Set(["projects", "threads", "questions", "plans", "agents", "subagents", "pulls", "cards", "rules", "settings", "files", "machines", "computers", "phones", "tags", "capability", "rows", "export", "icon", "connection"]);
+
 export function isSubcommandHelpInvocation(args: string[]): string | null {
   const sub = args[0];
   if (!sub) return null;
   const canonical = SUBCOMMAND_HELP_ALIASES[sub] ?? sub;
   if (!(canonical in SUBCOMMAND_HELP)) return null;
-  // `inbox projects --help` (and rows, state, export, icon) is that command's own usage, not the whole guide.
-  if (canonical === "inbox" && (args[1] === "projects" || args[1] === "rows" || args[1] === "state" || args[1] === "export" || args[1] === "icon" || args[1] === "connection")) return null;
+  // `inbox projects --help` (and every command with its own usage) is that command's usage, not the whole guide.
+  if (canonical === "inbox" && INBOX_OWN_HELP.has(args[1] ?? "")) return null;
   return hasHelpFlag(args.slice(1)) ? canonical : null;
 }
 

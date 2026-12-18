@@ -31,7 +31,7 @@ function setEnv(name: string, value: string) {
   });
 }
 
-function setup() {
+function setup(options: { defaults?: Record<string, { model?: string; effort?: string }> } = {}) {
   const root = mkdtempSync(join(tmpdir(), "plannotator-keep-choice-"));
   restore.push(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, "data");
@@ -41,10 +41,10 @@ function setup() {
   setEnv("PLANNOTATOR_DATA_DIR", dataDir);
   setEnv("PLANNOTATOR_TEST_SANDBOX", "1");
   setEnv("PLANNOTATOR_RELAY_URL", "http://127.0.0.1:9");
-  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true } }));
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({ inboxLaunch: { enabled: true, ...(options.defaults ? { defaults: options.defaults } : {}) } }));
   const store = InboxStore.open(dataDir);
   const project = store.ensureProject({ name: "project", root: folder });
-  const host = { ...fakeLaunchHost().host, choices: async () => ({ models: ["opus", "sonnet"], efforts: ["low", "high"], effort_word: "Effort" }) };
+  const host = { ...fakeLaunchHost().host, choices: async () => ({ models: ["opus", "sonnet"], efforts: ["low", "high"], effort_word: "Effort", model_efforts: { opus: ["low", "high"], sonnet: ["low"] } }) };
   const launch = createInboxLaunch({
     store,
     live: { runStateOf: () => null },
@@ -77,7 +77,7 @@ function setup() {
   const coordinatorStart = (key: string, choice: Record<string, string> = {}) =>
     compose.startForCoordinator({ to: { launch: { agent: FAKE, project_id: project.id, ...choice } }, body: "Fix the flaky test.\nDetails follow.", thread_name: `Flaky test ${key}`, idempotency_key: key }, note);
   /** The person's Send from New message, through the compose route. */
-  const personSend = async (key: string, choice: Record<string, string>) => {
+  const personSend = async (key: string, choice: Record<string, string>): Promise<string> => {
     const url = new URL("http://127.0.0.1:4000/api/inbox/messages");
     const res = await compose.route(
       new Request(url, { method: "POST", headers: { host: "127.0.0.1:4000", "Content-Type": "application/json" }, body: JSON.stringify({ to: { launch: { agent: FAKE, project_id: project.id, ...choice } }, body: "Tidy the readme.", idempotency_key: key }) }),
@@ -85,7 +85,11 @@ function setup() {
       true,
     );
     expect(res!.status).toBe(200);
+    const answer = (await res!.json()) as { thread_id: string };
+    return answer.thread_id;
   };
+  /** The launch a thread's root recorded: the model and effort it was started with. */
+  const launchOf = (thread: string) => store.message(thread)!.launch!;
   const scheduled = createInboxScheduled({
     store,
     launch,
@@ -103,7 +107,7 @@ function setup() {
     expect(store.message(message.id)!.launch?.agent).toBe(FAKE);
     return store.message(message.id)!.launch!;
   };
-  return { dataDir, coordinatorStart, personSend, routineRun };
+  return { dataDir, coordinatorStart, personSend, routineRun, launchOf };
 }
 
 describe("the person's remembered model and effort", () => {
@@ -126,6 +130,34 @@ describe("the person's remembered model and effort", () => {
     expect(readLastLaunchChoice(w.dataDir, FAKE)).toEqual({ model: "opus", effort: "high" });
     // The run itself used the routine's own model, not the remembered one.
     expect(run.model).toBe("sonnet");
+  });
+
+  test("an Inbox default fills only what a start leaves out, and the remembered pick holds the person's own pick, never a default", async () => {
+    const w = setup({ defaults: { [FAKE]: { model: "opus", effort: "high" } } });
+    writeLastLaunchChoice(w.dataDir, FAKE, { model: "sonnet", effort: "low" });
+    // A coordinator's start with nothing of its own: the Inbox default; the remembered pick is not the person's here.
+    expect(w.launchOf((await w.coordinatorStart("coordinator-1")).thread_id)).toMatchObject({ model: "opus", effort: "high" });
+    // Its own model wins; the default effort stays only if that model takes it (sonnet takes low alone).
+    const sonnet = w.launchOf((await w.coordinatorStart("coordinator-2", { model: "sonnet" })).thread_id);
+    expect(sonnet.model).toBe("sonnet");
+    expect(sonnet.effort).toBeUndefined();
+    // An effort of its own, with no model: the default model, that effort.
+    expect(w.launchOf((await w.coordinatorStart("coordinator-3", { effort: "low" })).thread_id)).toMatchObject({ model: "opus", effort: "low" });
+    expect(readLastLaunchChoice(w.dataDir, FAKE)).toEqual({ model: "sonnet", effort: "low" });
+
+    // The person's Default Send starts on the default and remembers Default, not the default's names.
+    expect(w.launchOf(await w.personSend("send-1", {})).model).toBe("opus");
+    expect(readLastLaunchChoice(w.dataDir, FAKE)).toEqual({});
+    // Their own pick is remembered as today, and wins.
+    expect(w.launchOf(await w.personSend("send-2", { model: "sonnet", effort: "low" }))).toMatchObject({ model: "sonnet", effort: "low" });
+    expect(readLastLaunchChoice(w.dataDir, FAKE)).toEqual({ model: "sonnet", effort: "low" });
+  });
+
+  test("a default set for another agent leaves this agent on its own default", async () => {
+    const w = setup({ defaults: { pi: { model: "opus", effort: "high" } } });
+    const launched = w.launchOf((await w.coordinatorStart("coordinator-1")).thread_id);
+    expect(launched.model).toBeUndefined();
+    expect(launched.effort).toBeUndefined();
   });
 
   test("the person's own Send saves the pick it carries", async () => {

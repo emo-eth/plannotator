@@ -140,9 +140,6 @@ async function open(browser: Browser, opts: { panel?: boolean; hash?: string; wi
   await page.goto(`${world.url}${opts.hash ?? ''}`);
   await expect(page.locator('.ib-lbody')).toBeVisible();
   await expect(anyRow(page)).toBeVisible();
-  // The read rows are in Quiet: unfolded, so every row is there to open.
-  const quiet = page.locator('.ib-lbody [data-section-id="quiet"] button.ib-band');
-  if ((await quiet.count()) > 0) await quiet.click();
   return page;
 }
 
@@ -421,7 +418,8 @@ test('a project route, Settings and the Board keep their own screens; the empty 
 
   await page.goto(`${world.url}#settings`);
   await expect(page.locator('.ib-spage')).toBeVisible();
-  await expect(empty(page)).toHaveCount(0);
+  // Settings keeps the list and its panel behind it, hidden, for the way back.
+  await expect(empty(page)).toBeHidden();
 
   await page.goto(`${world.url}#board`);
   await expect(page.locator('.ib-bpage, [data-board-off]').first()).toBeVisible();

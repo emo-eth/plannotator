@@ -65,6 +65,8 @@ export interface InboxAskTimes {
   goneAfterMs?: number;
   /** How long a host with a question may say `ready`, with no word of it, before the question counts as lost. */
   readyGraceMs?: number;
+  /** How long a question waits for a stopped session it started to connect (inbox-ask.ts, GRO-702). */
+  startWaitMs?: number;
 }
 
 const WRITE_TRIES = 30;

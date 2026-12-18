@@ -265,8 +265,10 @@ test('no agent is running: compose says so, Send sends nothing, a file attaches,
     await expect(sheet.locator('.ib-cp-bar [data-compose-save]')).toHaveText('Save draft');
     await sheet.getByRole('textbox', { name: 'Message' }).blur();
     await shot(mobile, '10b-phone-no-agent', ['dark', 'light']);
-    // Emptied, Cancel closes keeping nothing (with words it keeps a draft: composeEscape.test.tsx).
+    await expect(sheet.locator('[data-compose-saved]')).toBeVisible();
+    const deleted = mobile.waitForResponse((response) => response.url().endsWith('/delete') && response.ok());
     await sheet.getByRole('textbox', { name: 'Message' }).fill('');
+    await deleted;
     await sheet.locator('[data-compose-cancel]').click();
     await expect(sheet).toHaveCount(0);
   } finally {
@@ -325,7 +327,8 @@ test('an agent connects: the draft (saved with nobody in To) reopens with To emp
   // The session's connection polls idle: it takes it within seconds.
   await expect(pane.locator('[data-delivery="sending"]').locator('.ib-dl-text')).toHaveText('Sending to Claude Code…');
   const listRow = page.locator(`.ib-listcol [data-thread-id="${command.thread_id}"]`).first();
-  await expect(listRow).toContainText('To Claude Code');
+  await expect(listRow.locator('.ib-title, .ib-m2').first()).toBeVisible();
+  await expect(listRow).not.toContainText('To Claude Code');
   // The thread's name as compose showed it, the row's title (approval "list-rows-mail-icons").
   await expect(listRow.locator('.ib-title, .ib-m2').first()).toContainText('Inbox list');
   await claude.deliver(command.id);
@@ -342,7 +345,7 @@ test('an agent connects: the draft (saved with nobody in To) reopens with To emp
 // the inbox list at all."): with a thread open, the held list took no new
 // row, so the thread the person just started was missing until they closed
 // the one they were reading.
-test('Send with a thread open: the new thread is in Sent at once, "To Claude Code", while the thread stays open and the other rows keep their order', async () => {
+test('Send with a thread open: the new thread is in Working at once, without "To Claude Code", while the thread stays open and the other rows keep their order', async () => {
   const { page } = world;
   const { port } = registry();
   const list = async () => (await (await fetch(`http://127.0.0.1:${port}/api/inbox/threads?archived=exclude`)).json()) as { sections: { id: string; threads: { thread_id: string; subject: string }[] }[] };
@@ -368,9 +371,9 @@ test('Send with a thread open: the new thread is in Sent at once, "To Claude Cod
       return id;
     })
     .not.toBe('');
-  const row = page.locator(`.ib-listcol .ib-lbody [data-section-id="sent"] [data-thread-id="${id}"]`);
+  const row = page.locator(`.ib-listcol .ib-lbody [data-section-id="working"] [data-thread-id="${id}"]`);
   await expect(row).toBeVisible();
-  await expect(row).toContainText('To Claude Code');
+  await expect(row).not.toContainText('To Claude Code');
   // The thread being read is still open, and every other row is where it was.
   await expect(pane).toBeVisible();
   expect(page.url()).toContain(reading.thread_id);
@@ -394,8 +397,10 @@ test('⌘K: the Actions group opens compose for "Message <agent> in <project>"; 
   await expect(dialog.locator('.ib-cp-tobtn')).toHaveAttribute('data-compose-to', 'ses-other');
   await dialog.getByRole('textbox', { name: 'Message' }).fill('Billing: retry the Stripe webhook on a 409 instead of failing the run.');
   await shot(page, '01b-compose-from-palette');
-  // Emptied, Escape closes keeping nothing.
+  await expect(dialog.locator('.ib-cp-dsaved')).toBeVisible();
+  const deleted = page.waitForResponse((response) => response.url().endsWith('/delete') && response.ok());
   await dialog.getByRole('textbox', { name: 'Message' }).fill('');
+  await deleted;
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);

@@ -1,7 +1,9 @@
 /**
  * Plannotator Inbox: the threads the person put in the list's Priority group.
  *
- *   inbox/priority.json   { v: 2, threads: [{ thread_id, at, level }], off: [{ thread_id, at }] }, 0600, written whole (temp, then rename)
+ *   inbox/priority.json   { v: 2, threads: [{ thread_id, at, level, by? }], off: [{ thread_id, at }] }, 0600, written whole (temp, then rename)
+ *
+ * `by`: an add an agent made by command, so the window can say who.
  *
  * A file outside the store's JSONL, like pins and snoozes: it belongs to the
  * person and the window, and must never enter the event log, which agents'
@@ -22,6 +24,7 @@ import {
   INBOX_PRIORITY_DEFAULT_LEVEL,
   isInboxId,
   isInboxPriorityLevel,
+  type InboxLineBy,
   type InboxPriorityBefore,
   type InboxPriorityEntry,
   type InboxPriorityLevel,
@@ -61,7 +64,8 @@ function entries(value: unknown): InboxPriorityEntry[] {
     if (!isInboxId("msg", thread_id) || typeof at !== "string" || seen.has(thread_id)) continue;
     seen.add(thread_id);
     const level = "level" in item && isInboxPriorityLevel(item.level) ? item.level : INBOX_PRIORITY_DEFAULT_LEVEL;
-    out.push({ thread_id, at, level });
+    const by = "by" in item && item.by && typeof item.by === "object" && !Array.isArray(item.by) ? (item.by as InboxLineBy) : null;
+    out.push({ thread_id, at, level, ...(by ? { by } : {}) });
   }
   return out;
 }
@@ -132,7 +136,7 @@ export function writeInboxPriority(inboxDirPath: string, state: InboxPrioritySta
     }
     return;
   }
-  const threads = state.threads.map(({ thread_id, at, level }) => ({ thread_id, at, level }));
+  const threads = state.threads.map(({ thread_id, at, level, by }) => ({ thread_id, at, level, ...(by ? { by } : {}) }));
   const off = state.off.map(({ thread_id, at }) => ({ thread_id, at }));
   const temp = `${path}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ v: VERSION, threads, off })}\n`, { mode: 0o600 });

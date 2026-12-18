@@ -95,7 +95,7 @@ index 90d953918f..8b01ace16a 100644
  		test(`a Pi whose getActiveTools ${how === "throws" ? "throws" : "is missing"} at the turn still gets the reminder once`, async () => {
  			const pi = world();
 diff --git a/apps/pi-extension/inbox.ts b/apps/pi-extension/inbox.ts
-index 2f72d167c5..a8b610e4f5 100644
+index 63201009ff..e23ba9e0b8 100644
 --- a/apps/pi-extension/inbox.ts
 +++ b/apps/pi-extension/inbox.ts
 @@ -18,6 +18,15 @@
@@ -202,7 +202,7 @@ index 2f72d167c5..a8b610e4f5 100644
  /** The line of the Oh My Pi session `ctx` runs (ompContinuesLine), from its header in memory, else its file's. */
  async function ompContinuesLineOf(ctx: ExtensionContext, sessionId: string): Promise<string[]> {
  	try {
-@@ -518,6 +577,7 @@ export function registerPiInbox(
+@@ -520,6 +579,7 @@ export function registerPiInbox(
  	const spec = inboxAgentTool(connection.tools, { words: options.words ?? inboxAgentWords(null) });
  	const ohMyPi = detectPiHost(pi) === "oh-my-pi";
  	if (!spec) return;
@@ -210,7 +210,7 @@ index 2f72d167c5..a8b610e4f5 100644
  
  	pi.registerTool({
  		name: spec.name,
-@@ -526,6 +586,12 @@ export function registerPiInbox(
+@@ -528,6 +588,12 @@ export function registerPiInbox(
  		// Plain JSON Schema, which Pi validates since 0.79.1 (the peer floor).
  		parameters: spec.inputSchema as any,
  		...NOT_ACTIVE_ON_REGISTRATION,
@@ -223,7 +223,7 @@ index 2f72d167c5..a8b610e4f5 100644
  		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
  			wake?.touch();
  			const result = await connection.callTool(params, { sessionId: ctx.sessionManager.getSessionId(), cwd: ctx.cwd, wakes: wake !== null });
-@@ -564,6 +630,21 @@ export function registerPiInbox(
+@@ -566,6 +632,21 @@ export function registerPiInbox(
  	let historySettled: Promise<void> = Promise.resolve();
  	let toldOff = false;
  	let waitingForOn = false;
@@ -245,7 +245,7 @@ index 2f72d167c5..a8b610e4f5 100644
  	let lastSessionId: string | null = null;
  	const offNow = (current: ExtensionContext | null): boolean => {
  		try {
-@@ -636,7 +717,7 @@ export function registerPiInbox(
+@@ -638,7 +719,7 @@ export function registerPiInbox(
  				failed(new InboxDeliverLater(`Oh My Pi did not start the message (${error instanceof Error ? error.message : String(error)})`));
  			};
  			try {
@@ -254,7 +254,7 @@ index 2f72d167c5..a8b610e4f5 100644
  				if (sent && typeof (sent as PromiseLike<void>).then === "function") (sent as PromiseLike<void>).then(undefined, dropped);
  			} catch (error) {
  				failed(error);
-@@ -729,7 +810,7 @@ export function registerPiInbox(
+@@ -744,7 +825,7 @@ export function registerPiInbox(
  		if (!waitingForOn || !current || offNow(current)) return;
  		waitingForOn = false;
  		const active = pi.getActiveTools();
@@ -263,7 +263,7 @@ index 2f72d167c5..a8b610e4f5 100644
  		toolActive = true;
  		toldOff = true;
  	});
-@@ -739,12 +820,14 @@ export function registerPiInbox(
+@@ -754,12 +835,14 @@ export function registerPiInbox(
  		const sessionId = startCtx.sessionManager.getSessionId();
  		if (!activationSettled) {
  			activationSettled = true;
@@ -281,7 +281,7 @@ index 2f72d167c5..a8b610e4f5 100644
  			toolActive = wanted;
  		}
  		toldOff = false;
-@@ -817,7 +900,7 @@ export function registerPiInbox(
+@@ -832,7 +915,7 @@ export function registerPiInbox(
  		if (!toolActive) return false;
  		try {
  			const active: unknown = pi.getActiveTools();
@@ -290,7 +290,7 @@ index 2f72d167c5..a8b610e4f5 100644
  		} catch {
  			return true;
  		}
-@@ -844,11 +927,11 @@ export function registerPiInbox(
+@@ -860,11 +943,11 @@ export function registerPiInbox(
  			const reminderText = reminderOf();
  			if (!reminderText || reminderDelivered || !toolInTurn()) return undefined;
  			reminderDelivered = true;

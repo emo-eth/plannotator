@@ -85,8 +85,6 @@ export interface InboxAgentDoorContext {
   mcp: InboxMcpContext;
   /** The Inbox's own handler for the window routes the agent's commands use (inbox-agent-routes.ts). */
   route?: (req: Request) => Promise<Response>;
-  /** The experimental Swarm switch (hidden): while off, `route` neither carries nor names `swarm`. */
-  swarm?: () => boolean;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -161,6 +159,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
       spaces: undefined,
       noLocalReads: true,
       inlineImageFiles: uploads,
+      pairedAgentName: agent.name,
       // Projects the Inbox has, and its own place: no folder is looked up, and none is made a project.
       resolveProject: async (path) => store.projectByRoot(path) ?? (path === homeRoot ? agents.home(agent) : Promise.reject(projectNotFound(path))),
       projectRootOf: local.projectRootOf ? (path) => (store.projectByRoot(path) && path !== homeRoot ? local.projectRootOf!(path) : Promise.reject(new Error("no root"))) : undefined,
@@ -357,7 +356,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
     if (far) return far;
     const fetched = await inboxAgentFetchAction(store, agent.session, tool, args);
     if (fetched) return fetched;
-    const routed = await inboxAgentRouteAction(context.route, { host: inboxCloudHostOf(agent.preset), session: agent.session, name: agent.name }, tool, args, context.swarm?.() === true);
+    const routed = await inboxAgentRouteAction(context.route, { host: inboxCloudHostOf(agent.preset), session: agent.session, name: agent.name }, tool, args);
     if (routed) return routed;
 
     const tools = await servedTools(contextFor(agent, []));

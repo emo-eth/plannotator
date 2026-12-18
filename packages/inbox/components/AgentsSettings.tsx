@@ -13,9 +13,11 @@ import {
 import { inboxApi, type InboxLaunchSettings } from '../api';
 import { CURSOR_RULES_PLACE, noteCopiedByHand, noteWithoutMarkers } from '../agents';
 import { HARNESSES, type ConnectContext } from '../harnesses';
+import { FoldChev } from '@plannotator/ui/components/inbox-thread/FoldChev';
 import { HostMark, Icon } from '../icons';
 import { ConnectPicker } from './ConnectPicker';
 import { LaunchSettingsFile } from './LaunchSettingsFile';
+import { LaunchDefaults } from './LaunchDefaults';
 import { T3AgentGroup } from './T3AgentGroup';
 import { CommandLine, CopyCommand, Fold, OpenCodeQuiet, OpenCodeWords, openCodeCommand, ReloadCopy, ReloadLead, type ReloadSpec } from './RestartNote';
 import type { InboxReloadRuntime } from '@plannotator/core/inbox-types';
@@ -24,6 +26,7 @@ import { codexAccountLine, openCodeUsageLine } from '../codexAccount';
 import { useUsageReads } from '../usageReads';
 import { hostLabel } from '../compose/model';
 import { launchStartIn } from '../data/actions/launchStartIn';
+import { StartInLogo } from '../compose/StartsIn';
 import { INBOX_REX_SERVER_AWAY_SETTINGS, INBOX_REX_SHARED_AGAIN, INBOX_T3_NOT_HERE_SETTINGS } from '@plannotator/core/inbox-run-line';
 import { INBOX_ORCA_MISSING_SETTINGS, INBOX_ORCA_NOT_HERE_SETTINGS, INBOX_ORCA_TOO_OLD } from '@plannotator/core/inbox-launch-choice';
 
@@ -685,7 +688,7 @@ export function AgentsSettings({
   const [launchBusy, setLaunchBusy] = useState(false);
   // `rex_here` (and `rex_shared` with it), and T3 Code's `t3_here` and `t3_open`, come only from this pane's own read (the
   // window's settings model never asks): kept across the model's changes.
-  useEffect(() => setLaunchState((was) => (launch ? { ...launch, rex_here: was?.rex_here, rex_shared: was?.rex_shared, t3_here: was?.t3_here, t3_open: was?.t3_open, orca_here: was?.orca_here, orca_open: was?.orca_open, orca_old: was?.orca_old } : null)), [launch?.enabled, launch?.full_permissions, launch?.follows, launch?.needs_consent, launch?.bypass_off, launch?.own_mode, launch?.scratch_dir, launch?.settings_file]);
+  useEffect(() => setLaunchState((was) => (launch ? { ...launch, rex_here: was?.rex_here, rex_shared: was?.rex_shared, t3_here: was?.t3_here, t3_open: was?.t3_open, orca_here: was?.orca_here, orca_open: was?.orca_open, orca_old: was?.orca_old } : null)), [launch?.enabled, launch?.full_permissions, launch?.follows, launch?.needs_consent, launch?.bypass_off, launch?.own_mode, launch?.scratch_dir, launch?.settings_file, launch?.defaults]);
   // Shown: the switches as they stand now (full permissions never set: it follows the login shell, read again here).
   useEffect(() => {
     if (!launch) return;
@@ -731,7 +734,7 @@ export function AgentsSettings({
   // computer (`rex_here`: a Mac's app attached there; on Linux or FreeBSD, `rex_headless`, this account's own Rex
   // server answering), T3 Code while its `t3` is (`t3_here`), each also while it is the choice (so it can be turned
   // back); the agents that can't run there say so.
-  const pickStartIn = async (next: 'inbox' | 'rex' | 't3' | 'orca') => {
+  const pickStartIn = async (next: 'inbox' | 'rex' | 't3' | 'orca' | 'boat') => {
     if (!launchState || launchBusy || launchState.start_in === next) return;
     setLaunchBusy(true);
     setError(null);
@@ -756,16 +759,19 @@ export function AgentsSettings({
   const orcaNames = (launchState?.orca_agents ?? []).map(hostLabel);
   const notOrcaNames = REX_LAUNCH_AGENTS.filter((id) => !(launchState?.orca_agents ?? []).includes(id)).map(hostLabel);
   const offersOrca = orcaNames.length > 0 && (!!launchState?.orca_here || inOrca);
-  const places = ['inbox' as const, ...(offersRex ? ['rex' as const] : []), ...(offersT3 ? ['t3' as const] : []), ...(offersOrca ? ['orca' as const] : [])];
-  const placeWords = { inbox: 'In the background', rex: 'Rex', t3: 'T3 Code', orca: 'Orca' } as const;
+  // boat, as New message's "Starts in": while this computer has it linked (`boat_here`) or while it is the choice.
+  const offersBoat = (launchState?.boat_agents ?? []).length > 0 && (!!launchState?.boat_here || launchState?.start_in === 'boat');
+  const places = ['inbox' as const, ...(offersRex ? ['rex' as const] : []), ...(offersT3 ? ['t3' as const] : []), ...(offersOrca ? ['orca' as const] : []), ...(offersBoat ? ['boat' as const] : [])];
+  const placeWords = { inbox: 'In the background', rex: 'Rex', t3: 'T3 Code', orca: 'Orca', boat: 'boat' } as const;
   const startInRow =
-    launchState?.enabled && (offersRex || offersT3 || offersOrca) ? (
+    launchState?.enabled && (offersRex || offersT3 || offersOrca || offersBoat) ? (
       <Row
         k="Start new agents in"
         v={
           <span className="ib-seg" role="group" aria-label="Start new agents in">
             {places.map((where) => (
               <button key={where} type="button" className="ib-seg-o" aria-pressed={(launchState.start_in ?? 'inbox') === where} data-on={(launchState.start_in ?? 'inbox') === where ? '' : undefined} disabled={launchBusy} onClick={() => void pickStartIn(where)} data-launch-start-in={where}>
+                {where === 'boat' && <StartInLogo id="boat" />}
                 {placeWords[where]}
               </button>
             ))}
@@ -799,6 +805,11 @@ export function AgentsSettings({
               <span className="block" data-launch-start-in-orca="">
                 In Orca, each new agent runs as a chat of Orca for its project, and keeps running there after the Inbox closes. {listWords(orcaNames)} can start in Orca
                 {notOrcaNames.length > 0 ? `; ${listWords(notOrcaNames)} always ${notOrcaNames.length === 1 ? 'starts' : 'start'} in the background.` : '.'}
+              </span>
+            )}
+            {offersBoat && !inRex && !inT3 && !inOrca && (
+              <span className="block" data-launch-start-in-boat="">
+                On boat, each new agent runs on a machine of its own on your boat account. {listWords((launchState.boat_agents ?? []).map(hostLabel))} can start there; the others start in the background.
               </span>
             )}
           </>
@@ -1014,6 +1025,7 @@ export function AgentsSettings({
       )}
       <div className="ib-agents">
         {enabledRow}
+        {launchState?.enabled && launchState.defaults && <LaunchDefaults launch={launchState} busy={launchBusy} onLaunch={takeLaunch} onError={setError} />}
         {shown.map((row) => (
           <Fragment key={row.id}>
           <AgentGroup
@@ -1038,12 +1050,12 @@ export function AgentsSettings({
             <span className="ib-agk">No agent found on this computer</span>
           </div>
         )}
-        <button type="button" className="ib-amore" aria-expanded={more} aria-controls="ib-aundet" onClick={() => setMore((open) => !open)}>
-          <Icon name="chevR" />
+        <button type="button" className="ib-amore" aria-expanded={more} aria-controls="ib-aundet" onClick={() => setMore((open) => !open)} data-fold-row="">
           Not found on this computer
           <span className="ib-mut">
             {undetected.length} agent{undetected.length === 1 ? '' : 's'} · connect one yourself
           </span>
+          <FoldChev open={more} />
         </button>
         {more && context && (
           <div className="ib-aundet" id="ib-aundet">

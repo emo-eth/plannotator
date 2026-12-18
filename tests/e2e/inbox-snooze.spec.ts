@@ -181,7 +181,7 @@ test('the row menu: Snooze swaps the menu for its times; Tomorrow moves the thre
   await shot(page, 'toast-light.png');
   await toast(page).locator('[data-toast-undo]').click();
   await expect(row(page, threads.refund)).toBeVisible();
-  expect(await groupOf(page, threads.refund)).toBe('needs');
+  expect(await groupOf(page, threads.refund)).toBe('waiting');
   await expect(band(page)).toHaveCount(0);
   await expect(inboxCount(page)).toHaveText('4');
   expect(world.errors).toEqual([]);
@@ -275,7 +275,7 @@ test("the header's ⋯ Snooze: Pick a time, two lists by mouse, wheel and keys; 
   await expect(toast(page)).toContainText('Unsnoozed');
   await page.locator('section.ib-pane').getByRole('button', { name: 'Close the thread' }).click();
   await expect(band(page)).toHaveCount(0);
-  expect(await groupOf(page, threads.release)).toBe('needs');
+  expect(await groupOf(page, threads.release)).toBe('waiting');
   expect(world.errors).toEqual([]);
 });
 
@@ -339,8 +339,7 @@ test('the return at its time: back in its own section (Quiet comes back as New),
   await page.locator('section.ib-pane').getByRole('button', { name: 'Close the thread' }).click();
   // The list holds a seen row in New where it was read; read fresh, it is in Quiet.
   await page.reload();
-  if ((await page.locator('[data-section-id="quiet"] .ib-band').getAttribute('aria-expanded')) !== 'true') await page.locator('[data-section-id="quiet"] .ib-band').click();
-  await expect.poll(() => groupOf(page, threads.webhook)).toBe('quiet');
+  await expect(row(page, threads.webhook)).toHaveAttribute('data-section', 'quiet');
   // 12 s ahead: room for the band to show it first on a slow runner, before it comes back.
   await snoozeFromPage(page, threads.webhook, new Date(Date.now() + 12_000).toISOString());
   await expect(bandButton(page)).toContainText('Snoozed 1');
@@ -349,7 +348,7 @@ test('the return at its time: back in its own section (Quiet comes back as New),
   const notice = page.locator('[data-inbox-notice]');
   await expect(notice).toContainText('1 new', { timeout: 30_000 });
   await notice.click();
-  await expect.poll(() => groupOf(page, threads.webhook)).toBe('new');
+  await expect.poll(() => groupOf(page, threads.webhook)).toBe('working');
   await expect(row(page, threads.webhook)).toHaveClass(/\bib-u\b/);
   await expect(row(page, threads.webhook).locator('[data-snooze-back-mark]')).toBeVisible();
   await expect(band(page)).toHaveCount(0);

@@ -3,7 +3,10 @@ import { KeyboardSettings } from './KeyboardSettings';
 import { INBOX_SYSTEM_SWITCH_SHOWN } from '@plannotator/core/inbox-types';
 import type { InboxSound } from '../sound';
 import { SoundRow, Switch } from './SoundRow';
+import { StraightInRow } from './StraightInRow';
+import { straightInSetting } from '../data/actions/straightIn';
 import { type AgentToolHost, type InboxCookieHost, type InboxExperimentalSettings, type InboxStorageModel, type MachineView, type SettingsModel } from '../api';
+import { FoldChev } from '@plannotator/ui/components/inbox-thread/FoldChev';
 import { cookieHostDescription } from '@plannotator/ui/hooks/useCookieHostSetting';
 import { formatBytes, formatCount, plural, tildePath } from '../format';
 import { HARNESSES, type ConnectContext } from '../harnesses';
@@ -15,6 +18,7 @@ import { LinearKeySettings } from './LinearKeySettings';
 import { PlannotatorAccountSettings } from './PlannotatorAccountSettings';
 import { AgentsSettings, agentsNeedRestart } from './AgentsSettings';
 import { AppearanceSection } from './AppearanceSettings';
+import { AgentDecisions } from './AgentDecisions';
 import { PromptsSection, promptsSummary } from './PromptsSettings';
 import type { InboxPromptsSettings } from '@plannotator/core/inbox-types';
 import type { InboxAgentsModel, InboxNotifyReach } from '@plannotator/core/inbox-types';
@@ -23,6 +27,8 @@ import { turnOnTriedText, useTurnOnAsk } from './turnOnAsk';
 import { blockedSteps, browserName, isMac, notifyStatusKind, notifyStatusText, reachText, testMissHint } from '../notifyStatus';
 import { DevicesSection, devicesNeedAttention, usePhones } from './Devices';
 import { CloudAgentsSection } from '../cloud/CloudAgents';
+import { CloudAccountsSection } from '../cloud/CloudAccounts';
+import { cloudAgentsOnOf } from '../cloud/cloudAgentsOn';
 import { useCloudAgentsGate } from '../cloud/useCloudAgentsGate';
 import { CloudHowButton } from '../cloud/how/CloudHowButton';
 import { MachinesSection } from './Machines';
@@ -96,7 +102,7 @@ export interface SettingsPageProps {
   context: ConnectContext | null;
   error: string | null;
   onToggleTool: (host: AgentToolHost, next: boolean) => void;
-  /** Settings → Capabilities → Experimental: Swarm's, Work and decisions' and Coordinator's switches, and Deprecated: Grid's (`feature`). Absent (or an Inbox that reports none): none of their rows. */
+  /** Settings → Capabilities: Swarm's switch; Experimental: Work and decisions' and Coordinator's; Deprecated: Grid's (`feature`). Absent (or an Inbox that reports none): none of their rows. */
   onToggleExperimental?: (next: boolean, feature?: ExperimentalSwitch) => void;
   /** Settings → Capabilities → Decision mode (config.json `inboxDecisionMode`, on unless turned off). Absent: no row. */
   onToggleDecisionMode?: (next: boolean) => void;
@@ -172,6 +178,8 @@ export interface SettingsPageProps {
   section?: SettingsSection | null;
   /** `#settings/devices/pair`: Pair a phone is open. */
   pairing?: boolean;
+  agentDecisions?: boolean;
+  onBackToPrompts?: () => void;
   /** Open a section (null: the phone's list of sections). */
   onSection?: (section: SettingsSection | null) => void;
   onPairing?: (open: boolean) => void;
@@ -401,6 +409,8 @@ function GeneralSection({
               </span>
             </div>
           )}
+          {/* New agent activity straight into the list, or behind "N new · Show" (data/actions/straightIn.ts). An older Inbox: no row. */}
+          {straightInSetting(settings) && <StraightInRow saved={straightInSetting(settings)!.on} />}
         </div>
         <div className="ib-note">
           <Icon name="info" />
@@ -427,10 +437,10 @@ export const SYSTEM_SETTINGS_ROW_VISIBLE: boolean = INBOX_SYSTEM_SWITCH_SHOWN;
  * (config.json `inboxBoard`, POST /api/inbox/settings `{ board: { on } }`),
  * the Checklist, Decision mode (config.json `inboxDecisionMode`, on unless
  * turned off, `{ decision_mode: { on } }`; the owner, 2026-11-24),
- * Routines, Code review. Then the
+ * Routines, Swarm (off unless turned on, locked while PLANNOTATOR_EXPERIMENTAL
+ * decides; the owner, 2026-12-17: a main capability), Code review. Then the
  * Experimental group ("Experimental just needs to be within Capabilities,
- * under the main list"): Swarm (off unless turned on, locked while
- * PLANNOTATOR_EXPERIMENTAL decides), Super threads, Float reply drafts. Last the
+ * under the main list"): Super threads, Float reply drafts. Last the
  * Deprecated group (the owner, 2026-12-08): Grid (the same rules as Swarm),
  * planned for removal and working as before.
  */
@@ -466,7 +476,7 @@ function CapabilitiesSection({
   decisionMode: { on: boolean; env?: false | null } | null;
   onToggleDecisionMode?: (next: boolean) => void;
   /** Routines, null where the Inbox has no switch for them. */
-  scheduled: { on: boolean; login?: 'added' | 'unavailable' } | null;
+  scheduled: { on: boolean } | null;
   onToggleScheduled?: (next: boolean) => void;
   /** Code review in the Inbox (approval "inbox-code-review-direction"), null on an Inbox without it. */
   codeReview: { on: boolean } | null;
@@ -504,9 +514,10 @@ function CapabilitiesSection({
   const floatRow = floatDrafts && onToggleFloatDrafts;
   const decisionRow = decisionMode && onToggleDecisionMode;
   const gridRow = experimental?.grid && onToggleExperimental;
+  const swarmRow = experimental?.swarm && onToggleExperimental;
   return (
     <>
-      {(fullInboxRow || boardRow || stepsRow || decisionRow || scheduledRow || codeReviewRow) && (
+      {(fullInboxRow || boardRow || stepsRow || decisionRow || scheduledRow || swarmRow || codeReviewRow) && (
         <section className="ib-sgroup" data-settings-capabilities="" aria-label="Capabilities">
           <div className="ib-card">
             {fullInboxRow}
@@ -559,6 +570,7 @@ function CapabilitiesSection({
               </div>
             )}
             {scheduledRow && <ScheduledSettingsRow value={scheduled} onToggle={onToggleScheduled} />}
+            <SwarmSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             {codeReviewRow && (
               <div className="ib-prow" data-settings-code-review="">
                 <span className="ib-txt">
@@ -622,14 +634,13 @@ function CapabilitiesSection({
           </div>
         </section>
       )}
-      {(((experimental?.swarm || experimental?.thread_pane || experimental?.coordinator || experimental?.assistant || experimental?.super) && onToggleExperimental) || floatRow) && (
+      {(((experimental?.thread_pane || experimental?.coordinator || experimental?.assistant || experimental?.super) && onToggleExperimental) || floatRow) && (
         <section className="ib-sgroup" data-settings-experimental="" aria-labelledby="ib-g-experimental">
           <h2 id="ib-g-experimental" ref={experimentalHeading} tabIndex={-1}>
             Experimental
           </h2>
           <p>Features still being tried. Each stays off until you turn it on.</p>
           <div className="ib-card">
-            <SwarmSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <ThreadPaneSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <CoordinatorSettingsRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
             <AssistantSwitchRow experimental={experimental} onToggleExperimental={onToggleExperimental} />
@@ -805,10 +816,20 @@ function StoreTable({
         {shown.map((project) => {
           const isOpen = open === project.id;
           return [
-            <tr key={project.id} data-store-project={project.name}>
+            // The whole row opens and closes it; its Delete keeps its own click.
+            <tr
+              key={project.id}
+              data-store-project={project.name}
+              data-fold-row=""
+              onClick={(event) => {
+                if ((event.target as Element).closest('button')) return;
+                setOpen(isOpen ? null : project.id);
+              }}
+            >
               <td>
                 <button type="button" className="ib-fold" onClick={() => setOpen(isOpen ? null : project.id)} aria-expanded={isOpen}>
-                  <Icon name={isOpen ? 'chevD' : 'chevR'} size={13} /> {project.name}
+                  {project.name}
+                  <FoldChev open={isOpen} />
                 </button>
                 {/* Each folder keeps its own size and Delete: a project's Delete never reaches a combined project's threads. */}
                 {project.combined_into && <div className="ib-store-note">In {project.combined_into}</div>}
@@ -835,10 +856,11 @@ function StoreTable({
           ];
         })}
         {!showAll && rest.length > 0 && (
-          <tr>
+          <tr data-fold-row="" onClick={() => setShowAll(true)}>
             <td>
               <button type="button" className="ib-fold" onClick={() => setShowAll(true)}>
-                <Icon name="chevR" size={13} /> {plural(rest.length, 'more project')}
+                {plural(rest.length, 'more project')}
+                <FoldChev open={false} />
               </button>
             </td>
             <td className="ib-n ib-n-threads">{plural(rest.reduce((n, p) => n + p.threads.length, 0), 'thread')}</td>
@@ -858,7 +880,7 @@ const LEDE: Record<SettingsSection, string> = {
   rows: '',
   reviews: 'How a review reads, here and in code review. A change made in either holds in both.',
   agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
-  'cloud-agents': 'An agent in the cloud or on a server, such as a Claude Code routine, Grok Bot, Muse, Hermes Agent or OpenClaw, that reads and writes across this Inbox.',
+  'cloud-agents': 'Agents that run on other machines: on your own cloud accounts, and ones you pair.',
   accounts: '',
   prompts: "What Plannotator tells your agents. A change applies to each agent's next session.",
   devices: 'Your phone, and browsers on your other devices.',
@@ -908,7 +930,9 @@ export function SettingsPage(props: SettingsPageProps) {
   } = props;
   const asked: SettingsSection | null = props.section ?? (phone ? null : 'general');
   const cloud = useCloudAgentsGate(settings !== null, asked);
-  const section: SettingsSection | null = asked === 'cloud-agents' && cloud.shown === false ? 'agents' : asked;
+  // Linking boat or Conductor needs no relay: the page is there for them alone.
+  const cloudShown = cloudAgentsOnOf(settings) || cloud.shown;
+  const section: SettingsSection | null = asked === 'cloud-agents' && cloudShown === false ? 'agents' : asked;
   // Settings → Storage's sizes walk every file on the server, so they are read only here, each time Storage is shown.
   // The calm wait: nothing moves, and words show only when the count takes longer than STORE_SLOW_MS. Numbers that
   // come after a wait fade in; numbers kept from an earlier visit are there at once.
@@ -940,6 +964,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
   // A new section takes focus to its heading, so a keyboard or screen reader starts at the top of it. Back to
   // a phone's list of sections ("‹ Settings"), focus goes to the row of the section just left.
+  const historyOpen = section === 'prompts' && props.agentDecisions === true;
   const lastSection = useRef<SettingsSection | null>(section);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -958,7 +983,7 @@ export function SettingsPage(props: SettingsPageProps) {
       return;
     }
     heading.current?.focus();
-  }, [section]);
+  }, [section, historyOpen]);
 
   // `#settings/experimental` (an old link): once the group is drawn (the settings may still be loading), bring it into
   // view and focus its heading, after the section's own heading took focus above. The landing is kept until it
@@ -969,8 +994,8 @@ export function SettingsPage(props: SettingsPageProps) {
   if (props.landOnExperimental && !landAsked.current) landing.current = true;
   landAsked.current = props.landOnExperimental === true;
   if (section !== 'capabilities') landing.current = false;
-  // Grid's row is in the Deprecated group, so it does not draw the Experimental group.
-  const experimentalShown = section === 'capabilities' && ((!!(settings?.experimental?.swarm || settings?.experimental?.thread_pane || settings?.experimental?.coordinator) && !!props.onToggleExperimental) || (!!settings?.float_drafts && !!props.onToggleFloatDrafts));
+  // Grid's row (Deprecated) and Swarm's (the main list) do not draw the Experimental group.
+  const experimentalShown = section === 'capabilities' && ((!!(settings?.experimental?.thread_pane || settings?.experimental?.coordinator) && !!props.onToggleExperimental) || (!!settings?.float_drafts && !!props.onToggleFloatDrafts));
   useEffect(() => {
     if (!landing.current || !experimentalShown || !experimentalHeading.current) return;
     landing.current = false;
@@ -997,7 +1022,7 @@ export function SettingsPage(props: SettingsPageProps) {
   const [look] = useListLook();
   const reviewsShown = useReviewsShown(settings);
   const sections = SETTINGS_SECTIONS.filter(
-    (id) => (id !== 'reviews' || reviewsShown) && (id !== 'capabilities' || board !== null || steps !== null || decisionMode !== null || scheduled !== null || codeReview !== null || floatDrafts !== null || experimental !== null) && (id !== 'cloud-agents' || cloud.shown === true) && (id !== 'machines' || machines.length > 0) && (id !== 'voice' || voice !== null),
+    (id) => (id !== 'reviews' || reviewsShown) && (id !== 'capabilities' || board !== null || steps !== null || decisionMode !== null || scheduled !== null || codeReview !== null || floatDrafts !== null || experimental !== null) && (id !== 'cloud-agents' || cloudShown === true) && (id !== 'machines' || machines.length > 0) && (id !== 'voice' || voice !== null),
   );
   /** The phone's list of sections, in its groups: settings, then your data and Plannotator. */
   const dataSection = (id: SettingsSection) => id === 'activity' || id === 'archived' || id === 'storage' || id === 'about';
@@ -1071,10 +1096,10 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'about':
         return settings.version;
       case 'voice':
-        return !voice?.on ? 'Off' : voice.engine === 'api' ? 'API key' : 'Codex login';
+        return !voice?.on ? 'Off' : voice.engine === 'server' ? 'Own server' : voice.engine === 'api' ? 'API key' : 'Codex login';
       case 'capabilities': {
         // What is on, by name: "Off", "Board", "Decision mode", or "2 on".
-        const on = [board?.on ? 'Board' : null, steps?.on ? 'Checklist' : null, decisionMode?.on ? 'Decision mode' : null, codeReview?.on ? 'Code review' : null, experimental?.grid?.on ? 'Grid' : null, experimental?.swarm?.on ? 'Swarm' : null, experimental?.thread_pane?.on ? 'Work and decisions' : null, experimental?.coordinator?.on ? 'Coordinator' : null].filter((name): name is string => name !== null);
+        const on = [board?.on ? 'Board' : null, steps?.on ? 'Checklist' : null, decisionMode?.on ? 'Decision mode' : null, codeReview?.on ? 'Code review' : null, experimental?.grid?.on ? 'Grid' : null, experimental?.swarm?.on ? 'Swarm' : null, experimental?.thread_pane?.on ? 'Work and decisions' : null, experimental?.coordinator?.on ? 'Coordinators' : null].filter((name): name is string => name !== null);
         return on.length === 0 ? 'Off' : on.length === 1 ? on[0]! : `${on.length} on`;
       }
     }
@@ -1112,7 +1137,12 @@ export function SettingsPage(props: SettingsPageProps) {
         body = <AgentsSection settings={settings} context={context} onToggleTool={onToggleTool} agents={props.agents} onAgents={props.onAgents} />;
         break;
       case 'cloud-agents':
-        body = <CloudAgentsSection />;
+        body = (
+          <>
+            {cloudAgentsOnOf(settings) && <CloudAccountsSection />}
+            <CloudAgentsSection grouped={cloudAgentsOnOf(settings)} />
+          </>
+        );
         break;
       case 'accounts':
         body = (
@@ -1124,7 +1154,9 @@ export function SettingsPage(props: SettingsPageProps) {
         );
         break;
       case 'prompts':
-        body = settings.prompts ? (
+        body = historyOpen ? (
+          <AgentDecisions rules={settings.prompts?.rules} machines={machines} onPrompts={props.onPrompts} />
+        ) : settings.prompts ? (
           <PromptsSection prompts={settings.prompts} onPrompts={props.onPrompts} configFile={`${settings.data_dir}/config.json`} home={settings.home} />
         ) : (
           <div className="ib-card ib-sempty">
@@ -1296,9 +1328,19 @@ export function SettingsPage(props: SettingsPageProps) {
       <div className="ib-spg" data-settings-section={section ?? 'general'}>
         {phone && (
           <div className="ib-sphead">
-            <a href="#settings" className="ib-pback" onClick={go(null)}>
-              <Icon name="chevL" /> Settings
-            </a>
+            {historyOpen ? (
+              <a href="#settings/prompts" className="ib-pback" onClick={event => {
+                if (!props.onBackToPrompts || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                props.onBackToPrompts();
+              }}>
+                <Icon name="chevL" /> Prompts
+              </a>
+            ) : (
+              <a href="#settings" className="ib-pback" onClick={go(null)}>
+                <Icon name="chevL" /> Settings
+              </a>
+            )}
           </div>
         )}
         {section === 'cloud-agents' && settings ? (
@@ -1319,7 +1361,7 @@ export function SettingsPage(props: SettingsPageProps) {
           </div>
         ) : (
           <h1 ref={heading} tabIndex={-1}>
-            {section ? SETTINGS_SECTION_LABEL[section] : 'General'}
+            {historyOpen ? 'Agent decisions' : section ? SETTINGS_SECTION_LABEL[section] : 'General'}
           </h1>
         )}
         {loadFailed ? (
@@ -1335,7 +1377,7 @@ export function SettingsPage(props: SettingsPageProps) {
           </>
         ) : (
           <>
-            {lede}
+            {!historyOpen && lede}
             {error && settings && (
               <div className="ib-callout ib-err" role="alert" data-settings-error="">
                 <Icon name="xCircle" />

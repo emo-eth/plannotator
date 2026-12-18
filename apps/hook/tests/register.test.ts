@@ -223,6 +223,48 @@ describe('register', () => {
     expect(permission?.decision?.updatedPermissions).toEqual([{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }])
   })
 
+  // "Decide in Claude Code instead": the mod steps aside for that one plan,
+  // so the permission prompt reaches the hooks beneath (the plugin's classic
+  // command hook, which stays silent for it) and Claude Code's own dialog asks.
+  test("Decide in Claude Code instead: the next call's permission prompt is passed on", async ($: any, on: any) => {
+    const w = world(on)
+    const plan = '# Plan\n\n1. Ship.\n'
+    let bottomRan = false
+    on('classic.PermissionRequest', () => {
+      bottomRan = true
+      return {}
+    })
+    let permission: any
+    on('tool.call', async (_: any, e: any) => {
+      permission = await $.classic.PermissionRequest({ tool_name: 'ExitPlanMode', tool_use_id: e.tool_use_id, tool_input: { plan } })
+      return { result: 'ExitPlanMode ran' }
+    })
+    await $.session.start(SESSION)
+    await $.tool.call({ tool: 'ExitPlanMode', plan })
+    const dir = w.runs.find((argv) => argv[3] === 'plannotator-launch')?.[4]
+    // A terminal session the Inbox did not launch: the review may offer the row.
+    expect(JSON.parse(w.files.get(`${dir}/stdin`) ?? '{}').hostDialog).toBe(true)
+    w.files.set(
+      `${dir}/result.json`,
+      JSON.stringify({ v: 1, surface: 'plan', decision: 'dismissed', message: 'Decide in its dialog.', noop: false, approvedPlan: plan, hostDialog: true }),
+    )
+    await w.clock.advance(1_000)
+
+    const answer = await $.tool.call({ tool: 'ExitPlanMode', plan })
+
+    expect(answer.result).toBe('ExitPlanMode ran')
+    expect(bottomRan).toBe(true)
+    expect(permission?.decision).toBeUndefined()
+  })
+
+  test("a session the Inbox launched (claude --bg) never offers Decide in Claude Code instead", async ($: any, on: any) => {
+    const w = world(on, { env: { PLANNOTATOR_LAUNCH: 'launch-1' } })
+    await $.session.start(SESSION)
+    await $.tool.call({ tool: 'ExitPlanMode', plan: '# Plan\n\n1. Ship.\n' })
+    const dir = w.runs.find((argv) => argv[3] === 'plannotator-launch')?.[4]
+    expect(JSON.parse(w.files.get(`${dir}/stdin`) ?? '{}').hostDialog).toBeUndefined()
+  })
+
   // ...while another tool's permission prompt is left to the hooks beneath.
   test("another tool's permission prompt goes past the mod untouched", async ($: any, on: any) => {
     world(on)
@@ -489,6 +531,16 @@ describe('register', () => {
     expect(w.tools.map((t) => t.name)).toEqual(['plannotator_inbox', 'plannotator'])
   })
 
+  // Whether the panel shows Claude Code's plan prompt was never checked: an agent there must not wait on one.
+  test("the VS Code chat panel's review never offers Decide in Claude Code instead", async ($: any, on: any) => {
+    const w = world(on, { env: { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode' } })
+    await $.session.start({ ...SESSION, surface: null, isInteractive: false })
+    await $.tool.call({ tool: 'ExitPlanMode', plan: '# Plan\n' })
+    const dir = w.runs.find((argv) => argv[3] === 'plannotator-launch')?.[4]
+    expect(typeof dir).toBe('string')
+    expect(JSON.parse(w.files.get(`${dir}/stdin`) ?? '{}').hostDialog).toBeUndefined()
+  })
+
   test('a claude -p started inside a VS Code panel session (it inherits claude-vscode) keeps the classic flow', async ($: any, on: any) => {
     const w = world(on, { env: { CLAUDE_CODE_ENTRYPOINT: 'claude-vscode', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: '1' } })
     on('tool.call', () => ({ result: 'the classic flow ran' }))
@@ -646,7 +698,7 @@ describe('register', () => {
     expect(w.tools.map((t) => t.name)).toEqual(['plannotator_inbox', 'plannotator'])
     const registered = w.tools.find((t) => t.name === 'plannotator_inbox')
     // Every action a real Inbox offers, in the contract's order (INBOX_TOOL_ACTIONS); `steps` is every agent's (2026-12-04).
-    expect(registered?.inputSchema.properties.action.enum).toEqual(['send_message', 'read_thread', 'search', 'resolve_message', 'snooze_thread', 'rename_thread', 'move_thread', 'thread_state', 'add_rule', 'thread_pulls', 'submit_guide', 'get_guide_brief', 'steps'])
+    expect(registered?.inputSchema.properties.action.enum).toEqual(['send_message', 'read_thread', 'search', 'resolve_message', 'snooze_thread', 'rename_thread', 'move_thread', 'add_rule', 'thread_pulls', 'submit_guide', 'get_guide_brief', 'steps'])
     expect(calls).toEqual([])
     expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
     expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])

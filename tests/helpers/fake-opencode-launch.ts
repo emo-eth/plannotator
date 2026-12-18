@@ -23,6 +23,10 @@ export interface FakeOpenCodeLaunchState {
   turnMs?: number;
   /** An `OPENCALL` turn's tool call ends once this is set. */
   speak?: boolean;
+  /** A `BGSHELL` turn's background shell exits once its session is listed here. */
+  shellsDone?: string[];
+  /** Every event stream ends, the server and its sessions go on (asked while a `BGSHELL` shell runs). */
+  dropStreams?: boolean;
   /** How long making a session takes (`POST /api/session`). */
   sessionMs?: number;
   /**
@@ -30,6 +34,7 @@ export interface FakeOpenCodeLaunchState {
    * `{PASSWORD}` in it become the server's HOME and its own password, as an error that quotes them would.
    */
   sessionRefusal?: { status: number; body: unknown };
+  modelRefusal?: string;
   /** `GET /api/info` never answers (a hung server): every server's, or the one with this pid. */
   infoHangs?: boolean | number;
   /** How long listing a session's pending permissions takes. */
@@ -39,9 +44,9 @@ export interface FakeOpenCodeLaunchState {
 export type FakeOpenCodeLaunchCall =
   | { event: "start"; pid: number; argv: string[]; cwd: string; env: Record<string, string> }
   | { event: "http"; pid: number; method: string; path: string; body: any; query?: Record<string, string> }
-  | { event: "turn"; pid: number; session: string; text: string }
+  | { event: "turn"; pid: number; session: string; text: string; model?: { providerID: string; id: string; variant?: string } }
   | { event: "stop"; pid: number; why: string }
-  | { event: "cli"; pid: number; argv: string[] }
+  | { event: "cli"; pid: number; argv: string[]; password?: string | null }
   | { event: "listed" | "unlisted"; pid: number; session: string };
 
 export interface FakeOpenCodeLaunch {
@@ -75,7 +80,13 @@ if (args.includes("--standalone") && args.includes("api")) {
   process.stdout.write(JSON.stringify({ location: { directory: process.cwd() }, data: args.includes("/api/model/default") ? null : [] }));
   process.exit(0);
 }
-if (args[0] !== "serve") { log({ event: "cli", argv: args }); process.exit(0); }
+// OpenCode's own screen on a running server (--server): open until it is closed, as a person's Terminal.
+if (args.includes("--server")) {
+  log({ event: "cli", argv: args, password: process.env.OPENCODE_PASSWORD || null });
+  const tick = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) { Atomics.wait(tick, 0, 0, 200); if (!fs.existsSync(dir)) process.exit(0); }
+}
+else if (args[0] !== "serve") { log({ event: "cli", argv: args }); process.exit(0); }
 
 const port = Number(args[args.indexOf("--port") + 1]);
 const env = {};
@@ -90,6 +101,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const streams = new Set();
 const emit = (type, data) => { const line = "data: " + JSON.stringify({ type, data }) + "\n\n"; for (const res of streams) res.write(line); };
 const sessions = new Map();
+// A session's rules and metadata, kept on disk as OpenCode keeps them in its database: every later server has them.
+const infoFile = (id) => path.join(dir, "session-" + id + ".json");
+const savedInfo = (id) => { try { return JSON.parse(fs.readFileSync(infoFile(id), "utf8")); } catch { return {}; } };
+const saveInfo = (id, info) => fs.writeFileSync(infoFile(id), JSON.stringify(info));
 const permissions = new Map();
 let stopped = false;
 const stop = (why) => { if (stopped) return; stopped = true; log({ event: "stop", why }); process.exit(0); };
@@ -141,7 +156,7 @@ async function watch(session) {
 async function turn(session, text, command) {
   const s = sessions.get(session) || { busy: false };
   sessions.set(session, s);
-  log({ event: "turn", session, text });
+  log({ event: "turn", session, text, model: savedInfo(session).model });
   s.busy = true;
   emit("session.execution.started", { sessionID: session });
   // "APPROVE": a shell command's ask; "APPROVE:<tool>": the ask before a call of that tool (its action is the tool's id).
@@ -163,6 +178,19 @@ async function turn(session, text, command) {
     emit("session.text.delta", { sessionID: session, delta: "Reading" });
     await sleep(100);
     for (const res of streams) res.end();
+  }
+  // "BGSHELL": a background shell that outlives the turn (its exit names only the shell, as OpenCode 2.3's).
+  if (text.includes("BGSHELL")) {
+    const id = "sh_" + session;
+    emit("shell.created", { info: { id, status: "running", command: "bun run build", metadata: { sessionID: session }, time: { started: Date.now() } } });
+    void (async () => {
+      for (;;) {
+        const now = state();
+        if (now.dropStreams) { for (const res of streams) res.end(); return; }
+        if ((now.shellsDone || []).includes(session)) { emit("shell.exited", { id, exit: 0, status: "exited" }); return; }
+        await sleep(50);
+      }
+    })();
   }
   // "OPENCALL": a tool call that waits (a Plannotator review on the person) until the test sets "speak".
   if (text.includes("OPENCALL")) {
@@ -224,11 +252,23 @@ const server = http.createServer(async (req, res) => {
     }
     const id = "ses_" + Math.random().toString(36).slice(2, 14);
     sessions.set(id, { busy: false, model: body && body.model, dir: body && body.location && body.location.directory });
+    const model = body?.model ?? now.defaultModel;
+    saveInfo(id, { model, permissions: body && body.permissions, metadata: body && body.metadata });
     emit("session.created", { sessionID: id, location: body && body.location });
     if (launched) void watch(id);
-    return send(200, { data: { id, model: body && body.model, title: body && body.title, location: body && body.location } });
+    return send(200, { data: { id, model, title: body && body.title, location: body && body.location } });
   }
   let m;
+  if ((m = /^\/api\/session\/([^/]+)$/.exec(url.pathname)) && req.method === "GET") return send(200, { data: { id: m[1], ...savedInfo(m[1]) } });
+  if (m && req.method === "PATCH") {
+    saveInfo(m[1], { ...savedInfo(m[1]), ...body });
+    return send(204);
+  }
+  if ((m = /^\/api\/session\/([^/]+)\/model$/.exec(url.pathname)) && req.method === "POST") {
+    if (now.modelRefusal) return send(400, { message: now.modelRefusal });
+    saveInfo(m[1], { ...savedInfo(m[1]), model: body.model });
+    return send(204);
+  }
   if ((m = /^\/api\/session\/([^/]+)\/prompt$/.exec(url.pathname))) { void turn(m[1], String((body && body.text) || "")); return send(200, { data: {} }); }
   if ((m = /^\/api\/session\/([^/]+)\/interrupt$/.exec(url.pathname))) { const s = sessions.get(m[1]); if (s) { s.busy = false; emit("session.execution.interrupted", { sessionID: m[1] }); } return send(204); }
   if ((m = /^\/api\/session\/([^/]+)\/permission\/([^/]+)\/reply$/.exec(url.pathname))) {

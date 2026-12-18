@@ -237,7 +237,7 @@ test.skipIf(!hasDom)('a row open on Archive that leaves the list lets go of the 
   expect(layer().querySelector('[data-row-swipe="trail"]')!.getAttribute('aria-label')).toBe('Archive: Thread 4');
 });
 
-test.skipIf(!hasDom)('a short slow swipe right rests open on Quiet (Mark read); its tap marks the row read', async () => {
+test.skipIf(!hasDom)('a short slow swipe right rests open on Mark read; its tap marks the row read', async () => {
   draw();
   const el = rowEl('msg_3');
   await swipe(el, 90);
@@ -246,7 +246,7 @@ test.skipIf(!hasDom)('a short slow swipe right rests open on Quiet (Mark read); 
   expect(layer().dataset.side).toBe('lead');
   expect(layer().dataset.lead).toBe('read');
   const button = layer().querySelector<HTMLButtonElement>('[data-row-swipe="lead"]')!;
-  expect(button.getAttribute('aria-label')).toBe('Mark read, move to Quiet: Thread 3');
+  expect(button.getAttribute('aria-label')).toBe('Mark read: Thread 3');
   await act(async () => button.click());
   expect(actions).toEqual([['msg_3', 'read']]);
   expect(await settled(el)).toBe('');

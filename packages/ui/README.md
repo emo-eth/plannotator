@@ -622,6 +622,18 @@ in 0.42.0 (proven by diffing the mounted `outerHTML` against the base commit).
 - **`inbox-thread/icons` `hostHasMark(host)`**: whether `HostMark` draws that
   host's own mark and not its neutral code glyph, for a place that would rather
   draw something else than the neutral glyph. `HostMark` renders as before.
+- **`inbox-thread/PlaceBadge`** (next ui): where an agent runs, on its icon's
+  corner. Put it in the icon's box (`HostMark`'s children): `place` (the
+  place's mark), `label` ("On boat"), the status mark as `children`. With a
+  status mark the corner shows it for 5 s, then the place for 5 s (a 200 ms
+  fade, CSS, paused off screen); with none, the place alone, still. Reduced
+  motion: both, still. `tip(hit)` wraps a hit area over the disc in the host's
+  tooltip; without it the badge takes no pointer. `--ib-place-bg` and
+  `--ib-place-ring` colour the disc. `inbox-thread/placeMarks`: `BoatPlaceMark`
+  and `ConductorPlaceMark`, the services' official art for `place` (boat's
+  sails get a light chip on a dark theme). Styles ship
+  in `inbox-thread.css`. 100 alternating badges cost about 2.5 ms of main
+  thread a second with the CPU slowed 4×; still ones cost nothing.
 - **`CommentPopover` `mentionSource`** (0.43.2 adds `heading?` above the list
   and an optional `avatar?: { url?, initials?, tint? }` per person, drawn before
   the label; both absent → the 0.43.1 rows): `{ people, emptyNotice?,
@@ -1125,7 +1137,7 @@ npm install @plannotator/ui @plannotator/core
 - `@plannotator/core` — pure utils + types, zero deps, browser-safe (CI enforces no `node:` imports). Published.
 - `@plannotator/ui` — React components/hooks + theme + `configure()`. Depends on an exact published `@plannotator/core` version. Published.
 - `@plannotator/shared`, `@plannotator/ai` — stay private to the monorepo; `shared` re-exports `core`'s modules via shims so Plannotator's internals are untouched.
-- Currently `@plannotator/ui` 0.71.5 (not yet published) depends exactly on `@plannotator/core` 0.25.45 (not yet published; the fork's number: upstream's 0.25.44 plus the fork's `./inbox-lifecycle` export, GRO-509). The newest on npm are ui 0.71.4 on core 0.25.43, published 2026-12-11. ui 0.71.5 also depends exactly on `@plannotator/diagrams` 0.1.0 (on npm). Publish `core` 0.25.45 before `ui` 0.71.5: a ui published first fails to install with ETARGET. `core` is bumped only when something under `packages/core` changes, so `ui` can advance alone. Keep the published core version exact in `packages/ui/package.json`; do not use a `workspace:` protocol there, because a directly published manifest must remain installable outside this monorepo. Bun still links the matching local workspace during development. When both packages change, publish `core` first, then build and publish the UI tarball. `bun run check:sibling-deps @plannotator/ui` (from the repo root; it reads npm) fails while the pinned core isn't on npm. See HANDOFF.md "Publishing & versioning" for the verification command.
+- Currently `@plannotator/ui` 0.71.5 (not yet published) depends exactly on `@plannotator/core` 0.25.44 (not yet published). The newest on npm are ui 0.71.4 on core 0.25.43, published 2026-12-11. ui 0.71.5 also depends exactly on `@plannotator/diagrams` 0.1.0 (on npm). Publish `core` 0.25.44 before `ui` 0.71.5: a ui published first fails to install with ETARGET. `core` is bumped only when something under `packages/core` changes, so `ui` can advance alone. Keep the published core version exact in `packages/ui/package.json`; do not use a `workspace:` protocol there, because a directly published manifest must remain installable outside this monorepo. Bun still links the matching local workspace during development. When both packages change, publish `core` first, then build and publish the UI tarball. `bun run check:sibling-deps @plannotator/ui` (from the repo root; it reads npm) fails while the pinned core isn't on npm. See HANDOFF.md "Publishing & versioning" for the verification command.
 
 ## The one rule
 
