@@ -4,7 +4,7 @@ This file lists every deliberate change the fork `emo-eth/plannotator` makes to 
 
 Upstream base: release tag `v0.29.42` (`ee022dac3ec375b965f5dc21cacd4a57a321fac6`), merged with a normal merge commit (`b5b5af0328`) for https://linear.app/emo-eth/issue/GRO-283, on top of the earlier `v0.29.17` through `v0.29.24` merges, `v0.29.27` (`76ed8c8`), `v0.29.32` (`bde617b`), `v0.29.33` (`ec28fcb`), `v0.29.34` (`ef32c24`), `v0.29.35` (`a241f14`), `v0.29.36` (`95da1f1`), `v0.29.37` (`2efb902`), `v0.29.38` (`1bb9c23c29`) and `v0.29.41` (`db4ca04f26`).
 
-Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`. Apply all fifteen in order to a clean `v0.29.42` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
+Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`, `gro-652-archived-search-rank`. Apply all sixteen in order to a clean `v0.29.42` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are the CI changes, shortened comments and cloud wake test described below without patch files, `PATCH.md` and `.patches/`.
 
 v0.29.42 round: retain all fourteen, including per-agent Inbox defaults from https://github.com/emo-eth/plannotator/pull/38. Automatic usage reads do not choose launch models. Goals & asks is a coordinator history, not a list of jumps to unanswered questions in any thread. Hiding work that belongs to another thread does not replace Working and Stalled or the session controls. Keep upstream's Artifacts button on worker threads. To make room for the thirteen extra lines in `components/Thread.tsx`, shorten the comments on saved questions, landed revisions, the reply box and saved files as in `b5b5af0328`. The earlier comment reductions still apply. No ceiling change.
 
@@ -352,6 +352,18 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - base: `v0.29.36`. Patch: `.patches/relative-clock-static-render.patch` (applies alone).
 - verify: `bun test packages/inbox/waitingRow.test.tsx`.
 - retire-if: upstream gives the clock a server snapshot or otherwise refreshes `now` for static renders.
+
+## gro-652-archived-search-rank: Open matches first in Inbox search
+
+- status: active. https://linear.app/emo-eth/issue/GRO-652, added by https://github.com/emo-eth/plannotator/pull/31.
+- intent: Keep archived results in Inbox search without putting them above open work.
+- rationale: James, 2026-12-16: "archived threads show up at the top. i don't think that's good default behavior". Best match ranked match quality (phrase, whole word, prefix) and title before archive status, so an archived whole-word match beat an open prefix match, and on a short page the open thread could miss the page. The Threads group also always sat above Messages, so when only archived titles matched (`litescrape`), they led the list whatever else matched.
+- behaviour: With Best match, open results come first inside each group, before match quality, and a group whose results are all archived goes below the groups that have open results. Archived rows keep their label and stay findable. Newest and the status filters do not change. A picked type lists its one group, open results first. Linked computers merge rows by score, so until every computer has this patch the merged order can mix the two rules.
+- scope: `packages/shared/inbox/search.ts` (the score), `packages/inbox/search/SearchPalette.tsx` (group order), `packages/shared/inbox/search.test.ts` and `packages/inbox/searchPalette.test.tsx`.
+- reconstruct: Apply `git apply .patches/gro-652-archived-search-rank.patch` to a clean `v0.29.42`. It applies alone: no other patch touches these files, and they are the same in `v0.29.42` and `v0.29.44`.
+- rollback: Reverse the patch with `git apply -R .patches/gro-652-archived-search-rank.patch`. Nothing is stored.
+- verify: `bun run typecheck`; `bun run test:sandbox packages/shared/inbox/search.test.ts packages/server/inbox-search-sort.test.ts packages/server/inbox-search-machines.test.ts packages/inbox/searchPalette.test.tsx`. With the compiled binary: `bun run test:sandbox tests/e2e/inbox-search.spec.ts tests/e2e/inbox-search-type-filter.spec.ts`.
+- retire-if: upstream ranks open matches before archived matches by default.
 
 ## ci-zizmor-e2e-blame-path: zizmor's `github-env` finding on upstream's new `e2e-blame.yml` is suppressed with its reason
 

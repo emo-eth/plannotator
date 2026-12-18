@@ -1,0 +1,136 @@
+diff --git a/packages/inbox/search/SearchPalette.tsx b/packages/inbox/search/SearchPalette.tsx
+index be463ebdb1..c8ec1e2a6c 100644
+--- a/packages/inbox/search/SearchPalette.tsx
++++ b/packages/inbox/search/SearchPalette.tsx
+@@ -672,6 +672,14 @@ export default function SearchPalette(props: SearchPaletteProps) {
+     const found = answered.model.indexing ? [] : searchGroups(answered.model, expanded);
+     // A picked type lists its group alone, without Actions.
+     if (answered.type) return found;
++    // Best match puts open rows first, so an archived first row means the whole group is archived.
++    if (answered.q && answered.sort === 'best' && found.length > 1) {
++      const archivedOnly = ({ options }: SearchGroupView) => {
++        const first = options[0];
++        return first?.kind === 'row' && 'archived' in first.row && first.row.archived;
++      };
++      found.sort((a, b) => Number(archivedOnly(a)) - Number(archivedOnly(b)));
++    }
+     const actionList = actions ? actions(answered.q) : [];
+     if (actionList.length === 0) return found;
+     const group: SearchGroupView = { id: 'actions', heading: 'Actions', total: null, options: actionList.map((action) => ({ kind: 'action' as const, action })) };
+diff --git a/packages/inbox/searchPalette.test.tsx b/packages/inbox/searchPalette.test.tsx
+index cb670d1543..034a48f8e7 100644
+--- a/packages/inbox/searchPalette.test.tsx
++++ b/packages/inbox/searchPalette.test.tsx
+@@ -42,6 +42,8 @@ import { tooltipOf } from './testing/tooltip';
+ import type { SearchPaletteProps } from './search/SearchPalette';
+ import { expectFocusOn } from '../../tests/helpers/focus';
+ 
++import { storage, setStorageBackend, resetStorageBackend } from '@plannotator/ui/utils/storage';
++
+ const hasDom = typeof document !== 'undefined';
+ const { default: SearchPalette } = (hasDom ? await import('./search/SearchPalette') : {}) as typeof import('./search/SearchPalette');
+ const { searchHitRanges } = (hasDom ? await import('./search/highlight') : {}) as typeof import('./search/highlight');
+@@ -1055,9 +1057,35 @@ test.skipIf(!hasDom)('a type change on its way draws the last answer as it was a
+   expect(groupHeadings()).toEqual(['Threads', 'Messages12', 'Files60', 'Actions']);
+ });
+ 
++const radio = (value: string) => host!.querySelector<HTMLInputElement>(`[data-search-sort] input[value="${value}"]`)!;
++
++test.skipIf(!hasDom)('Best match leads with open messages when all matching threads are archived', async () => {
++  respond = async (call) => call.url.searchParams.get('q') ? answer({
++    q: 'rate', recent: null, totals: totals({ threads: 1, messages: 1 }),
++    groups: {
++      threads: [threadRow('msg_t1', 'Rate limit', { archived: true })],
++      messages: [messageRow('msg_m1', 'msg_t2', 'rate limit note')],
++    },
++  }) : answer({});
++  await render();
++  await type('rate');
++  await waitFor(() => resultRows().length === 2);
++  expect(groupHeadings()).toEqual(['Messages', 'Threads']);
++  expect(resultRows()[1]!.textContent).toContain('Archived');
++  expect(input().getAttribute('aria-activedescendant')).toBe(resultRows()[0]!.id);
++  const kept = new Map<string, string>();
++  setStorageBackend({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
++  try {
++    await act(async () => { radio('newest').click(); });
++    await waitFor(() => groupHeadings()[0] === 'Threads');
++    expect(groupHeadings()).toEqual(['Threads', 'Messages']);
++  } finally {
++    resetStorageBackend();
++  }
++});
++
+ test.skipIf(!hasDom)('Best match | Newest: shown for words, asks again in the order picked, Show all keeps it, and the pick is remembered at the next open', async () => {
+   const { SEARCH_SORT_COOKIE } = await import('./search/searchSort');
+-  const { storage, setStorageBackend, resetStorageBackend } = await import('@plannotator/ui/utils/storage');
+   // The pick persists through Plannotator's storage (cookies in the app); a map stands in for them here.
+   const kept = new Map<string, string>();
+   setStorageBackend({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) });
+@@ -1070,7 +1098,6 @@ test.skipIf(!hasDom)('Best match | Newest: shown for words, asks again in the or
+       return q ? results(q) : answer({});
+     };
+     const sortSwitch = () => host!.querySelector<HTMLElement>('[data-search-sort]');
+-    const radio = (value: string) => host!.querySelector<HTMLInputElement>(`[data-search-sort] input[value="${value}"]`)!;
+     await renderTyped(true);
+     // No words: nothing to order, no switch.
+     expect(sortSwitch()).toBeNull();
+diff --git a/packages/shared/inbox/search.test.ts b/packages/shared/inbox/search.test.ts
+index 704ac0faf5..3c263b06a4 100644
+--- a/packages/shared/inbox/search.test.ts
++++ b/packages/shared/inbox/search.test.ts
+@@ -1,7 +1,7 @@
+ /**
+  * Inbox search's index on a real store in a temp dir: what is indexed and
+- * where it groups, ranking (phrase, whole word, prefix; title before body;
+- * open before archived; the current project wins ties only; newest first),
++ * where it groups, ranking (open before archived; phrase, whole word, prefix;
++ * title before body; the current project wins ties only; newest first),
+  * filters (project, status, from), archived labels, non-Latin text, the
+  * index following the store's lines (a send, a pick, an archive, a replaced
+  * question's subject, a deletion), and a build in slices that
+@@ -313,6 +313,16 @@ describe("ranking", () => {
+     expect(search(index, "rate limit").groups!.threads!.map((t) => t.title)).toEqual(["Rate limit decided"]);
+   });
+ 
++  test("an open prefix match beats an archived whole word even on the first page", async () => {
++    const store = open();
++    const project = store.ensureProject({ name: "api", root: "/w/api" });
++    const active = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deployments", thread: "a", body: "Deployments today." }).message;
++    const archived = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deploy", thread: "b", body: "Deploy today." }).message;
++    store.resolveThread(archived.id, true);
++    const index = await built(store);
++    expect(threadIds(search(index, "deploy", { limit: 1 }))).toEqual([active.id]);
++    expect(threadIds(search(index, "deploy"))).toEqual([active.id, archived.id]);
++  });
+   test("open before archived of the same quality; archived rows carry the label", async () => {
+     const store = open();
+     const project = store.ensureProject({ name: "api", root: "/w/api" });
+diff --git a/packages/shared/inbox/search.ts b/packages/shared/inbox/search.ts
+index 2675f11bde..a7c3165f03 100644
+--- a/packages/shared/inbox/search.ts
++++ b/packages/shared/inbox/search.ts
+@@ -26,9 +26,9 @@
+  * quotes must stand together, in order, in one field (`parseInboxSearchQuery`):
+  * the terms are intersected first, then each candidate's token sequence is
+  * checked for the phrase. Ranking inside a
+- * group: the match tier (the terms as a phrase, then every term as a whole
+- * word, then the last as a prefix; inside a tier a match in title fields
+- * first), then open before archived, then the project the person searches
++ * group: open before archived, then the match tier (the terms as a phrase,
++ * then every term as a whole word, then the last as a prefix; inside a tier
++ * a match in title fields first), then the project the person searches
+  * from (ties only, never a filter), then the newest.
+  */
+ 
+@@ -1139,8 +1139,9 @@ export class InboxSearchIndex {
+       if (tagged && !(doc.threadId && tagged.has(doc.threadId))) return null;
+       return { group, facts };
+     };
++    // The match tier uses two bits. Put open matches above all archived tiers.
+     const score = (tier: number, title: boolean, archived: boolean, current: boolean, at: number): number =>
+-      ((((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
++      ((((archived ? 0 : 4) + tier) * 4 + (title ? 2 : 0) + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
+ 
+     if (terms.length === 0) {
+       // Filters with no words: the matching threads, newest first.

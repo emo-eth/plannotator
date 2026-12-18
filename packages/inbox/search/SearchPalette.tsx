@@ -672,6 +672,14 @@ export default function SearchPalette(props: SearchPaletteProps) {
     const found = answered.model.indexing ? [] : searchGroups(answered.model, expanded);
     // A picked type lists its group alone, without Actions.
     if (answered.type) return found;
+    // Best match puts open rows first, so an archived first row means the whole group is archived.
+    if (answered.q && answered.sort === 'best' && found.length > 1) {
+      const archivedOnly = ({ options }: SearchGroupView) => {
+        const first = options[0];
+        return first?.kind === 'row' && 'archived' in first.row && first.row.archived;
+      };
+      found.sort((a, b) => Number(archivedOnly(a)) - Number(archivedOnly(b)));
+    }
     const actionList = actions ? actions(answered.q) : [];
     if (actionList.length === 0) return found;
     const group: SearchGroupView = { id: 'actions', heading: 'Actions', total: null, options: actionList.map((action) => ({ kind: 'action' as const, action })) };
