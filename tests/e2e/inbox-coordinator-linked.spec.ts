@@ -154,6 +154,26 @@ async function shot(name: string): Promise<void> {
 const row = (thread: string) => page.locator(`.ib-lbody [data-thread-id="${thread}"]`);
 /** The list's threads as drawn, top to bottom. */
 const drawn = (on: Page) => on.locator('.ib-lbody [data-thread-id]').evaluateAll((rows) => rows.map((el) => (el as HTMLElement).dataset.threadId));
+/** A long title must not push a goal's link group out of its column or draw over the other one. */
+async function goalLinkColumns(goal: Locator) {
+  return goal.locator('.ib-goal-links > div').evaluateAll((columns) => columns.map((column) => {
+    const bounds = column.getBoundingClientRect();
+    return {
+      left: bounds.left,
+      right: bounds.right,
+      top: bounds.top,
+      bottom: bounds.bottom,
+      groups: [...column.querySelectorAll(':scope > section')].map((group) => {
+        const box = group.getBoundingClientRect();
+        return { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+      }),
+      labels: [...column.querySelectorAll('.ib-goal-link > span[dir]')].map((label) => {
+        const box = label.getBoundingClientRect();
+        return { left: box.left, right: box.right };
+      }),
+    };
+  }));
+}
 
 test.describe.configure({ mode: 'serial' });
 
@@ -973,7 +993,7 @@ for (const phone of [false, true]) {
     const made = await pressOn('/api/inbox/coordinators', { thread_id: thread, name: 'Release notes' }, owner);
     const view = await browser.newPage({
       viewport: phone ? { width: 390, height: 844 } : { width: 1900, height: 1000 },
-      isMobile: phone, hasTouch: phone, reducedMotion: 'reduce',
+      deviceScaleFactor: phone ? 1 : 2, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce',
     });
     try {
       const words = 'Could you move the date next to the title and check the links?';
@@ -995,10 +1015,15 @@ for (const phone of [false, true]) {
           body: JSON.stringify({ by: { host: 'claude-code', session }, verb: 'ask', key, from, name, state: key === 'date' ? 'complete' : 'open' }) });
         expect(response.status, await response.text()).toBe(200);
       }
-      const worker = await say('ses-date-' + owner.name, 'Date layout', 'The date is in place.', undefined, owner, project);
+      const threadTitle = `Date layout ${'LongThreadTitleNoBreak'.repeat(12)}`;
+      const worker = await say('ses-date-' + owner.name, threadTitle, 'The date is in place.', undefined, owner, project);
       const adopted = cli(owner, 'coordinator', 'adopt', worker, '--session', session);
       expect(adopted.status, adopted.err).toBe(0);
-      await pressOn(`/api/inbox/threads/${worker}/pulls`, { add: ['backnotprop/plannotator#42'] }, owner);
+      const pullRefs = phone ? ['backnotprop/plannotator#42'] : Array.from({ length: 8 }, (_, i) => `backnotprop/plannotator#${42 + i}`);
+      writeFileSync(join(owner.root, 'forge.json'), JSON.stringify(Object.fromEntries(pullRefs.map((pull) => [pull, {
+        state: 'merged', title: `LongPullRequestTitleWithNoBreaks${'ForGoalView'.repeat(12)}${pull.slice(-2)}`,
+      }]))));
+      await pressOn(`/api/inbox/threads/${worker}/pulls`, { add: pullRefs }, owner);
       await view.goto(`${reader.url}#thread=${thread}`);
       const chat = view.locator(`[data-co-chat][data-thread-id="${thread}"]`);
       if (phone) await chat.locator('[data-co-phone-toggle]').click({ timeout: 30_000 });
@@ -1038,7 +1063,7 @@ for (const phone of [false, true]) {
       await expect(picture).toHaveCount(0);
       await expect(goal).toBeVisible();
       await expect(strip.locator('[data-key="goal:date"]')).toHaveAttribute('aria-selected', 'true');
-      await expect(goal.getByRole('link', { name: /plannotator#42/ })).toHaveAttribute('href', 'https://github.com/backnotprop/plannotator/pull/42');
+      await expect(goal.getByRole('link', { name: /#42/ })).toHaveAttribute('href', 'https://github.com/backnotprop/plannotator/pull/42');
       await expect(goal).not.toContainText(/not known|unknown/i);
       // No sideways scroll, and on a phone nothing to press is smaller than a finger.
       expect(await goal.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -1087,7 +1112,29 @@ for (const phone of [false, true]) {
       await goal.locator(`[data-goal-source="${from}"]`).click();
       await expect(chat.locator(`[data-message-article="${from}"]`)).toBeFocused();
       if (phone) await expect(goal).toBeHidden();
-      else await expect(goal).toBeVisible();
+      else {
+        await back();
+        await expect(goal).toBeVisible();
+        for (const [width, shotWidth] of [[820, 1640], [640, 1280], [950, 1900], [1900, 3800]]) {
+          await view.setViewportSize({ width, height: 1008 });
+          if (width === 820) await goal.screenshot({ path: join(shots, `goal-columns-${shotWidth}.png`) });
+          const columns = await goalLinkColumns(goal);
+          expect(columns).toHaveLength(2);
+          const sideBySide = Math.abs(columns[0]!.top - columns[1]!.top) < 1;
+          if (sideBySide) expect(columns[0]!.right).toBeLessThanOrEqual(columns[1]!.left);
+          else expect(columns[0]!.bottom).toBeLessThanOrEqual(columns[1]!.top + 1);
+          for (const column of columns) {
+            for (const group of column.groups) {
+              expect(group.left).toBeGreaterThanOrEqual(column.left - 1);
+              expect(group.right).toBeLessThanOrEqual(column.right + 1);
+            }
+            for (const label of column.labels) {
+              expect(label.left).toBeGreaterThanOrEqual(column.left - 1);
+              expect(label.right).toBeLessThanOrEqual(column.right + 1);
+            }
+          }
+        }
+      }
     } catch (error) {
       await view.screenshot({ path: join(shots, `failure-${owner.name}.png`) }).catch(() => {});
       throw error;
