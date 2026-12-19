@@ -19,6 +19,8 @@ import { installFakePi } from "../../tests/helpers/fake-pi";
 import { stubBridge } from "../../tests/helpers/stub-bridge";
 import { createInboxLaunch } from "./inbox-launch";
 import { readLastLaunchChoice, writeLastLaunchChoice } from "./inbox-launch-choice";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
