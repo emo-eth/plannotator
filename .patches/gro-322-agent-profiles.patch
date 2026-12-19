@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index f1b13f7b24..74b71b4410 100644
+index a4c6b3d118..b936008c71 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -260,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }

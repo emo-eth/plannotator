@@ -29,6 +29,8 @@ import { createOhMyPiLaunchHost, ompAgentDir, ompApprovalAnswer, ompPluginInstal
 import { ompApprovalPrompt, ompPermissionEvent } from "./inbox-launch-omp-permission";
 import { piSessionContinues, piSessionProcesses } from "./inbox-launch-pi";
 import { savedPiActivity } from "./inbox-pi-activity";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
