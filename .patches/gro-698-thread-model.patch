@@ -1,0 +1,239 @@
+diff --git a/apps/mobile/contract/flows/04-thread.md b/apps/mobile/contract/flows/04-thread.md
+index 36d719bb18..442bcaa544 100644
+--- a/apps/mobile/contract/flows/04-thread.md
++++ b/apps/mobile/contract/flows/04-thread.md
+@@ -14,7 +14,7 @@ Things in a thread:
+ - **Steps**: the agent's checklist as a fold at the top of the thread ("3 of 7 done"), when the Checklist is on at the computer.
+ - **Select words** in any message: Comment, and the message's ↩ quotes the selected words. A comment waits and rides the next Send to the session that wrote that message.
+ - **React**: 👍 Looks good under an agent's message is one tap; holding it (or holding Reply) opens the reaction tray. The message's ⋯ has Copy message, Copy link to message and Copy thread, plus Share on the phone.
+-- **More menu**: the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
++- **More menu**: the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
+ 
+ Differs from the window: the thread panel beside the thread (files, artifacts, pull requests) becomes entries in the More menu and the header line. Hover cards open on tap as a sheet.
+ 
+@@ -32,4 +32,4 @@ Differs from the window: the thread panel beside the thread (files, artifacts, p
+ - [thread-10] A permission prompt shows the runtime with its status and Stop, the action, the exact request, then the answers: Allow once, Deny, and "Allow and switch to Auto mode" or "Allow and switch to Full permissions" where the host takes them. (packages/inbox/components/PermissionCard.tsx:2; packages/core/inbox-permission.ts:19; packages/core/inbox-permission.ts:20; packages/core/inbox-permission.ts:392)
+ - [thread-11] Selected words in a message take a comment, and the message's ↩ quotes them. A comment waits and rides the next Send to the session that wrote that message. (packages/inbox/replyQuote.ts:2; packages/inbox/sendTargets.ts:24)
+ - [thread-12] 👍 Looks good under an agent's message is one tap; holding it, or holding Reply, opens the reaction tray (👍, the saved emoji, +, …). The message's ⋯ offers Copy message, Copy link to message and Copy thread. phone differs: the ⋯ also offers Share, because the share sheet is how a phone moves things between apps (packages/inbox/components/ReactionTray.tsx:4; packages/inbox/components/ReactionTray.tsx:11; packages/inbox/components/CopyMenus.tsx:30; packages/core/inbox-types.ts:1027)
+-- [thread-13] The More menu is the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
++- [thread-13] The More menu is the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
+diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
+index 71054f60a1..287f40040e 100644
+--- a/packages/inbox/components/CopyMenus.tsx
++++ b/packages/inbox/components/CopyMenus.tsx
+@@ -300,15 +300,19 @@ export interface ThreadSnoozeProps {
+ }
+ 
+ /**
+- * A launched thread's items on top of ⋯ (UX screen 07): Copy attach command, Stop <agent>, and Delete session
+- * (it asks first, in the thread). Each is absent where it cannot work. Open in Terminal is not here: it shows
+- * on the run line, only when a session waits on Terminal or can't start.
++ * A launched thread's items on top of ⋯ (UX screen 07): the model row, Change model…, Copy attach command,
++ * Stop <agent>, and Delete session (it asks first, in the thread). Each is absent where it cannot work. Open in
++ * Terminal is not here: it shows on the run line, only when a session waits on Terminal or can't start.
+  */
+ export interface ThreadMoreLaunch {
+   name: string;
+   copyAttach: (() => void) | null;
+   stop: (() => void) | null;
+   remove: (() => void) | null;
++  /** The model the session runs on now, as the group's first row; absent when the window does not know one. */
++  model?: string | null;
++  /** "Change model…" (GRO-698) opens the thread's session dialog, whose Model section switches it. */
++  changeModel?: (() => void) | null;
+ }
+ 
+ /**
+@@ -640,8 +644,20 @@ export function ThreadMore(
+               <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
+                 <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
+                 {ship.items}
+-                {launch && (launch.copyAttach || launch.stop || launch.remove) && (
++                {launch && (launch.model || launch.changeModel || launch.copyAttach || launch.stop || launch.remove) && (
+                   <>
++                    {launch.model && (
++                      <div className="ib-pmi" role="none" data-launch-item="model">
++                        <Icon name="chip" size={15} />
++                        Model: <bdi>{launch.model}</bdi>
++                      </div>
++                    )}
++                    {launch.changeModel && (
++                      <Menu.Item className="ib-pmi" label="Change model…" onClick={launch.changeModel} data-launch-item="change-model">
++                        <Icon name="swap" size={15} />
++                        Change model…
++                      </Menu.Item>
++                    )}
+                     {launch.copyAttach && (
+                       <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
+                         <Icon name="copy" size={15} />
+diff --git a/packages/inbox/components/LaunchSession.tsx b/packages/inbox/components/LaunchSession.tsx
+index ea7865686e..83386bfb91 100644
+--- a/packages/inbox/components/LaunchSession.tsx
++++ b/packages/inbox/components/LaunchSession.tsx
+@@ -25,9 +25,11 @@ interface SessionProps {
+   machine: MachineView | null;
+   run: InboxRun | null;
+   onChanged?: () => void;
++  /** The thread's ⋯ "Change model…" (GRO-698) counts each press; the dialog opens on the Model section. */
++  openSignal?: number;
+ }
+ 
+-export function LaunchSession({ launch, machine, run, onChanged }: SessionProps) {
++export function LaunchSession({ launch, machine, run, onChanged, openSignal = 0 }: SessionProps) {
+   const [status, setStatus] = useState<SessionState | null>(null);
+   const [open, setOpen] = useState(false);
+   const [choices, setChoices] = useState<InboxLaunchChoices | null>(null);
+@@ -41,6 +43,9 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+   const path = `/launch/${encodeURIComponent(launch.id)}`;
+   const steps = useRunSteps(open ? launch.id : null, owner);
+   useSecondClock(open && !!steps && steps.ended_at === undefined);
++  useEffect(() => {
++    if (openSignal > 0) setOpen(true);
++  }, [openSignal]);
+   useEffect(() => {
+     if (!served || busy) return;
+     const controller = new AbortController();
+@@ -102,7 +107,11 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+         <button className="ib-run-btn" type="button" data-view-session="" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+           <Icon name="terminal" size={15} /> View session
+         </button>
+-        <span className="ib-session-model" title={model}>{model ?? name}{status?.next_model && ` · Next: ${status.next_model}`}</span>
++        <span className="ib-session-model" title={model}>
++          {model && <span className="ib-session-model-tag">Model</span>}
++          {model ?? name}
++          {status?.next_model && ` · Next: ${status.next_model}`}
++        </span>
+         {!open && restart}
+       </div>
+       {!open && error && <p className="ib-error" role="alert">{error}</p>}
+@@ -126,6 +135,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+               {busy === 'models' ? 'Reading models…' : busy === 'model' ? 'Switching…' : 'Switch model'} <Icon name="chevD" size={13} />
+             </button>}
+           </div>
++          {status && !status.can_switch && (
++            <p className="ib-sub" data-switch-unavailable="">
++              {launch.boat
++                ? 'A cloud agent runs on its own model; the Inbox cannot switch it.'
++                : 'This session cannot switch models from the Inbox.'}
++            </p>
++          )}
+           {choices && <ModelFilterColumn models={choices.models} choices={choices} picked={picked ?? null} onPick={(value) => value && void act('model', value)} sessionOnly />}
+           {error && <p className="ib-error" role="alert">{error}</p>}
+           <h3>Recent activity</h3>
+diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
+index 9cdb4e095b..2264a72724 100644
+--- a/packages/inbox/components/Thread.tsx
++++ b/packages/inbox/components/Thread.tsx
+@@ -314,6 +314,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
+   const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
+   const [confirmDelete, setConfirmDelete] = useState(false);
++  const [sessionOpen, setSessionOpen] = useState(0);
+   const [launchError, setLaunchError] = useState<string | null>(null);
+   const htmlArmed = useThreadArmed(thread.thread_id);
+   const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
+@@ -335,8 +336,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+     : undefined;
+   // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
+   const attach = runLine?.attach_command ?? attachCommand;
+-  // Terminal is on the Inbox's computer: never from a phone or the tailnet, and only with a session or a refused folder.
+-  // Not for another machine's thread either (remote launch): its Terminal is on that machine; Copy attach command is the way in. Nor on boat: no terminal here reaches that session.
++  // Terminal is on the Inbox's computer: never from a phone, the tailnet or a boat (no terminal reaches that session), and only with a session or a refused folder.
+   const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
+   const launchMenu: ThreadMoreLaunch | null =
+     launched && runLine !== undefined && !launched.deleted_at
+@@ -347,15 +347,15 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+             : null,
+           // A resting agent (no line) still runs in the background: Stop is offered then too.
+           stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
+-          // On a phone too (owner ruling 2026-11-11: one person, the same app on every device).
+-          // None for a session it only resumed (`adopted_session`): the Inbox did not start it.
++          // On a phone too (owner ruling 2026-11-11); none for an adopted session the Inbox did not start.
+           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
++          // The model the run is on now; Change model… opens the session dialog, whose Model section switches it (GRO-698).
++          model: runLine?.session_model ?? launched.model ?? null,
++          changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
+         }
+       : null;
+-  // Archived (resolved). What an agent wrote after the archive line behaves as
+-  // an open thread's: its questions are live, Reply goes to it, its files take
+-  // comments; the thread stays archived. `resolved` is the thread with nothing
+-  // after the archive: read only, as before.
++  // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
++  // `resolved` with nothing after the archive is read only, as before.
+   const archived = thread.resolved_at !== null;
+   const archiveSeq = thread.archive_seq ?? null;
+   const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
+@@ -5148,7 +5148,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+         </ThreadArtifactBody>
+       )}
+       <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
+-        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} />}
++        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} openSignal={sessionOpen} />}
+         {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
+         {footNote}
+         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
+diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
+index 329e372b45..5b845d33a5 100644
+--- a/packages/inbox/inbox.css
++++ b/packages/inbox/inbox.css
+@@ -14205,6 +14205,8 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+ .ib-session-line { margin: 0 0 8px; font-size: var(--ib-fs-12-5, 12.5px); color: var(--muted-foreground); }
+ .pn-inbox .ib-session-line .ib-run-btn { display: inline-flex; align-items: center; flex: none; gap: 5px; padding: 3px 0; font-weight: 550; }
+ .ib-session-line .ib-session-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.ib-session-line .ib-session-model-tag { flex: none; margin-inline-end: 6px; padding: 0 5px; border: 1px solid var(--ib-hair); border-radius: 5px; font-size: 11px; line-height: 15px; }
++.ib-pm [data-launch-item="model"] bdi { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+ .ib-session-line [data-session-restart] { margin-left: auto; }
+ .ib-tmeta [data-launch-choice] { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
+ .ib-session-row { justify-content: space-between; overflow-wrap: anywhere; }
+diff --git a/packages/inbox/launchMenuTailnet.test.tsx b/packages/inbox/launchMenuTailnet.test.tsx
+index 3f4d0d0bf6..d69827cf90 100644
+--- a/packages/inbox/launchMenuTailnet.test.tsx
++++ b/packages/inbox/launchMenuTailnet.test.tsx
+@@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED): Promise<string[]> {
+ }
+ 
+ test.skipIf(!hasDom)("the owner's ⋯ over the tailnet has Stop and Delete for a launched agent", async () => {
+-  expect(await launchItems()).toEqual(['stop', 'delete']);
++  expect(await launchItems()).toEqual(['change-model', 'stop', 'delete']);
+ });
+ 
+ test.skipIf(!hasDom)("an agent that runs in Rex: its ⋯ has Delete only (no Stop: Rex owns it)", async () => {
+   const [first] = LAUNCHED.messages;
+   const inRex = { ...LAUNCHED, messages: [{ ...first!, launch: { ...first!.launch!, rex: { line: 'Rex · app / Claude Code' } } }] };
+-  expect(await launchItems(inRex)).toEqual(['delete']);
++  expect(await launchItems(inRex)).toEqual(['change-model', 'delete']);
+ });
+ 
+ // The saved line's Resume: the Inbox only resumed a session the person started elsewhere (`adopted_session` on the
+@@ -142,6 +142,30 @@ test.skipIf(!hasDom)("a session the Inbox only resumed: its ⋯ has Stop, no Del
+   expect(await launchItems({ ...LAUNCHED, messages: [asked as InboxMessageWire, reply] })).toEqual(['stop']);
+ });
+ 
++// GRO-698: the coordinator could not see or change the model of the thread's agent. The ⋯ now leads with the model
++// the run is on and Change model…, which opens the session dialog's Model section.
++test.skipIf(!hasDom)("the launched thread's ⋯ leads with its model and Change model…", async () => {
++  const [first] = LAUNCHED.messages;
++  const withModel = { ...LAUNCHED, messages: [{ ...first!, launch: { ...first!.launch!, model: 'cliproxyapi/local/Qwen4-35B-A3B' } }] };
++  await draw(null, withModel);
++  await press(host!.querySelector('[data-thread-more]')!);
++  await until(() => !!document.querySelector('[data-thread-menu]'), 'the ⋯ menu');
++  const items = [...document.querySelectorAll('[data-thread-menu] [data-launch-item]')].map((el) => el.getAttribute('data-launch-item')!);
++  const text = document.querySelector('[data-thread-menu] [data-launch-item="model"]')?.textContent ?? '';
++  undraw();
++  expect(items).toEqual(['model', 'change-model', 'stop', 'delete']);
++  expect(text).toContain('cliproxyapi/local/Qwen4-35B-A3B');
++});
++
++test.skipIf(!hasDom)("Change model… opens the thread's session dialog", async () => {
++  await draw(null);
++  await press(host!.querySelector('[data-thread-more]')!);
++  await until(() => !!document.querySelector('[data-thread-menu]'), 'the ⋯ menu');
++  await press(document.querySelector('[data-launch-item="change-model"]')!);
++  await until(() => !!document.querySelector('[data-session-id]'), 'the session dialog');
++  undraw();
++});
++
+ const runOf = (over: Partial<InboxRun>): InboxRun =>
+   ({ state: 'working', launch_id: 'lch_a', agent: 'claude-code', project: 'app', folder: '/work/app', since: '2026-10-20T18:10:00.000Z', again: false, stopped_by_person: false, cause: null, untrusted: false, attach_command: null, ...over }) as InboxRun;
+ 
