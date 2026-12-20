@@ -55,7 +55,7 @@ import {
   type InboxPermissionOptions,
   type InboxPermissionQuestion,
 } from "@plannotator/core/inbox-permission";
-import { INBOX_HOST_NAMES, type InboxLaunchRecord, type InboxMessage } from "@plannotator/core/inbox-types";
+import { INBOX_HOST_NAMES, type InboxLaunchRecord, type InboxMessage, isAgentAuthor } from "@plannotator/core/inbox-types";
 import type { LaunchPermissionContext } from "./inbox-launch-host";
 import { createLaunchQuestions, lastPermissionAnswerAt, openPermissionQuestions, type PermissionAnswer, type PermissionTarget } from "./inbox-launch-permission";
 import { powerShellCommandLine } from "./inbox-launch-windows";
@@ -161,7 +161,7 @@ export function createLaunchPermissions(options: LaunchPermissionContext & { hol
   const leases = new Map<string, Lease>();
   /** The latest answer handed to a hook, per launch. */
   const answeredAt = new Map<string, number>();
-  const questions = createLaunchQuestions({ store, name: CLAUDE_NAME, displayFolder: options.displayFolder, onChange: options.onChange, log, forget: (messageId) => leases.delete(messageId) });
+  const questions = createLaunchQuestions({ store, name: CLAUDE_NAME, displayFolder: options.displayFolder, onChange: options.onChange, log, forget: (messageId) => leases.delete(messageId), remembered: options.remembered });
   /** When a launch's last answer settles: counted from the person's answer, and again from the hook's taking it. Null with no answer. */
   const settledAt = (root: InboxMessage): number | null => {
     const at = Math.max(lastPermissionAnswerAt(store, root.thread_id) ?? 0, answeredAt.get(root.launch!.id) ?? 0);
@@ -229,12 +229,16 @@ export function createLaunchPermissions(options: LaunchPermissionContext & { hol
       if (typeof body.message_id === "string") {
         const message = store.message(body.message_id);
         // Only a question of this launch's thread, from a permission identity.
-        if (!message || message.thread_id !== root.thread_id || message.author.kind !== "agent" || !isInboxPermissionSession(message.author.session)) {
+        if (!message || message.thread_id !== root.thread_id || !isAgentAuthor(message.author) || !isInboxPermissionSession(message.author.session)) {
           return json({ error: "No such permission question in this launch.", code: "message_not_found" }, 404);
         }
         messageId = message.id;
       } else {
         if (!requestId) return json({ error: "request_id: 8 to 80 letters, digits, - or _.", code: "validation_error" }, 400);
+        if (questions.allowedBefore(root, event, answerOptions)) {
+          answeredAt.set(launchId, now());
+          return json({ status: "decided", message_id: null, choice: "once", reason: null } satisfies PermissionAnswer);
+        }
         const asked = questions.ask(root, event, requestId, questionFor(root, event, await questions.targetNow(root, event)));
         if (!asked) return json({ status: "withdrawn", message_id: null } satisfies PermissionAnswer);
         messageId = asked;

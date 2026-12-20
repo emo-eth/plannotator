@@ -4,7 +4,7 @@
  */
 import { parseDiagramAnchor } from '@plannotator/core/diagram-anchor';
 import { planHoldsFiles } from '@plannotator/ui/components/plan-card/planModel';
-import { inboxActionInDraft, inboxReplyGroupKey, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread } from '@plannotator/core/inbox-types';
+import { inboxActionInDraft, inboxReplyGroupKey, inboxTookOverReply, inboxWordsMessage, type InboxAnnotationRecord, type InboxMessageWire, type InboxThread, isAgentAuthor } from '@plannotator/core/inbox-types';
 
 /**
  * One reply of a Send: the message it answers, its picks and the questions it
@@ -46,7 +46,7 @@ export function routeSendAnnotations(
     const onPlanFile = !record.guide && record.attachment_id !== '' && thread.messages.some((m) => m.id === record.message_id && planHoldsFiles(m));
     const aboutSender = !!record.message || onPlanFile || parseDiagramAnchor(record.annotation.diagramAnchor)?.family === 'plannotator-diagram';
     const message = aboutSender ? thread.messages.find((m) => m.id === record.message_id) : undefined;
-    if (!message || message.author.kind !== 'agent' || message.id === last.message.id || sameSession(message, last.message)) {
+    if (!message || !isAgentAuthor(message.author) || message.id === last.message.id || sameSession(message, last.message)) {
       put(last.message.id, record);
       continue;
     }
@@ -88,7 +88,7 @@ export function routeReplyContents(thread: InboxThread, plain: readonly SendTarg
  * one naming another agent for its replies, `for_agent`, matches only those naming the same one).
  */
 export function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
-  if (a.author.kind !== 'agent' || b.author.kind !== 'agent' || !a.author.session) return false;
+  if (!isAgentAuthor(a.author) || !isAgentAuthor(b.author) || !a.author.session || !b.author.session) return false;
   return inboxReplyGroupKey(a) === inboxReplyGroupKey(b);
 }
 
@@ -110,7 +110,7 @@ export function sameSession(a: InboxMessageWire, b: InboxMessageWire): boolean {
 export function sendTargetsOf(thread: InboxThread, skip: ReadonlySet<string> = new Set(), wordsAt?: InboxMessageWire): SendTarget[] {
   const groups = new Map<string, SendTarget>();
   for (const m of thread.messages) {
-    if (m.author.kind !== 'agent' || (!m.questions?.length && !m.actions?.length)) continue;
+    if (!isAgentAuthor(m.author) || (!m.questions?.length && !m.actions?.length)) continue;
     const picks = (m.questions ?? []).filter((q) => q.state === 'picked');
     const skips = (m.questions ?? []).filter((q) => q.state === 'open' && skip.has(`${m.id}/${q.key}`));
     const drafted = (m.actions ?? []).filter((a) => inboxActionInDraft(a));

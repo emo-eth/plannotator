@@ -916,6 +916,8 @@ export interface PlannotatorConfig {
      * the line. (An earlier tip beside the rail kept `ticks_tip`, read by nothing now.)
      */
     rail_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number };
+    /** The Refresh tip at the Inbox control (packages/shared/inbox/refresh-tip.ts): seen once, or not needed (`refreshedAt`). */
+    refresh_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number; refreshedAt?: string };
     /** The "Update Claude Code" dialog (packages/shared/inbox/old-claude-code.ts): stamped once when shown, outside the line. */
     old_claude_code?: { shownAt?: string; key?: string; version?: string };
   };
@@ -2670,7 +2672,7 @@ export function resolvePlanReview(config: PlannotatorConfig, env: NodeJS.Process
  * `dsh` is the DeepSeek Harness plugin (`@plannotator/dsh`), `cline` the
  * Cline plugin (`@plannotator/cline`).
  */
-export type InboxToolHost = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes";
+export type InboxToolHost = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes" | "amp";
 
 /**
  * Whether each host registers the Inbox's `plannotator_inbox` tool when
@@ -2689,9 +2691,10 @@ export const INBOX_TOOL_DEFAULTS: Readonly<Record<InboxToolHost, boolean>> = {
   cline: false,
   openclaw: false,
   hermes: false,
+  amp: false,
 };
 
-export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes"];
+export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes", "amp"];
 
 /**
  * The hosts that give a session the Inbox reminder (INBOX_REMINDER_TEXT) with

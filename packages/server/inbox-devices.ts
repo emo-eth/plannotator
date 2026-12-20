@@ -449,7 +449,9 @@ const ALLOWLIST: readonly DoorRoute[] = [
   // Its paired phones (names, kinds, when seen; never a token), for `plannotator inbox phones list` on a linked computer:
   // only what that list shows (phones still paired), never the other computers' tokens or a removed phone.
   { method: "GET", route: /^devices$/, window: () => "/api/inbox/devices/phones", machineOnly: true },
-  { method: "POST", route: /^coordinators\/(coo_[0-9A-HJKMNP-TV-Z]{26})\/(end|instructions|settings|tot|clear|hide|restart|switch)$/, window: (m) => `/api/inbox/coordinators/${m[1]}/${m[2]}`, machineOnly: true },
+  { method: "POST", route: /^coordinators\/(coo_[0-9A-HJKMNP-TV-Z]{26})\/(end|instructions|settings|files|tot|clear|hide|restart|switch)$/, window: (m) => `/api/inbox/coordinators/${m[1]}/${m[2]}`, machineOnly: true },
+  // A Context file's bytes, for that window's Context tab.
+  { method: "GET", route: /^coordinators\/(coo_[0-9A-HJKMNP-TV-Z]{26})\/files\/([^/]+)$/, window: (m) => `/api/inbox/coordinators/${m[1]}/files/${m[2]}`, machineOnly: true },
   { method: "GET", route: /^attachments\/([^/]+)\/view$/, window: (m) => `/api/inbox/attachments/${m[1]}/view` },
   // An image's bytes, a video's or a recording's (by Range) and any kind's download (by Range
   // too): the window's own routes, so the phone gets the same dotenv refusal,
@@ -523,7 +525,9 @@ const ALLOWLIST: readonly DoorRoute[] = [
   // (approval "inbox-combine-across-computers"; inbox-combine-across.ts). A machine's token only: the route knows which.
   { method: "POST", route: /^combine\/hold$/, window: () => "/api/inbox/combine/hold", machineOnly: true },
   // A launched agent's Stop, Try again, Trust folder, Delete and Open in Terminal (on this computer, where it runs)
-  // from a linked machine's window (remote launch). The launch settings never cross: they are this computer's.
+  // from a linked machine's window (remote launch). Of the launch settings only full permissions crosses, for a coordinator
+  // card there whose agents start here.
+  { method: "POST", route: /^launch\/settings$/, window: () => "/api/inbox/launch/settings", machineOnly: true, takes: ["full_permissions"] },
   { method: "POST", route: /^launch\/([^/]+)\/(stop|retry|trust|delete|open)$/, window: (m) => `/api/inbox/launch/${m[1]}/${m[2]}`, machineOnly: true },
   { method: "GET", route: /^launch\/([^/]+)\/session$/, window: (m) => `/api/inbox/launch/${m[1]}/session`, machineOnly: true },
   { method: "POST", route: /^launch\/([^/]+)\/(model|restart)$/, window: (m) => `/api/inbox/launch/${m[1]}/${m[2]}`, machineOnly: true },

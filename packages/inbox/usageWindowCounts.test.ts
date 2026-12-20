@@ -9,6 +9,7 @@ import { draftThrownAway } from './compose/DraftsPage';
 import { artifactOpening } from './thread/openFile';
 import { resetUsageCountsForTests, usageCountsWaitingForTests } from './usageApi';
 
+// No mock.module: a module first loaded under it keeps the mock after the restore, in every later file of one `bun test`.
 beforeEach(resetUsageCountsForTests);
 afterEach(resetUsageCountsForTests);
 

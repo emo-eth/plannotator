@@ -31,7 +31,7 @@ import { questionsToCheckFields, questionsToCheckText } from "@plannotator/share
 import { INBOX_DONE_DESCRIPTION } from "@plannotator/core/inbox-actions";
 import { INBOX_ANSWERED_IN_REPLY_DESCRIPTION } from "@plannotator/shared/inbox/answered-words";
 import { INBOX_NOTE_BLOCK_LINE } from "@plannotator/core/inbox-review";
-import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject, INBOX_ANTIGRAVITY_HOST, INBOX_CARD_ACTION_ON, INBOX_MCP_WAKING_HOSTS, INBOX_T3_HOST, inboxTidyMcpLine, isInboxCombineRun, INBOX_NAME_THIS_THREAD_HINT, isInboxAssistantRelay, isInboxNote, INBOX_THREAD_NAME_MAX, type InboxGuideRef, type InboxMessage, type InboxProject } from "@plannotator/core/inbox-types";
+import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject, INBOX_ANTIGRAVITY_HOST, INBOX_CARD_ACTION_ON, INBOX_MCP_WAKING_HOSTS, INBOX_T3_HOST, inboxTidyMcpLine, isInboxCombineRun, INBOX_NAME_THIS_THREAD_HINT, isInboxAssistantRelay, isInboxNote, INBOX_THREAD_NAME_MAX, type InboxGuideRef, type InboxMessage, type InboxProject, isPersonAuthor } from "@plannotator/core/inbox-types";
 import { INBOX_APPROVAL_FIELD_DESCRIPTION, INBOX_LOOK_DESCRIPTION, INBOX_LOOK_NAME_DESCRIPTION } from "@plannotator/shared/inbox/connection";
 import { INBOX_LOOK_WORDS, readInboxLook } from "@plannotator/core/inbox-looks";
 import { approvalReadLines, approvalRefusal, approvalSendLine, markApproval, withApprovalPath } from "./inbox-attachment-approval";
@@ -260,6 +260,7 @@ export const SEND_ROUTING_FIELDS = {
     .array(z.string())
     .optional()
     .describe(SUPERSEDES_DESCRIPTION),
+  reason: z.string().optional().describe("With supersedes: when you take a question back, say why in a few words (one line, up to 160 characters); the person sees it on the closed card."),
   done: z.array(z.string()).optional().describe(INBOX_DONE_DESCRIPTION),
   idempotency_key: z.string().optional().describe("Pass an idempotency_key so a retry never posts twice. Any unique string; sending again with the same key answers the first message."),
   agent_session: z.string().optional().describe(AGENT_SESSION_DESCRIPTION),
@@ -268,10 +269,12 @@ export const SEND_ROUTING_FIELDS = {
 };
 
 export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpContext, InboxMoveMcpContext, InboxAddRuleMcpContext, InboxScheduledMcpContext, InboxBranchMcpContext, InboxFarReadMcpContext, InboxFarFindMcpContext, InboxHelpMcpContext, InboxAssistantMcpContext, InboxSpacesMcpContext {
-  /** A paired agent's name from its pairing (the agent door): who resolve_message records as archiving (GRO-573). */
-  pairedAgentName?: string;
+  /** The send-time check (inbox-asked-before.ts): what a question about to be sent was already answered by. */
+  askedBefore?: (threadId: string | null, body: string, base: string) => Promise<import("./inbox-asked-before").AskedBefore | null>;
   /** Key, archive and trash (inbox-artifact-marks.ts): send_message's `key` and `archive`. */
   artifactMarks?: InboxArtifactMarkBook;
+  /** A paired agent's name from its pairing (the agent door): who resolve_message records as archiving (GRO-573). */
+  pairedAgentName?: string;
   store: InboxStore;
   /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
   quietReaders?: () => ReadonlySet<string>;
@@ -709,6 +712,8 @@ export type AgentSendInput = {
   subagent?: { id: string; name: string };
   /** Earlier questions of the thread this message supersedes (`<message id>` or `<message id>/<key>`). */
   supersedes?: string[];
+  /** Why, in a few words: kept on each question this message supersedes. */
+  reason?: string;
   /** Its own action items of the thread the agent saw done (`<message id>/<key>`, or `<message id>`). */
   done?: string[];
   /** send_message only: the word on the pictures it shows, and what changed (inbox-looks.ts). */
@@ -1133,6 +1138,7 @@ export async function sendAgentMessage(
       base_path: basePath,
       from_project: fromProject,
       supersedes: input.supersedes ?? null,
+      ...(input.reason ? { reason: input.reason } : {}),
       done: input.done ?? null,
       ...(look.mark ? { look: look.mark } : {}),
       ...(input.answered_in_reply ? { answered_in_reply: input.answered_in_reply } : {}),
@@ -1407,7 +1413,7 @@ function personFacts(store: InboxStore, threadId: string, caller: string | null)
   let unread = false;
   let last: InboxMessage | null = null;
   for (const message of store.thread(threadId)?.messages ?? []) {
-    if (message.author.kind !== "person") continue;
+    if (!isPersonAuthor(message.author)) continue;
     // The Inbox's own notes are not the person's words. Their assistant's words passed on to this caller
     // (inbox-assistant-relay.ts) are unread for it until it took them, as a reply addressed to it is.
     if (isInboxNote(message)) {
@@ -1605,6 +1611,13 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
         // A report's own new thread with no subject (a detached reply, say) is titled with its branch.
         const startsThread = !!branchPlan && !branchPlan.replyTo && (branchPlan.detach || (!input.reply_to && !input.thread?.trim()));
         const titled = startsThread && !input.subject?.trim() ? { subject: branchPlan!.field.name } : {};
+        // Asked already, or a merge of a look the person approved: not posted; the agent gets the answer (inbox-asked-before.ts).
+        const target = { ...message, ...placed, ...own };
+        if (context.askedBefore && !(target.supersedes && target.supersedes.length > 0) && !(target.idempotency_key && context.store.agentMessageByKey(project.id, target.idempotency_key))) {
+          const into = target.reply_to ? (context.store.message(ownMessageId(context.store, target.reply_to))?.thread_id ?? null) : target.thread?.trim() ? context.store.threadRoutedBy(project.id, target.thread) : null;
+          const before = await context.askedBefore(into, target.body, callerWorkingFolder(ctx) ?? (target.project_path && isAbsolute(target.project_path) ? target.project_path : project.root));
+          if (before) return ok(before.text, { thread_id: into, posted: false, asked_before: before.questions, kind: before.kind });
+        }
         const sent = await sendAgentMessage(context, project, { ...message, ...placed, ...own, ...titled, working_folder: callerWorkingFolder(ctx), ...(subagent ? { subagent: { id: subagent.id, name: subagent.name } } : {}), ...(forAgent ? { for_agent: forAgent } : {}) }, undefined, wakes);
         // The report is kept once it is in its thread (a replay keeps the first one's record).
         let branchLine = "";
@@ -1816,7 +1829,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             // A paired cloud agent: without a person's pictures read from this disk (inbox-agent-files.ts).
             // The person's assistant's passed-on words carry the windowed read's author, never counted as the person's.
             const thread = { ...records, messages: records.messages.map((m) => inboxFullReadAuthor(inboxFullReadLines(context.noLocalReads ? inboxCloudReadMessage(store.dir, m) : m))) };
-            const replies = thread.messages.filter((m) => m.author.kind === "person").length;
+            const replies = thread.messages.filter((m) => isPersonAuthor(m.author)).length;
             return ok(
               `Thread ${threadId}${thread.subject ? ` (${thread.subject})` : ""}: ${thread.messages.length} message${thread.messages.length === 1 ? "" : "s"}, ${replies} from the person${thread.resolved_at ? ", resolved" : ""}.${naming?.line ?? ""}`,
               { thread, url, ...(naming?.structured ?? {}) },

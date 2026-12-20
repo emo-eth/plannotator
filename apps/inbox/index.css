@@ -68,6 +68,8 @@
 @import "../../packages/inbox/prototype-window.css";
 /* Pictures on question cards and the viewer's Pick on a picture choice. */
 @import "../../packages/inbox/questionPictures.css";
+/* A question card enlarged into a dialog. */
+@import "../../packages/inbox/parts/QuestionEnlarge/enlarge.css";
 /* The image viewer's Mark up and Box tools. */
 @import "../../packages/inbox/imageBoxes.css";
 /* System: the drawing's own sheet (sys- classes, packages/system), drawn in Reviews' System pane. */
@@ -142,6 +144,8 @@
 @import "../../packages/inbox/helpMenu.css";
 /* The sidebar's foot bar and its Usage icon and panel (components/UsageRing.tsx). */
 @import "../../packages/inbox/settingsBar.css";
+/* The Connect agent pill when it is narrower than its content. */
+@import "../../packages/inbox/connectPill.css";
 /* One icon weight and Storage's Delete at AA (before cloud.css: a phone's 44 px Delete there wins). */
 @import "../../packages/inbox/oneScale.css";
 /* The comment box under a picture or a film, on a computer. */

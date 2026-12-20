@@ -62,6 +62,8 @@ import { launchChoiceArgs, parsePiChoices, type InboxLaunchChoices } from "@plan
 import { LAUNCH_CHOICES_RUN_MS, launchChoiceCache } from "./inbox-launch-choice";
 import { shellQuote, versionAtLeast } from "./inbox-launch-claude";
 import { launchShellSwitches, launchSpawnEnv, type LaunchEnv } from "./inbox-launch-env";
+import { acpTurnProcessGone, clearAcpTurn, markAcpTurn, takeAcpTurn, type AcpTurnRecord } from "./inbox-launch-acp-cut";
+import { RESTART_WORDS } from "./inbox-coordinator-stop";
 import { launchNoteText, launchSettingStartOf, launchTurnErrorNote, launchTurnItem, writeLaunchNote, type LaunchAvailability, type LaunchHost, type LaunchHostContext, type LaunchHostResult, type LaunchLive, type LaunchHostPermissions, type LaunchPermissionContext, type LaunchTurnError } from "./inbox-launch-host";
 
 export const PI = "pi" as const;
@@ -496,6 +498,10 @@ interface PiProcess {
   full: boolean;
   /** It answered `get_state` (up as its session): an approval prompt from now on may wait on a card (`flavor.cards`). */
   ready?: true;
+  /** When it was spawned (ms): the cut turn's record names the process by its pid and this. */
+  startedAt: number;
+  /** Its next run is the restart pickup's own ("Go on where you left off."). */
+  pickup?: true;
 }
 
 /** A restart under way (`resume`): what cancelled it, if anything, and when it is over. */
@@ -558,6 +564,8 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
   const procs = new Map<string, PiProcess>();
   /** Restarts under way, by session id. */
   const spawning = new Map<string, PiSpawning>();
+  /** Sessions whose turn an earlier Inbox's exit cut short (`turnCut`), as inbox-launch-acp.ts keeps them. */
+  const goOn = new Map<string, AcpTurnRecord & { dir: string }>();
   /** Open in Terminal's hand-offs that still hold, by session id. */
   const handoffs = new Map<string, PiHandoff>();
   /** The last Open in Terminal per session: its command and what it changed, so a Terminal that never opened undoes it. */
@@ -768,6 +776,8 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     else if (typeof event.toolCallId === "string" && event.type === "tool_execution_end") p.openTools.delete(event.toolCallId);
     else if (event.type === "agent_start" || event.type === "agent_settled") p.openTools.clear();
     if (event.type === "agent_start") {
+      if (!p.busy) markAcpTurn(ctx.launchDir(p.launchId), { ref: p.session, pid: p.proc.pid, startedAt: p.startedAt, ...(p.pickup ? { goOn: true } : {}) });
+      delete p.pickup;
       p.busy = true;
       // A retry or continuation: its own end decides.
       holdError(p, null);
@@ -776,6 +786,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     else if (event.type === "extension_ui_request" && DIALOGS.has(String(event.method))) dialog(p, event);
     // Oh My Pi closed a dialog itself (aborted, timed out): its card goes.
     else if (event.type === "extension_ui_request" && event.method === "cancel" && typeof event.targetId === "string") cards?.cancelled(p, event.targetId);
+    // A run the Inbox's close aborted stays on record: the next Inbox tells the session to go on.
+    const aborted = Array.isArray(event.messages) && (event.messages.at(-1) as { stopReason?: unknown } | undefined)?.stopReason === "aborted";
+    if ((event.type === "agent_end" && event.willRetry !== true && !(p.ending === "close" && aborted)) || (event.type === "agent_settled" && p.ending !== "close")) clearAcpTurn(ctx.launchDir(p.launchId));
     if (event.type === "agent_end" && event.willRetry !== true) {
       const error = piTurnError(event.messages);
       holdError(p, error === undefined ? null : error);
@@ -840,7 +853,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
    * One process for `session` in the launch's folder; resolves once it answered (or could not). Nothing is spawned
    * once `cancelled()`. `session` null (an agent that picks its own id): a new session, whose id its `get_state` says.
    */
-  const spawnPi = async (launch: InboxLaunchRecord, session: string | null, name: string, login: Readonly<LaunchEnv>, cancelled: () => boolean, withLaunchArgs = true): Promise<SpawnResult> => {
+  const spawnPi = async (launch: InboxLaunchRecord, session: string | null, name: string, login: Readonly<LaunchEnv>, cancelled: () => boolean, withLaunchArgs = true, first: () => string | null = () => null): Promise<SpawnResult> => {
     const env = piSpawnEnv(login.PATH ? login : (await ctx.environment()).env as LaunchEnv, dataDirArg());
     // A new session of an agent that picks its own id: should Auto Resume open an earlier one, the extension polls
     // nothing as that one before the `new_session` below (apps/pi-extension/inbox.ts `reopened`).
@@ -863,7 +876,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     // Full as its record says: a new session that came up only without its flags is recorded not full (`start`), a
     // resume keeps the record as it is, so its approvals are answered as that record says.
     const full = launch.full_permissions === true && (withLaunchArgs || session !== null);
-    const p: PiProcess = { launchId: launch.id, session: session ?? `launch:${launch.id}`, proc, exited: false, exitCode: null, busy: false, openTools: new Set(), ending: null, waiters: new Map(), stderr: "", ended: null as never, pollsAtExit: null, turnError: null, itemsSince: Date.now(), full };
+    const p: PiProcess = { launchId: launch.id, session: session ?? `launch:${launch.id}`, proc, exited: false, exitCode: null, busy: false, openTools: new Set(), ending: null, waiters: new Map(), stderr: "", ended: null as never, pollsAtExit: null, turnError: null, itemsSince: Date.now(), full, startedAt: Date.now() };
     // The login PATH can differ from the menu's, and an update after spawn says nothing about this child.
     if (flavor.agent === PI) {
       p.piVersion = environment.run([path, "--version"], { cwd: launch.folder, timeoutMs: 10_000 }).then(({ stdout, exitCode, timedOut }) => {
@@ -876,6 +889,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
       p.exitCode = code;
       for (const finish of p.waiters.values()) finish(null);
       p.busy = false;
+      if (p.ending !== "close") clearAcpTurn(ctx.launchDir(launch.id));
       ctx.steps?.turnEnd(p.launchId);
       p.pollsAtExit = ctx.bridge.runStateOf(p.session)?.polls ?? 0;
       noteWritten(launch.id);
@@ -891,6 +905,12 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     });
     procs.set(p.session, p);
     handedBack.delete(p.session);
+    // Asked as it is sent: Open in Terminal meanwhile takes the go-on back, even when the Terminal then fails.
+    const words = cancelled() ? null : first();
+    if (words) {
+      p.pickup = true;
+      send(p, { type: "prompt", message: words, streamingBehavior: "followUp", id: `inbox-${++rpcIds}` });
+    }
     void (async () => {
       const decoder = new TextDecoder();
       let buffer = "";
@@ -979,7 +999,7 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
     // Ended before it answered with the launch's own flags on argv (an older one that refuses them): once more without.
     if (endedItself && state === null && extra.length > 0 && !cancelled()) {
       ctx.startLog(launch.id, `${BIN} ended before it answered with ${extra.filter((arg) => arg.startsWith("--")).join(" ")}: again without them`);
-      const again = await spawnPi(launch, session, name, login, cancelled, false);
+      const again = await spawnPi(launch, session, name, login, cancelled, false, first);
       return again.ok ? { ...again, bare: true } : again;
     }
     const said = endedItself ? p.stderr.trim().split("\n").filter(Boolean).at(-1)?.slice(0, 200) : undefined;
@@ -1267,6 +1287,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
       spawning.set(session, mark);
       const cancelledText = () => (mark.cancel === "stop" ? "stopped during the restart" : "opened in Terminal during the restart");
       try {
+        // A cut turn's process (the last Inbox's) is gone before the session reopens: never two writers on it.
+        const cut = goOn.get(session);
+        if (cut) await acpTurnProcessGone(cut, () => mark.cancel !== null, (line) => ctx.startLog(launch.id, line));
         const login = await ctx.loginEnv().catch((): LaunchEnv => ({}));
         if (mark.cancel) return nothing(`${cancelledText()}: nothing started`);
         // Never a second writer: any other process on this session (a terminal's Pi, or the shell about to start
@@ -1287,7 +1310,6 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
           ctx.log(`Inbox launch ${launch.id}: pid ${pid} still runs ${NAME} session ${session}; not started again`);
           return { exitCode: 1, text: `pid ${pid} still runs ${BIN} --mode rpc ${flavor.sessionFlag} ${session}`, failure: { code: "failed", text: `${piArticled(NAME)} process from before (pid ${pid}) still runs this session, so it did not start again.` } };
         }
-        if (polledSinceChildExit(session)) return nothing(`another ${NAME} is connected to this session; nothing started here`);
         const record = readRecord(launch.id);
         // It once answered `--resume` with a session that is not this one: said again, and nothing started (no loop of starts).
         if (record?.stray) return { exitCode: 1, text: `${BIN} ${session}: it answered with another session before; nothing started`, failure: { code: "failed", text: STRAY(NAME) } };
@@ -1299,7 +1321,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
           ctx.startLog(launch.id, `${BIN} ${session}: no session file at ${missing}; nothing started`);
           return { exitCode: 1, text: `no session file at ${missing}`, failure: { code: "failed", text: `${text} Start a new ${NAME} session.` } };
         }
-        const result = await spawnPi(launch, session, nameOf(launch), login, () => mark.cancel !== null);
+        // Its turn was cut short by the Inbox's exit: it goes on once (a waiting reply the extension hands may run first).
+        const result = await spawnPi(launch, session, nameOf(launch), login, () => mark.cancel !== null, true, () => (goOn.has(session) ? RESTART_WORDS : null));
+        if (result.ok) goOn.delete(session);
         // (Oh My Pi's `--resume` reopens its file; Pi's `--session-id` makes the session when it has none.)
         if (mark.cancel) {
           const p = running(result.ok ? result.session : session);
@@ -1317,7 +1341,13 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
           note(launch.id, session, `${NAME}'s session file for this thread is gone (${ctx.displayFolder(missing)}), so ${NAME} continues with no memory of what came before.`, `pi-gone-${launch.id}-${Date.now()}`);
         }
         return nothing(`${BIN} ${flavor.sessionFlag} ${session}: ready`);
+      } catch (error) {
+        // Never a go-on that fails every later start: the reply and Try again then start the session as usual.
+        goOn.delete(session);
+        throw error;
       } finally {
+        // Stopped or opened in Terminal meanwhile: the cut turn is the person's now.
+        if (mark.cancel) goOn.delete(session);
         spawning.delete(session);
         finish();
       }
@@ -1325,6 +1355,9 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
 
     /** The process ends (abort, then its stdin); a restart under way is cancelled and waited for. */
     async stop(ref: string): Promise<LaunchHostResult> {
+      const cut = goOn.get(ref);
+      if (cut) clearAcpTurn(cut.dir);
+      goOn.delete(ref);
       const mark = spawning.get(ref);
       if (mark) mark.cancel = "stop";
       const p = running(ref);
@@ -1402,8 +1435,11 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
      */
     // `untrusted` never holds: Pi trusts every folder.
     terminal(launch: InboxLaunchRecord, _untrusted?: boolean): string {
+      // The session is the person's in Terminal now: no turn of it goes on by itself, now or after a restart.
+      clearAcpTurn(ctx.launchDir(launch.id));
       if (!launch.session_ref) return shNeutral(`cd ${shellQuote(launch.folder)} && ${BIN}`);
       const session = launch.session_ref;
+      goOn.delete(session);
       // Never a second Pi on the session: the first terminal's may still be starting.
       if (handingOff(session)) {
         return say(handoffs.get(session)?.sawLive ? `This ${NAME} session is open in another terminal. Quit ${NAME} there first.` : `This ${NAME} session is opening in another terminal. If you closed it, try again in a minute.`);
@@ -1435,6 +1471,16 @@ export function createPiLaunchHost(ctx: LaunchHostContext, options: { handoffMs?
       if (opened.cancels && opened.cancels.cancel === "handoff" && spawning.get(session) === opened.cancels) opened.cancels.cancel = null;
       ctx.log(`Inbox launch: Terminal did not open for ${NAME} session ${session}; the hand-off is withdrawn`);
       threads?.onChange();
+    },
+
+    /** An earlier Inbox closed (or died) during a turn of the session: its next `resume` tells it to go on (as `turnCut` in inbox-launch-acp.ts). */
+    turnCut(launch: InboxLaunchRecord): boolean {
+      const ref = launch.session_ref;
+      const dir = ctx.launchDir(launch.id);
+      const record = ref ? takeAcpTurn(dir, ref) : null;
+      if (!ref || !record || record.goOn || ctx.platform === "win32") return false;
+      goOn.set(ref, { ...record, dir });
+      return true;
     },
 
     /** No process of this Inbox's runs the session (it ended, or never ran here), and no restart is under way. */
