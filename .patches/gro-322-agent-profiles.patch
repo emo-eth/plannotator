@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index a4c6b3d118..b936008c71 100644
+index 9410a2064a..062e3074fd 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -260,6 +260,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
@@ -863,7 +863,7 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index e36bdea916..afd77363f0 100644
+index c2656f65d1..2211086ba3 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -61,6 +61,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin

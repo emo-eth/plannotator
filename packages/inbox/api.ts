@@ -129,7 +129,7 @@ export type InboxRevealId = 'review_welcome' | 'theme_chooser' | 'code_review' |
 /** What the line claims (`POST /api/inbox/reveal`): every offer, and the tab icon, the one update-day dialog claimed through the line. */
 export type InboxRevealOfferId = Exclude<InboxRevealId, 'sound' | 'list_intro' | 'voice'>;
 /** What a page claims through `POST /api/inbox/reveal`: Snooze, an offer, the agent note, the Launch tip or the Sidebar tip (both outside the line). */
-export type InboxRevealClaimId = InboxRevealOfferId | 'agent_note' | 'launch_tip' | 'sidebar_tip' | 'search_tip' | 'rail_tip' | 'old_claude_code' | 'swarm_tip' | 'held_tip';
+export type InboxRevealClaimId = InboxRevealOfferId | 'agent_note' | 'launch_tip' | 'sidebar_tip' | 'search_tip' | 'rail_tip' | 'refresh_tip' | 'old_claude_code' | 'swarm_tip' | 'held_tip';
 
 /**
  * This page load's id, sent with every read and write (`X-Plannotator-Load`): the Inbox keeps it with a one-time
@@ -155,7 +155,7 @@ function noteReplySent(words: string): void {
   for (const listener of replyListeners) listener(lastReply);
 }
 
-export type AgentToolHost = 'claude-code' | 'pi' | 'opencode' | 'dsh' | 'cline' | 'openclaw' | 'hermes';
+export type AgentToolHost = 'claude-code' | 'pi' | 'opencode' | 'dsh' | 'cline' | 'openclaw' | 'hermes' | 'amp';
 
 /** The browser notifications as the Inbox keeps them (config.json, so they survive a port change). */
 export interface NotificationSettings {
@@ -346,7 +346,7 @@ export interface SettingsModel {
   list_intro?: { due: boolean };
   /** The one-time Snooze announcement waits to be claimed by this page (POST /api/inbox/snooze-intro). Absent from an older Inbox. */
   snooze_intro?: { due: boolean };
-  reveal?: { next: InboxRevealId | null; ahead?: InboxRevealId[]; setup?: boolean; line?: boolean; aside?: InboxRevealId[]; launch_tip?: boolean; sidebar_tip?: boolean; search_tip?: boolean; rail_tip?: boolean; /** The "straight into the list" tip (app/heldTip.tsx). */ held_tip?: boolean; /** The launch dialog is due here (launchDialog.tsx). */ launch?: boolean; /** ms until a date can change the line, or null (reveals.ts `revealAgainAt`). */ again_in?: number | null; /** The view a browser that picked none draws (listView.ts). */ list_start?: 'list' | 'grouped' };
+  reveal?: { next: InboxRevealId | null; ahead?: InboxRevealId[]; setup?: boolean; line?: boolean; aside?: InboxRevealId[]; launch_tip?: boolean; sidebar_tip?: boolean; search_tip?: boolean; rail_tip?: boolean; /** The Refresh tip (app/refreshTip.ts). */ refresh_tip?: boolean; /** The "straight into the list" tip (app/heldTip.tsx). */ held_tip?: boolean; /** The launch dialog is due here (launchDialog.tsx). */ launch?: boolean; /** ms until a date can change the line, or null (reveals.ts `revealAgainAt`). */ again_in?: number | null; /** The view a browser that picked none draws (listView.ts). */ list_start?: 'list' | 'grouped' };
   /** Voice dictation (config.json inboxVoice). Absent from an Inbox that predates it. */
   voice?: InboxVoiceSettings;
   /** Settings → About: update notices and automatic updates (`env`: the env var decides). Absent from an older Inbox. */
@@ -1701,7 +1701,7 @@ export const inboxApi = {
    * A reveal for returning users: `show: true` only while it is still next (a compare-and-set); it turns nothing on. `key`:
    * the page's own, so a lost answer's retry is shown it again. `agents`: the agent note's. `step`: shared/inbox/seen-tip.ts.
    */
-  claimReveal: (id: InboxRevealClaimId, key?: string, agents?: readonly string[], step?: 'hold' | 'keep' | 'seen') =>
+  claimReveal: (id: InboxRevealClaimId, key?: string, agents?: readonly string[], step?: 'hold' | 'keep' | 'seen' | 'used') =>
     post<{ show: boolean; reveal: { next: InboxRevealId | null }; board: { on: boolean }; steps?: { on: boolean }; star?: { can_star: boolean } }>(inboxUrl('/reveal'), {
       id,
       ...(key ? { key } : {}),
@@ -1775,13 +1775,14 @@ export const inboxApi = {
   /** Pin one artifact of a thread (its key: an attachment id, or `guide:<message id>`), or unpin it. */
   setArtifactPinned: (threadId: string, key: string, pinned: boolean) => post<{ pins: InboxArtifactPin[] }>(inboxUrl('/artifact-pins', undefined, machineOf(threadId)), { thread_id: threadId, key, pinned }),
   /** The Artifacts wall: a page of every thread's artifacts, newest first. */
-  artifacts: (query: { pinned?: boolean; view?: 'key' | 'all' | 'archived' | 'trash'; type?: InboxArtifactType | null; archived?: boolean; cursor?: string | null; limit?: number }, signal?: AbortSignal) => {
+  artifacts: (query: { pinned?: boolean; view?: 'key' | 'all' | 'archived' | 'trash'; type?: InboxArtifactType | null; archived?: boolean; cursor?: string | null; limit?: number; threads?: readonly string[] }, signal?: AbortSignal) => {
     const params = new URLSearchParams({ machines: '1' });
     if (query.pinned) params.set('pinned', '1');
     if (query.type) params.set('type', query.type); if (query.view) params.set('view', query.view);
     params.set('archived', query.archived ? 'include' : 'exclude');
     if (query.cursor) params.set('cursor', query.cursor);
     if (query.limit) params.set('limit', String(query.limit));
+    if (query.threads?.length) params.set('threads', query.threads.join(','));
     return get<InboxArtifactsPage & { serverSession: string }>(inboxUrl('/artifacts', params.toString()), signal).then(rememberArtifactMachines);
   },
   /** Star or unstar, on the thread's own machine (approval "inbox-linked-marks"). */
@@ -2003,5 +2004,4 @@ interface LinkedPageBase {
 }
 
 export type LinkedPageView = LinkedPageBase & ({ html: string } | { html: null; text: string });
-
 

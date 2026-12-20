@@ -35,10 +35,10 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index 4db4e69d49..5d5c0983c4 100644
+index 80c50cfa9e..2ee6e5d10c 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
-@@ -235,6 +235,8 @@ More rules:
+@@ -237,6 +237,8 @@ More rules:
  
  **The list** (`packages/core/inbox-list.ts`, pure, re-exported by `packages/shared/inbox/list.ts`; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11).
  
@@ -48,10 +48,10 @@ index 4db4e69d49..5d5c0983c4 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 450fdaa1c3..eccc291ada 100644
+index 6f480c8b9a..c9f43d9659 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3246,12 +3246,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3280,12 +3280,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -68,7 +68,7 @@ index 450fdaa1c3..eccc291ada 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 8d3b6d0896..a4fbe4ad43 100644
+index 8a79a05a16..938cdb80ff 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -79,7 +79,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
  import { usePageReload } from './app/usePageReload';
  import { takeBoardChanged } from './board/boardChanged';
  import { WarmWindowParts } from './lazyParts';
-@@ -227,7 +228,7 @@ import type { PinnedAction } from './components/PinnedRow';
+@@ -228,7 +229,7 @@ import type { PinnedAction } from './components/PinnedRow';
  import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
  import { newBatchId, projectAllArchived, projectBatchToast, type ProjectAction } from './projectMenu';
  import { latestAgentSeq, loadLook, personOpened } from './seenOnSight';
@@ -88,7 +88,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
  import { installPasteFollowsField } from './pasteTarget';
  import { installPlainTextPaste } from '@plannotator/ui/utils/pasteInsert';
  import { useStack } from './stack';
-@@ -311,7 +312,7 @@ import { useCookieSwitch } from './app/useCookieSwitch';
+@@ -312,7 +313,7 @@ import { useCookieSwitch } from './app/useCookieSwitch';
  import { useTickRailHost } from './thread/tickRailPref';
  import { useBareMessageLink } from './app/useBareMessageLink';
  import { TOUR_ENDED_STATE, settleTourEntry, settleOldExperimental, settleMovedSettings, stripClickSignal, settleReviewsAlias } from './app/boot';
@@ -97,7 +97,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
  export { THREAD_READ_RETRY_MS, THREAD_READ_TIMEOUT_MS } from './app/constants';
  // The document UI's settings for the window, before the first render.
  import './configureUI';
-@@ -425,6 +426,7 @@ function Inbox() {
+@@ -426,6 +427,7 @@ function Inbox() {
    const setShown = useCallback<Dispatch<SetStateAction<InboxListSection[] | null>>>((next) => setShownState((current) => keepLeft(typeof next === 'function' ? next(current) : next, leaving)), [leaving]);
    const shownRef = useRef(shown);
    shownRef.current = shown;
@@ -105,7 +105,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1825,16 +1827,16 @@ function Inbox() {
+@@ -1826,16 +1828,16 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -125,7 +125,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
      };
      keepFocus();
      requestAnimationFrame(() => requestAnimationFrame(keepFocus));
-@@ -1848,9 +1850,9 @@ function Inbox() {
+@@ -1849,9 +1851,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -138,7 +138,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -2672,7 +2674,7 @@ function Inbox() {
+@@ -2673,7 +2675,7 @@ function Inbox() {
          const restoring = restoreSnooze(threadId, before.snoozed);
          if (!stood) return void restoring.then(() => markRead(threadId, false, listAtPress));
          dismissToast();
@@ -147,7 +147,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
        },
        ...(warn
          ? {
-@@ -2711,7 +2713,6 @@ function Inbox() {
+@@ -2712,7 +2714,6 @@ function Inbox() {
      if (!before || !sections) return;
      armSlide();
      setShown((current) => (current ? settleThread(current, sections, threadId) : current));
@@ -155,7 +155,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
      const { lead, detail } = markReadToast(row, 'list');
      showToast({
        lead,
-@@ -2785,7 +2786,7 @@ function Inbox() {
+@@ -2786,7 +2787,7 @@ function Inbox() {
        else close({ ...routeRef.current, thread: null, file: null });
      }
      showToast({
@@ -164,7 +164,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
        icon: 'unread',
        onUndo: () => {
          dismissToast();
-@@ -2824,7 +2825,7 @@ function Inbox() {
+@@ -2825,7 +2826,7 @@ function Inbox() {
          hidden: true,
          icon: 'thumb',
          lead: words,
@@ -173,7 +173,7 @@ index 8d3b6d0896..a4fbe4ad43 100644
          onUndo:
            was !== undefined
              ? () =>
-@@ -2848,11 +2849,11 @@ function Inbox() {
+@@ -2849,11 +2850,11 @@ function Inbox() {
        icon: 'thumb',
        lead: 'Looks good',
        // One line at 520 px with Undo and its Z for a name up to 40 characters (longer ones are cut, shortAgentName).
@@ -1093,10 +1093,10 @@ index a916b887e5..ed19b11907 100644
  const PAGE_LOADED = Date.now();
  
 diff --git a/packages/inbox/listRecentView.test.tsx b/packages/inbox/listRecentView.test.tsx
-index f4ed1a86e9..9db20cdbe4 100644
+index 5d95b9b66c..b50175d929 100644
 --- a/packages/inbox/listRecentView.test.tsx
 +++ b/packages/inbox/listRecentView.test.tsx
-@@ -266,8 +266,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -263,8 +263,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
      expectFocusOn(funnel(), 'the filter funnel');
      expect(funnel().hasAttribute('data-set')).toBe(false);
@@ -1107,9 +1107,9 @@ index f4ed1a86e9..9db20cdbe4 100644
      expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
      await press(funnel());
      const row = $('[data-list-filter-menu] [data-list-filter-recent]')!;
-@@ -294,8 +294,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -291,8 +291,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
-     expectFocusOn(funnel(), 'the filter funnel');
+     expect($('[data-view-bar]')).not.toBeNull();
      // The list as it was: its groups, every thread.
 -    expect(bands()).toEqual(['waiting', 'quiet', 'snoozed']);
 -    expect(rowIds()).toEqual(['t-fern', 't-harbor']);
@@ -1118,7 +1118,7 @@ index f4ed1a86e9..9db20cdbe4 100644
      expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
    });
  
-@@ -304,8 +304,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -301,8 +301,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      draw();
      expect(bar()).toBeNull();
      expect(badge()).toBeNull();
@@ -1129,7 +1129,7 @@ index f4ed1a86e9..9db20cdbe4 100644
    });
  
    test('a saved Not seen beside it comes back as the Not seen view: its rows, the bar with Not seen on (the way out), the colour and no badge', () => {
-@@ -330,7 +330,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -327,7 +327,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
      draw(INBOX);
      expect(bar()).toBeNull();
@@ -1138,7 +1138,7 @@ index f4ed1a86e9..9db20cdbe4 100644
      // Another page (Artifacts), then back.
      await turnOn();
      draw({ page: 'artifacts', project: null, thread: null } as Route);
-@@ -446,8 +446,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
+@@ -443,8 +443,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
      await escape(harbor);
      expect(bar()).toBeNull();
      expect(document.activeElement?.getAttribute('data-thread-id')).toBe('t-harbor');
@@ -1149,7 +1149,7 @@ index f4ed1a86e9..9db20cdbe4 100644
      const ledger = $('.ib-lbody [data-thread-id="t-ledger"]')!;
      ledger.focus();
      await escape(ledger);
-@@ -519,5 +520,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
+@@ -516,5 +517,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
    const kept = listed.map((section) => ({ ...section, threads: [...section.threads] }));
    const shown = recentViewSections(listed, kept, (_listed, recent) => recent, NOW.getTime());
    expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done']);
@@ -1157,7 +1157,7 @@ index f4ed1a86e9..9db20cdbe4 100644
 +  expect(shown.find((section) => section.id === 'working')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
  });
 diff --git a/packages/inbox/listSentView.test.tsx b/packages/inbox/listSentView.test.tsx
-index 85eb1da7e4..d0d235c925 100644
+index 89e473164a..0e86eec012 100644
 --- a/packages/inbox/listSentView.test.tsx
 +++ b/packages/inbox/listSentView.test.tsx
 @@ -252,7 +252,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
@@ -1177,8 +1177,8 @@ index 85eb1da7e4..d0d235c925 100644
 +    expect(bands()).toEqual(['waiting', 'working']);
      expect(rowIds()).toEqual(['t-harbor', 't-fern', 't-ledger', 't-quill']);
      expect(previewIn('t-harbor')).toBe('Agent words in t-harbor');
-     expectFocusOn(funnel(), 'the funnel');
-@@ -366,7 +366,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
+   });
+@@ -365,7 +365,7 @@ describe.skipIf(!hasDom)('Last sent: a view of the list, Recent activity\'s sibl
        draw(route);
        await act(async () => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
        expect(sentBar()).toBeNull();
@@ -2416,7 +2416,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index f3fc72251b..d50bb51fa6 100644
+index e06bbe9eef..d6450c33e6 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its
@@ -2462,7 +2462,7 @@ index 6de6043095..740d89751f 100644
    await page.locator(`.ib-lbody [data-thread-id="${chat}"]`).click();
    await page.locator('[data-co-phone-toggle]').click();
 diff --git a/tests/e2e/inbox-filter-by-typing.spec.ts b/tests/e2e/inbox-filter-by-typing.spec.ts
-index 75ce9d59cd..d291ede912 100644
+index 6ba652dda9..5d17158053 100644
 --- a/tests/e2e/inbox-filter-by-typing.spec.ts
 +++ b/tests/e2e/inbox-filter-by-typing.spec.ts
 @@ -264,16 +264,14 @@ test('a thread opened and closed, and a reload, keep the field and its words', a
@@ -2552,10 +2552,10 @@ index abf338d3ef..7f18ca6b9b 100644
      const { context, page, errors } = await open(browser, size);
      try {
 diff --git a/tests/e2e/inbox-keyboard-journeys.spec.ts b/tests/e2e/inbox-keyboard-journeys.spec.ts
-index 7eb3e860b8..900653bb79 100644
+index 5be8ed1afa..ddff80b3be 100644
 --- a/tests/e2e/inbox-keyboard-journeys.spec.ts
 +++ b/tests/e2e/inbox-keyboard-journeys.spec.ts
-@@ -508,11 +508,11 @@ test('S2: a morning of triage across the whole Inbox', async () => {
+@@ -506,11 +506,11 @@ test('S2: a morning of triage across the whole Inbox', async () => {
    await at('/ refund', { focus: inThread(), address: addr(refund), view: 'thread' });
    await backAndForward('search result', { focus: row(stopped), address: addr(stopped), view: 'thread' }, { focus: page.locator('section.ib-pane :focus, .ib-main .ib-lbody :focus'), address: addr(refund), view: 'thread' });
    await press('Escape');
@@ -2569,7 +2569,7 @@ index 7eb3e860b8..900653bb79 100644
    await tabTo(boardCard());
    const card = await boardCard().evaluate((el) => el.closest('[data-card-id]')!.getAttribute('data-card-id'));
    await press('Enter');
-@@ -724,7 +724,7 @@ test('J1: triage the list and open the newest thread', async () => {
+@@ -722,7 +722,7 @@ test('J1: triage the list and open the newest thread', async () => {
      return ids;
    });
    expect(order[0]).toBe(stopped);
@@ -2578,7 +2578,7 @@ index 7eb3e860b8..900653bb79 100644
    const entries = await page.evaluate(() => history.length);
    const live = page.locator('[data-inbox-live]');
    await press('j');
-@@ -770,9 +770,7 @@ const shownOrder = () =>
+@@ -768,9 +768,7 @@ const shownOrder = () =>
      return ids;
    });
  
@@ -2589,7 +2589,7 @@ index 7eb3e860b8..900653bb79 100644
    const { news } = world.threads;
    await load();
    await press('g', 'i');
-@@ -790,9 +788,7 @@ test('J1b: J from a thread whose row left the list on screen steps from the slot
+@@ -788,9 +786,7 @@ test('J1b: J from a thread whose row left the list on screen steps from the slot
    };
    await expect.poll(() => sectionOf(news), { timeout: 5000 }).toBe('quiet');
    await press('e');
@@ -2600,7 +2600,7 @@ index 7eb3e860b8..900653bb79 100644
    await expect.poll(hash).toMatch(addr(news));
    await press(key);
    await at('J after E', { focus: row(expected), address: addr(expected), view: 'thread' });
-@@ -907,17 +903,16 @@ test('J3: answer a question and send a reply; letters typed are words', async ()
+@@ -905,17 +901,16 @@ test('J3: answer a question and send a reply; letters typed are words', async ()
  
  test('J4: search with / and open a result', async () => {
    const { refund } = world.threads;
@@ -2621,7 +2621,7 @@ index 7eb3e860b8..900653bb79 100644
  
  test('J5: jump with G, and come back', async () => {
 diff --git a/tests/e2e/inbox-links-in-place.spec.ts b/tests/e2e/inbox-links-in-place.spec.ts
-index 66c1a02a57..6c0fe60781 100644
+index 2117f3a4e8..17d12984dc 100644
 --- a/tests/e2e/inbox-links-in-place.spec.ts
 +++ b/tests/e2e/inbox-links-in-place.spec.ts
 @@ -427,10 +427,7 @@ for (const view of ['desktop', 'phone'] as const) {
@@ -3747,7 +3747,7 @@ index bf5bf4c93a..8b0cac1d92 100644
    await bandMenu.locator('[data-band-action="read"]').click();
    await expect(toast).toContainText('Marked 1 thread read');
 diff --git a/tests/e2e/inbox-recent-activity-filter.spec.ts b/tests/e2e/inbox-recent-activity-filter.spec.ts
-index 0cff99e392..fce015937d 100644
+index cc948c0044..a9509cc7c5 100644
 --- a/tests/e2e/inbox-recent-activity-filter.spec.ts
 +++ b/tests/e2e/inbox-recent-activity-filter.spec.ts
 @@ -121,14 +121,6 @@ async function chooseView(page: Page, view: 'grouped' | 'list' | 'agents') {
@@ -3773,7 +3773,7 @@ index 0cff99e392..fce015937d 100644
    const widths = await page.evaluate(() => {
      const screen = document.documentElement.clientWidth;
      const rows = [...document.querySelectorAll('.ib-lbody [data-thread-id]')].map((row) => {
-@@ -493,10 +486,9 @@ test('Escape, one layer at a time: search closed first leaves no hold; the open
+@@ -498,10 +491,9 @@ test('Escape, one layer at a time: search closed first leaves no hold; the open
    await expect.poll(focusedRow).toBe(threads.bob);
    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
    await expect(page.locator('[data-list-filter-count]')).toHaveCount(0);
@@ -3786,13 +3786,13 @@ index 0cff99e392..fce015937d 100644
    const order = await listOrder(page);
    expect(order.indexOf(threads.charlie)).toBeLessThan(order.indexOf(threads.bob));
    await shot(page, '03-filter-off.png');
-@@ -557,6 +549,7 @@ test('the narrowest phone, Not seen at "99+": the views\' bar scrolled to its en
-   const notSeen = page.locator('.ib-listcol [data-view-switch-to="notSeen"]');
+@@ -643,6 +635,7 @@ test('the narrowest phone, a hundred not seen: the row draws no number; scrolled
    await expect(notSeen).toHaveAttribute('aria-pressed', 'true');
-   await expect(notSeen.locator('.ib-vsw-n')).toHaveText('99+');
+   await expect(notSeen).toHaveText('Not seen');
+   await expect(notSeen).toHaveAttribute('aria-label', /^Not seen, 1\d\d$/);
 +  await page.locator('.ib-listcol [data-view-switch]').evaluate((bar) => Promise.all(bar.getAnimations().map((animation) => animation.finished)).then(() => {}));
    await noOverflow(page);
-   // Scrolled fully toward Done: each button showing is itself at its right edge, and ends before Done begins.
+   // Scrolled fully to the end: each button showing is itself at its right edge, inside the list.
    const ends = await page.evaluate(() => {
 diff --git a/tests/e2e/inbox-routine-running-new.spec.ts b/tests/e2e/inbox-routine-running-new.spec.ts
 index cc20f747e3..0e9eaa316d 100644
@@ -4161,7 +4161,7 @@ index 94fd2f145e..916fa2578b 100644
  }
  
 diff --git a/tests/e2e/inbox-thread-parity.spec.ts b/tests/e2e/inbox-thread-parity.spec.ts
-index 2fe90220dd..536630ff4a 100644
+index a443aa7a84..62d3e900f0 100644
 --- a/tests/e2e/inbox-thread-parity.spec.ts
 +++ b/tests/e2e/inbox-thread-parity.spec.ts
 @@ -379,13 +379,7 @@ test('every seeded thread', async ({ page }, info) => {
@@ -4221,7 +4221,7 @@ index 896a711b0f..77b0b977b1 100644
      await shot(page, name);
    }
 diff --git a/tests/e2e/inbox.spec.ts b/tests/e2e/inbox.spec.ts
-index af7a3e824b..3f3f02c6a7 100644
+index 968e9f3171..56520d86b4 100644
 --- a/tests/e2e/inbox.spec.ts
 +++ b/tests/e2e/inbox.spec.ts
 @@ -548,7 +548,7 @@ test('"N new" waits behind the notice, and the list moves only on an action', as

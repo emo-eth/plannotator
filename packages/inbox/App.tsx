@@ -193,6 +193,7 @@ import { useArchivedGroup } from './data/actions/archivedGroup';
 import { sidebarTipDue, useSidebarTip } from './sidebarTip';
 import { heldTipDue, straightInRead, useHeldTipHost, useNoticeWithHeldTip } from './app/heldTip';
 import { SidebarTipCard } from './components/SidebarTipCard';
+import { RefreshTip, noteRefreshByPerson, refreshTipDue } from './components/RefreshTipCard';
 import { SidebarCustomizer } from './components/SidebarCustomizer';
 import { customizerDrawnItems } from './sidebarItems';
 import { AboutBlock, FailedDialog, GeneralUpdateRow, RestartDialog, UpdateDialog, WhatsNewPage, type WhatsNewError } from './components/Updates';
@@ -245,7 +246,7 @@ import { hiddenKnownAnswers } from './feedbackKnown';
 import type { ComposeHeld, ComposeJoined, ComposeRequest, ComposeSent } from './compose/ComposeDialog';
 import { heldLaunchToast } from './compose/heldLaunch';
 import { ArtifactsWall, wallRowRoute } from './components/ArtifactsWall';
-import { readArtifactPins, sayArtifactMarks, sayArtifactPinHeld } from './artifactPins';
+import { readArtifactPins, sayArtifactMarks, sayArtifactPin } from './artifactPins';
 import { hearAgentFacesEvent, onAgentFaceRefused, readAgentFaces } from './agents/agentFaces';
 import { DraftsPage, draftThrownAway } from './compose/DraftsPage';
 import { useBoardWrites } from './board/boardWrites';
@@ -2433,7 +2434,7 @@ function Inbox() {
     if (refreshSpinTimer.current) clearTimeout(refreshSpinTimer.current);
   }, []);
   const refreshNowRef = useRef<(scope: string | null, closeThread: boolean) => Promise<void>>(async () => {});
-  const [refreshInbox] = useState(() => refreshGate(nudgeInboxEvents, (scope: string | null, closeThread: boolean) => refreshNowRef.current(scope, closeThread)));
+  const [refreshInbox] = useState(() => refreshGate(() => (nudgeInboxEvents(), noteRefreshByPerson()), (scope: string | null, closeThread: boolean) => refreshNowRef.current(scope, closeThread)));
   const refreshInboxNow = async (scope: string | null, closeThread: boolean) => {
     const label = scope ? (projects.find((p) => p.id === scope)?.name ?? 'Project') : 'Inbox';
     // The brief signal plays whether or not anything changed: the icon turns once.
@@ -2514,8 +2515,8 @@ function Inbox() {
    * machine takes it, and says so, without the warning.
    */
   const showError = (cause: unknown) => showToast(errorToast(cause, 'The thread did not change.'));
-  // A pin of a linked machine's artifact held for it says so with the clock, as a held star does (artifactPins.ts).
-  useEffect(() => { const held = sayArtifactPinHeld(showError); const marks = sayArtifactMarks((toast) => showToast(toast), showError); return () => (held(), marks()); });
+  // A pin held for a linked machine says so with the clock, as a held star does; one refused is taken back and says why.
+  useEffect(() => { const held = sayArtifactPin((cause) => showToast(errorToast(cause, 'The pin did not change.', { gone: 'This file is no longer in its thread. The pin did not change.', plain: true }))); const marks = sayArtifactMarks((toast) => showToast(toast), (cause, words) => showToast(errorToast(cause, words?.fallback ?? 'The thread did not change.', { gone: words?.gone, plain: true }))); return () => (held(), marks()); });
   // A tray change the server refused (approval "inbox-reaction-tray"): already taken back on screen; the toast says why.
   useEffect(() => {
     onSavedReactionsFailed((cause) => showToast(errorToast(cause, 'Your saved emoji did not change.')));
@@ -3563,7 +3564,7 @@ function Inbox() {
   const idleArmedNow = settings && latest !== null && !firstRun && route.page === 'inbox' ? revealArmed(settings) : null;
   const pageIdle = useIdleClock({
     // The Sidebar tip (sidebarTip.ts) takes the idle moment too.
-    enabled: idleClockArmed(idleArmedNow, settings?.list_intro?.due === true && lineArms('list_intro')) || (idleArmedNow !== null && !phone && !sidebarTipSpent.current && sidebarTipDue(settings)),
+    enabled: idleClockArmed(idleArmedNow, settings?.list_intro?.due === true && lineArms('list_intro')) || (idleArmedNow !== null && ((!phone && !sidebarTipSpent.current && sidebarTipDue(settings)) || refreshTipDue(settings))),
     busy: () => revealHeldBack() || !listIntroClear,
   });
   // The list options' moment (approval "inbox-one-time-dialogs"): back on the list, no thread open, or the page idle.
@@ -4407,9 +4408,8 @@ function Inbox() {
   const fromCard = route.page === 'inbox' && route.thread && route.card ? route.card : null;
   // The thread in full screen: only on a desktop thread beside the list (not a phone, a stacked window or a card's).
   const full = threadFull && route.page === 'inbox' && !!route.thread && !phone && !fromCard && !stack.thread;
-  // The Sidebar tip (sidebarTip.ts): once, beside the docked sidebar, at the reveals' calm moment. A desktop only.
-  // Outside the line, and behind it: never on a load where the star ask is armed or another reveal showed, is
-  // claiming or is open (it lets one that shares its moment go first, and stands down unclaimed).
+  // The Sidebar tip (sidebarTip.ts): once, beside the docked sidebar, at the reveals' calm moment, a desktop only. Outside the
+  // line, and behind it: never with the star ask armed or another reveal shown, claiming or open (it lets those go first).
   const sidebarDocked = !phone && route.page === 'inbox' && sidebarOpen && !fileOpen && !sidebarHeld && !full;
   const sidebarCustomizing = useSidebarCustomizerOpen();
   const sidebarTip = useSidebarTip({
@@ -5667,7 +5667,7 @@ function Inbox() {
       )}
       {/* The launch dialog, ahead of every other one-time dialog but after the welcome to the code review Inbox (on its load, only once the line's gap after it has passed), and the "Update Claude Code" alert (startDialogs.tsx). */}
       <InboxStartDialogs ready={latest !== null && !firstRun && !tourOn && soonClear} launchDue={settings?.reveal?.launch === true} launchMay={reviewWelcome.launchMay} heldBack={oneTimeHeldBack} agents={agents} rereadAgents={refreshAgents} plannotatorVersion={latest?.version ?? settings?.version} />
-      {sidebarTip.stage === 'open' && <SidebarTipCard gone={!sidebarDocked || !listIntroClear || sidebarCustomizing} onSay={say} onLeave={sidebarTip.close} />}
+      {sidebarTip.stage === 'open' && <SidebarTipCard gone={!sidebarDocked || !listIntroClear || sidebarCustomizing} onSay={say} onLeave={sidebarTip.close} />}{/* The Refresh tip (app/refreshTip.ts): once, at the Inbox control, after the Sidebar tip. */}<RefreshTip due={!tourOn && refreshTipDue(settings) && lineLatch !== null && !lineLatch.aside.includes('star')} blocked={revealBlocked || otherRevealActive || starReveal.stage === 'open' || starReveal.stage === 'claimed' || sidebarTipBusy || sidebarCustomizing} inboxList={route.page === 'inbox' && !route.project && !route.machine && !route.agent && !route.tag && !fileOpen && !full} sidebar={sidebarDocked} phone={phone} listLoaded={lineLatch !== null} firstRun={firstRun} thread={route.page === 'inbox' ? (route.thread ?? null) : null} rows={snoozeIntroRows} clear={listIntroClear} place={`${route.thread}|${route.project}|${route.machine}`} heldBack={revealHeldBack} toast={toast !== null} idle={pageIdle} onSay={say} />
       {simpleIntros.dialog}
       {themeChooser.stage === 'open' && (
         <ThemeChooser

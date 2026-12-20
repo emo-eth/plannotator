@@ -457,6 +457,8 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   "POST launch/:id/restart": "now",
   // Opens Terminal there at the press; held for later it would open when nobody asked.
   "POST launch/:id/open": "now",
+  // Full permissions from a linked computer's coordinator card: held for days it would change how agents start with nobody looking.
+  "POST launch/settings": "now",
   // Stop on a subagent there (inbox-subagents.md): held for later, it would end work nobody meant to stop by then.
   "POST threads/:id/subagents/stop": "now",
   // Another agent's words by command (inbox-agent-command.ts): sent now or refused, never held for an agent to read hours later.
@@ -541,6 +543,7 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/end": "now",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/instructions": "now",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/settings": "now",
+  "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/files": "now",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/tot": "now",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/clear": "now",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/hide": "now",

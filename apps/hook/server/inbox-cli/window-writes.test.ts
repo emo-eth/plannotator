@@ -92,6 +92,9 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   // The person chooses the live session’s model or resumes it without sending a message.
   "POST launch/:id/model": "person",
   "POST launch/:id/restart": "person",
+  // Full permissions for the agents a computer starts: the person's own switch (a linked computer's coordinator card),
+  // never an agent's, which would turn off its own approvals.
+  "POST launch/settings": "person",
   "POST rex/show": "n/a",
   "POST threads/:id/ask": "not yet",
   "POST threads/:id/ask/seen": "n/a",
@@ -136,6 +139,8 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   "POST capabilities": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/end": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/instructions": "not yet",
+  // The Context tab's files (inbox-coordinator.md, "Context"): the person's uploads; an agent reads them, adds none yet.
+  "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/files": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/settings": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/tot": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/clear": "not yet",
