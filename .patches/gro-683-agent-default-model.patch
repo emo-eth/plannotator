@@ -1,8 +1,8 @@
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index b8f8c435dc..2e07591f0a 100644
+index 4d6863c741..b34a0f95ed 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
-@@ -274,7 +274,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
+@@ -280,7 +280,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
  - `inboxCapabilityFlips` (`{ <switch>: { at, by } }`; unset until a switch is first flipped): when the person last flipped each Settings → Capabilities switch (`board`, `steps`, `scheduled_threads`, `code_review`, `chapter_diagrams`, `bro`, `float_drafts`, `decision_mode`, `grid`; `at` in ms, `by` the Inbox id) and so which flip wins across linked computers ("One set of capabilities" in `inbox-machines.md`). Written by the server only, merged key by key (a save names only the switches it stamps): `POST /api/inbox/settings` stamps each switch it saves, and taking a linked computer's newer flip copies that flip's time as it came (a time more than a day past the reading computer's clock is not trusted there and counts as a choice at 0; it is still stored and given on unchanged). The switches stay in their own keys. A switch with no entry counts as flipped at time 0 when its own key is set (chosen before this was kept) and as never flipped at its untouched default, so a choice beats a default; two choices with no entry settle on on.
  - `inboxTour` (`{ version, seen_at, finished_at, skipped_at, notify_again }`, default all unset): the Plannotator Inbox's onboarding tour, per machine (see "The onboarding tour" under "Plannotator Inbox"). Written by the server only, through `POST /api/inbox/settings` `{ tour: { seen?, finished?, skipped?, notify_again? } }` (each `true` stamps now; anything else `422`). No env-var equivalent.
  - `inboxSound` (`{ enabled?, volume?, when?, dialogDueFor?, dialogShownFor? }`, default: on, volume 60, `when` `"messages"`) — the Plannotator Inbox's sound (see "The Inbox's sound" in `inbox-notifications-and-agents.md`). `enabled`, `volume` (a whole number from 10 to 100) and `when` (`"messages"`: any new agent message rings it; `"asks"`: only an agent asking) are written by the Inbox's Settings row and its one-time dialog through `POST /api/inbox/settings` `{ sound: { enabled?, volume?, when? } }`; anything else is refused with `422`. `when` absent reads as `"messages"` and is never written by itself (the owner, 2026-11-18: the default for everyone who has not chosen, existing users included; `enabled: false` stays off). The two dialog marks are the server's own: `dialogDueFor` is set at the first start of a release version that finds someone who used an earlier Inbox, and stays until a page claims it; the compare-and-set on `POST /api/inbox/sound/dialog` turns it into `dialogShownFor`, which a fresh install gets at its first start instead. Once `dialogShownFor` is set the dialog never shows again. Kept in config.json for the same reason as `inboxNotifications`. No env-var equivalent.
@@ -12,7 +12,7 @@ index b8f8c435dc..2e07591f0a 100644
  - `theme` (`{ mode?, light?, dark? }`): the palette for each half and the mode, written by Settings, the Inbox and `plannotator theme use`. A palette is a built-in id or the id of a theme added with `plannotator theme add`, kept as `<data dir>/themes/<id>.json` (no env var; see "Theme files" in `guides-and-shared-ui.md`). `plannotator theme remove` sets a half that used the removed theme back to `plannotator`.
  - `tailscale` (`true` / `false`, default `false`): `PLANNOTATOR_TAILSCALE` as a config key, for `review`, `annotate` and `annotate-last`/`last`. The env var wins over it, so `PLANNOTATOR_TAILSCALE=0` runs one session locally.
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index 8364d0ab46..09b96049c2 100644
+index 38acfab3eb..0a7110e727 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -232,15 +232,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
@@ -48,7 +48,7 @@ index 8364d0ab46..09b96049c2 100644
  ### The window
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 779f59fb9d..1304f14360 100644
+index b157cf4b5d..ca69f8358d 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -409,8 +409,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -1025,7 +1025,7 @@ index 3dcdbf96be..f560d5df39 100644
    test("another site's page is refused, and never starts the login shell; the owner reads it on their phone too", async () => {
      const { get, reads } = setup();
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index cb4b808bab..ca57ceff13 100644
+index 534c768779..91a7e4c123 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -55,7 +55,7 @@
@@ -1077,7 +1077,7 @@ index cb4b808bab..ca57ceff13 100644
      return configCache.value;
    };
    /** "Start new agents in" as it counts now: boat only while its switch is on. */
-@@ -2603,6 +2607,7 @@ ${result.text}`);
+@@ -2602,6 +2606,7 @@ ${result.text}`);
        ? {
            enabled: true,
            ...claude.settingsState(),
@@ -1085,7 +1085,7 @@ index cb4b808bab..ca57ceff13 100644
            // Settings → Agents' "Scratch folders": where new ones go.
            scratch_dir: scratchRoot(),
            scratch_dir_shown: options.displayFolder(scratchRoot()),
-@@ -2878,6 +2883,12 @@ ${result.text}`);
+@@ -2877,6 +2882,12 @@ ${result.text}`);
          return json({ launch: settingsState() });
        }
        if (!enabled()) return json({ error: "Launch is off.", code: "launch_off" }, 404);
@@ -1098,7 +1098,7 @@ index cb4b808bab..ca57ceff13 100644
        if ("scratch_dir" in body) {
          // Settings → Agents' "Scratch folders": a full path (`~/` is the person's home); empty or null is the default.
          const raw = body.scratch_dir;
-@@ -3589,16 +3600,20 @@ ${result.text}`);
+@@ -3588,16 +3599,20 @@ ${result.text}`);
        // Lists not read yet (a slow CLI) check the tokens only: a slow CLI never refuses the start.
        const lists = host.choices ? launchChoicesReadable(await withinLaunchWait(host.choices())) : null;
        if (target.choice && !host.choices) throw new InboxError("validation_error", `${host.name} takes no model or effort from the Inbox. Nothing was sent.`, { field: "to.launch.model" });
@@ -1129,7 +1129,7 @@ index cb4b808bab..ca57ceff13 100644
        }
        // OpenCode's own agent (build, plan, …): one it lists, and only for an agent CLI that lists them.
        const primaryAgent = target.choice?.primary_agent;
-@@ -3606,8 +3621,6 @@ ${result.text}`);
+@@ -3605,8 +3620,6 @@ ${result.text}`);
        if (primaryAgent && lists?.primary_agents && !lists.primary_agents.includes(primaryAgent)) {
          throw new InboxError("validation_error", `${host.name} has no agent ${primaryAgent}: ${lists.primary_agents.join(", ") || "none listed"}. Nothing was sent.`, { field: "to.launch.primary_agent" });
        }
@@ -1138,7 +1138,7 @@ index cb4b808bab..ca57ceff13 100644
        const id = inboxId("lch");
        // How it starts, fixed for this launch (the host's `startOf`: for Claude Code the switch, the person's own
        // setup with this folder's settings, and the last finished shell read, however old; the start reads the
-@@ -3864,18 +3877,20 @@ ${result.text}`);
+@@ -3863,18 +3876,20 @@ ${result.text}`);
        // boat linked here: Claude Code and Codex start on its machines also when they aren't installed or signed in here.
        const boatHere = !!options.boat && options.boatLinked?.() === true;
        const boatOnly = (host: AgentHost, i: number) => boatHere && !answers[i]!.ok && startInTakes("boat", host);
@@ -1161,7 +1161,7 @@ index cb4b808bab..ca57ceff13 100644
            const namedProject =
              namedHere && namedHere !== INBOX_SCRATCH_PICK
                ? projects.find((p) => p.id === namedHere && p.exists && !p.slow && !onNetworkDrive(p.root, mounted) && !outsideHome(options.homeDir, p.root))
-@@ -3884,10 +3899,7 @@ ${result.text}`);
+@@ -3883,10 +3898,7 @@ ${result.text}`);
            // A list still being read past the wait, or one that could not be read: compose has Default and says so
            // (OpenCode), with no last pick (Default stays picked).
            const lists = host.choices ? await withinLaunchWait(host.choices(defaultIn === undefined ? {} : { defaultIn }), undefined, host.choicesWhileReading ?? null) : null;
@@ -1194,7 +1194,7 @@ index 8311df754e..8adf5e817d 100644
    const w = setup(false, [codexHost()]);
    w.reviewOn(CODEX, "2026-11-18T09:00:00.000Z");
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index ff7e2bc2ae..3ee08b4ed2 100644
+index ecf4201be8..483831ef5c 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -1033,7 +1033,8 @@ export interface PlannotatorConfig {
@@ -1224,7 +1224,7 @@ index ff7e2bc2ae..3ee08b4ed2 100644
    /**
     * New message's own start commands (issue #4209, config only): `[{ name, start, stop? }]`, each command a list of
     * strings run without a shell. Read and checked by packages/server/inbox-own-start.ts `readInboxStarts`.
-@@ -2282,6 +2291,18 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
+@@ -2285,6 +2294,18 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
    return undefined;
  }
  
@@ -1243,7 +1243,7 @@ index ff7e2bc2ae..3ee08b4ed2 100644
  /**
   * config.inboxLaunch, coerced. `enabled`: Settings → Agents' "Start agents from New message" switch writes it. Absent,
   * on, but off on Windows, where launch has no support (Claude Code's mod, which carries the messages, stands down
-@@ -2295,7 +2316,7 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
+@@ -2298,7 +2319,7 @@ function parseLaunchFlag(value: unknown): boolean | undefined {
  export function resolveInboxLaunch(
    config: PlannotatorConfig,
    platform: NodeJS.Platform = process.platform,

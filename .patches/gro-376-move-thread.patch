@@ -62,7 +62,7 @@ index 177a5312b3..1452e0bd5c 100644
      "name": "add_rule",
      "description": "Save one short rule to the person's rules for every agent: what they told you they want from now on, or how they keep deciding the same kind of question. When it came from a pattern you noticed, tell them once that you saved it; they can remove it in Settings.",
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index cac5b32bbf..bb0b319ddc 100644
+index 4cc974fd29..0375505154 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
 @@ -802,7 +802,7 @@ export const INBOX_COMMAND_USAGE = [
@@ -355,7 +355,7 @@ index 1e5f27c042..12952bfeed 100644
      expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
      expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 11bb8fb628..e7b532cd5e 100644
+index fb110d8b4d..8f04063221 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -157,6 +157,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
@@ -367,7 +367,7 @@ index 11bb8fb628..e7b532cd5e 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index ab1d022187..548426b207 100644
+index 701555fd82..a5622c238c 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -361,6 +361,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -392,7 +392,7 @@ index ae9e729077..d2b3cd2efb 100644
  /** The `routine` ops that only read; every other op (create, update, on, off, run, delete, or one the Inbox refuses) writes. */
  const ROUTINE_READ_OPS: readonly unknown[] = ["list", "get"];
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index f411160d48..b8d3d36950 100644
+index d5ae662b09..6d23141cdb 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -315,6 +315,19 @@ export interface InboxProject {
@@ -415,7 +415,7 @@ index f411160d48..b8d3d36950 100644
  /**
   * The repository a project's git `origin` names (#1840): its path on the
   * forge (`owner/repo`, or a GitLab `group/sub/project`) and the remote's host,
-@@ -4984,8 +4997,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4999,8 +5012,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * and marks it as that agent's, never the person's. An older one would store it as the person's, so a command refuses it.
   * `pulls-by`: it records a command's Add PR or Remove on a thread (`threads/:id/pulls` with `by`) as that agent's, never
   * the person's. An older one would store it as the person's, so a command refuses it.
@@ -737,10 +737,10 @@ index 5cdea0af86..917d5e96e7 100644
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index b80e1aa348..ea1bdeeca6 100644
+index 80e5a62eff..0e91f4f5e0 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14097,6 +14097,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -14114,6 +14114,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-pmi > .ib-plevel { margin-right: 2px; }
  .ib-zsub > .ib-plevel { margin-right: 4px; }
  
@@ -938,10 +938,10 @@ index 0000000000..da6900de41
 +  for (const listener of drawerListeners) listener();
 +}
 diff --git a/packages/inbox/threadHeader.test.tsx b/packages/inbox/threadHeader.test.tsx
-index 86adf93fa3..bc56de46be 100644
+index 541b6cd48d..f0550e4697 100644
 --- a/packages/inbox/threadHeader.test.tsx
 +++ b/packages/inbox/threadHeader.test.tsx
-@@ -326,7 +326,7 @@ for (const phone of [false, true]) {
+@@ -327,7 +327,7 @@ for (const phone of [false, true]) {
  
    test.skipIf(!hasDom)(`${where} leads with the read action, then Snooze, a divider, Pin, and the rest`, async () => {
      await render(OPENED, phone);
@@ -1223,10 +1223,10 @@ index 45977df604..6a9ab4d0f2 100644
    thread_pulls: { paths: false, localhost: false, exec: false, places: ["project_path"] },
    get_guide_brief: { paths: false, localhost: false, exec: false, places: [] },
 diff --git a/packages/server/inbox-devices.ts b/packages/server/inbox-devices.ts
-index 3115161ae9..3d13c4591c 100644
+index e6fc907fe8..cb81977155 100644
 --- a/packages/server/inbox-devices.ts
 +++ b/packages/server/inbox-devices.ts
-@@ -404,6 +404,9 @@ const ALLOWLIST: readonly DoorRoute[] = [
+@@ -400,6 +400,9 @@ const ALLOWLIST: readonly DoorRoute[] = [
    { method: "POST", route: /^messages\/([^/]+)\/handoff\/undo$/, window: (m) => `/api/inbox/messages/${m[1]}/handoff/undo` },
    // A thread's Rename… (mark `thread-name`): a linked machine's window and a phone rename this Inbox's threads here.
    { method: "POST", route: /^threads\/([^/]+)\/name$/, window: (m) => `/api/inbox/threads/${m[1]}/name` },
@@ -1339,7 +1339,7 @@ index ad38b2ce6d..2b80316625 100644
 +  }, 60_000);
 +});
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
-index 27d4632d89..952a7a60e6 100644
+index 59245ffe25..2cfa593051 100644
 --- a/packages/server/inbox-machines.ts
 +++ b/packages/server/inbox-machines.ts
 @@ -28,7 +28,7 @@
@@ -1626,10 +1626,10 @@ index 80072b352d..6a0fd69540 100644
 -export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 +export const INBOX_MCP_TOOLS = ["send_message", "read_thread", "search", "resolve_message", "snooze_thread", "rename_thread", "move_thread", "add_rule", "thread_pulls", "get_guide_brief", "submit_guide", "card", "steps", "routine"] as const;
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index c16143da33..6540f15d8c 100644
+index 937dfefe8e..42660c3a05 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
-@@ -80,6 +80,7 @@ import type { InboxSearchIndex } from "@plannotator/shared/inbox/search";
+@@ -79,6 +79,7 @@ import type { InboxSearchIndex } from "@plannotator/shared/inbox/search";
  import { isInsideFolder, type InboxProjectRoot } from "./inbox-project-root";
  import { registerInboxSnoozeTool, type InboxSnoozeMcpContext } from "./inbox-mcp-snooze";
  import { registerInboxRenameTool, type InboxRenameMcpContext } from "./inbox-mcp-rename";
@@ -1637,7 +1637,7 @@ index c16143da33..6540f15d8c 100644
  import { registerInboxAddRuleTool, withRulesChanged, type InboxAddRuleMcpContext } from "./inbox-dont-ask";
  import { registerInboxHelpTool, type InboxHelpMcpContext } from "./inbox-mcp-help";
  import { farReplyRefusal, farThreadRead, farThreadWords, type InboxFarReadMcpContext } from "./inbox-mcp-far-read";
-@@ -267,7 +268,7 @@ export const SEND_ROUTING_FIELDS = {
+@@ -266,7 +267,7 @@ export const SEND_ROUTING_FIELDS = {
    agent_host: z.string().optional().describe("Your agent host, e.g. claude-code, codex, cursor."),
  };
  
@@ -1646,7 +1646,7 @@ index c16143da33..6540f15d8c 100644
    /** The send-time check (inbox-asked-before.ts): what a question about to be sent was already answered by. */
    askedBefore?: (threadId: string | null, body: string, base: string) => Promise<import("./inbox-asked-before").AskedBefore | null>;
    /** Key, archive and trash (inbox-artifact-marks.ts): send_message's `key` and `archive`. */
-@@ -1958,6 +1959,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1956,6 +1957,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
    // Rename / subject update for agents: packages/server/inbox-mcp-rename.ts.
    registerInboxRenameTool(server, context);
  
@@ -1657,7 +1657,7 @@ index c16143da33..6540f15d8c 100644
    registerInboxAddRuleTool(server, context);
  
 diff --git a/packages/server/inbox-outbox.ts b/packages/server/inbox-outbox.ts
-index a25844ccd4..a44323c8b1 100644
+index f1ad06f641..0af3879984 100644
 --- a/packages/server/inbox-outbox.ts
 +++ b/packages/server/inbox-outbox.ts
 @@ -399,6 +399,9 @@ export const DOOR_WRITES: Readonly<Record<string, DoorWriteKind>> = {
@@ -1856,10 +1856,10 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index db42ab3055..d4d6b3d514 100644
+index 471a673ce3..66afb067ba 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2618,6 +2618,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2649,6 +2649,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      snoozeOnMachine: async (id, until) => (machines ? machines.snoozeThread(await farThreadIdOf(id), until) : null),
      renameOnMachine: async (id, input) => (machines ? machines.renameThread(await farThreadIdOf(id), input) : null),
      resolveOnMachine: async (id, resolved, agent) => (machines ? machines.resolveThread(await farThreadIdOf(id), resolved, agent) : null),
@@ -1867,7 +1867,7 @@ index db42ab3055..d4d6b3d514 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -11972,6 +11973,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -11918,6 +11919,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renameForPerson(threadId, body.name));
        }
  
@@ -1912,7 +1912,7 @@ index 5ad24aaee7..f641781232 100644
  /**
   * Before saying something was never discussed (approved 2026-11-15): the MCP search tool's description and --help's
 diff --git a/packages/shared/inbox/schema.ts b/packages/shared/inbox/schema.ts
-index 21ac72e70f..1ecdd1f7c8 100644
+index 8d3e8b74dc..0226cc4be5 100644
 --- a/packages/shared/inbox/schema.ts
 +++ b/packages/shared/inbox/schema.ts
 @@ -28,6 +28,10 @@
@@ -1927,19 +1927,19 @@ index 21ac72e70f..1ecdd1f7c8 100644
   * Every line is `{ v, seq, at, kind, id, record }`: a full snapshot of one
   * record. The last line per id is current; nothing is rewritten in place.
 diff --git a/packages/shared/inbox/store-log/jsonl-log.ts b/packages/shared/inbox/store-log/jsonl-log.ts
-index 32b0dbd325..cd92388145 100644
+index bdc0855498..cc22eac38c 100644
 --- a/packages/shared/inbox/store-log/jsonl-log.ts
 +++ b/packages/shared/inbox/store-log/jsonl-log.ts
-@@ -28,7 +28,7 @@ import {
+@@ -29,7 +29,7 @@ import {
    STEPS_FILE,
    SWARM_FILE,
  } from "../schema";
--import type { InboxLinePlace, InboxLog, InboxLogLine } from "./log";
-+import type { InboxLinePlace, InboxLog, InboxLogLine, InboxThreadMovePlan } from "./log";
+-import type { InboxCompactedCopy, InboxCompactionSnapshot, InboxLinePlace, InboxLog, InboxLogCompaction, InboxLogLine } from "./log";
++import type { InboxCompactedCopy, InboxCompactionSnapshot, InboxLinePlace, InboxLog, InboxLogCompaction, InboxLogLine, InboxThreadMovePlan } from "./log";
  
  const FILE_OF: Record<InboxLine["kind"], string> = {
    project: PROJECT_FILE,
-@@ -50,6 +50,24 @@ const FLOORED: ReadonlySet<InboxLine["kind"]> = new Set(["card", "steps", "threa
+@@ -51,6 +51,24 @@ const FLOORED: ReadonlySet<InboxLine["kind"]> = new Set(["card", "steps", "threa
  /** Every project file the store reads, in the order it always read them (swarm last: a thread's swarm follows its messages). */
  const PROJECT_FILES = [PROJECT_FILE, MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE, SWARM_FILE, ARTIFACT_MARKS_FILE];
  
@@ -1964,18 +1964,20 @@ index 32b0dbd325..cd92388145 100644
  /** Settings → Storage counts these files; the thread ones line by line. */
  const USAGE_FILES = [PROJECT_FILE, MESSAGES_FILE, QUESTIONS_FILE, LEGACY_DECISIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE];
  const USAGE_THREAD_FILES: ReadonlySet<string> = new Set([MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, STEPS_FILE, PULLS_FILE]);
-@@ -87,6 +105,10 @@ class JsonlInboxLog implements InboxLog {
+@@ -109,6 +127,12 @@ class JsonlInboxLog implements InboxLog {
    ) {}
  
    seqFloor(): number {
 +    // A move that did not finish (a crash, a failed write) is completed here, before the store reads a line: its
-+    // journal says which lines go, and a line already in the target is not written again.
-+    const moving = this.readThreadMove();
++    // journal says which lines go, and a line already in the target is not written again. A read-only reader (the
++    // index child) leaves it to the Inbox: the move's rewrite gives the source a new inode, so an index read mid-move is
++    // not taken back.
++    const moving = this.readOnly ? null : this.readThreadMove();
 +    if (moving) this.finishThreadMove(moving);
      let floor = this.readSeqFloor();
      // Decisions were removed (2026-10): an older store's decisions.jsonl is left on disk and never applied, but its
      // seqs still count, so a seq is never handed out twice.
-@@ -178,18 +200,7 @@ class JsonlInboxLog implements InboxLog {
+@@ -218,18 +242,7 @@ class JsonlInboxLog implements InboxLog {
  
    append(line: InboxLine, project: InboxProject | null): InboxLinePlace {
      const file = line.kind === "initiative" || line.kind === "scheduled" || !project ? join(this.dir, FILE_OF[line.kind]) : join(this.folder(project), FILE_OF[line.kind]);
@@ -1995,7 +1997,7 @@ index 32b0dbd325..cd92388145 100644
      if (!FLOORED.has(line.kind)) return place;
      try {
        this.keepSeqFloor(line.seq);
-@@ -199,6 +210,30 @@ class JsonlInboxLog implements InboxLog {
+@@ -239,6 +252,30 @@ class JsonlInboxLog implements InboxLog {
      return place;
    }
  
@@ -2026,7 +2028,7 @@ index 32b0dbd325..cd92388145 100644
    keyTaken(key: string): boolean {
      return existsSync(join(this.dir, INBOX_PROJECTS_DIR, key));
    }
-@@ -307,6 +342,92 @@ class JsonlInboxLog implements InboxLog {
+@@ -484,6 +521,102 @@ class JsonlInboxLog implements InboxLog {
      return join(this.dir, INBOX_PROJECTS_DIR, project.key);
    }
  
@@ -2069,6 +2071,8 @@ index 32b0dbd325..cd92388145 100644
 +    const threads = new Set(journal.threads);
 +    const messages = new Set(journal.messages);
 +    const cards = new Set(journal.cards);
++    // A rewrite, as a deletion is: a compaction snapshot taken before it is not swapped in.
++    this.rewrites++;
 +    for (const name of MOVED_FILES) {
 +      const source = join(fromDir, name);
 +      // Already rewritten (or never written): nothing left to move in this file. Any other failure throws, so the
@@ -2097,6 +2101,14 @@ index 32b0dbd325..cd92388145 100644
 +      writeFileSync(temp, kept.length > 0 ? `${kept.join("\n")}\n` : "", { mode: 0o600 });
 +      renameSync(temp, source);
 +      this.tornFiles.delete(source);
++      // The moved lines must not come back from a compaction's kept original or its copy in the making.
++      for (const leftover of [`${source}${PRE_COMPACT_SUFFIX}`, compactTempPath(source)]) {
++        try {
++          rmSync(leftover, { force: true });
++        } catch {
++          // Held open (Windows): the next start's clean-up removes it.
++        }
++      }
 +    }
 +    rmSync(journalPath, { force: true });
 +  }
@@ -2119,7 +2131,7 @@ index 32b0dbd325..cd92388145 100644
    /** Keep the highest seq across a deletion: the lines removed may hold it. */
    private keepSeqFloor(seq: number): void {
      const path = join(this.dir, SEQ_FLOOR_FILE);
-@@ -325,6 +446,98 @@ class JsonlInboxLog implements InboxLog {
+@@ -502,6 +635,98 @@ class JsonlInboxLog implements InboxLog {
    }
  }
  
@@ -2215,11 +2227,11 @@ index 32b0dbd325..cd92388145 100644
 +  }
 +}
 +
- function fileSize(path: string): number {
-   try {
-     return statSync(path).size;
+ /** The hash of a file's last bytes (at most `END_BYTES`) before `bytes`. */
+ function endHash(path: string, bytes: number): string {
+   const length = Math.min(END_BYTES, bytes);
 diff --git a/packages/shared/inbox/store-log/log.ts b/packages/shared/inbox/store-log/log.ts
-index 843d6c5449..ba62bd208d 100644
+index 94405d6a4f..b4ce83ed70 100644
 --- a/packages/shared/inbox/store-log/log.ts
 +++ b/packages/shared/inbox/store-log/log.ts
 @@ -30,6 +30,19 @@ export interface InboxLogLine {
@@ -2242,8 +2254,8 @@ index 843d6c5449..ba62bd208d 100644
  export interface InboxLog {
    /** The highest seq ever handed out that the stored lines may no longer show (deleted lines, an older store's decisions); 0 for none. */
    seqFloor(): number;
-@@ -42,6 +55,13 @@ export interface InboxLog {
-   replay(apply: (line: InboxLine, place?: InboxLinePlace) => void, options?: { sort?: boolean }): boolean;
+@@ -49,6 +62,13 @@ export interface InboxLog {
+   replayedTo?(): ReadonlyMap<string, { size: number; ino: number }>;
    /** Persist one line. `project` is the record's project (null for an initiative, which crosses projects). Throws when not written. */
    append(line: InboxLine, project: InboxProject | null): InboxLinePlace | void;
 +  /**
@@ -2653,19 +2665,19 @@ index 0000000000..8cb72e5b3d
 +  });
 +});
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 5f8c8a547e..39e20ffcd5 100644
+index b87a8d48d2..0df4241c7b 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -270,7 +270,7 @@ import {
+@@ -275,7 +275,7 @@ import {
    type InboxThreadPullRef,
    type InboxThreadPullState,
  } from "@plannotator/core/inbox-types";
 -import type { InboxActivityModel } from "@plannotator/core/inbox-types";
 +import type { InboxActivityModel, InboxThreadMove } from "@plannotator/core/inbox-types";
+ import type { InboxGridNudgeRow } from "@plannotator/core/inbox-types";
+ import { gridNudgeNeverStale, gridNudgeOfThread } from "./grid-nudge-row";
  import {
-   inboxHashtags,
-   inboxInitiativeBareName,
-@@ -1313,6 +1313,12 @@ export class InboxStore {
+@@ -1776,6 +1776,12 @@ export class InboxStore {
    private readonly replyDraftListeners = new Set<(threadId: string) => void>();
    /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
    private reloads = 0;
@@ -2678,9 +2690,9 @@ index 5f8c8a547e..39e20ffcd5 100644
    /**
     * Counts every change to what the list rows read (`listRow`): a line affecting multiple rows, a question or annotation put
     * back, a re-read, the live sessions handed in. `listRows()` keeps its last answer while this stays the same,
-@@ -1383,7 +1389,11 @@ export class InboxStore {
-     } catch {
-       // Best effort (Windows, a filesystem without modes).
+@@ -2082,7 +2088,11 @@ export class InboxStore {
+         // Best effort (Windows, a filesystem without modes).
+       }
      }
 -    this.seq = Math.max(this.seq, this.log.seqFloor());
 +    // Read the floor before anything is cleared: it finishes a pending thread move first, and when that fails the view
@@ -2691,7 +2703,7 @@ index 5f8c8a547e..39e20ffcd5 100644
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
      this.replyDraftSentAs.clear();
-@@ -5861,11 +5871,87 @@ export class InboxStore {
+@@ -7364,11 +7374,87 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2780,7 +2792,7 @@ index 5f8c8a547e..39e20ffcd5 100644
    private applyAndTell(line: InboxLine, place?: InboxLinePlace): void {
      this.apply(line, place);
      for (const listener of this.listeners) {
-@@ -9031,6 +9117,8 @@ export class InboxStore {
+@@ -10584,6 +10670,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2789,7 +2801,7 @@ index 5f8c8a547e..39e20ffcd5 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -9088,6 +9176,9 @@ export class InboxStore {
+@@ -10641,6 +10729,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2799,7 +2811,7 @@ index 5f8c8a547e..39e20ffcd5 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -9097,6 +9188,56 @@ export class InboxStore {
+@@ -10650,6 +10741,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -2826,7 +2838,7 @@ index 5f8c8a547e..39e20ffcd5 100644
 +    if (!from) throw new InboxError("project_not_found", `No project ${root.project_id}.`, { field: "project_id" });
 +    if (from.id === to.id) return { thread_id: threadId, from: from.id, to: to.id, moved: false };
 +    const threadIds = [threadId, ...[...this.ghostParents].filter(([ghost, parent]) => parent === threadId && this.messages.has(ghost)).map(([ghost]) => ghost)];
-+    const messageIds = new Set(threadIds.flatMap((id) => this.threadMembers.get(id) ?? []));
++    const messageIds = new Set(threadIds.flatMap((id) => this.memberIds(id)));
 +    const moving = new Set(threadIds);
 +    const cardIds = [...this.cards.values()]
 +      .filter((card) => card.project_id === from.id && card.threads.length > 0 && card.threads.every((id) => moving.has(id)))
@@ -2856,7 +2868,7 @@ index 5f8c8a547e..39e20ffcd5 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -9239,7 +9380,7 @@ export class InboxStore {
+@@ -10896,7 +11037,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
@@ -2866,7 +2878,7 @@ index 5f8c8a547e..39e20ffcd5 100644
      const used = pendingInboxUploadBlobs(this.dir);
      const attachmentIds = new Set<string>();
 diff --git a/scripts/inbox-usage-week.ts b/scripts/inbox-usage-week.ts
-index bf9d0ea3e5..b445d7b100 100644
+index 93d77f0453..6332ad9277 100644
 --- a/scripts/inbox-usage-week.ts
 +++ b/scripts/inbox-usage-week.ts
 @@ -45,6 +45,7 @@ function readOnlyLog(realInboxDir: string): () => InboxLog {
@@ -2878,7 +2890,7 @@ index bf9d0ea3e5..b445d7b100 100644
  }
  
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 8aa0adaf2a..cd35677c4f 100644
+index 94c14448e8..55fac6b92c 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -227,6 +227,7 @@ packages/inbox/components/questionCardLabels.test.tsx
@@ -3082,10 +3094,10 @@ index 0000000000..4ea6838486
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 1bb5bf2ecc..1399ef5b7d 100644
+index 57587b3e2a..8ebfc79094 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -352,6 +352,7 @@
+@@ -351,6 +351,7 @@
    "inbox-thread-foot.spec.ts": 16,
    "inbox-thread-header.spec.ts": 29,
    "inbox-thread-links.spec.ts": 89,
