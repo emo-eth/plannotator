@@ -2703,7 +2703,7 @@ index b87a8d48d2..0df4241c7b 100644
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
      this.replyDraftSentAs.clear();
-@@ -7364,11 +7374,87 @@ export class InboxStore {
+@@ -7364,11 +7374,90 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2736,18 +2736,21 @@ index b87a8d48d2..0df4241c7b 100644
 +    this.needsReload = false;
 +  }
 +
-+  /** The project a line's thread (or card) is in now; null when the line names neither, or the view has no record of it. */
++  /**
++   * The project a line's thread (or card) is in now; null when the line names neither, or the view has no record of it.
++   * Read from the root's kept summary and the record directory: a write never reads a thread that left memory.
++   */
 +  private lineHome(line: InboxLine): InboxProject | null {
 +    const rootOf = (threadId: string): InboxProject | null => {
-+      const root = this.messages.get(threadId);
++      const root = this.rootHead(threadId);
 +      return root?.thread_id === threadId ? this.projectsById.get(root.project_id) ?? null : null;
 +    };
 +    switch (line.kind) {
 +      case "message":
 +        return rootOf(line.record.thread_id);
 +      case "question": {
-+        const message = this.messages.get(line.record.message_id);
-+        return message ? rootOf(message.thread_id) : null;
++        const threadId = this.messageThread(line.record.message_id);
++        return threadId ? rootOf(threadId) : null;
 +      }
 +      case "annotation":
 +      case "steps":
@@ -2792,7 +2795,7 @@ index b87a8d48d2..0df4241c7b 100644
    private applyAndTell(line: InboxLine, place?: InboxLinePlace): void {
      this.apply(line, place);
      for (const listener of this.listeners) {
-@@ -10584,6 +10670,8 @@ export class InboxStore {
+@@ -10584,6 +10673,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2801,7 +2804,7 @@ index b87a8d48d2..0df4241c7b 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -10641,6 +10729,9 @@ export class InboxStore {
+@@ -10641,6 +10732,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2811,7 +2814,7 @@ index b87a8d48d2..0df4241c7b 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -10650,6 +10741,56 @@ export class InboxStore {
+@@ -10650,6 +10744,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -2868,7 +2871,7 @@ index b87a8d48d2..0df4241c7b 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -10896,7 +11037,7 @@ export class InboxStore {
+@@ -10896,7 +11040,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
