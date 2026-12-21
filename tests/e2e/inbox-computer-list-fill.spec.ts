@@ -6,7 +6,7 @@
  *
  *  - from the first frame with rows the list is as tall as it ends (the scroll indicator as long), and its last row,
  *    far down, is there a moment later, with no block left;
- *  - a view scrolled to the middle at once, and New's heading far down brought into view at once, stay where they
+ *  - a view scrolled to the middle at once, and Stalled's heading far down brought into view at once, stay where they
  *    are while the rows above them come in (Chromium's scroll anchoring, the driver's hold in WebKit);
  *  - a thread link to a row far down draws that row in the first frame, the open row in place;
  *  - End at once goes to the very last row; Select all at once picks every row.
@@ -170,11 +170,11 @@ for (const each of ['grouped', 'list'] as const) {
       expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
     });
 
-    test("New's heading far down, brought into view at once, stays where it is while the rows above it come in", async () => {
+    test("Stalled's heading far down, brought into view at once, stays where it is while the rows above it come in", async () => {
       // Simple list has no heading inside the list (its Snoozed and Done bands fold, at its end).
       test.skip(view === 'list', 'Smart groups only');
       await open();
-      const band = page.locator('.ib-lbody [data-section-id="new"] button.ib-band');
+      const band = page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band');
       const at = await band.evaluate((el) => {
         el.scrollIntoView({ block: 'start' });
         (window as unknown as { __watch: Element | null }).__watch = el;
