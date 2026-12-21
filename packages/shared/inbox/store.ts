@@ -7410,18 +7410,21 @@ export class InboxStore {
     this.needsReload = false;
   }
 
-  /** The project a line's thread (or card) is in now; null when the line names neither, or the view has no record of it. */
+  /**
+   * The project a line's thread (or card) is in now; null when the line names neither, or the view has no record of it.
+   * Read from the root's kept summary and the record directory: a write never reads a thread that left memory.
+   */
   private lineHome(line: InboxLine): InboxProject | null {
     const rootOf = (threadId: string): InboxProject | null => {
-      const root = this.messages.get(threadId);
+      const root = this.rootHead(threadId);
       return root?.thread_id === threadId ? this.projectsById.get(root.project_id) ?? null : null;
     };
     switch (line.kind) {
       case "message":
         return rootOf(line.record.thread_id);
       case "question": {
-        const message = this.messages.get(line.record.message_id);
-        return message ? rootOf(message.thread_id) : null;
+        const threadId = this.messageThread(line.record.message_id);
+        return threadId ? rootOf(threadId) : null;
       }
       case "annotation":
       case "steps":
