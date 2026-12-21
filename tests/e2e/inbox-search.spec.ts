@@ -257,11 +257,12 @@ for (const platform of [
 ]) {
   test(`${platform.name}: ${platform.chord} opens search from the reply box without eating typing; again goes back to the input; the entry shows ${platform.hint}`, async ({ browser }: { browser: Browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
+    let p: Page | undefined;
     try {
       await ctx.addInitScript((value) => Object.defineProperty(Navigator.prototype, 'platform', { get: () => value, configurable: true }), platform.value);
       // Show keys on buttons on (off by default), so the entry draws its keycap.
       await ctx.addInitScript(() => (document.cookie = 'plannotator-inbox-key-hints=on; path=/'));
-      const p = await ctx.newPage();
+      p = await ctx.newPage();
       await p.goto(`${url}#thread=${world.threads.retry}`);
       const hint = p.locator('.ib-side .ib-sp-entry [data-shortcut-hint="inbox-search.openSearch"]');
       await expect(hint).toHaveAttribute('data-keycap', platform.hint);
@@ -293,7 +294,13 @@ for (const platform of [
       await expect(palette(p)).toBeHidden();
       await expect(box).toBeFocused();
     } finally {
-      await ctx.close();
+      // The reply text can install beforeunload while its draft is unsaved. Close the page without running that prompt,
+      // then close its isolated context; otherwise a browser dialog can hold the cleanup until the test timeout.
+      try {
+        await p?.close({ runBeforeUnload: false });
+      } finally {
+        await ctx.close();
+      }
     }
   });
 }
