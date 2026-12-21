@@ -280,7 +280,7 @@ import { enterSendsIn, useCoordinatorReplyNames } from '../coordinator/coordinat
 
 export { AckPill, MessageBody, routeSendAnnotations, sendTargetsOf, type SendTarget };
 
-export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, filePress, coordinatorWorker = false, onPaneFocus, inReviews = false, reviewView = null, onInReviews, notice, firstCard, headLine = null, footNote = null, thread: threadRead, threadSteps = null, codeReview = false, pullReview, machine = null, onMachineUpdate, onNewMessageWith, outbox = NO_OUTBOX, outboxAll, onDismissOutbox, sent, onQuestions, onSentRead, onPickSaves, onChanged, onTakenBack, draftChanged = 0, filesChanged = 0, draftSignal = null, filesSignal = null, onClose, file, onOpenFile, onOpenGuide, lookSeq, seenThrough = null, onSeen, covered = false, parked = false, onScreenChange, row, drawn = null, onMarkRead, onMarkUnread, onAck, onAction, onArchive, pinned = false, onPin, priority, onSnooze, onUnsnooze, snoozeBlocked, replyRequest, onReplyOpened, onSide, onSideWords, replyWords = null, onReplyWordsTaken, backLabel = 'Inbox', fileBackLabel, cardChip, phone = false, stacked = false, fileStacked = false, namedFile = null, onOpenNamedFile, remote = false, onBackToList, onToast, linkOf, onInboxLink, fullFromSide = false, fullExitFile = null, landing = null, onLanded, artifacts: artifactsRoute = false, onArtifacts, links: linksRoute = false, onLinks, decide = null, threadAlone = false, paired = false, fullSidebar = true, onFull, run: runLine, attachCommand = null, loadHistory, onRunChanged, openedWith = null, snoozeBack = null, agentContext = null, agentFilter = null, onAgentFilter, replyPart = null, onReplyPartTaken, onReplyPartOutcome, onOpenCanvas = null, sketchHeader = null, sketchHeaderKey = '', speakerNames = null, tagSeam = null, onMessageAgent = null, questionsExtra = null }: ThreadPaneProps) {
+export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, filePress, coordinatorWorker = false, onPaneFocus, inReviews = false, reviewView = null, onInReviews, notice, firstCard, headLine = null, footNote = null, thread: threadRead, threadSteps = null, codeReview = false, pullReview, machine = null, onMachineUpdate, onNewMessageWith, outbox = NO_OUTBOX, outboxAll, onDismissOutbox, sent, onQuestions, onSentRead, onPickSaves, onChanged, onTakenBack, draftChanged = 0, filesChanged = 0, draftSignal = null, filesSignal = null, onClose, file, onOpenFile, onOpenGuide, lookSeq, seenThrough = null, onSeen, covered = false, parked = false, onScreenChange, row, drawn = null, onMarkRead, onMarkUnread, onAck, onAction, onArchive, pinned = false, onPin, priority, onSnooze, onUnsnooze, snoozeBlocked, replyRequest, onReplyOpened, onSide, onSideWords, replyWords = null, onReplyWordsTaken, backLabel = 'Inbox', fileBackLabel, cardChip, phone = false, stacked = false, fileStacked = false, namedFile = null, onOpenNamedFile, remote = false, onBackToList, onToast, linkOf, onInboxLink, fullFromSide = false, fullExitFile = null, landing = null, onLanded, artifacts: artifactsRoute = false, onArtifacts, links: linksRoute = false, onLinks, decide = null, threadAlone = false, paired = false, fullSidebar = true, onFull, run: runLine, attachCommand = null, loadHistory, onRunChanged, openedWith = null, snoozeBack = null, agentContext = null, agentFilter = null, onAgentFilter, replyPart = null, onReplyPartTaken, onReplyPartOutcome, onOpenCanvas = null, sketchHeader = null, sketchHeaderKey = '', speakerNames = null, tagSeam = null, onMessageAgent = null, questionsExtra = null, coordinatorArtifacts = null }: ThreadPaneProps) {
   // Keep this pane's saved questions by `<message id>/<key>` and count saves so a late thread read
   // cannot overwrite an answer typed since the read started (pickQueue.ts).
   const savedQuestions = useRef(new Map<string, InboxQuestion>());
@@ -347,10 +347,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
         }
       : null;
-  // Archived (resolved). What an agent wrote after the archive line behaves as
-  // an open thread's: its questions are live, Reply goes to it, its files take
-  // comments; the thread stays archived. `resolved` is the thread with nothing
-  // after the archive: read only, as before.
+  // Archived (resolved). What an agent wrote after the archive line behaves as an open thread's: its questions are live,
+  // Reply goes to it, its files take comments; the thread stays archived. `resolved` is the thread with nothing after
+  // the archive: read only, as before.
   const archived = thread.resolved_at !== null;
   const archiveSeq = thread.archive_seq ?? null;
   const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
@@ -440,9 +439,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         onWords: (threadId, draft, was) => takeTheirWords.current(threadId, draft, was),
         ownedBox: (threadId) => ownedBox.current(threadId),
         onOffer: (threadId) => threadId === threadRef.current.thread_id && boxRef.current.open && takeOffered(offerHost(), true) },
-      // A paste is said in the thread's polite live region ("Attached pasted-image-….png").
-      // A paste of 32 KB or more becomes a pasted text tile (approval "inbox-paste-attachment"), anchored in the box's
-      // words; Put back, Undo and the browser's undo return it there. Full screen's card writes the same words.
+      // A paste is said in the thread's polite live region ("Attached pasted-image-….png"). A paste of 32 KB or more
+      // becomes a pasted text tile (approval "inbox-paste-attachment"), anchored in the box's words; Put back, Undo and
+      // the browser's undo return it there. Full screen's card writes the same words.
       files: {
         onPasted: (names) => announce(attachedAnnouncement(names)),
         onAlready: (name) => announce(`${name} is already in your reply`),
@@ -555,11 +554,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     replyBoxSetAside(thread.thread_id);
   };
   /**
-   * The questions the person chose to skip with this Send ("Skip them" on the
-   * chip), as `<message id>/<key>`: the ones the chip counted when it was
-   * pressed, so a question that lands later is never skipped. Null, the
-   * default: a Send skips nothing (approval "inbox-explicit-skip",
-   * 2026-10-21). It holds for one Send.
+   * The questions the person chose to skip with this Send ("Skip them" on the chip), as `<message id>/<key>`: the ones
+   * the chip counted when pressed, so a question that lands later is never skipped. Null, the default: a Send skips
+   * nothing (approval "inbox-explicit-skip", 2026-10-21). It holds for one Send.
    */
   const [skipArmed, setSkipArmed] = useState<ReadonlySet<string> | null>(null);
   const threadSends = useThreadSends();
@@ -604,12 +601,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const sendRef = replyComposer.handle.sendRef;
   const guardRef = useRef<HTMLDivElement>(null);
 
-  // Replaced questions. A pick the person saved can be superseded while this
-  // thread is open; the stale guard then says so before Send, once per
-  // replacement. `seenReplaced` is every superseded question this pane has
-  // shown (a replacement already on screen when the thread opened is read on
-  // its card, so it never raises the guard); `stale` the ones that dropped a
-  // pick since, until the person acts on the panel.
+  // Replaced questions. A pick the person saved can be superseded while this thread is open; the stale guard then says
+  // so before Send, once per replacement. `seenReplaced` is every superseded question this pane has shown (a replacement
+  // already on screen when the thread opened is read on its card, so it never raises the guard); `stale` the ones that
+  // dropped a pick since, until the person acts on the panel.
   const seenReplaced = useRef<{ threadId: string; ids: Set<string> } | null>(null);
   const [stale, setStale] = useState<string[]>([]);
   const [guard, setGuard] = useState(false);
@@ -631,10 +626,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   }, [thread]);
 
   // ── Folding (design record "Land", not in this repo) ──────────────────────
-  // Read messages fold to one line; the thread opens at "New since you
-  // looked". What is new is decided against the boundary from BEFORE this
-  // look (the window's `lookSeq`, else the first thread this pane was given),
-  // so the "New" marks last until the person leaves the thread.
+  // Read messages fold to one line; the thread opens at "New since you looked". What is new is decided against the
+  // boundary from BEFORE this look (the window's `lookSeq`, else the first thread this pane was given), so the "New"
+  // marks last until the person leaves the thread.
   const one = thread.messages.length + sendsDrawn.length < 2;
   // The thread's name as the list shows it: nothing when unnamed or when the subject already starts with it.
   const nameChip = threadChipName(thread.thread_name, thread.subject ?? '(no subject)');
@@ -1002,10 +996,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   // Each review's outcome: the person's latest verdict reply on it.
   const reviewOutcomes = useMemo(() => reviewOutcomesOf(thread.messages), [thread.messages]);
 
-  // The session that asked, and whether it is still there (only hosts whose
-  // sessions poll the Inbox can be known to have ended). It is the session
-  // the Send actually reaches: the latest agent message's when words or
-  // annotations ride on it, else the last message a pick or a skip answers.
+  // The session that asked, and whether it is still there (only hosts whose sessions poll the Inbox can be known to have
+  // ended). It is the session the Send actually reaches: the latest agent message's when words or annotations ride on
+  // it, else the last message a pick or a skip answers.
   // Only finished uploads count: a tile still uploading or refused is not what Send carries.
   // What a Send leaves unanswered: every question still open with no pick (one being saved counts as picked).
   const unanswered = thread.messages.flatMap((m) =>
@@ -1311,13 +1304,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     else onOpenFile({ ...current, view }, { move: next ? 'switch-full' : how === 'exit' ? 'exit-full' : 'show-side' });
   };
   /**
-   * The person picked a view with a button: it applies now and to every
-   * file opened next. A phone or a stacked window has no such button and
-   * saves nothing. `next` is the view on screen when the person pressed the
-   * switch's pressed half (it saves the choice, the frame stays). When the
-   * remembered choice changes, the window's toast says so once, with Undo:
-   * the old choice back and, if the press moved this file and it is still
-   * the one open, its old view; another file open by then keeps its frame.
+   * The person picked a view with a button: it applies now and to every file opened next. A phone or a stacked window
+   * has no such button and saves nothing. `next` is the view on screen when the person pressed the switch's pressed half
+   * (it saves the choice, the frame stays). When the remembered choice changes, the window's toast says so once, with
+   * Undo: the old choice back and, if the press moved this file and it is still the one open, its old view; another
+   * file open by then keeps its frame.
    */
   const pickView = (next: FileView) => {
     const pickedOn = fileRef.current?.id ?? null;
@@ -1375,9 +1366,13 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const refHost = useDefaultRefHost();
   const linkList = useMemo(() => threadLinks(thread.messages, refRepos.repoOf, refHost), [thread.messages, refRepos, refHost]);
   /** Links and no artifacts: the button opens on them, its count theirs. */
-  const linksOnly = linkList.count > 0 && files !== null && artifactList.length === 0;
-  const linksOn = artifactsOn && linkList.count > 0 && (linksRoute || linksOnly);
-  const artifactsButton = !coordinatorChat && onArtifacts !== undefined && ((files !== null && artifactList.length + linkList.count > 0) || artifactsOn);
+  const linksOnly = !coordinatorArtifacts && linkList.count > 0 && files !== null && artifactList.length === 0;
+  const linksOn = !coordinatorArtifacts && artifactsOn && linkList.count > 0 && (linksRoute || linksOnly);
+  // A coordinator's chat: every artifact of the chat and its threads (coordinator/CoordinatorArtifacts.tsx).
+  const artifactCount = coordinatorArtifacts ? (coordinatorArtifacts.count ?? 0) : artifactList.length;
+  const artifactsButton = onArtifacts !== undefined && (coordinatorChat
+    ? !!coordinatorArtifacts && ((coordinatorArtifacts.count ?? 0) > 0 || artifactsOn)
+    : (files !== null && artifactList.length + linkList.count > 0) || artifactsOn);
   const artifactsButtonRef = useRef<HTMLButtonElement>(null);
   const artifactsHeadingRef = useRef<HTMLHeadingElement>(null);
   const linksHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -3649,13 +3644,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     }),
   };
   /**
-   * Skipping from the list (approval "oq-skip-select", variant A): the select
-   * mode's button sets each question skipped or not, exactly as the card's own
-   * Skip / Unskip does. The same starting answer (the saved or pending pick,
-   * else the question's empty answer as the card builds it from the message),
-   * the same toggle (skipToggledAnswer, ui's toggleSkip), and the same save
-   * (`pick`, serialized per thread): a pick marked skipped that goes with the
-   * next Send. Nothing is sent now. A question already as asked is left alone.
+   * Skipping from the list (approval "oq-skip-select", variant A): the select mode's button sets each question skipped
+   * or not, exactly as the card's own Skip / Unskip does. The same starting answer (the saved or pending pick, else the
+   * question's empty answer as the card builds it from the message), the same toggle (skipToggledAnswer, ui's
+   * toggleSkip), and the same save (`pick`, serialized per thread): a pick marked skipped that goes with the next Send.
+   * Nothing is sent now. A question already as asked is left alone.
    */
   const setSkippedFromList = (questions: readonly OpenQuestion[], skipped: boolean) => {
     for (const q of questions) {
@@ -4201,7 +4194,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const snoozeProps = snoozeBlocked && !resolved ? { snoozed: false, onPick: () => {}, onUnsnooze: () => {}, blocked: snoozeBlocked } : onSnooze && onUnsnooze && !resolved ? { snoozed: !!row?.snoozed, onPick: onSnooze, onUnsnooze } : undefined;
 
   const worker = useContext(WorkerHeader), titleFace = !phone /* a phone's bar draws none: its buttons keep their room */, bare = titleFace && !coordinatorChat && !worker;
-  const headSig = [phone, artifactsOn, artifactsButton, artifactList.length, linkList.count, linksOn, one, !!sketchHeader, sketchHeaderKey, markReadOffered, markUnreadOffered, readAt !== null, backLabel, typeKey, sidePane.sig, questionsOnly.sig(openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0))].join('|');
+  const headSig = [phone, artifactsOn, artifactsButton, artifactCount, linkList.count, linksOn, one, !!sketchHeader, sketchHeaderKey, markReadOffered, markUnreadOffered, readAt !== null, backLabel, typeKey, sidePane.sig, questionsOnly.sig(openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0))].join('|');
   const headRef = useThreadHeadFit(headSig, phone, !!worker);
 
   /** What a message's body draws from (parts/MessageBodyView.tsx); `only`: one question's card (the questions view). */
@@ -4253,7 +4246,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   // The view's header: in the phone's bar, in a row below the bar elsewhere. Nothing until the thread's files
   // are known: before that "Links" would stand alone and then turn into the toggle.
   const artifactSize = useArtifactSize();
-  const viewSwitch = files !== null && (
+  const viewSwitch = coordinatorArtifacts ? (
+    <ThreadArtifactControls sizes={artifactSize} links={0} artifacts={artifactCount} linksOn={false} onLinks={() => {}} />
+  ) : files !== null && (
     <ThreadArtifactControls sizes={artifactSize} links={linkList.count} artifacts={artifactList.length} linksOn={linksOn} onLinks={(on) => onLinks?.(on)} />
   );
 
@@ -4516,12 +4511,12 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
             )}
             {/* Questions sit right before Artifacts, after the PRs (the owner, 2026-12-17). */}
             {!artifactsOn && <QuestionsOnlySwitch state={questionsOnly} count={openCounts(openQ.questions, openActions).total + (planWaiting ? 1 : 0) + (questionsExtra?.open ?? 0)} actions={openActions.length} />}{artifactsButton && !(phone && coordinatorChat) && (
-              <Tip content={withShortcut(artifactsOn ? 'Back to the thread' : linksOnly ? plural(linkList.count, 'link') : plural(artifactList.length, 'artifact'), { scope: inboxThreadShortcuts, action: 'artifacts' })}>
+              <Tip content={withShortcut(artifactsOn ? 'Back to the thread' : linksOnly ? plural(linkList.count, 'link') : plural(artifactCount, 'artifact'), { scope: inboxThreadShortcuts, action: 'artifacts' })}>
                 <button
                   ref={artifactsButtonRef}
                   type="button"
                   className="ib-iconbtn ib-artbtn"
-                  aria-label={linksOnly ? `Links, ${linkList.count}` : `Artifacts, ${artifactList.length}`}
+                  aria-label={linksOnly ? `Links, ${linkList.count}` : `Artifacts, ${artifactCount}`}
                   aria-keyshortcuts={artifactsKeys}
                   aria-pressed={artifactsOn}
                   onClick={() => onArtifacts?.(!artifactsOn)}
@@ -4535,7 +4530,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
               {...copyHost}
               chatActions={worker || (phone && coordinatorChat) ? {
                 steps: worker ? { lists: stepLists, pane: sectionRef } : undefined,
-                artifacts: artifactsButton ? { label: linksOnly ? `Links, ${linkList.count}` : `Artifacts, ${artifactList.length}`, open: () => onArtifacts?.(!artifactsOn) } : null,
+                artifacts: artifactsButton ? { label: linksOnly ? `Links, ${linkList.count}` : `Artifacts, ${artifactCount}`, open: () => onArtifacts?.(!artifactsOn) } : null,
               } : undefined}
               pin={onPin ? { pinned: pinShown, onToggle: togglePin } : undefined}
               priority={priority}
@@ -5061,7 +5056,12 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
       <HtmlArtifactOpen threadId={thread.thread_id} messages={thread.messages} commentsOf={(m) => ((m.author.kind === 'agent' || !isInboxNote(m)) && liveMessage(m) ? (messageComments.get(m.id) ?? NO_ANNOTATIONS) : null)} acts={acts} />
       {/* A coordinator's worker keeps its tab's bar on a phone too, so the grid's own bar holds the way back. */}
       {artifactsOn && (!phone || worker) && <ArtifactsBar onBack={() => onArtifacts?.(false)}>{viewSwitch}</ArtifactsBar>}
-      {artifactsOn && (
+      {artifactsOn && coordinatorArtifacts && (
+        <ThreadArtifactBody links={null} heading={linksHeadingRef} size={artifactSize.size}>
+          {coordinatorArtifacts.view(artifactsHeadingRef)}
+        </ThreadArtifactBody>
+      )}
+      {artifactsOn && !coordinatorArtifacts && (
         <ThreadArtifactBody links={linksOn ? linkList : null} heading={linksHeadingRef} size={artifactSize.size}>
           <ArtifactsView
             ref={artifactsHeadingRef}

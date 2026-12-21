@@ -11069,6 +11069,10 @@
         },
         "publishedAt": {
           "type": "string"
+        },
+        "staged": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [
