@@ -355,7 +355,7 @@ index 1e5f27c042..12952bfeed 100644
      expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
      expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 79e1782d41..bb1df4b6a8 100644
+index 11bb8fb628..e7b532cd5e 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -157,6 +157,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
@@ -367,7 +367,7 @@ index 79e1782d41..bb1df4b6a8 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index b4ff7f7207..55ef7fcbf3 100644
+index ab1d022187..548426b207 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -361,6 +361,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -392,7 +392,7 @@ index ae9e729077..d2b3cd2efb 100644
  /** The `routine` ops that only read; every other op (create, update, on, off, run, delete, or one the Inbox refuses) writes. */
  const ROUTINE_READ_OPS: readonly unknown[] = ["list", "get"];
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 59e55bf9b4..54b0d6c635 100644
+index f411160d48..b8d3d36950 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -315,6 +315,19 @@ export interface InboxProject {
@@ -415,7 +415,7 @@ index 59e55bf9b4..54b0d6c635 100644
  /**
   * The repository a project's git `origin` names (#1840): its path on the
   * forge (`owner/repo`, or a GitLab `group/sub/project`) and the remote's host,
-@@ -4982,8 +4995,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4984,8 +4997,10 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * and marks it as that agent's, never the person's. An older one would store it as the person's, so a command refuses it.
   * `pulls-by`: it records a command's Add PR or Remove on a thread (`threads/:id/pulls` with `by`) as that agent's, never
   * the person's. An older one would store it as the person's, so a command refuses it.
@@ -737,10 +737,10 @@ index 5cdea0af86..917d5e96e7 100644
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 5b2d182a67..83b76cfee7 100644
+index b80e1aa348..ea1bdeeca6 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14103,6 +14103,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -14097,6 +14097,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-pmi > .ib-plevel { margin-right: 2px; }
  .ib-zsub > .ib-plevel { margin-right: 4px; }
  
@@ -938,10 +938,10 @@ index 0000000000..da6900de41
 +  for (const listener of drawerListeners) listener();
 +}
 diff --git a/packages/inbox/threadHeader.test.tsx b/packages/inbox/threadHeader.test.tsx
-index 301cd5d1fb..84aab64806 100644
+index 86adf93fa3..bc56de46be 100644
 --- a/packages/inbox/threadHeader.test.tsx
 +++ b/packages/inbox/threadHeader.test.tsx
-@@ -323,7 +323,7 @@ for (const phone of [false, true]) {
+@@ -326,7 +326,7 @@ for (const phone of [false, true]) {
  
    test.skipIf(!hasDom)(`${where} leads with the read action, then Snooze, a divider, Pin, and the rest`, async () => {
      await render(OPENED, phone);
@@ -1856,7 +1856,7 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 2a26ff87bc..ea7db16a3a 100644
+index db42ab3055..d4d6b3d514 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -2618,6 +2618,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
@@ -1867,7 +1867,7 @@ index 2a26ff87bc..ea7db16a3a 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -11952,6 +11953,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -11972,6 +11973,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renameForPerson(threadId, body.name));
        }
  
@@ -1927,19 +1927,19 @@ index 21ac72e70f..1ecdd1f7c8 100644
   * Every line is `{ v, seq, at, kind, id, record }`: a full snapshot of one
   * record. The last line per id is current; nothing is rewritten in place.
 diff --git a/packages/shared/inbox/store-log/jsonl-log.ts b/packages/shared/inbox/store-log/jsonl-log.ts
-index c759439382..a2f4060211 100644
+index 32b0dbd325..cd92388145 100644
 --- a/packages/shared/inbox/store-log/jsonl-log.ts
 +++ b/packages/shared/inbox/store-log/jsonl-log.ts
-@@ -27,7 +27,7 @@ import {
+@@ -28,7 +28,7 @@ import {
    STEPS_FILE,
    SWARM_FILE,
  } from "../schema";
--import type { InboxLog, InboxLogContents, InboxLogUsage } from "./log";
-+import type { InboxLog, InboxLogContents, InboxLogUsage, InboxThreadMovePlan } from "./log";
+-import type { InboxLinePlace, InboxLog, InboxLogLine } from "./log";
++import type { InboxLinePlace, InboxLog, InboxLogLine, InboxThreadMovePlan } from "./log";
  
  const FILE_OF: Record<InboxLine["kind"], string> = {
    project: PROJECT_FILE,
-@@ -49,6 +49,24 @@ const FLOORED: ReadonlySet<InboxLine["kind"]> = new Set(["card", "steps", "threa
+@@ -50,6 +50,24 @@ const FLOORED: ReadonlySet<InboxLine["kind"]> = new Set(["card", "steps", "threa
  /** Every project file the store reads, in the order it always read them (swarm last: a thread's swarm follows its messages). */
  const PROJECT_FILES = [PROJECT_FILE, MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE, SWARM_FILE, ARTIFACT_MARKS_FILE];
  
@@ -1961,27 +1961,29 @@ index c759439382..a2f4060211 100644
 +  cards: string[];
 +}
 +
- export function jsonlInboxLog(dir: string): InboxLog {
-   return new JsonlInboxLog(dir);
- }
-@@ -61,6 +79,10 @@ class JsonlInboxLog implements InboxLog {
+ /** Settings → Storage counts these files; the thread ones line by line. */
+ const USAGE_FILES = [PROJECT_FILE, MESSAGES_FILE, QUESTIONS_FILE, LEGACY_DECISIONS_FILE, ANNOTATIONS_FILE, CARDS_FILE, STEPS_FILE, PULLS_FILE];
+ const USAGE_THREAD_FILES: ReadonlySet<string> = new Set([MESSAGES_FILE, QUESTIONS_FILE, ANNOTATIONS_FILE, STEPS_FILE, PULLS_FILE]);
+@@ -87,6 +105,10 @@ class JsonlInboxLog implements InboxLog {
+   ) {}
  
-   read(): InboxLogContents {
-     this.tornFiles.clear();
-+    // A move that did not finish (a crash, a failed write) is completed here, before anything is read: its journal
-+    // says which lines go, and a line already in the target is not written again.
+   seqFloor(): number {
++    // A move that did not finish (a crash, a failed write) is completed here, before the store reads a line: its
++    // journal says which lines go, and a line already in the target is not written again.
 +    const moving = this.readThreadMove();
 +    if (moving) this.finishThreadMove(moving);
-     let seqFloor = this.readSeqFloor();
-     const lines: InboxLine[] = [];
-     // The Board's initiatives: one file for every project, on the same seq.
-@@ -81,16 +103,7 @@ class JsonlInboxLog implements InboxLog {
+     let floor = this.readSeqFloor();
+     // Decisions were removed (2026-10): an older store's decisions.jsonl is left on disk and never applied, but its
+     // seqs still count, so a seq is never handed out twice.
+@@ -178,18 +200,7 @@ class JsonlInboxLog implements InboxLog {
  
-   append(line: InboxLine, project: InboxProject | null): void {
+   append(line: InboxLine, project: InboxProject | null): InboxLinePlace {
      const file = line.kind === "initiative" || line.kind === "scheduled" || !project ? join(this.dir, FILE_OF[line.kind]) : join(this.folder(project), FILE_OF[line.kind]);
 -    const prefix = this.tornFiles.has(file) ? "\n" : "";
+-    const text = JSON.stringify(line);
+-    const place = { file, offset: fileSize(file) + prefix.length, length: Buffer.byteLength(text) };
 -    try {
--      appendFileSync(file, `${prefix}${JSON.stringify(line)}\n`, { mode: 0o600 });
+-      appendFileSync(file, `${prefix}${text}\n`, { mode: 0o600 });
 -    } catch (error) {
 -      // A failed append may have left part of the line (disk full): the next
 -      // append starts on a fresh line so it cannot be glued to the fragment.
@@ -1989,12 +1991,12 @@ index c759439382..a2f4060211 100644
 -      throw error;
 -    }
 -    this.tornFiles.delete(file);
-+    this.appendLine(file, line);
-     if (!FLOORED.has(line.kind)) return;
++    const place = this.appendLine(file, line);
+     if (!FLOORED.has(line.kind)) return place;
      try {
        this.keepSeqFloor(line.seq);
-@@ -99,6 +112,30 @@ class JsonlInboxLog implements InboxLog {
-     }
+@@ -199,6 +210,30 @@ class JsonlInboxLog implements InboxLog {
+     return place;
    }
  
 +  /**
@@ -2024,15 +2026,17 @@ index c759439382..a2f4060211 100644
    keyTaken(key: string): boolean {
      return existsSync(join(this.dir, INBOX_PROJECTS_DIR, key));
    }
-@@ -198,6 +235,89 @@ class JsonlInboxLog implements InboxLog {
+@@ -307,6 +342,92 @@ class JsonlInboxLog implements InboxLog {
      return join(this.dir, INBOX_PROJECTS_DIR, project.key);
    }
  
-+  /** One line appended at this folder's file: a torn last line gets a newline first, and a failed write notes it. */
-+  private appendLine(file: string, line: InboxLine): void {
++  /** One line appended at `file`, where it lands returned: a torn last line gets a newline first, and a failed write notes it. */
++  private appendLine(file: string, line: InboxLine): InboxLinePlace {
 +    const prefix = this.tornFiles.has(file) ? "\n" : "";
++    const text = JSON.stringify(line);
++    const place = { file, offset: fileSize(file) + prefix.length, length: Buffer.byteLength(text) };
 +    try {
-+      appendFileSync(file, `${prefix}${JSON.stringify(line)}\n`, { mode: 0o600 });
++      appendFileSync(file, `${prefix}${text}\n`, { mode: 0o600 });
 +    } catch (error) {
 +      // A failed append may have left part of the line (disk full): the next
 +      // append starts on a fresh line so it cannot be glued to the fragment.
@@ -2040,6 +2044,7 @@ index c759439382..a2f4060211 100644
 +      throw error;
 +    }
 +    this.tornFiles.delete(file);
++    return place;
 +  }
 +
 +  private readThreadMove(): InboxThreadMoveJournal | null {
@@ -2111,10 +2116,10 @@ index c759439382..a2f4060211 100644
 +    return keys;
 +  }
 +
-   /** One store file's lines into `into` (none when it is missing); a torn last line is noted for the next append. */
-   private readLines(path: string, into: InboxLine[]): void {
-     let text: string;
-@@ -231,6 +351,98 @@ class JsonlInboxLog implements InboxLog {
+   /** Keep the highest seq across a deletion: the lines removed may hold it. */
+   private keepSeqFloor(seq: number): void {
+     const path = join(this.dir, SEQ_FLOOR_FILE);
+@@ -325,6 +446,98 @@ class JsonlInboxLog implements InboxLog {
    }
  }
  
@@ -2210,15 +2215,15 @@ index c759439382..a2f4060211 100644
 +  }
 +}
 +
- /**
-  * The highest seq in an older store's decisions.jsonl (Decisions were removed
-  * in 2026-10; the file is kept on disk and its records are never read), or 0.
+ function fileSize(path: string): number {
+   try {
+     return statSync(path).size;
 diff --git a/packages/shared/inbox/store-log/log.ts b/packages/shared/inbox/store-log/log.ts
-index 63a8a1d91d..f2e7d9e825 100644
+index 843d6c5449..ba62bd208d 100644
 --- a/packages/shared/inbox/store-log/log.ts
 +++ b/packages/shared/inbox/store-log/log.ts
-@@ -31,11 +31,31 @@ export interface InboxLogUsage {
-   lines: { line: InboxLine; bytes: number }[];
+@@ -30,6 +30,19 @@ export interface InboxLogLine {
+   bytes: number;
  }
  
 +/**
@@ -2235,15 +2240,17 @@ index 63a8a1d91d..f2e7d9e825 100644
 +}
 +
  export interface InboxLog {
-   /** Everything stored, read whole at start and after a deletion. */
-   read(): InboxLogContents;
+   /** The highest seq ever handed out that the stored lines may no longer show (deleted lines, an older store's decisions); 0 for none. */
+   seqFloor(): number;
+@@ -42,6 +55,13 @@ export interface InboxLog {
+   replay(apply: (line: InboxLine, place?: InboxLinePlace) => void, options?: { sort?: boolean }): boolean;
    /** Persist one line. `project` is the record's project (null for an initiative, which crosses projects). Throws when not written. */
-   append(line: InboxLine, project: InboxProject | null): void;
+   append(line: InboxLine, project: InboxProject | null): InboxLinePlace | void;
 +  /**
 +   * Move one thread's lines to another project's folder: its messages, questions, annotations, steps, PRs and swarm,
 +   * and its ghost threads' (all in `plan`), and every line of the cards named there. Each line keeps its `seq` and
 +   * `at`; only the record's `project_id` is rewritten, and a message's `base_path` follows the folders. A crash
-+   * partway is finished by the next `read()`, idempotently. The caller reads the log again afterwards.
++   * partway is finished by the next `seqFloor()`, idempotently. The caller reads the log again afterwards.
 +   */
 +  moveThread(plan: InboxThreadMovePlan): void;
    /** Whether a new project may not take this folder key: something is already stored under it. */
@@ -2646,10 +2653,10 @@ index 0000000000..8cb72e5b3d
 +  });
 +});
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 1d723c06c2..bb212e72f1 100644
+index 5f8c8a547e..39e20ffcd5 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -269,7 +269,7 @@ import {
+@@ -270,7 +270,7 @@ import {
    type InboxThreadPullRef,
    type InboxThreadPullState,
  } from "@plannotator/core/inbox-types";
@@ -2658,7 +2665,7 @@ index 1d723c06c2..bb212e72f1 100644
  import {
    inboxHashtags,
    inboxInitiativeBareName,
-@@ -1279,6 +1279,12 @@ export class InboxStore {
+@@ -1313,6 +1313,12 @@ export class InboxStore {
    private readonly replyDraftListeners = new Set<(threadId: string) => void>();
    /** How many times the store was read again from disk (a deletion): a reader's derived view is stale once it changes. */
    private reloads = 0;
@@ -2671,69 +2678,20 @@ index 1d723c06c2..bb212e72f1 100644
    /**
     * Counts every change to what the list rows read (`listRow`): a line affecting multiple rows, a question or annotation put
     * back, a re-read, the live sessions handed in. `listRows()` keeps its last answer while this stays the same,
-@@ -1349,7 +1355,61 @@ export class InboxStore {
+@@ -1383,7 +1389,11 @@ export class InboxStore {
      } catch {
        // Best effort (Windows, a filesystem without modes).
      }
-+    // Read before anything is cleared: a read that fails (a journal it cannot finish) leaves the view as it was, so
-+    // the caller keeps a usable view to serve from and try again, instead of every map going empty.
-     const contents = this.log.read();
-+    this.latestAgentIds.clear();
-+    this.firstSessionIds.clear();
-+    this.personActs.clear();
-+    this.lastSends.clear();
-+    this.threadLines.clear();
-+    this.latest.clear();
-+    this.projectsById.clear();
-+    this.projectsByRoot.clear();
-+    this.projectLabels = null;
-+    this.projectGroups = null;
-+    this.messages.clear();
-+    this.deliveryCandidates.clear();
-+    this.launchedRootIds.clear();
-+    this.launchesSeq++;
-+    this.switchNotes.clear();
-+    this.scheduledRunByThread.clear();
-+    this.scheduledLinesOf.clear();
-+    this.scheduledKeys.clear();
-+    this.scheduledById.clear();
-+    this.messageSeq.clear();
-+    this.pageActionRows.clear();
-+    this.openPageRows.clear();
-+    this.tidyWakes.clear();
-+    this.resolvedSeq.clear();
-+    this.unarchivedSeq.clear();
-+    this.readdressed.clear();
-+    this.questions.clear();
-+    this.sentBefore.clear();
-+    this.messageQuestions.clear();
-+    this.questionsByReply.clear();
-+    this.threadMembers.clear();
-+    this.namedThreads.clear();
-+    this.routedRoots.clear();
-+    this.personNamed.clear();
-+    this.annotations.clear();
-+    this.unsentAnnotations.clear();
-+    this.cards.clear();
-+    this.cardHeardSeq.clear();
-+    this.stepsById.clear();
-+    this.corrections.clear();
-+    this.correctionsSent.clear();
-+    this.stepsIdOf.clear();
-+    this.stepsIdsByThread.clear();
-+    this.pullsById.clear();
-+    this.pullIdsByThread.clear();
-+    this.swarmsByThread.clear();
-+    this.ghostParents.clear();
-+    this.pullEvents.clear();
-+    this.initiativesById.clear();
-+    this.tagThreads.clear();
-+    this.personTagsByMessage.clear();
-+    this.personTagMessages.clear();
-     this.seq = Math.max(this.seq, contents.seqFloor);
+-    this.seq = Math.max(this.seq, this.log.seqFloor());
++    // Read the floor before anything is cleared: it finishes a pending thread move first, and when that fails the view
++    // stays as it was, so the caller keeps a usable view to serve from and try again instead of every map going empty.
++    const seqFloor = this.log.seqFloor();
++    this.clearRecords();
++    this.seq = Math.max(this.seq, seqFloor);
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
-@@ -5716,12 +5776,88 @@ export class InboxStore {
+     this.replyDraftSentAs.clear();
+@@ -5861,11 +5871,87 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2753,8 +2711,7 @@ index 1d723c06c2..bb212e72f1 100644
 +        project = home;
 +      }
 +    }
-     this.log.append(line, project);
-     this.applyAndTell(line);
+     this.applyAndTell(line, this.log.append(line, project) ?? undefined);
    }
  
 +  /**
@@ -2820,10 +2777,10 @@ index 1d723c06c2..bb212e72f1 100644
 +    }
 +  }
 +
-   private applyAndTell(line: InboxLine): void {
-     this.apply(line);
+   private applyAndTell(line: InboxLine, place?: InboxLinePlace): void {
+     this.apply(line, place);
      for (const listener of this.listeners) {
-@@ -8886,6 +9022,8 @@ export class InboxStore {
+@@ -9031,6 +9117,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2832,7 +2789,7 @@ index 1d723c06c2..bb212e72f1 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -8943,6 +9081,9 @@ export class InboxStore {
+@@ -9088,6 +9176,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2842,7 +2799,7 @@ index 1d723c06c2..bb212e72f1 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -8952,6 +9093,56 @@ export class InboxStore {
+@@ -9097,6 +9188,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -2899,15 +2856,27 @@ index 1d723c06c2..bb212e72f1 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -9086,7 +9277,7 @@ export class InboxStore {
-     this.initiativesById.clear();
-     this.tagThreads.clear();
-     this.personTagsByMessage.clear();
--    this.personTagMessages.clear();
-+
+@@ -9239,7 +9380,7 @@ export class InboxStore {
+   private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
+     this.reloads += 1;
+     this.changes += 1;
+-    this.clearRecords();
++    // `load()` clears the old view only after the log's floor read (which finishes a pending move) succeeds.
      this.load();
      const used = pendingInboxUploadBlobs(this.dir);
      const attachmentIds = new Set<string>();
+diff --git a/scripts/inbox-usage-week.ts b/scripts/inbox-usage-week.ts
+index bf9d0ea3e5..b445d7b100 100644
+--- a/scripts/inbox-usage-week.ts
++++ b/scripts/inbox-usage-week.ts
+@@ -45,6 +45,7 @@ function readOnlyLog(realInboxDir: string): () => InboxLog {
+     createProject: refuse,
+     deleteThreads: refuse,
+     deleteProject: refuse,
++    moveThread: refuse,
+   });
+ }
+ 
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
 index 8aa0adaf2a..cd35677c4f 100644
 --- a/tests/dom-test-list.txt

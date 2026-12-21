@@ -342,7 +342,7 @@ import { INBOX_ACTIVITY_MAX_DAYS, type InboxLaunchRecord, type InboxNoteAutoAdd,
 import { createInboxOpenInRoute, inboxDataDirs, inboxViewRefusal, systemOpenInLauncher, type InboxLinkPulls, type InboxOpenInLauncher } from "./inbox-open-in";
 import type { InboxSendLinkPulls } from "./inbox-links-not-found";
 import { checkInboxReadableFile, recordInboxAttachments, sweepStaleInboxSendTemps } from "@plannotator/shared/inbox/attachments";
-import { makeInboxImageCopiesOnStore } from "./inbox-image-copies";
+import { makeInboxImageCopiesOnStore, noteInboxRequest } from "./inbox-image-copies";
 import { dropCoordinatorFiles, keepCoordinatorFiles } from "./inbox-coordinator-files";
 import { inboxBodyForAgent, inboxDiskFullError, readInboxUpload, removeInboxAttachmentFiles, removeInboxUploads } from "@plannotator/shared/inbox/uploads";
 import { replyAttachments } from "./inbox-reply-files";
@@ -1585,8 +1585,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
   const storeLoadMs = performance.now() - storeLoadStarted;
   // A send a crash interrupted leaves a temp blob; the next start removes it once it is stale.
   sweepStaleInboxSendTemps(store.dir);
-  // A picture stored from now on gets its smaller copies made soon after (inbox-image-copies.ts).
-  const stopImageCopies = makeInboxImageCopiesOnStore();
+  // A picture stored from now on gets its smaller copies made soon after; recent ones stored before, in a quiet pass (inbox-image-copies.ts).
+  const stopImageCopies = makeInboxImageCopiesOnStore(store);
   /** The tags the person put on projects (project-tags.ts): only the filters read them. */
   const projectTags = createInboxProjectTags(store);
   /** The Board's columns as the person names them (board-columns.ts): the window's alone, never an agent's. */
@@ -5627,9 +5627,28 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     // listens to another tab's stream (packages/inbox/sharedEvents.ts) fetches what it missed (it slept,
     // or the new leader started past it) without holding a connection open. Not counted as a stream.
     if (url.searchParams.get("once") === "1") {
-      let text = `event: hello\ndata: ${JSON.stringify({ serverSession, cursor: store.cursor() })}\n\n`;
-      if (cursor !== null) for (const line of store.changesSince(cursor)) text += `id: ${line.seq}\nevent: record\ndata: ${JSON.stringify(eventPayload(line))}\n\n`;
-      return new Response(text, {
+      // Sent as it is read, about 256 KB at a time: a far cursor never becomes one string of the whole store.
+      const hello = `event: hello\ndata: ${JSON.stringify({ serverSession, cursor: store.cursor() })}\n\n`;
+      const lines = cursor === null ? null : store.eachChangeSince(cursor);
+      const encoder = new TextEncoder();
+      let text = hello;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          let done = lines === null;
+          while (!done && text.length < 262_144) {
+            const next = lines!.next();
+            if (next.done) done = true;
+            else text += `id: ${next.value.seq}\nevent: record\ndata: ${JSON.stringify(eventPayload(next.value))}\n\n`;
+          }
+          if (text) controller.enqueue(encoder.encode(text));
+          text = "";
+          if (done) controller.close();
+        },
+        cancel() {
+          lines?.return(undefined);
+        },
+      });
+      return new Response(body, {
         headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
       });
     }
@@ -5648,7 +5667,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         let counted = true;
         const sendLine = (line: InboxLine) => send(`id: ${line.seq}\nevent: record\ndata: ${JSON.stringify(eventPayload(line))}\n\n`);
         send(`retry: 2000\nevent: hello\ndata: ${JSON.stringify({ serverSession, cursor: store.cursor() })}\n\n`);
-        if (cursor !== null) for (const line of store.changesSince(cursor)) sendLine(line);
+        if (cursor !== null) for (const line of store.eachChangeSince(cursor)) sendLine(line);
         const unsubscribe = store.subscribe(sendLine);
         // `updated` (additive): the "What's new in X" link appears or goes once its notes are fetched or cannot be.
         // `restart_claude_code` (additive): the sidebar's "Reload Claude Code N" follows the sessions as they restart.
@@ -7812,6 +7831,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     onMade: (c, by) => coordinatorMadeNotes!.made(c, by),
     onInstructions: (c) => coordinatorMadeNotes!.instructionsChanged(c),
     onSetup: (c) => coordinatorMadeNotes!.setupChanged(c),
+    onFiles: (c, change) => coordinatorMadeNotes!.filesChanged(c, change),
     files: { keep: (id, uploads) => keepCoordinatorFiles(store.dir, id, uploads), drop: (id, files) => dropCoordinatorFiles(store.dir, id, files) },
     // Its ticked projects' folders go on the chat's launch, which every start and restart reads; then it is told.
     onProjects: async (c, { before, folder, setup }) => {
@@ -12928,6 +12948,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    * treat X-Forwarded-For as tailnet exposure if it contains a non-loopback address.
    */
   const fetch = (req: Request): Promise<Response> => {
+    noteInboxRequest();
     const hasTailscaleHeader = SERVE_IDENTITY_HEADERS.some((name) => req.headers.has(name));
     const forwardedFor = req.headers.get("x-forwarded-for");
     const hasExternalForwardedFor = forwardedFor !== null && !isLoopbackForwardedFor(forwardedFor);

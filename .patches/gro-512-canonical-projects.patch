@@ -328,7 +328,7 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 1987037228..16e2ae3a29 100644
+index 43417ddbbc..8b3b47ea4e 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -319,6 +319,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
@@ -396,7 +396,7 @@ index 1987037228..16e2ae3a29 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      cloud: () => (cloudAgentsOn() ? cloudAccounts.linked().linked.map((one) => one.provider) : null),
      set: async (key, on) => {
-@@ -9964,6 +9983,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9984,6 +10003,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          const far = machines.projects().filter((project) => typeof project.id !== "string" || !store.project(project.id));
          return json({ serverSession, cursor: store.cursor(), projects: [...projectFolders().map((project) => ({ ...project, machine: machines.selfId })), ...far], self: machines.selfId, machines: machines.machinesView() });
        }
