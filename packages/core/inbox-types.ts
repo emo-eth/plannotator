@@ -14,6 +14,7 @@
  * Browser-safe and dependency-free apart from core's own question model.
  */
 
+import type { InboxAcpTableAgent } from "./inbox-acp-agents";
 import type { InboxApprovalLinks } from "./inbox-approvals";
 import type { InboxLooked, InboxLookSeen, InboxLookMark } from "./inbox-looks";
 import type { InboxReviewAnchor, InboxReviewBatch, InboxReviewLive, InboxReviewResolved } from "./review-threads";
@@ -45,6 +46,7 @@ import { INBOX_T3_HOST, isT3ThreadId, type InboxT3Status, type InboxT3WaitReason
 
 // The attachment shapes and file rules (step 2) live in their own module and
 // reach the Inbox through this published entry, so core's export map is unchanged.
+export * from "./inbox-author";
 export * from "./inbox-attachments";
 export * from "./inbox-super-types";
 export * from "./inbox-open-in";
@@ -53,6 +55,8 @@ export * from "./inbox-delivery";
 export * from "./inbox-codex";
 export * from "./inbox-qwen";
 export * from "./inbox-muse";
+export * from "./inbox-grok";
+export * from "./inbox-acp-agents";
 export * from "./inbox-vibe";
 export * from "./inbox-t3";
 export * from "./inbox-conductor";
@@ -589,6 +593,7 @@ export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
   "mistral-vibe": "Vibe",
   openclaw: "OpenClaw",
   hermes: "Hermes Agent",
+  amp: "Amp",
   orca: "Orca",
   conductor: "Conductor",
   cloud: "Cloud agent",
@@ -599,6 +604,12 @@ export const INBOX_HOST_NAMES: Readonly<Record<string, string>> = {
   "cloud-openclaw": "OpenClaw server",
   "cloud-dot": "ChatGPT dot",
   "cloud-devin": "Devin",
+  "cloud-capy": "Capy",
+  "cloud-manus": "Manus",
+  kiro: "Kiro",
+  copilot: "Copilot CLI",
+  devin: "Devin CLI",
+  droid: "Droid",
 };
 
 /**
@@ -652,7 +663,7 @@ export function inboxRuntimeAgentName(host: unknown, name: unknown, runtime: Inb
  * `agentapi send-message` (packages/server/inbox-antigravity-wake.ts).
  * The one list: wording that names which agents a reply wakes reads it.
  */
-export const INBOX_WAKING_HOSTS = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes", "codex", "qwen", "t3", "antigravity"] as const;
+export const INBOX_WAKING_HOSTS = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes", "amp", "codex", "qwen", "t3", "antigravity"] as const;
 
 /** Of INBOX_WAKING_HOSTS, the ones an MCP connection alone wakes (no Plannotator plugin): Codex, Qwen Code, T3 Code and Antigravity. */
 export const INBOX_MCP_WAKING_HOSTS: readonly string[] = ["codex", "qwen", "t3", "antigravity"];
@@ -1634,6 +1645,18 @@ export interface InboxAck {
 export interface InboxSupersededBy {
   message_id: string;
   key: string | null;
+  /** The agent's few words on why (send_message's `reason`, `inboxTakeBackReason`). Absent: none given, or an older Inbox. */
+  reason?: string;
+}
+
+export const INBOX_TAKE_BACK_REASON_MAX = 160;
+
+/** A take-back's reason as it is kept: plain text on one line, trimmed, at most `INBOX_TAKE_BACK_REASON_MAX` characters. */
+export function inboxTakeBackReason(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const line = value.replace(/\s+/g, " ").trim();
+  const chars = Array.from(line);
+  return chars.length === 0 ? null : chars.length > INBOX_TAKE_BACK_REASON_MAX ? `${chars.slice(0, INBOX_TAKE_BACK_REASON_MAX - 1).join("").trimEnd()}…` : line;
 }
 
 export interface InboxAnsweredInReply {
@@ -1700,7 +1723,9 @@ export interface InboxAddressee {
  * (`omp --mode rpc`, owned by the Inbox; its sessions poll as host `pi`), Codex (`codex app-server`, owned by the
  * Inbox), OpenCode 2 (`opencode2 serve`, owned by the Inbox), Mistral Vibe (`vibe-acp`, owned by the Inbox),
  * Antigravity (`agy acp`, owned by the Inbox; macOS and Linux), Muse Code (`muse acp`, owned by the Inbox; macOS and
- * Linux). Each but Oh My Pi, Mistral Vibe, Antigravity and Muse Code can also start in
+ * Linux), Grok Build (`grok agent stdio`, owned by the Inbox; macOS and Linux), and Kiro, Copilot CLI, Devin CLI and Droid
+ * (inbox-acp-agents.ts, each owned by the Inbox over ACP; macOS and Linux). Each but Oh My Pi, Mistral Vibe,
+ * Antigravity, Muse Code, Grok Build and the ACP table's can also start in
  * Rex or in T3 Code instead of in the background (Settings → Agents' "Start new agents in": `rex`, `t3`).
  */
 export type InboxLaunchAgent =
@@ -1712,6 +1737,8 @@ export type InboxLaunchAgent =
   | "mistral-vibe"
   | "antigravity"
   | "muse"
+  | "grok"
+  | InboxAcpTableAgent
   | "conductor";
 
 /** One Codex usage limit (`account/rateLimits/read`): how much of it is used, its length, and when it resets. */
@@ -2493,7 +2520,14 @@ export interface InboxStandIn {
    */
   passed?: { revision: number; at: string; reply?: string; held?: string; skip?: true; seen?: true } | null;
   /** The worker's question ended some other way than through this card. */
-  settled?: { state: "answered" | "replaced" | "closed"; by?: "person" | "coordinator"; at: string } | null;
+  settled?: {
+    state: "answered" | "replaced" | "closed";
+    by?: "person" | "coordinator";
+    at: string;
+    /** Replaced or taken back there: the asking agent's name, and the few words it gave on why (`InboxSupersededBy.reason`). */
+    closed_by?: string;
+    reason?: string;
+  } | null;
 }
 
 /**
@@ -3149,6 +3183,8 @@ export interface InboxListRow extends InboxThreadSummary {
   scheduled_running?: true;
   /** Super Thread metadata for rows surfaced by an event-triggered or unified Super Thread (inbox-super-types.ts). */
   super?: InboxListRowSuper;
+  /** The thread has a swarm, on or turned off (inbox-swarm-types.ts): the list filter's Swarm threads. Absent otherwise and from an older Inbox. */
+  swarm?: true;
   /**
    * The window's own drawing (approval "inbox-multi-select"): the thread is in a Combine still waiting for its new
    * thread, so the row says "Combining…". No server sends it.
@@ -3209,6 +3245,21 @@ export interface InboxListRow extends InboxThreadSummary {
    * `questions.holds_up`). The window's list only: agents' rows never carry it.
    */
   waits?: InboxRowWait[];
+  /**
+   * Send later (core inbox-later.ts): a New message the person scheduled, listed as a row until its time. `thread_id`
+   * is the record's `ltr_` id and no thread exists yet; the row's line is `inboxLaterLine` read in the reader's zone.
+   * Only on the list model the window, the phone and a linked computer's window read. Absent on every real thread.
+   */
+  later?: InboxListRowLater;
+}
+
+/** `InboxListRow.later`: the scheduled New message the row stands for. */
+export interface InboxListRowLater {
+  id: string;
+  send_at: string;
+  state: "waiting" | "sending" | "failed";
+  failed?: { reason: string; code: string; at: string };
+  needs_ok?: true;
 }
 
 /** One question behind a row's badge (`InboxListRow.waits`). */
@@ -3425,6 +3476,10 @@ export interface InboxThread {
   pull_keys?: string[];
   /** The window's read only: the thread is in Priority because an agent added it (`InboxPriorityEntry.by`), and when. */
   priority_by?: { at: string; by: InboxLineBy };
+  /** Opt-in first read only. Root at [0], then the suffix starting at zero-based
+   * `start` in the full `total` messages. `gap` lets a background read keep
+   * the same omission. A plain read restores the entire history. */
+  message_window?: { start: number; total: number; gap?: string };
   /**
    * The window's read only, with the experimental switch `coordinator` on: the thread is a live coordinator's chat, so the
    * window draws it once the coordinators' record is in (coordinator/chatReady.ts). Absent otherwise and from an older Inbox.
@@ -3443,7 +3498,7 @@ export interface InboxThread {
  * (inbox-scheduled-types.ts). A reader that does not know a kind
  * skips its lines.
  */
-export type InboxRecordKind = "project" | "message" | "question" | "annotation" | "card" | "steps" | "initiative" | "thread_pull" | "scheduled" | "swarm";
+export type InboxRecordKind = "project" | "message" | "question" | "annotation" | "card" | "steps" | "initiative" | "thread_pull" | "scheduled" | "swarm" | "artifact_mark";
 
 /**
  * The agent that wrote a line for the person, from a command (`plannotator inbox projects rename`): its host, session
@@ -3471,7 +3526,8 @@ export type InboxLine =
   | { v: 1; seq: number; at: string; kind: "initiative"; id: string; record: InboxInitiative }
   | { v: 1; seq: number; at: string; kind: "thread_pull"; id: string; record: InboxThreadPull }
   | { v: 1; seq: number; at: string; kind: "scheduled"; id: string; record: InboxScheduledThread }
-  | { v: 1; seq: number; at: string; kind: "swarm"; id: string; record: InboxSwarmRecord };
+  | { v: 1; seq: number; at: string; kind: "swarm"; id: string; record: InboxSwarmRecord }
+  | { v: 1; seq: number; at: string; kind: "artifact_mark"; id: string; record: import("./inbox-artifact-marks").InboxArtifactMarkRecord };
 
 // ─────────────────────────────── Health ───────────────────────────────
 
@@ -4347,7 +4403,7 @@ export interface InboxAgentsModel {
 }
 
 /** The hosts that connect through Plannotator's own plugin or extension. */
-export type InboxToolHostId = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes";
+export type InboxToolHostId = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes" | "amp";
 
 /**
  * The runtime a polling session runs in, as the window names its fix: Claude
@@ -4439,7 +4495,7 @@ export interface InboxHostSessions {
 }
 
 /** The hosts whose every request carries the `plannotator_inbox` tool in full once it is on (Claude Code defers it behind tool search). */
-export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes";
+export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes" | "amp";
 
 /**
  * What turning the Inbox tool on adds to every request on Pi and OpenCode 2,
@@ -4687,12 +4743,14 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
  * on the entry a running Inbox builds (the steps test's way), 21,422 bytes; main had drifted to 21,196 since the last
  * measure, the sentence is +226. The Board entry is not measured: the same +1,044 on 22,353, 23,397. Tokens scaled as
  * before (3.72, 3.66), rounded to the nearest 10: 5,760 and 6,390.
- * 2026-12-17: one body text on every host (INBOX_BODY_GUIDE). Upstream measured 17,266 bytes, 19,241 with Board.
- * Fork: levels add 228 bytes and for_agent adds 165 more to each entry (previous measurements). Tokens scaled as above.
- */
-const INBOX_TOOL_COST_NOW = { bytes: 17659, tokens: 4750 };
-/** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19634, tokens: 5360 } as const;
+*/
+// 2026-12-17: one body text on every host (INBOX_BODY_GUIDE); bytes measured in the tests, tokens scaled from them.
+// 2026-12-18: the body's `Shows:` and name-the-subject sentences, +284 bytes as JSON on both; tokens scaled (3.72, 3.66).
+// 2026-12-19: send_message's `reason`, measured at 18,428 bytes in the steps test; the Board entry the same +878; tokens scaled (3.72, 3.66).
+// Fork: levels add 228 bytes and for_agent adds 165 more to each entry (previous measurements); tokens scaled as above.
+const INBOX_TOOL_COST_NOW = { bytes: 18821, tokens: 5060 };
+/** The entry with the Board on (the `card` action listed): fork fields added to upstream's measured value. */
+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20796, tokens: 5680 } as const;
 export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
   pi: INBOX_TOOL_COST_NOW,
   opencode: INBOX_TOOL_COST_NOW,
@@ -4703,6 +4761,7 @@ export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number
   cline: INBOX_TOOL_COST_NOW,
   openclaw: INBOX_TOOL_COST_NOW,
   hermes: INBOX_TOOL_COST_NOW,
+  amp: INBOX_TOOL_COST_NOW,
 };
 
 /** "about 9 KB, roughly 2,500 tokens" for a host's measured cost. */
@@ -4963,6 +5022,8 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `subagents`: its door answers a linked machine's window a thread's Claude Code subagents (`threads/:id/subagents`),
  * and its stream says `subagents` when a thread's moved (docs/agent-guides/inbox-subagents.md). While its own switch is
  * off the door answers 404 and nothing is said.
+ * `subagents-placed`: its door answers that read for every ordinary thread, switch or not, and places each subagent only
+ * on evidence (`placed`). A window asks a linked machine for its subagents only with it; an older one is asked nothing.
  * `looks`: its door answers Review's items and takes Looks good on them (server inbox-looks.ts, docs/agent-guides/inbox-review.md).
  * `project-writes`: its projects take Rename…, Combine, a picture and Delete from a linked machine's window
  * (`projects/:id/name`, `combine`, `picture`, `delete`), so that window offers them on its projects.
@@ -4976,7 +5037,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
  * so that window offers Move to project… on them.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "thread-project", "session-controls"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "thread-project", "session-controls"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
@@ -4988,6 +5049,8 @@ export const INBOX_RUN_STEPS_MARK: InboxLinkedMark = "run-steps";
 export const INBOX_SIDE_CHAT_MARK: InboxLinkedMark = "side-chat";
 /** The mark of an Inbox whose door serves a linked machine's window a thread's subagents (`subagents` above). */
 export const INBOX_SUBAGENTS_MARK: InboxLinkedMark = "subagents";
+/** The mark of an Inbox that places a thread's subagents on evidence and answers their read for everyone (`subagents-placed` above). */
+export const INBOX_SUBAGENTS_PLACED_MARK: InboxLinkedMark = "subagents-placed";
 /** Whether a linked machine's list marks say it takes `mark` (none known: it does not). */
 export const inboxMarksHave = (marks: readonly string[] | null | undefined, mark: InboxLinkedMark): boolean => marks?.includes(mark) === true;
 

@@ -4,7 +4,7 @@
  */
 import type { InboxApproval, InboxApprovalHow, InboxApprovalLinks } from "@plannotator/core/inbox-approvals";
 import { replyWords } from "@plannotator/core/inbox-folding";
-import { inboxThreadPullText, type InboxMessage, type InboxQuestion } from "@plannotator/core/inbox-types";
+import { inboxThreadPullText, type InboxMessage, type InboxQuestion, isPersonAuthor } from "@plannotator/core/inbox-types";
 import { lookViews, threadLooks } from "./looks";
 import type { InboxStore } from "./store";
 
@@ -37,7 +37,8 @@ function threadApprovals(store: InboxStore, threadId: string): InboxApproval[] {
       id: key ? `${message.id}/${key}` : message.id,
       relayed: false,
       ...entry,
-      pulls: [...new Set([...pulls, ...(links.pulls ?? [])])],
+      // A thread of many pull requests does not say which one a yes was about: it has to be named.
+      pulls: links.pulls?.length ? links.pulls : pulls.length === 1 ? pulls : [],
       commits: links.commits ?? [],
       screens: links.screens ?? [],
       replaces: links.replaces ?? [],
@@ -78,7 +79,7 @@ function threadApprovals(store: InboxStore, threadId: string): InboxApproval[] {
     // A yes given outside a card: added by `approvals add`.
     const told = message.approvals?.[""]?.told;
     if (told) {
-      const mine = message.author.kind === "person";
+      const mine = isPersonAuthor(message.author);
       add(message, "", { subject: id, how: "told", at: told.at, title: thread.name, words: told.quote ?? (mine ? (message.own_words ?? replyWords(message.body)).trim() : null), pictures: lookViews(store, message).map((v) => ({ sha256: v.sent_sha256, label: v.label })), relayed: !mine });
     }
   }

@@ -3275,11 +3275,13 @@
         "preset": {
           "type": "string",
           "enum": [
+            "capy",
             "chatgpt-dot",
             "claude-routine",
             "devin",
             "grok-bot",
             "hermes",
+            "manus",
             "muse",
             "openclaw",
             "other"
@@ -4672,6 +4674,11 @@
         "claude-code",
         "codex",
         "conductor",
+        "copilot",
+        "devin",
+        "droid",
+        "grok",
+        "kiro",
         "mistral-vibe",
         "muse",
         "oh-my-pi",
@@ -5663,6 +5670,10 @@
         "super": {
           "$ref": "#/$defs/InboxListRowSuper"
         },
+        "swarm": {
+          "type": "boolean",
+          "const": true
+        },
         "combining": {
           "type": "boolean",
           "const": true
@@ -5724,6 +5735,9 @@
           "items": {
             "$ref": "#/$defs/InboxRowWait"
           }
+        },
+        "later": {
+          "$ref": "#/$defs/InboxListRowLater"
         },
         "thread_id": {
           "type": "string"
@@ -5799,6 +5813,57 @@
         "resolved_at",
         "questions",
         "waiting_on_person"
+      ],
+      "additionalProperties": true,
+      "x-source": "packages/core/inbox-types.ts"
+    },
+    "InboxListRowLater": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "send_at": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "failed",
+            "sending",
+            "waiting"
+          ],
+          "x-open": true
+        },
+        "failed": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "type": "string"
+            },
+            "code": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "code",
+            "at"
+          ],
+          "additionalProperties": true
+        },
+        "needs_ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "id",
+        "send_at",
+        "state"
       ],
       "additionalProperties": true,
       "x-source": "packages/core/inbox-types.ts"
@@ -8252,6 +8317,7 @@
       "type": "string",
       "enum": [
         "annotation",
+        "artifact_mark",
         "card",
         "initiative",
         "message",
@@ -9950,6 +10016,12 @@
                 },
                 "at": {
                   "type": "string"
+                },
+                "closed_by": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -10166,6 +10238,9 @@
               "type": "null"
             }
           ]
+        },
+        "reason": {
+          "type": "string"
         }
       },
       "required": [
@@ -10681,6 +10756,25 @@
           "required": [
             "at",
             "by"
+          ],
+          "additionalProperties": true
+        },
+        "message_window": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "number"
+            },
+            "total": {
+              "type": "integer"
+            },
+            "gap": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "total"
           ],
           "additionalProperties": true
         },

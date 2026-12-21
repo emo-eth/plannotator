@@ -916,6 +916,8 @@ export interface PlannotatorConfig {
      * the line. (An earlier tip beside the rail kept `ticks_tip`, read by nothing now.)
      */
     rail_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number };
+    /** The Refresh tip at the Inbox control (packages/shared/inbox/refresh-tip.ts): seen once, or not needed (`refreshedAt`). */
+    refresh_tip?: { shownAt?: string; key?: string; heldKey?: string; heldAt?: string; holds?: number; refreshedAt?: string };
     /** The "Update Claude Code" dialog (packages/shared/inbox/old-claude-code.ts): stamped once when shown, outside the line. */
     old_claude_code?: { shownAt?: string; key?: string; version?: string };
   };
@@ -2670,7 +2672,7 @@ export function resolvePlanReview(config: PlannotatorConfig, env: NodeJS.Process
  * `dsh` is the DeepSeek Harness plugin (`@plannotator/dsh`), `cline` the
  * Cline plugin (`@plannotator/cline`).
  */
-export type InboxToolHost = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes";
+export type InboxToolHost = "claude-code" | "pi" | "opencode" | "dsh" | "cline" | "openclaw" | "hermes" | "amp";
 
 /**
  * Whether each host registers the Inbox's `plannotator_inbox` tool when
@@ -2689,9 +2691,10 @@ export const INBOX_TOOL_DEFAULTS: Readonly<Record<InboxToolHost, boolean>> = {
   cline: false,
   openclaw: false,
   hermes: false,
+  amp: false,
 };
 
-export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes"];
+export const INBOX_TOOL_HOSTS: readonly InboxToolHost[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes", "amp"];
 
 /**
  * The hosts that give a session the Inbox reminder (INBOX_REMINDER_TEXT) with
@@ -3125,7 +3128,7 @@ export const EXPERIMENTAL_FEATURES = {
   // A person's clicks in an agent's html block reach its thread and its agent (inbox-artifact-actions.ts, #4904): hidden, no Settings row.
   views: "views",
   // Agents in the cloud on the person's boat and Conductor accounts (docs/agent-guides/inbox-notifications-and-agents.md,
-  // "Start agents in the cloud"): off by default (on for whoever turned it on), no Settings row; this computer's own.
+  // "Start agents in the cloud"): on by default, no Settings row; this computer's own.
   "cloud-agents": "cloudAgents",
   // A Claude Code session's subagents under its thread (docs/agent-guides/inbox-subagents.md): hidden, no Settings row;
   // this computer's own.
@@ -3134,11 +3137,8 @@ export const EXPERIMENTAL_FEATURES = {
 
 export type ExperimentalFeature = keyof typeof EXPERIMENTAL_FEATURES;
 
-/**
- * On for everyone; their switch only turns them off. None for now: `cloud-agents` ships off in 0.29.38, as in 0.29.37,
- * until the owner's own Inbox has run a real boat agent end to end on the new version; then it goes back here.
- */
-const ON_BY_DEFAULT: ReadonlySet<ExperimentalFeature> = new Set<ExperimentalFeature>([]);
+/** On for everyone; their switch only turns them off. `cloud-agents`: the owner, 2026-12-15, "I want it on for all users"; 2026-12-18, "Turn it on". */
+const ON_BY_DEFAULT: ReadonlySet<ExperimentalFeature> = new Set(["cloud-agents"]);
 
 /**
  * What PLANNOTATOR_EXPERIMENTAL says about one feature, or undefined when it

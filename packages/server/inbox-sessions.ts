@@ -37,7 +37,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import { INBOX_AUTO_SEND_AFTER_MS, INBOX_SENDING_FOR_MS, inboxAgentRuntimeOf, type InboxAgentRuntime, type InboxHostSessions, type InboxMessage, type InboxOpenSession, type InboxProject, type InboxRunsOn, type InboxRestartAgents, type InboxSentFrom, type InboxSessionOutdated, type InboxTag, type InboxToolHostId } from "@plannotator/core/inbox-types";
+import { INBOX_AUTO_SEND_AFTER_MS, INBOX_SENDING_FOR_MS, inboxAgentRuntimeOf, type InboxAgentRuntime, type InboxHostSessions, type InboxMessage, type InboxOpenSession, type InboxProject, type InboxRunsOn, type InboxRestartAgents, type InboxSentFrom, type InboxSessionOutdated, type InboxTag, type InboxToolHostId, isAgentAuthor, isPersonAuthor } from "@plannotator/core/inbox-types";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
 import { INBOX_BLOCKED_AT_FIELD, INBOX_BLOCKED_FIELD, INBOX_BLOCKED_STALE_MS, parseInboxBlocked, type InboxBlockedKind } from "@plannotator/shared/inbox/connection";
 import { INBOX_ASK_POLL_FIELD, INBOX_AUTO_RELOAD_POLL_FIELD, INBOX_CONTEXT_POLL_FIELD, INBOX_RUNS_ON_POLL_FIELD, INBOX_CONTINUES_POLL_FIELD, INBOX_EFFORT_LEVELS, INBOX_EFFORT_POLL_FIELD, INBOX_MODEL_POLL_FIELD, INBOX_PLACE_POLL_FIELD, parseInboxPlace, type InboxPlace, type InboxSessionPlace, INBOX_ORCA_CHAT_POLL_FIELD, parseInboxOrcaChat, INBOX_FIRST_STARTED_POLL_FIELD, INBOX_HANDED_OVER_POLL_FIELD, INBOX_HELD_POLL_FIELD, INBOX_OFF_POLL_FIELD, INBOX_RELOAD_FIELD, INBOX_SEND_NOW_POLL_FIELD, INBOX_SESSION_LABEL_INPUT_MAX, INBOX_SESSION_LIVE_MS, INBOX_TAGS_POLL_FIELD, INBOX_TITLE_POLL_FIELD } from "@plannotator/shared/inbox/connection";
@@ -46,6 +46,7 @@ import { inboxClaimDirs } from "@plannotator/shared/inbox/claims";
 import { graphemesOf, inboxStoredAgentName } from "@plannotator/core/inbox-format";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { isInboxPermissionSession } from "@plannotator/core/inbox-permission";
+import { createReloadHold } from "./inbox-reload-hold";
 import { createInboxContinuations, parseInboxContinues, parseInboxHandedOver } from "./inbox-continuations";
 import { createInboxFirstSeen, type InboxFirstSeen } from "./inbox-first-seen";
 import { inboxClaimAbandoned } from "./inbox-stuck-delivery";
@@ -232,6 +233,8 @@ interface SeenSession {
   tookAt?: number;
   /** Claude's current or just-ended turn began with this delivery. Cleared on a turn begun elsewhere. */
   turnItem?: string;
+  /** When that turn began (ms). */
+  turnAt?: number;
   /** The last time it was seen idle (busy false); null when never. Decides whether an automatic mark went into a turn. */
   idleAt?: number | null;
   /**
@@ -527,6 +530,8 @@ export function createInboxLiveSessions(options: {
   onLabel?: (session: string, label: string | null, title: string | null) => void;
   /** The Rex session that holds a pane its program named by block alone (inbox-rex.ts `heldBy`); null: not known (yet). */
   rexSessionOf?: (block: string) => string | null;
+  /** Whether this session's reload after an update waits until it is written to (inbox-reload-hold.ts). Absent: never. */
+  reloadsOnlyWhenWritten?: (session: string) => boolean;
   /** Where each session's first-seen time is kept across restarts (inbox-first-seen.ts); absent: in memory only. */
   firstSeen?: InboxFirstSeen;
   /** The person's New message was just written (not a replay): inbox.ts's `/create-routine` grant. */
@@ -640,6 +645,7 @@ export function createInboxLiveSessions(options: {
       if (entry.busy !== true) {
         entry.busySince = at;
         entry.turnItem = entry.tookAt !== undefined && entry.tookAt >= (entry.lastIdleSince ?? 0) ? entry.tookId : undefined;
+        entry.turnAt = entry.turnItem ? Math.min(entry.tookAt!, at) : at;
       }
       setDeliveryFlags(entry, true, entry.sendNow);
       entry.idleSince = null;
@@ -864,7 +870,10 @@ export function createInboxLiveSessions(options: {
     const entry = sessions.get(session);
     if (!entry) return;
     entry.taken = (entry.taken ?? 0) + 1;
-    if (entry.busy !== true) entry.turnItem = id;
+    if (entry.busy !== true) {
+      entry.turnItem = id;
+      entry.turnAt = now();
+    }
     entry.tookId = id;
     entry.tookAt = now();
   };
@@ -1101,7 +1110,7 @@ export function createInboxLiveSessions(options: {
     inboxClaimAbandoned(store.dir, itemId, session, { there: askerLive(session), startedAt: sessions.get(session)?.wakeStartedAt ?? null }, now());
   /** The thread's latest person item `session` owes, when that session claimed it and will never deliver it (`stuck`). */
   const stuckField = (threadId: string, session: string): { stuck?: string[] } => {
-    const owed = (store.thread(threadId)?.messages ?? []).filter((m) => m.author.kind === "person" && store.isOwner(m, session)).at(-1);
+    const owed = (store.thread(threadId)?.messages ?? []).filter((m) => isPersonAuthor(m.author) && store.isOwner(m, session)).at(-1);
     return owed && !owed.delivery && stuck(session, owed.id) ? { stuck: [owed.id] } : {};
   };
 
@@ -1304,7 +1313,7 @@ export function createInboxLiveSessions(options: {
     const cutoff = now() - INBOX_MCP_AGENT_LISTED_MS;
     const out = new Map<string, InboxMcpAgent & { at: number }>();
     for (const [session, message] of store.latestAgentMessages()) {
-      if (message.wakes === true || message.author.kind !== "agent" || isInboxPermissionSession(session)) continue;
+      if (message.wakes === true || !isAgentAuthor(message.author) || isInboxPermissionSession(session)) continue;
       const polling = sessions.get(session);
       if (polling && isLive(polling)) continue;
       const at = Date.parse(message.created_at);
@@ -1545,7 +1554,7 @@ export function createInboxLiveSessions(options: {
     extra: (host: InboxToolHostId) => { installed: string | null; update_command: string | null },
   ): Partial<Record<InboxToolHostId, InboxHostSessions>> => {
     const out: Partial<Record<InboxToolHostId, InboxHostSessions>> = {};
-    const hosts: readonly InboxToolHostId[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes"];
+    const hosts: readonly InboxToolHostId[] = ["claude-code", "pi", "opencode", "dsh", "cline", "openclaw", "hermes", "amp"];
     for (const [session, entry] of [...sessions].sort((a, b) => b[1].startedAt - a[1].startedAt)) {
       if (!isLive(entry) || !(hosts as readonly string[]).includes(entry.host)) continue;
       const host = entry.host as InboxToolHostId;
@@ -1585,14 +1594,27 @@ export function createInboxLiveSessions(options: {
     return outdated?.fix === "restart" ? { installed: outdated.installed ?? null } : null;
   };
 
+  const reloadHold = createReloadHold(now);
+
   /**
-   * What a poll answer carries about auto reload: `{ reload: offer }` only to
-   * a connection that said it reloads itself (INBOX_AUTO_RELOAD_POLL_FIELD
-   * `true` in the poll body) while reloadOfferFor has an offer; else nothing.
+   * What a poll answer carries about auto reload, only to a connection that
+   * said it reloads itself (INBOX_AUTO_RELOAD_POLL_FIELD `true` in the poll
+   * body): `{ reload: offer }` while reloadOfferFor has one and it may run
+   * now, and how long to keep what waits back for it (inbox-reload-hold.ts).
    */
-  const reloadAnswerFor = (session: string, body: Record<string, unknown>): { [INBOX_RELOAD_FIELD]?: { installed: string | null } } => {
+  const reloadAnswerFor = (session: string, body: Record<string, unknown>, waiting = false): { answer: { [INBOX_RELOAD_FIELD]?: { installed: string | null } }; holdMs: number | null; first: boolean } => {
     const offer = body[INBOX_AUTO_RELOAD_POLL_FIELD] === true ? reloadOfferFor(session) : null;
-    return offer ? { [INBOX_RELOAD_FIELD]: offer } : {};
+    if (!offer) {
+      reloadHold.clear(session);
+      return { answer: {}, holdMs: null, first: false };
+    }
+    const step = reloadHold.next(session, {
+      version: offer.installed ?? "",
+      waiting,
+      busy: sessions.get(session)?.busy === true,
+      onlyWhenWritten: () => options.reloadsOnlyWhenWritten?.(session) === true,
+    });
+    return { answer: step.offer ? { [INBOX_RELOAD_FIELD]: offer } : {}, holdMs: step.holdMs, first: step.first };
   };
 
   /**
@@ -1636,10 +1658,10 @@ export function createInboxLiveSessions(options: {
   };
 
   /** A live session's turn state (a launched thread's run line); null when it is not live. */
-  const runStateOf = (session: string): { busy: boolean | null; busySince: number | null; polls: number; idleSince: number | null; taken: number; tookId: string | null; tookAt: number | null; turnItem?: string; blocked?: InboxBlockedKind } | null => {
+  const runStateOf = (session: string): { busy: boolean | null; busySince: number | null; polls: number; idleSince: number | null; taken: number; tookId: string | null; tookAt: number | null; turnItem?: string; turnAt?: number; blocked?: InboxBlockedKind } | null => {
     const entry = sessions.get(session);
     return entry && isLive(entry)
-      ? { busy: busyOf(entry), busySince: entry.busy === true ? (entry.busySince ?? null) : null, polls: entry.polls ?? 0, idleSince: entry.busy === false ? entry.idleSince : null, taken: entry.taken ?? 0, tookId: entry.tookId ?? null, tookAt: entry.tookAt ?? null, ...(entry.turnItem ? { turnItem: entry.turnItem } : {}), ...(blockedOf(entry) ? { blocked: blockedOf(entry)! } : {}) }
+      ? { busy: busyOf(entry), busySince: entry.busy === true ? (entry.busySince ?? null) : null, polls: entry.polls ?? 0, idleSince: entry.busy === false ? entry.idleSince : null, taken: entry.taken ?? 0, tookId: entry.tookId ?? null, tookAt: entry.tookAt ?? null, ...(entry.turnItem ? { turnItem: entry.turnItem, turnAt: entry.turnAt ?? entry.tookAt ?? 0 } : {}), ...(blockedOf(entry) ? { blocked: blockedOf(entry)! } : {}) }
       : null;
   };
 

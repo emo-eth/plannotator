@@ -1,9 +1,9 @@
 diff --git a/package.json b/package.json
-index 70424935f4..dfc236b841 100644
+index 27128b0c2a..9d9bf20b1a 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@
-     "typecheck": "bash apps/pi-extension/vendor.sh && tsc --noEmit -p packages/diagrams/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.test.json && tsc --noEmit -p packages/system/tsconfig.json && tsc --noEmit -p packages/acp-client/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/portal/tsconfig.parts.json && tsc --noEmit -p packages/guide-viewer/tsconfig.json && tsc --noEmit -p apps/guides-show/tsconfig.json && tsc --noEmit -p apps/feedback-service/tsconfig.json && tsc --noEmit -p apps/telemetry/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.strict-consumer.json && tsc --noEmit -p apps/pi-extension/tsconfig.json && tsc --noEmit -p apps/hook/hooks/mod/tsconfig.json && tsc --noEmit -p apps/hook/tsconfig.server.json && tsc --noEmit -p packages/inbox/tsconfig.json && tsc --noEmit -p apps/inbox/tsconfig.json && tsc --noEmit -p packages/t3-code/tsconfig.json && tsc --noEmit -p apps/dsh-plugin/tsconfig.json && tsc --noEmit -p apps/cline-plugin/tsconfig.json && tsc --noEmit -p apps/openclaw-plugin/tsconfig.json",
+     "typecheck": "bash apps/pi-extension/vendor.sh && tsc --noEmit -p packages/diagrams/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.test.json && tsc --noEmit -p packages/system/tsconfig.json && tsc --noEmit -p packages/acp-client/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/portal/tsconfig.parts.json && tsc --noEmit -p packages/guide-viewer/tsconfig.json && tsc --noEmit -p apps/guides-show/tsconfig.json && tsc --noEmit -p apps/feedback-service/tsconfig.json && tsc --noEmit -p apps/telemetry/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.strict-consumer.json && tsc --noEmit -p apps/pi-extension/tsconfig.json && tsc --noEmit -p apps/hook/hooks/mod/tsconfig.json && tsc --noEmit -p apps/hook/tsconfig.server.json && tsc --noEmit -p packages/inbox/tsconfig.json && tsc --noEmit -p apps/inbox/tsconfig.json && tsc --noEmit -p packages/t3-code/tsconfig.json && tsc --noEmit -p apps/dsh-plugin/tsconfig.json && tsc --noEmit -p apps/cline-plugin/tsconfig.json && tsc --noEmit -p apps/openclaw-plugin/tsconfig.json && tsc --noEmit -p apps/waitlist-service/tsconfig.json",
      "build:ui-css": "bun run --cwd packages/ui build:css",
      "test:e2e:inbox": "playwright test -c tests/e2e/playwright.config.ts",
 +    "test:e2e:layout": "playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts --project chromium",
@@ -24,10 +24,10 @@ index 7aa4d47dc4..d2274b35a2 100644
                  <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
                    <Icon name="folder" size={15} />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 45c0ca0c9d..2f311a735f 100644
+index 83b76cfee7..ef74193bec 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14103,7 +14103,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
+@@ -14110,7 +14110,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
  dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
  dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
  .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
@@ -38,7 +38,7 @@ index 45c0ca0c9d..2f311a735f 100644
  .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
  :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
  .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
-@@ -14114,6 +14116,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14121,6 +14123,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
    .ib-tmv-opt { min-height: 44px; }
    .ib-tmv-acts .ib-btn { min-height: 44px; }
  }
@@ -352,10 +352,10 @@ index 3e0a9a91c7..4c04b0650e 100644
    "inbox-full-view.spec.ts": 57,
    "inbox-fullscreen-close.spec.ts": 13,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index a60e681d4f..4ea9f42f1a 100644
+index d3f587a006..5f5d3d0b7b 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
-@@ -295,6 +295,15 @@ export const SLICE_RULES: SliceRule[] = [
+@@ -301,6 +301,15 @@ export const SLICE_RULES: SliceRule[] = [
      ],
    },
  

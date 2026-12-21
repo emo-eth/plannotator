@@ -268,6 +268,7 @@ import { runInboxStepsCommand } from "./inbox-steps-command";
 import { runInboxApprovalsCommand } from "./inbox-approvals-command";
 import { localRouteFetch } from "./inbox-route-fetch";
 import { runInboxCapabilityCommand } from "./inbox-capability-command";
+import { runInboxLaterCommand } from "./inbox-later-command";
 import { runInboxSwarmCommand } from "./inbox-swarm-command";
 import { runInboxCanvasCommand } from "./inbox-canvas-command";
 import { runInboxPullsCommand } from "./inbox-pulls-command";
@@ -494,6 +495,15 @@ let rawArgs = argsAfterOrigin.args;
     process.exit(await runInboxAntigravityCommand(args.slice(2), { env: process.env, dataDir: getPlannotatorDataDir(), cwd: process.env.PLANNOTATOR_CWD || process.cwd() }));
   }
 }
+// `plannotator inbox antigravity-hook <event>`: Antigravity's hooks send its steps while a window shows its thread (inbox-antigravity-hook.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "antigravity-hook") {
+    const { antigravityHook } = await import("./inbox-antigravity-hook");
+    await antigravityHook(args[2] ?? "", { stdin: () => new Response(Bun.stdin.stream()).text(), env: process.env, dataDir: args[3] || getPlannotatorDataDir(), print: (text) => process.stdout.write(text) });
+    process.exit(0);
+  }
+}
 // `plannotator routine <command> [options]`: sugar over `inbox call routine` (routine-command.ts). Its --help needs no Inbox.
 {
   const args = rawArgs;
@@ -560,6 +570,14 @@ let rawArgs = argsAfterOrigin.args;
         ensureRunning: () => ensureInboxRunning(capabilityDataDir),
       }),
     );
+  }
+}
+// `plannotator inbox later …`: Send later from a shell, a thin client over the Inbox's `/api/inbox/later` (inbox-later-command.ts).
+{
+  const args = rawArgs;
+  if (args[0] === "inbox" && args[1] === "later") {
+    const laterDataDir = getPlannotatorDataDir();
+    process.exit(await runInboxLaterCommand(args.slice(2), { env: process.env, ensureRunning: () => ensureInboxRunning(laterDataDir) }));
   }
 }
 // `plannotator inbox swarm <join|say|doing|status|leave>`: a swarm's agents, a thin client over the Inbox's `/api/inbox/swarm` (inbox-swarm-command.ts).
@@ -2417,6 +2435,7 @@ if (args[0] === "sessions") {
     stopServer: server.stop,
     requireApproval: requireApprovalFlag,
     resultFile,
+    target: annotateTarget,
     emitLegacyOutcome: (outcome) => {
       const hostContext: AnnotateHostContext = bundlePaths
         ? { kind: "bundle", bundlePaths, origin: detectedOrigin }

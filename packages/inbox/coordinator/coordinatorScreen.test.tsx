@@ -76,13 +76,14 @@ const coordinator = (over: Partial<InboxCoordinator> = {}): InboxCoordinator => 
   managed: LINES.map((l) => l.entry), ...over,
 });
 
-/** The window's writes, answered as the route answers: the coordinator after the change. */
+/** The coordinator's writes, answered as the route answers: the coordinator after the change. An earlier test's window
+ *  traffic (a run line's steps watch) can land here, and is not a coordinator write. */
 function answerWrites(after: (body: Record<string, unknown>, path: string) => InboxCoordinator) {
   const sent: { path: string; body: Record<string, unknown> }[] = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-    if (init?.method === 'POST') sent.push({ path, body });
+    if (init?.method === 'POST' && path.startsWith('/api/inbox/coordinators/')) sent.push({ path, body });
     return Response.json({ serverSession: 's', ok: true, coordinator: after(body, path) });
   }) as typeof fetch;
   return sent;
@@ -159,7 +160,7 @@ test.skipIf(!hasDom)('a goal says Stuck only when every known worker is stuck', 
   expect(stuck()).toEqual([]);
 });
 
-test.skipIf(!hasDom)('a worker counts the asks on it, an ask names its workers, and pointing at or focusing either changes no other row', async () => {
+test.skipIf(!hasDom)('an ask names its workers, and pointing at or focusing an ask or a worker changes no other row', async () => {
   const { CoordinatorList } = await import('./CoordinatorList');
   const one = line('msg_one', 'Reply box', {}), two = line('msg_two', 'Threads panel', {}), idle = line('msg_idle', 'Audit', {});
   const merged = LINES[3]!;
@@ -176,9 +177,6 @@ test.skipIf(!hasDom)('a worker counts the asks on it, an ask names its workers, 
   const ask = (key: string) => side.querySelector<HTMLButtonElement>(`[data-co-ask="${key}"]`)!;
   /** The panel itself and every row but this one, as drawn; a goal's own tip may still be closing. */
   const others = (el: HTMLElement) => [side.cloneNode(false) as HTMLElement, ...side.querySelectorAll<HTMLElement>('[data-co-row], [data-co-ask]')].filter((one) => one !== el).map((one) => one.outerHTML.replace(' data-popup-open=""', ''));
-  expect(['msg_one', 'msg_two', 'msg_idle'].map((id) => row(id).querySelector('.ib-co-askn')?.textContent ?? null)).toEqual(['2', '1', null]);
-  // A screen reader hears which asks are on a worker, not only how many.
-  expect(['msg_one', 'msg_two'].map((id) => row(id).querySelector('.ib-co-askn + .ib-sr')!.textContent)).toEqual([', Goals & asks: Reply box on the phone, Add account works', ', Goals & asks: Add account works']);
   expect(await tooltipOf(ask('both'))).toContain('Add account works · Reply box, Threads panel');
   unhover(ask('both'));
   expect(ask('icon').querySelector('.ib-co-agent .ib-mk, .ib-co-agent svg')).toBeNull();
@@ -502,15 +500,25 @@ for (const phone of [false, true]) {
       if (phone) await act(async () => host!.querySelector<HTMLButtonElement>('[data-co-phone-toggle]')!.click());
       else {
         expect(host!.querySelector('[data-artifacts-view]')).not.toBeNull();
-        // A computer's header has no Threads button: the list always stands beside the chat, nothing can put it away.
+        // A computer's header has no Threads button. Hide panel puts the panel away, and Show panel at the header's end
+        // brings it back (the person, 2026-12-18).
         expect(host!.querySelector('.ib-co-show')).toBeNull();
-        expect(host!.querySelector('.ib-co-dock')!.hasAttribute('hidden')).toBe(false);
+        const dock = () => host!.querySelector('.ib-co-dock')!;
+        expect(dock().hasAttribute('hidden')).toBe(false);
+        expect(host!.querySelector('.ib-phead [data-co-panel-toggle]')).toBeNull();
+        await act(async () => dock().querySelector<HTMLButtonElement>('[data-co-panel-toggle]')!.click());
+        expect(dock().hasAttribute('hidden')).toBe(true);
+        await act(async () => host!.querySelector<HTMLButtonElement>('.ib-phead [data-co-panel-toggle]')!.click());
+        expect(dock().hasAttribute('hidden')).toBe(false);
+        expect(host!.querySelector('.ib-phead [data-co-panel-toggle]')).toBeNull();
       }
       const fold = host!.querySelector<HTMLButtonElement>('.ib-co-asks .ib-co-fold')!;
       await act(async () => fold.click());
       expect(host!.querySelector('[data-co-ask="mac"]')).toBeNull();
-      // The bar above the threads offers neither Goals nor Full screen (the person, 2026-12-15); the list folds by its own heading.
+      // The bar above the threads has no Goals (the person, 2026-12-15); the list folds by its own heading. On a computer it
+      // ends with Hide panel (the person, 2026-12-18); Full screen waits for a thread to show.
       expect(host!.querySelector('.ib-co-tabs [data-co-jump-asks], .ib-co-tabs [data-co-wide-toggle]')).toBeNull();
+      expect(!!host!.querySelector('.ib-co-tabs [data-co-panel-toggle]')).toBe(!phone);
       await act(async () => fold.click());
       const original = () => host!.querySelector<HTMLElement>('[data-message-id="msg_2"]');
       expect(original()).toBeNull();
@@ -596,7 +604,10 @@ for (const phone of [false, true]) {
       expect(asked).toEqual([{ path: '/work/site/design/landing.png', messageId: 'msg_chat' }]);
       expect(tab()?.getAttribute('aria-selected')).toBe('true');
       expect(host!.querySelector('.ib-co-dock')!.getAttribute('data-co-file')).toBe('chat');
-      expect(host!.querySelector('.ib-co-dock [role="tabpanel"]:not([hidden]) .ib-refview')).not.toBeNull();
+      // The viewer is a part of its own: drawn once it has loaded.
+      const viewer = () => host!.querySelector('.ib-co-dock [role="tabpanel"]:not([hidden]) .ib-refview');
+      for (let i = 0; i < 100 && !viewer(); i++) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(viewer()).not.toBeNull();
       // Leaving the chat and coming back with the same `at` still on the record: nothing opens twice.
       await rerender(<div className="pn-inbox" />);
       await rerender(<div className="pn-inbox"><Chat /></div>);
@@ -790,6 +801,15 @@ test.skipIf(!hasDom)('first message: untouched it gives Send nothing to save; ch
   expect(sent).toHaveLength(1);
   expect(sent[0]!.body).toMatchObject({ settings: {}, welcome: 'done', with_message: true, instructions: 'Write in German.' });
   expect(pendingWelcome.get(c.thread_id)).toBeUndefined();
+});
+
+test.skipIf(!hasDom)('first message: its face is the one the header shows: a picked Tot, else the chat agent\'s', async () => {
+  const { WelcomeMessage } = await import('./WelcomeMessage');
+  const shown = () => document.querySelector('.ib-wc-hello img')?.getAttribute('data-co-tot');
+  await render(<WelcomeMessage coordinator={coordinator({ welcome: 'pending', tot: 'detective' })} host="pi" name="Harbor" goal="sent" />);
+  expect(shown()).toBe('detective');
+  await rerender(<WelcomeMessage coordinator={coordinator({ welcome: 'pending', chat_agent: { session: 's1', host: 'codex' } as never })} host="pi" name="Harbor" goal="sent" />);
+  expect(shown()).toBe('codex');
 });
 
 test.skipIf(!hasDom)('first message: answered, it is one line whose Change opens it again', async () => {

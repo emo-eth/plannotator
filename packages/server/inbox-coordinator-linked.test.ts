@@ -4,13 +4,15 @@
  * Every proof runs both ways. The coordinator's commands are posted to its own Inbox as its agent's shell posts them.
  */
 import { afterAll, beforeAll, describe, expect, onTestFinished, test } from "bun:test";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { installFakeClaude, type FakeClaude } from "../../tests/helpers/fake-claude";
 import { installFakeCodexLaunch } from "../../tests/helpers/fake-codex-launch";
-import { createInboxWorld, destroyInboxWorld, personSends, registry, removeStubbedHtml, stopInbox, stubBuiltHtml, waitFor, worldEnv, type InboxWorld } from "../../tests/helpers/inbox-world";
+import { createInboxWorld, destroyInboxWorld, personSends, registry, removeStubbedHtml, stopInbox, stubBuiltHtml, thread as readThread, waitFor, worldEnv, type InboxWorld } from "../../tests/helpers/inbox-world";
 import { NO_BROWSER } from "../../tests/helpers/no-browser";
 import { COORDINATOR_LINKED_WAIT_MS, createLinkedCoordinatorDoor, createLinkedReadings, LINKED_LOOK_MS, type LinkedDoorDeps, type LinkedReadingsDeps } from "./inbox-coordinator-linked";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 type Json = Record<string, any>;
 interface Machine {
@@ -376,6 +378,45 @@ describe("a coordinator's agents on a linked computer", () => {
     }
   }, 60_000);
 
+  test("Context files: a window on either computer adds one to the other's coordinator, kept in that Inbox's own data and named to its agent; removed, it is gone", async () => {
+    for (const [here, there] of pairs()) {
+      const { serverSession } = await getJson(here, "/api/inbox/health");
+      const far = `/api/inbox/m/${there.id}`;
+      const sent = await fetch(`${base(here)}${far}/uploads?name=brief.html&serverSession=${serverSession}&idempotency_key=${crypto.randomUUID()}`, {
+        method: "POST", headers: { "Content-Type": "application/octet-stream", Origin: base(here), "Sec-Fetch-Site": "same-origin" }, body: `<h1>Brief from ${here.name}</h1>`,
+      });
+      expect(sent.status, await sent.clone().text()).toBe(200);
+      const upload = ((await sent.json()) as Json).upload.upload_id as string;
+      const added = await post(here, `${far}/coordinators/${there.coordinator}/files`, { serverSession, add: [upload], idempotency_key: crypto.randomUUID() }, true);
+      expect(added.status, await added.clone().text()).toBe(200);
+      const shown = (((await added.json()) as Json).coordinator?.files as Json[] | undefined)?.[0];
+      console.log("CX window answer file:", JSON.stringify(shown));
+      expect(shown?.name).toBe("brief.html");
+      // Kept on that computer, outside uploads/, where its own agent reads it.
+      const own = ((await getJson(there, "/api/inbox/coordinators")).coordinators as Json[]).find((c) => c.id === there.coordinator)!;
+      const file = (own.files as Json[])[0]!;
+      expect([file.id, file.name]).toEqual([shown!.id, "brief.html"]);
+      expect(file.path).toStartWith(join(realpathSync(there.w.dataDir), "inbox", "coordinator-files", there.coordinator) + "/");
+      // A second add of the same upload is refused: it became the file.
+      expect((await post(here, `${far}/coordinators/${there.coordinator}/files`, { serverSession, add: [upload], idempotency_key: crypto.randomUUID() }, true)).status).toBe(404);
+      expect(readFileSync(file!.path, "utf8")).toBe(`<h1>Brief from ${here.name}</h1>`);
+      const bytes = await fetch(`${base(here)}${far}/coordinators/${there.coordinator}/files/${file!.id}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+      // A page never runs as the Inbox's own.
+      expect([bytes.status, bytes.headers.get("content-security-policy"), await bytes.text()]).toEqual([200, "sandbox", `<h1>Brief from ${here.name}</h1>`]);
+      // Another site's page gets nothing; an agent's call cannot add or remove.
+      expect((await fetch(`${base(there)}/api/inbox/coordinators/${there.coordinator}/files/${file!.id}`, { headers: { "Sec-Fetch-Site": "cross-site" } })).status).toBe(403);
+      expect((await post(there, `/api/inbox/coordinators/${there.coordinator}/files`, { remove: [file!.id] })).status).toBe(403);
+      // Its agent reads it by path, whatever its project.
+      const told = await command(there, { verb: "instructions" });
+      expect(told.json.files).toEqual([{ name: "brief.html", path: file!.path, size: file!.size }]);
+      expect(told.text).toContain(`- brief.html: ${file!.path}`);
+      const removed = await post(here, `${far}/coordinators/${there.coordinator}/files`, { serverSession, remove: [file!.id], idempotency_key: crypto.randomUUID() }, true);
+      expect(((await removed.json()) as Json).coordinator.files).toBeUndefined();
+      expect(existsSync(file!.path)).toBe(false);
+      expect((await command(there, { verb: "instructions" })).json.files).toEqual([]);
+    }
+  }, 60_000);
+
   test("welcome choices allow a worker only on its selected computer and block boat from both windows", async () => {
     for (const [here, there] of pairs()) {
       const save = async (settings: Json) => {
@@ -441,6 +482,31 @@ describe("a coordinator's agents on a linked computer", () => {
       expect(closed!.json.computer).toBe(there.name);
     }
   }, 180_000);
+
+  test("after an update, the agent there is left alone until written to, and that computer's own session is not", async () => {
+    const [here, there] = all as [Machine, Machine];
+    const { thread } = (await command(here, { verb: "start", agent: "claude-code", computer: there.name, project: there.project.id, name: "Quiet there", body: "Go." })).json as { thread: string };
+    await waitFor("its answer, read here", async () => String((await command(here, { verb: "show", thread })).json.last_activity?.words).startsWith("Done: "));
+    const plugins = join(there.w.dataDir, "agents-home", ".claude", "plugins");
+    const cache = join(plugins, "cache", "plannotator", "plannotator");
+    for (const version of ["1.0.0", "999.0.0"]) mkdirSync(join(cache, version), { recursive: true });
+    writeFileSync(join(plugins, "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { "plannotator@plannotator": [{ scope: "user", version: "999.0.0", installPath: join(cache, "999.0.0") }] } }));
+    const told = async (session: string) => {
+      const res = await fetch(`${base(there)}/api/inbox/bridge/poll`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${registry(there.w).token}` },
+        body: JSON.stringify({ session, host: "claude-code", waitMs: 0, auto_reload: true, plugin: { version: "1.0.0", root: join(cache, "1.0.0"), loaded_at: Date.now() } }),
+      });
+      return ((await res.json()) as { reload?: { installed: string } }).reload?.installed ?? null;
+    };
+    const worker = (await readThread(there.w, thread)).messages.find((m) => m.author.kind === "agent")!.author.session!;
+    // The control first: that Inbox reads the registry again within seconds, and only then does "not told" mean anything.
+    await waitFor("that computer to see the update", async () => (await told(`ses-${there.name}-one`)) === "999.0.0");
+    expect(await told(worker)).toBeNull();
+    // The later tests count the agents there.
+    await command(here, { verb: "close", thread });
+    rmSync(plugins, { recursive: true, force: true });
+  }, 60_000);
 
   test("an agent there that failed is stuck here, in the commands, the counts and what the window reads alike; in Quiet it counts nowhere", async () => {
     for (const [here, there] of pairs()) {

@@ -819,13 +819,14 @@ export const INBOX_DELEGATED_OPTIONS_RULE =
  * in them"): whether to ask at all, the card as the only thing the person sees, showing the real thing, one card per
  * message, one worked example and one bad one turned right. Every other line a card can carry is in
  * `plannotator inbox --help questions`. The first part of send_message's `body` on every host (INBOX_BODY_GUIDE).
+ * `Shows:` for asking whether work is right, and naming the subject in the question: the person, 2026-12-18.
  */
 export const INBOX_CARD_GUIDE = [
   "Ask only what is truly the person's; they give the intent, you carry it out. When your recommendation is clear and can be undone, do it and say so in a line of its own, `Decided: <what you chose, and how to undo it>`, once per choice they could have wanted to make, never for progress. Do ask what turns on their taste, intent, money or risk or changes direction, what goes out in their name, and what can't be undone, even with a recommendation; never whether to merge or ship what they approved, whether you understood them, or about wording you can change later or only agents read. Ask once it is ripe, not while your work may still answer it; meanwhile do what can be undone. A question comes from a request of theirs. Got your task from another agent? Its request is not theirs: say what they get out of it, or ask the agent that started you. With no request, decide or leave it and say so, unless money, data or something permanent is at risk.",
   "",
   "The card is all they see: it is shown alone (Decide, phone, notifications), so all it needs goes inside the block, never \"above\", \"the thread\" or a file name. After the question, plain sentences: how it is today, first; why it comes up now, tied to their request in their words, linked (`[your message](#thread=<id>&msg=<id>)`); what each choice changes for the people who use the product. No ids or code names they never met (PR or decision numbers, branches, internal services). If a choice undoes something they decided, say what. Asking to run something? Show the exact command. Then `Stakes: <what being wrong costs>`, `Holds up: <work that waits while you go on>`, and `Stopped: <why>` only when you cannot go on (never `Stopped: no`). Choices stay in their natural order, each saying what it changes; then `Recommended: <label>` on its own line and `Why: <one line>`. Never add an Other choice.",
   "",
-  "Show the real thing when words fall short: a page to try is `Prototype: <page>` under its choice (click through it first); looks to pick are picture choices, `- [ ] A · Label — ![Label](path) what changes`, today's screen always, once; a live page, an ```html fence; a flow or structure, a `mermaid` diagram; numbers, a short table. Pictures go in the block, not only in `attachments`.",
+  "Show the real thing when words fall short, and always when you ask whether something you made is right or may ship: its real pictures or a recording, one line each, `Shows: ![what it is](path) <what to look at>`; a page to try is `Prototype: <page>` under its choice (click through it first); looks to pick are picture choices, `- [ ] A · Label — ![Label](path) what changes`, today's screen always, once; a live page, an ```html fence; a flow or structure, a `mermaid` diagram; numbers, a short table. Pictures go in the block, not only in `attachments`. Name what you ask about in the question itself; write \"this\" or \"as shown\" only of something the block shows.",
   "",
   "One question per decision, one card per message where you can: cards sent together get worse answers. `:::question-multi`: several picks; `:::question-text`: free text.",
   "",
@@ -2127,7 +2128,7 @@ export function inboxHandedAwayLine(to: string): string {
  * Every name in core's INBOX_HOST_NAMES must be here (this contract may not
  * import it); `connection-tags.test.ts` fails when one is missing.
  */
-export const INBOX_WAKE_AGENT_NAMES: readonly string[] = ['Claude Code', 'Pi', 'Oh My Pi', 'OpenCode', 'Codex', 'Cursor', 'Grok Build', 'Qwen Code', 'DeepSeek Harness', 'T3 Code', 'Antigravity', 'Cline', 'Muse Code', 'Vibe', 'OpenClaw', 'Hermes Agent', 'Orca', 'Cloud agent', 'Claude Code routine', 'Grok Bot', 'Muse by Meta', 'Hermes Agent server', 'OpenClaw server', 'ChatGPT dot', 'Devin', 'Conductor']
+export const INBOX_WAKE_AGENT_NAMES: readonly string[] = ['Claude Code', 'Pi', 'Oh My Pi', 'OpenCode', 'Codex', 'Cursor', 'Grok Build', 'Qwen Code', 'DeepSeek Harness', 'T3 Code', 'Antigravity', 'Cline', 'Muse Code', 'Vibe', 'OpenClaw', 'Hermes Agent', 'Amp', 'Orca', 'Cloud agent', 'Claude Code routine', 'Grok Bot', 'Muse by Meta', 'Hermes Agent server', 'OpenClaw server', 'ChatGPT dot', 'Devin', 'Conductor', 'Kiro', 'Copilot CLI', 'Devin CLI', 'Droid', 'Capy', 'Manus']
 
 /** An agent name a wake line carries: one of INBOX_WAKE_AGENT_NAMES (spacing folded), else '' (the caller says "another agent"). */
 function wakeName(value: unknown): string {
@@ -2512,12 +2513,18 @@ export function parseInboxMessagesWanted(text: string): boolean {
 
 export const INBOX_BRIDGE_STEPS_EVENT = 'steps'
 
+/** The bridge event: `{ type: 'words', text }`, the session's last words of the turn that just ended (not one stopped). */
+export const INBOX_BRIDGE_WORDS_EVENT = 'words'
+
 export type InboxBridgeStep =
   | { kind: 'turn_start' }
   | { kind: 'turn_end' }
   | { kind: 'words'; as: 'thinking' | 'writing'; text: string }
   | { kind: 'tool'; id: string; name: string; input?: unknown }
-  | { kind: 'tool_end'; id: string; failed?: boolean; detail?: string }
+  // `output`: the result's text; `diff`: the change as a unified patch. An older Inbox ignores both, and `plan`.
+  | { kind: 'tool_end'; id: string; failed?: boolean; detail?: string; output?: string; diff?: string }
+  // The agent's whole checklist now: `{ content, status }` entries (`inboxRunPlan` reads `step`/`title` and `done` too).
+  | { kind: 'plan'; entries: unknown[] }
 
 export function parseInboxStepsWanted(text: string): boolean {
   try {
@@ -2533,6 +2540,9 @@ export function parseInboxStepsWanted(text: string): boolean {
  * list again. Absent: the connection sends nothing about them. Older peers never meet any of this.
  */
 export const INBOX_SUBAGENTS_WANTED_FIELD = 'subagents_wanted'
+
+/** On every poll answer to a Claude Code session, the same word: send the list, steps and the thread ids in their prompts. `subagents_wanted` (the switch) adds telling each subagent of the Inbox. */
+export const INBOX_SUBAGENTS_SEEN_FIELD = 'subagents_seen'
 
 /** The bridge event: `{ type: 'subagents', agents?, steps? }`, at most one a second per session, only when something changed. */
 export const INBOX_BRIDGE_SUBAGENTS_EVENT = 'subagents'
@@ -2553,6 +2563,8 @@ export interface InboxBridgeSubagent {
   state: InboxSubagentState
   /** The subagent that started it; absent when the session's own loop did. */
   parent?: string
+  /** The Inbox message or thread ids (`msg_…`) its prompt named, only the ids: where it works (inbox-subagent-place.ts). */
+  threads?: string[]
 }
 
 /** One subagent's steps since the last event, in order. */
@@ -2629,9 +2641,9 @@ export function inboxSubagentWakeText(command: InboxReplyCommand, now: number = 
   return inboxWakeText({ ...rest, ...(context ? { context: { ...details, ...(target ? { replying_to: target } : {}) } } : {}) }, now)
 }
 
-export function parseInboxSubagentsWanted(text: string): string | null {
+export function parseInboxSubagentsWanted(text: string, field: string = INBOX_SUBAGENTS_WANTED_FIELD): string | null {
   try {
-    const value = (JSON.parse(text) as Record<string, unknown>)[INBOX_SUBAGENTS_WANTED_FIELD]
+    const value = (JSON.parse(text) as Record<string, unknown>)[field]
     return typeof value === 'string' && value && value.length <= 64 ? value : null
   } catch {
     return null

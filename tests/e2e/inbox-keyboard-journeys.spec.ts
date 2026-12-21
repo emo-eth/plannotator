@@ -15,6 +15,7 @@
  * takes the Full screen button, by Tab, which is a choice that is saved.
  */
 import { devices, expect, test, webkit, type Browser, type BrowserContext, type Locator, type Page } from './inbox-test';
+import { openEveryMessage } from './open-every-message';
 import { mkdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { createKeyboardWorld, type KeyboardWorld } from './inbox-keyboard-world';
@@ -314,12 +315,9 @@ test('S1: deep work in one thread, a detour, and back', async () => {
   await expect(messageOf(4)).not.toHaveAttribute('data-open', /.*/);
   await at('Enter folds 4', { focus: headOf(4), address: addr(rollout), view: 'thread' });
 
-  const expandAll = page.locator('section.ib-pane [data-expand-all]');
-  await tabTo(expandAll, { back: true });
-  await press('Enter');
+  await openEveryMessage(page.locator('section.ib-pane'));
   await expect.poll(foldedCount).toBe(0);
   await expect(articles()).toHaveCount(8);
-  await at('Expand all', { focus: expandAll, address: addr(rollout), view: 'thread' });
 
   await moveTo(headOf(7));
   await at('back on 7', { focus: headOf(7), address: addr(rollout), view: 'thread' });
@@ -1155,7 +1153,7 @@ async function singleKeysDoNothing(p: Page): Promise<void> {
   await expect(map, '? opens the map').toBeVisible();
   await expect(map.locator('[data-map-row="inbox-app.openMap"]'), 'the map lists ?').toHaveCount(1);
   const caps = await map.locator('[data-map-row] kbd').allInnerTexts();
-  expect(caps.filter((cap) => /^[^\s⌘]$/.test(cap.trim()) && !['?', '↑', '↓', '←', '→', '↵'].includes(cap.trim())), 'the map lists no single key that does nothing here').toEqual([]);
+  expect(caps.filter((cap) => /^[^\s⌘]$/.test(cap.trim()) && !['?', '1', '9', '↑', '↓', '←', '→', '↵'].includes(cap.trim())), 'the map lists no single key that does nothing here (1–9 pick in decision mode)').toEqual([]);
   for (const action of ['inbox-thread.reply', 'inbox-thread.markRead', 'inbox-thread.undo', 'inbox-thread.nextThread']) {
     await expect(map.locator(`[data-map-row="${action}"]`), `no ${action} row`).toHaveCount(0);
   }

@@ -1,8 +1,8 @@
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 916e493828..beb4987bf2 100644
+index 4d6704cd95..6f480c8b9a 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -710,6 +710,13 @@ export interface InboxReplyViewing {
+@@ -721,6 +721,13 @@ export interface InboxReplyViewing {
    as_sent?: true;
  }
  
@@ -16,7 +16,7 @@ index 916e493828..beb4987bf2 100644
  /** Where an archived thread's questions went (`InboxMessage.moved_to`): the thread and its subject when they moved. */
  export interface InboxMovedTo {
    thread_id: string;
-@@ -769,6 +776,8 @@ export interface InboxMessage {
+@@ -780,6 +787,8 @@ export interface InboxMessage {
     * links to it. Dropped by Unarchive. Absent otherwise and on older records. Additive.
     */
    moved_to?: InboxMovedTo | null;
@@ -26,10 +26,10 @@ index 916e493828..beb4987bf2 100644
     * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
     * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press
 diff --git a/packages/server/inbox-agent-door.ts b/packages/server/inbox-agent-door.ts
-index d6b432dab4..dac8574925 100644
+index d1a444573d..4452bb1d84 100644
 --- a/packages/server/inbox-agent-door.ts
 +++ b/packages/server/inbox-agent-door.ts
-@@ -159,6 +159,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
+@@ -160,6 +160,7 @@ export function createInboxAgentDoor(context: InboxAgentDoorContext) {
        spaces: undefined,
        noLocalReads: true,
        inlineImageFiles: uploads,
@@ -171,15 +171,15 @@ index 0000000000..3537365241
 +  });
 +});
 diff --git a/packages/server/inbox-mcp-read.ts b/packages/server/inbox-mcp-read.ts
-index e68f0df4cd..77467eeba1 100644
+index 860a91d5aa..39e245e514 100644
 --- a/packages/server/inbox-mcp-read.ts
 +++ b/packages/server/inbox-mcp-read.ts
 @@ -40,7 +40,7 @@
  
  import { isInboxPermissionSession } from "@plannotator/core/inbox-permission";
- import { INBOX_ROWS_ASK_BLOCK } from "@plannotator/core/inbox-types";
--import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion } from "@plannotator/core/inbox-types";
-+import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxAgentName, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion, type InboxResolvedBy } from "@plannotator/core/inbox-types";
+ import { INBOX_ROWS_ASK_BLOCK, describeAuthorForAgent, isPersonAuthor } from "@plannotator/core/inbox-types";
+-import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion } from "@plannotator/core/inbox-types";
++import { INBOX_DECISION_ASK_BLOCK, INBOX_HOST_NAMES, inboxBoardRequestBlock, inboxSentFromLine, isInboxNote, type InboxMessageWire, type InboxMovedTo, type InboxQuestion, type InboxResolvedBy } from "@plannotator/core/inbox-types";
  import type { QuestionAnswer } from "@plannotator/core/question-block";
  import { splitInboxSkillsBlock } from "@plannotator/core/skill-reference-block";
  import { INBOX_ACTIONS_HEADING } from "@plannotator/core/inbox-actions";
@@ -200,7 +200,7 @@ index e68f0df4cd..77467eeba1 100644
        ...(movedTo ? { moved_to: movedTo } : {}),
        project: { id: thread.project.id, name: thread.project.name, root: thread.project.root },
        message_count: all.length,
-@@ -975,19 +978,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
+@@ -991,19 +994,26 @@ export function messageText(message: AgentMessage, context: TranscriptContext):
    return lines.join("\n");
  }
  
@@ -230,19 +230,19 @@ index e68f0df4cd..77467eeba1 100644
      result.url,
    ].filter((part): part is string => part !== null);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index e7d6545fb1..c351fcb903 100644
+index e70a077c8d..8ff00f7577 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
-@@ -266,6 +266,8 @@ export const SEND_ROUTING_FIELDS = {
- };
- 
- export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpContext, InboxMoveMcpContext, InboxAddRuleMcpContext, InboxScheduledMcpContext, InboxBranchMcpContext, InboxFarReadMcpContext, InboxFarFindMcpContext, InboxHelpMcpContext, InboxAssistantMcpContext, InboxSpacesMcpContext {
+@@ -273,6 +273,8 @@ export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpCo
+   askedBefore?: (threadId: string | null, body: string, base: string) => Promise<import("./inbox-asked-before").AskedBefore | null>;
+   /** Key, archive and trash (inbox-artifact-marks.ts): send_message's `key` and `archive`. */
+   artifactMarks?: InboxArtifactMarkBook;
 +  /** A paired agent's name from its pairing (the agent door): who resolve_message records as archiving (GRO-573). */
 +  pairedAgentName?: string;
    store: InboxStore;
    /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
    quietReaders?: () => ReadonlySet<string>;
-@@ -1928,7 +1930,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1959,7 +1961,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
          // A thread on a linked computer: questions move only within this Inbox, said as send_message says where it is.
          const far = movedTo && !store.message(movedTo.to.trim()) ? (context.farThreadMachine?.(movedTo.to.trim()) ?? null) : null;
          if (far) throw new InboxError("thread_on_other_machine", `moved_to: ${farThreadWords(movedTo!.to.trim(), far)} Nothing was archived.`, { field: "moved_to" });
@@ -255,10 +255,10 @@ index e7d6545fb1..c351fcb903 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index eeb5ce789d..4ad3493f0a 100644
+index 16e2ae3a29..dfbae6fc63 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -12376,7 +12376,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12725,7 +12725,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
              // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
              const resolvedBy = lineByOf(req, body);
@@ -268,10 +268,10 @@ index eeb5ce789d..4ad3493f0a 100644
              if (body.resolved === false) {
                scheduleSetAside(thread.thread_id);
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 5f90c7c840..549eaf4d80 100644
+index 3de09421fe..8e8a5f548c 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -110,6 +110,7 @@ import {
+@@ -111,6 +111,7 @@ import {
    type InboxListSection,
    type InboxSuperEventMeta,
    type InboxMovedTo,
@@ -279,7 +279,7 @@ index 5f90c7c840..549eaf4d80 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7917,9 +7918,11 @@ export class InboxStore {
+@@ -7951,9 +7952,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -292,7 +292,7 @@ index 5f90c7c840..549eaf4d80 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7932,7 +7935,7 @@ export class InboxStore {
+@@ -7966,7 +7969,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -301,7 +301,7 @@ index 5f90c7c840..549eaf4d80 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7946,6 +7949,8 @@ export class InboxStore {
+@@ -7980,6 +7983,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -310,7 +310,7 @@ index 5f90c7c840..549eaf4d80 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -8062,6 +8067,13 @@ export class InboxStore {
+@@ -8096,6 +8101,13 @@ export class InboxStore {
      );
    }
  

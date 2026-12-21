@@ -204,12 +204,12 @@ test('first visit, dismissal and readings replace setup on both computers', asyn
   await expect(step('opencode').locator('code')).toHaveText('/connect');
   await expect(step('claude-code')).toHaveCount(2);
   await expect(step('claude-code').first().locator('code')).toHaveText('claude auth login');
-  await expect(page.locator('[data-accounts-nav]').first()).toContainText('Set up');
+  await expect(page.locator('[data-accounts-nav]').first()).toHaveAttribute('data-setup', '');
   await pictures(page, 'first');
   await page.locator('.ib-uo-later').click();
   await page.reload();
   await expect(page.locator('.ib-uo-reopen')).toBeVisible();
-  await expect(page.locator('[data-accounts-nav]').first()).not.toContainText('Set up');
+  await expect(page.locator('[data-accounts-nav]').first()).not.toHaveAttribute('data-setup', /.*/);
   await pictures(page, 'later');
   await page.locator('.ib-uo-reopen').click();
   await expect(step('codex').locator('code')).toHaveText('codex login');
@@ -266,7 +266,8 @@ test('first visit, dismissal and readings replace setup on both computers', asyn
     await expect(row('opencode')).toContainText('Studio', { timeout: 20000 });
     await expect(row('claude-code')).toHaveCount(2);
     await expect(page.locator('[data-usage-step]')).toHaveCount(0);
-    expect(fakeAgyCalls(mini.bin).every((call) => call === '--version' || call === 'usage --json')).toBe(true);
+    // Besides the usage read, only the New menu's model list (`agy acp`, read once per agy file): never a prompt or a sign-in.
+    expect(fakeAgyCalls(mini.bin).filter((call) => call !== '--version' && call !== 'usage --json' && call !== 'acp')).toEqual([]);
     expect(mini.codex.calls().filter((c) => c.event === 'cli' && c.argv[0] === 'login' && c.argv[1] !== 'status')).toEqual([]);
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);

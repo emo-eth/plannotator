@@ -8,7 +8,7 @@ import type { InboxLookListed } from "@plannotator/core/inbox-looks";
 import type { QuestionAnswer } from "@plannotator/core/question-block";
 import type { InboxLaunchNotReady, InboxRun } from "@plannotator/core/inbox-types";
 import type { CoordinatorNotRunning } from "./coordinator-wake";
-import type { CoordinatorTot } from "./coordinator-tot";
+import type { CoordinatorFacePick } from "./coordinator-tot";
 
 /** The agent the person picked for a coordinator that has not taken its chat yet (server inbox-coordinator-switch.ts). */
 export interface InboxCoordinatorSwitching {
@@ -110,6 +110,16 @@ export interface InboxCoordinatorBroughtNow {
   picked?: { answer: QuestionAnswer; number: number };
 }
 
+/**
+ * A thread or goal the person hid in the panel: their view only. No agent's command reads it, and the coordinator goes
+ * on tracking it.
+ */
+export interface InboxCoordinatorHidden {
+  kind: "thread" | "ask";
+  /** The thread's id, or the goal's key. */
+  id: string;
+}
+
 /** A summary line the person cleared: its cleaned text, and when. */
 export interface InboxCoordinatorCleared {
   text: string;
@@ -129,6 +139,10 @@ export interface CoordinatorWorkerOffers {
   workers?: { agent: string; name: string; code?: InboxLaunchNotReady; boatOnly?: boolean; over_ssh?: boolean; notStartable?: boolean }[];
   workersPending?: boolean;
   launchOff?: boolean;
+  /** Settings → Agents' "Start new sessions with full permissions" is not on for every agent here (on only because Claude Code follows its own setup counts as not). Absent from an older Inbox. */
+  asksFirst?: boolean;
+  /** It is on, but Claude Code still starts without it: its bypass notice not accepted here, or bypass mode turned off in its settings. */
+  fullNote?: "needs_consent" | "bypass_off";
 }
 
 /** The computers "Looks after" lists: the coordinator's own first, then the ones linked to it, as it reads them now. */
@@ -306,6 +320,17 @@ export interface InboxCoordinatorOpened {
   at: string;
 }
 
+export interface InboxCoordinatorFile {
+  /** `att_<ulid>`, and the folder under `coordinator-files/<coordinator>/` that holds it. */
+  id: string;
+  name: string;
+  /** Its real path on the computer the coordinator lives on. */
+  path: string;
+  size: number;
+  media_type?: string;
+  at: string;
+}
+
 export interface InboxCoordinator {
   /** `coo_<ulid>`. */
   id: string;
@@ -313,8 +338,8 @@ export interface InboxCoordinator {
   thread_id: string;
   /** The person's name for it; null reads as the chat's thread name. */
   name: string | null;
-  /** The Tot the person picked for its face (coordinator-tot.ts). Absent: follow its agent, falling back to the chat's id. */
-  tot?: CoordinatorTot;
+  /** The Tot the person picked for its face, or `agent`: its agent's own icon (coordinator-tot.ts). Absent: follow its agent, falling back to the chat's id. */
+  tot?: CoordinatorFacePick;
   managed: InboxCoordinatorThread[];
   /** Only in the Inbox's answer to a window: every `passed_up` item carries its `now`, and the permission prompts are there. Absent from an older linked computer. */
   says_now?: true;
@@ -332,6 +357,8 @@ export interface InboxCoordinator {
   instructions?: { text: string; at: string } | null;
   /** Absent: `COORDINATOR_DEFAULT_SETTINGS`. */
   settings?: InboxCoordinatorSettings;
+  /** Files the person gave it in its Context tab, oldest first: kept in the Inbox's data on the computer it lives on, read whatever its project. */
+  files?: InboxCoordinatorFile[];
   /** Once per coordinator, across windows, sessions and machines. Absent on older coordinators. */
   welcome?: "pending" | "done";
   /** Newest last. */
@@ -389,6 +416,11 @@ export interface InboxCoordinator {
   reminders?: InboxCoordinatorReminder[];
   /** When the Inbox's watch last woke it with a note or a digest, and when the last digest went (over a restart, the pace holds and a digest says since when); `reports_from`: an agent's words up to then are no report to tell (written before the watch told reports). */
   watched?: { wake_at?: string; digest_at?: string; reports_from?: string; /** The end of the last asks window a note named messages from: none before it is named again. */ asks_to?: string; /** When the last note went: a slip before it is never told again (`coordinatorSlipLine`). */ slips_to?: string; /** The pace of its batches (coordinator-batch.ts): full ones in a row, and how often the gap was broken lately. */ pace?: { full: number; early: number }; woke?: CoordinatorWoke | null; streak?: CoordinatorWakeStreak | null };
+  /**
+   * What the person hid in its panel, oldest first. The Inbox's answer to a window always has it, empty included: one
+   * without it is from an Inbox too old to hide.
+   */
+  hidden?: InboxCoordinatorHidden[];
 }
 
 /** Events a reminder or a `wait` can be for (coordinator-events.ts). */
