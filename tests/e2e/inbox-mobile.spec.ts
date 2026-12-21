@@ -371,6 +371,7 @@ for (const phone of [
       const anchorRow = page.locator(`.ib-mrow[data-thread-id="${anchorId}"]`);
       const [listBox, rowBox] = await Promise.all([list.boundingBox(), anchorRow.boundingBox()]);
       const heldTop = rowBox!.y - listBox!.y;
+      await shot(page, '3a-list-position-before-thread');
       await holdingRow.click();
       await expect(pane).toBeVisible();
       await expect(page.locator('.ib-listcol')).toBeHidden();
@@ -380,6 +381,7 @@ for (const phone of [
         const [listNow, rowNow] = await Promise.all([list.boundingBox(), anchorRow.boundingBox()]);
         return Math.abs(rowNow!.y - listNow!.y - heldTop);
       }).toBeLessThan(2);
+      await shot(page, '3b-list-position-after-thread');
       expect(await page.evaluate(() => window.location.hash)).toBe('');
 
       await list.evaluate((el) => el.scrollTo({ top: 0 }));
