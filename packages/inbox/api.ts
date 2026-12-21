@@ -1129,13 +1129,12 @@ export const inboxApi = {
   skills: () => getWithin<{ skills?: unknown }>(inboxUrl('/skills'), sendReadMs()),
   /** One human-only skill's SKILL.md, read when the person sends a message that references it. */
   skillContent: (name: string) => getWithin<{ skill?: unknown }>(inboxUrl(`/skills/content?name=${encodeURIComponent(name)}`), sendReadMs()),
-  // Archived threads leave the window's list (Settings lists them): an older
-  // window and the phone, which ask without this, still get them in Quiet.
-  // `machines=1`: the merged view (linked machines). An Inbox with nothing linked answers its own list, each row and
-  // project naming this Inbox; an older Inbox ignores the parameter.
+  // Archived threads leave the window's list (Settings lists them): an older window and the phone, which ask without
+  // this, still get them in Quiet. `machines=1`: the merged view (linked machines). An Inbox with nothing linked
+  // answers its own list, each row and project naming this Inbox; an older Inbox ignores the parameter.
   // `snoozed=exclude` the same way: snoozed threads come apart from the sections, for the band under Quiet. The rule
-  // runs here again with this window's clock, which is the one the person reads the time on.
-  // Only the rows changed since the list this window holds, and one read for calls close together (listRead.ts).
+  // runs here again with this window's clock, which is the one the person reads the time on. Only the rows changed
+  // since the list this window holds, and one read for calls close together (listRead.ts).
   list: () =>
     listReader.read().then((read) => {
       const model = read.snoozed ? { ...read, ...inboxSectionsAsOf(read.sections, read.snoozed) } : read;
