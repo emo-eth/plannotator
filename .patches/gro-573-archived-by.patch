@@ -1,5 +1,5 @@
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 4d6704cd95..6f480c8b9a 100644
+index 8b5a5c0672..9c2e7ee1a2 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -721,6 +721,13 @@ export interface InboxReplyViewing {
@@ -255,10 +255,10 @@ index e70a077c8d..8ff00f7577 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 16e2ae3a29..dfbae6fc63 100644
+index 8b3b47ea4e..ceaade044e 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -12725,7 +12725,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12745,7 +12745,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
              // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
              const resolvedBy = lineByOf(req, body);
@@ -268,7 +268,7 @@ index 16e2ae3a29..dfbae6fc63 100644
              if (body.resolved === false) {
                scheduleSetAside(thread.thread_id);
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 3de09421fe..8e8a5f548c 100644
+index e2a8828c98..e776edb96d 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -111,6 +111,7 @@ import {
@@ -279,7 +279,7 @@ index 3de09421fe..8e8a5f548c 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -7951,9 +7952,11 @@ export class InboxStore {
+@@ -8044,9 +8045,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -292,7 +292,7 @@ index 3de09421fe..8e8a5f548c 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -7966,7 +7969,7 @@ export class InboxStore {
+@@ -8059,7 +8062,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -301,7 +301,7 @@ index 3de09421fe..8e8a5f548c 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -7980,6 +7983,8 @@ export class InboxStore {
+@@ -8073,6 +8076,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -310,7 +310,7 @@ index 3de09421fe..8e8a5f548c 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -8096,6 +8101,13 @@ export class InboxStore {
+@@ -8189,6 +8194,13 @@ export class InboxStore {
      );
    }
  

@@ -35,10 +35,10 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index 80c50cfa9e..2ee6e5d10c 100644
+index f247b6f95d..59600eb2f2 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
-@@ -237,6 +237,8 @@ More rules:
+@@ -239,6 +239,8 @@ More rules:
  
  **The list** (`packages/core/inbox-list.ts`, pure, re-exported by `packages/shared/inbox/list.ts`; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11).
  
@@ -48,7 +48,7 @@ index 80c50cfa9e..2ee6e5d10c 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 6f480c8b9a..c9f43d9659 100644
+index 9c2e7ee1a2..f2006cdbbc 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -3280,12 +3280,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
@@ -68,7 +68,7 @@ index 6f480c8b9a..c9f43d9659 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 8a79a05a16..938cdb80ff 100644
+index 60dbd8023b..f6667f04ba 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -92,8 +92,8 @@ index 8a79a05a16..938cdb80ff 100644
  import { useTickRailHost } from './thread/tickRailPref';
  import { useBareMessageLink } from './app/useBareMessageLink';
  import { TOUR_ENDED_STATE, settleTourEntry, settleOldExperimental, settleMovedSettings, stripClickSignal, settleReviewsAlias } from './app/boot';
--import { closeByPerson, closeInPlace, closeTo, covering, listCovered, rowElement, tourPageInFront, focusAfterOpen, SETTINGS_LATE_MS, FIRST_RUN_AGENTS_REFRESH_MS, FIRST_RUN_AGENTS_MIN_GAP_MS, platformOf, replyInProgress, listIntroHeldBack } from './app/focus';
-+import { closeByPerson, closeInPlace, closeTo, covering, listCovered, rowElement, tourPageInFront, focusAfterOpen, SETTINGS_LATE_MS, FIRST_RUN_AGENTS_REFRESH_MS, FIRST_RUN_AGENTS_MIN_GAP_MS, platformOf, replyInProgress, listIntroHeldBack, returnFocusAfterThreadClose } from './app/focus';
+-import { closeByPerson, closeInPlace, closeLayer, closeTo, covering, listCovered, rowElement, tourPageInFront, focusAfterOpen, SETTINGS_LATE_MS, FIRST_RUN_AGENTS_REFRESH_MS, FIRST_RUN_AGENTS_MIN_GAP_MS, platformOf, replyInProgress, listIntroHeldBack } from './app/focus';
++import { closeByPerson, closeInPlace, closeLayer, closeTo, covering, listCovered, rowElement, tourPageInFront, focusAfterOpen, SETTINGS_LATE_MS, FIRST_RUN_AGENTS_REFRESH_MS, FIRST_RUN_AGENTS_MIN_GAP_MS, platformOf, replyInProgress, listIntroHeldBack, returnFocusAfterThreadClose } from './app/focus';
  export { THREAD_READ_RETRY_MS, THREAD_READ_TIMEOUT_MS } from './app/constants';
  // The document UI's settings for the window, before the first render.
  import './configureUI';
@@ -229,10 +229,10 @@ index 0d524e18ae..3a54f17e74 100644
        const holds = old !== undefined && old.group === group && (!sorted || row.thread_id === sort.keep);
        let agent: string | null;
 diff --git a/packages/inbox/app/focus.ts b/packages/inbox/app/focus.ts
-index 04415efb97..6acd460428 100644
+index b317b6f036..b0bd027cff 100644
 --- a/packages/inbox/app/focus.ts
 +++ b/packages/inbox/app/focus.ts
-@@ -104,6 +104,13 @@ export function listCovered(): boolean {
+@@ -111,6 +111,13 @@ export function listCovered(): boolean {
    return isPhone() || covering.thread;
  }
  
@@ -338,7 +338,7 @@ index 54325e9f89..1753139bf2 100644
  }, 30_000);
  
 diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
-index a4983b16b2..c5410ea702 100644
+index afccfb4543..2df1dad1a8 100644
 --- a/packages/inbox/components/InboxList.tsx
 +++ b/packages/inbox/components/InboxList.tsx
 @@ -1122,7 +1122,7 @@ export function InboxList(props: InboxListProps) {
@@ -469,7 +469,7 @@ index 46624aa4d4..344f528eb7 100644
    return `Drag ${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}. Or open the menu with Shift F10.`;
  }
 diff --git a/packages/inbox/compose.test.tsx b/packages/inbox/compose.test.tsx
-index cd7211599e..3c1c7dce69 100644
+index e672df78da..75f47e80d8 100644
 --- a/packages/inbox/compose.test.tsx
 +++ b/packages/inbox/compose.test.tsx
 @@ -454,7 +454,7 @@ async function threadIdOf(subject: string): Promise<string> {
@@ -1093,7 +1093,7 @@ index a916b887e5..ed19b11907 100644
  const PAGE_LOADED = Date.now();
  
 diff --git a/packages/inbox/listRecentView.test.tsx b/packages/inbox/listRecentView.test.tsx
-index 5d95b9b66c..b50175d929 100644
+index a1666dbf3d..70610ef2cb 100644
 --- a/packages/inbox/listRecentView.test.tsx
 +++ b/packages/inbox/listRecentView.test.tsx
 @@ -263,8 +263,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
@@ -1138,7 +1138,7 @@ index 5d95b9b66c..b50175d929 100644
      // Another page (Artifacts), then back.
      await turnOn();
      draw({ page: 'artifacts', project: null, thread: null } as Route);
-@@ -443,8 +443,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
+@@ -450,8 +450,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
      await escape(harbor);
      expect(bar()).toBeNull();
      expect(document.activeElement?.getAttribute('data-thread-id')).toBe('t-harbor');
@@ -1149,7 +1149,7 @@ index 5d95b9b66c..b50175d929 100644
      const ledger = $('.ib-lbody [data-thread-id="t-ledger"]')!;
      ledger.focus();
      await escape(ledger);
-@@ -516,5 +517,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
+@@ -523,5 +524,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
    const kept = listed.map((section) => ({ ...section, threads: [...section.threads] }));
    const shown = recentViewSections(listed, kept, (_listed, recent) => recent, NOW.getTime());
    expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done']);
@@ -2416,7 +2416,7 @@ index e35265c52e..936e2ac688 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index e06bbe9eef..d6450c33e6 100644
+index bf9f7cd345..c7c51498ea 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -234,22 +234,20 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its
@@ -2552,7 +2552,7 @@ index abf338d3ef..7f18ca6b9b 100644
      const { context, page, errors } = await open(browser, size);
      try {
 diff --git a/tests/e2e/inbox-keyboard-journeys.spec.ts b/tests/e2e/inbox-keyboard-journeys.spec.ts
-index 5be8ed1afa..ddff80b3be 100644
+index 8a9f12b332..1a8045e30c 100644
 --- a/tests/e2e/inbox-keyboard-journeys.spec.ts
 +++ b/tests/e2e/inbox-keyboard-journeys.spec.ts
 @@ -506,11 +506,11 @@ test('S2: a morning of triage across the whole Inbox', async () => {
@@ -2569,7 +2569,7 @@ index 5be8ed1afa..ddff80b3be 100644
    await tabTo(boardCard());
    const card = await boardCard().evaluate((el) => el.closest('[data-card-id]')!.getAttribute('data-card-id'));
    await press('Enter');
-@@ -722,7 +722,7 @@ test('J1: triage the list and open the newest thread', async () => {
+@@ -723,7 +723,7 @@ test('J1: triage the list and open the newest thread', async () => {
      return ids;
    });
    expect(order[0]).toBe(stopped);
@@ -2578,7 +2578,7 @@ index 5be8ed1afa..ddff80b3be 100644
    const entries = await page.evaluate(() => history.length);
    const live = page.locator('[data-inbox-live]');
    await press('j');
-@@ -768,9 +768,7 @@ const shownOrder = () =>
+@@ -769,9 +769,7 @@ const shownOrder = () =>
      return ids;
    });
  
@@ -2589,7 +2589,7 @@ index 5be8ed1afa..ddff80b3be 100644
    const { news } = world.threads;
    await load();
    await press('g', 'i');
-@@ -788,9 +786,7 @@ test('J1b: J from a thread whose row left the list on screen steps from the slot
+@@ -789,9 +787,7 @@ test('J1b: J from a thread whose row left the list on screen steps from the slot
    };
    await expect.poll(() => sectionOf(news), { timeout: 5000 }).toBe('quiet');
    await press('e');
@@ -2600,7 +2600,7 @@ index 5be8ed1afa..ddff80b3be 100644
    await expect.poll(hash).toMatch(addr(news));
    await press(key);
    await at('J after E', { focus: row(expected), address: addr(expected), view: 'thread' });
-@@ -905,17 +901,16 @@ test('J3: answer a question and send a reply; letters typed are words', async ()
+@@ -906,17 +902,16 @@ test('J3: answer a question and send a reply; letters typed are words', async ()
  
  test('J4: search with / and open a result', async () => {
    const { refund } = world.threads;
@@ -2720,7 +2720,7 @@ index c9f97e23b5..3ce19c8bb2 100644
          await phoneRowsWhole(page, `${width} ${shot}`);
          // Name first: the name leads line 1, the time ends it.
 diff --git a/tests/e2e/inbox-list-scale.spec.ts b/tests/e2e/inbox-list-scale.spec.ts
-index 3ab17767f7..31a01ad044 100644
+index 3ab17767f7..99eee6131f 100644
 --- a/tests/e2e/inbox-list-scale.spec.ts
 +++ b/tests/e2e/inbox-list-scale.spec.ts
 @@ -2,8 +2,8 @@
@@ -2784,7 +2784,7 @@ index 3ab17767f7..31a01ad044 100644
    await expect(page.locator('.ib-lbody [data-thread-id]')).toHaveCount(ROWS, { timeout: 60_000 });
  });
  
-@@ -230,15 +234,16 @@ test('every one of the 1,500 rows is in the document in the list’s order, so f
+@@ -230,15 +234,15 @@ test('every one of the 1,500 rows is in the document in the list’s order, so f
    await expect(row(1400)).not.toBeInViewport();
    expect(await body().evaluate((el, words) => el.textContent?.includes(words) ?? false, subjectOf(1400))).toBe(true);
    await expect(row(1400)).toContainText(subjectOf(1400));
@@ -2801,13 +2801,12 @@ index 3ab17767f7..31a01ad044 100644
 -// End with the thread open is also recorded in the J and K test.
 -test('End focuses the last row of the last open group, past folded Quiet; Home the first row', async () => {
 +// keeps rows with client rects), and a button under content-visibility can have none until laid out. Opening a thread
-+// makes every row element again, so End with the thread open stops at the last row laid out near the view (recorded in
-+// the J and K test, not asserted).
++// lays out its rows again; End with a thread open is recorded in the J and K test.
 +test('End focuses the last row of the last open group, past folded Stalled; Home the first row', async () => {
    await row(0).focus();
    await page.keyboard.press('End');
    await expect(row(ROWS - 1)).toBeFocused();
-@@ -511,7 +516,7 @@ test('Show brings in new threads below the view, and the "N new" pill counts the
+@@ -511,7 +515,7 @@ test('Show brings in new threads below the view, and the "N new" pill counts the
    await expect(page.locator('[data-list-new-pill]')).toHaveAttribute('data-off', '');
    await bar.click();
    await expect(bar).toHaveCount(0);
@@ -3747,7 +3746,7 @@ index bf5bf4c93a..8b0cac1d92 100644
    await bandMenu.locator('[data-band-action="read"]').click();
    await expect(toast).toContainText('Marked 1 thread read');
 diff --git a/tests/e2e/inbox-recent-activity-filter.spec.ts b/tests/e2e/inbox-recent-activity-filter.spec.ts
-index cc948c0044..a9509cc7c5 100644
+index cd3503cc37..3371a3b440 100644
 --- a/tests/e2e/inbox-recent-activity-filter.spec.ts
 +++ b/tests/e2e/inbox-recent-activity-filter.spec.ts
 @@ -121,14 +121,6 @@ async function chooseView(page: Page, view: 'grouped' | 'list' | 'agents') {
@@ -4147,7 +4146,7 @@ index 878c98229c..ab9d5fe2ab 100644
    await toast(page).locator('[data-toast-undo]').click();
    await expect.poll(async () => (await onServer(page, off, first))?.read ?? true).toBe(false);
 diff --git a/tests/e2e/inbox-thread-panel.spec.ts b/tests/e2e/inbox-thread-panel.spec.ts
-index 94fd2f145e..916fa2578b 100644
+index cebcb44e05..6e6839e94c 100644
 --- a/tests/e2e/inbox-thread-panel.spec.ts
 +++ b/tests/e2e/inbox-thread-panel.spec.ts
 @@ -140,9 +140,6 @@ async function open(browser: Browser, opts: { panel?: boolean; hash?: string; wi
