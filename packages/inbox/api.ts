@@ -59,7 +59,7 @@ import type {
   InboxDraft,
   InboxDraftPasted,
   InboxReplyDraft,
-  InboxReplyQuote, InboxReplyMention,
+  InboxReplyQuote, InboxReplyMention, InboxReplyDraftTag,
   InboxReplyDraftRow,
   InboxDraftStatus,
   InboxUpload,
@@ -798,6 +798,7 @@ export function replyDraftSaveBody(
   files: ReplyDraftFileOps,
   recipients?: readonly string[],
   quote?: InboxReplyQuote | null, mentions?: readonly InboxReplyMention[], sentAs?: string,
+  tags?: readonly InboxReplyDraftTag[],
 ): Record<string, unknown> {
   // The box's file changes (the Inbox applies them to the draft's files as they are), always sent, even empty:
   // a save without them is an older page's, which names long pastes only. `recipients` (the recipient pill) only
@@ -812,7 +813,7 @@ export function replyDraftSaveBody(
     ...(files.order ? { files_order: files.order } : {}),
     ...(recipients !== undefined ? { recipients } : {}),
     // The message the reply quotes (approval "inbox-reply-quote"): null takes it away; absent, the draft keeps its own.
-    ...(quote !== undefined ? { quote } : {}), ...(mentions !== undefined ? { mentions } : {}), ...(sentAs ? { sent_as: sentAs } : {}), // the threads mentioned (absent: the draft's own stay); the version a Send not confirmed carries
+    ...(quote !== undefined ? { quote } : {}), ...(mentions !== undefined ? { mentions } : {}), ...(tags !== undefined ? { tags } : {}), ...(sentAs ? { sent_as: sentAs } : {}), // the threads mentioned (absent: the draft's own stay); the version a Send not confirmed carries
   };
 }
 
@@ -1128,13 +1129,12 @@ export const inboxApi = {
   skills: () => getWithin<{ skills?: unknown }>(inboxUrl('/skills'), sendReadMs()),
   /** One human-only skill's SKILL.md, read when the person sends a message that references it. */
   skillContent: (name: string) => getWithin<{ skill?: unknown }>(inboxUrl(`/skills/content?name=${encodeURIComponent(name)}`), sendReadMs()),
-  // Archived threads leave the window's list (Settings lists them): an older
-  // window and the phone, which ask without this, still get them in Quiet.
-  // `machines=1`: the merged view (linked machines). An Inbox with nothing linked answers its own list, each row and
-  // project naming this Inbox; an older Inbox ignores the parameter.
+  // Archived threads leave the window's list (Settings lists them): an older window and the phone, which ask without
+  // this, still get them in Quiet. `machines=1`: the merged view (linked machines). An Inbox with nothing linked
+  // answers its own list, each row and project naming this Inbox; an older Inbox ignores the parameter.
   // `snoozed=exclude` the same way: snoozed threads come apart from the sections, for the band under Quiet. The rule
-  // runs here again with this window's clock, which is the one the person reads the time on.
-  // Only the rows changed since the list this window holds, and one read for calls close together (listRead.ts).
+  // runs here again with this window's clock, which is the one the person reads the time on. Only the rows changed
+  // since the list this window holds, and one read for calls close together (listRead.ts).
   list: () =>
     listReader.read().then((read) => {
       const model = read.snoozed ? { ...read, ...inboxSectionsAsOf(read.sections, read.snoozed) } : read;
@@ -1589,8 +1589,8 @@ export const inboxApi = {
     baseBody: string | null = null,
     files: ReplyDraftFileOps = NO_FILE_OPS,
     recipients?: readonly string[],
-    quote?: InboxReplyQuote | null, mentions?: readonly InboxReplyMention[], sentAs?: string,
-  ) => post<{ draft: InboxReplyDraft | null }>(threadUrl(threadId, `/draft`), replyDraftSaveBody(body, base, baseBody, files, recipients, quote, mentions, sentAs), WITHIN),
+    quote?: InboxReplyQuote | null, mentions?: readonly InboxReplyMention[], sentAs?: string, tags?: readonly InboxReplyDraftTag[],
+  ) => post<{ draft: InboxReplyDraft | null }>(threadUrl(threadId, `/draft`), replyDraftSaveBody(body, base, baseBody, files, recipients, quote, mentions, sentAs, tags), WITHIN),
   /** A pending pasted-text upload's words (Put back after a reload, or in another window); `machine`: another machine's thread. */
   uploadText: (uploadId: string, machine: string | null = null) =>
     get<{ text: string }>(inboxUrl(`/uploads/${encodeURIComponent(uploadId)}/text`, undefined, machine)),

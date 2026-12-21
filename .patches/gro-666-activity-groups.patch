@@ -35,10 +35,10 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index f247b6f95d..59600eb2f2 100644
+index fcb9143f87..40e0b953f1 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
-@@ -239,6 +239,8 @@ More rules:
+@@ -242,6 +242,8 @@ More rules:
  
  **The list** (`packages/core/inbox-list.ts`, pure, re-exported by `packages/shared/inbox/list.ts`; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11).
  
@@ -48,10 +48,10 @@ index f247b6f95d..59600eb2f2 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 9c2e7ee1a2..f2006cdbbc 100644
+index ca5aef48ac..5b6ff25a48 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3280,12 +3280,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3289,12 +3289,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -1093,10 +1093,10 @@ index a916b887e5..ed19b11907 100644
  const PAGE_LOADED = Date.now();
  
 diff --git a/packages/inbox/listRecentView.test.tsx b/packages/inbox/listRecentView.test.tsx
-index a1666dbf3d..70610ef2cb 100644
+index 50613f57f1..791aa2a591 100644
 --- a/packages/inbox/listRecentView.test.tsx
 +++ b/packages/inbox/listRecentView.test.tsx
-@@ -263,8 +263,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -261,8 +261,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
      expectFocusOn(funnel(), 'the filter funnel');
      expect(funnel().hasAttribute('data-set')).toBe(false);
@@ -1107,7 +1107,7 @@ index a1666dbf3d..70610ef2cb 100644
      expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
      await press(funnel());
      const row = $('[data-list-filter-menu] [data-list-filter-recent]')!;
-@@ -291,8 +291,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -289,8 +289,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
      expect($('[data-view-bar]')).not.toBeNull();
      // The list as it was: its groups, every thread.
@@ -1118,7 +1118,7 @@ index a1666dbf3d..70610ef2cb 100644
      expect(stored.has(LIST_FILTER_COOKIE)).toBe(false);
    });
  
-@@ -301,8 +301,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -299,8 +299,8 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      draw();
      expect(bar()).toBeNull();
      expect(badge()).toBeNull();
@@ -1129,7 +1129,7 @@ index a1666dbf3d..70610ef2cb 100644
    });
  
    test('a saved Not seen beside it comes back as the Not seen view: its rows, the bar with Not seen on (the way out), the colour and no badge', () => {
-@@ -327,7 +327,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
+@@ -325,7 +325,7 @@ describe.skipIf(!hasDom)('Recent activity is a view, not a filter', () => {
      expect(bar()).toBeNull();
      draw(INBOX);
      expect(bar()).toBeNull();
@@ -1138,7 +1138,7 @@ index a1666dbf3d..70610ef2cb 100644
      // Another page (Artifacts), then back.
      await turnOn();
      draw({ page: 'artifacts', project: null, thread: null } as Route);
-@@ -450,8 +450,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
+@@ -448,8 +448,9 @@ describe.skipIf(!hasDom)("Escape: the window's ladder, one layer at a time", ()
      await escape(harbor);
      expect(bar()).toBeNull();
      expect(document.activeElement?.getAttribute('data-thread-id')).toBe('t-harbor');
@@ -1149,10 +1149,10 @@ index a1666dbf3d..70610ef2cb 100644
      const ledger = $('.ib-lbody [data-thread-id="t-ledger"]')!;
      ledger.focus();
      await escape(ledger);
-@@ -523,5 +524,5 @@ test("the folded Done band keeps the filter's rows, as Snoozed does: the view ne
+@@ -521,5 +522,5 @@ test("the folded Done band holds only threads acted in lately: an open one never
    const kept = listed.map((section) => ({ ...section, threads: [...section.threads] }));
    const shown = recentViewSections(listed, kept, (_listed, recent) => recent, NOW.getTime());
-   expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done']);
+   expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done-acted']);
 -  expect(shown.find((section) => section.id === 'quiet')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
 +  expect(shown.find((section) => section.id === 'working')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
  });
@@ -3746,10 +3746,10 @@ index bf5bf4c93a..8b0cac1d92 100644
    await bandMenu.locator('[data-band-action="read"]').click();
    await expect(toast).toContainText('Marked 1 thread read');
 diff --git a/tests/e2e/inbox-recent-activity-filter.spec.ts b/tests/e2e/inbox-recent-activity-filter.spec.ts
-index cd3503cc37..3371a3b440 100644
+index 7ae099aef4..98281f479e 100644
 --- a/tests/e2e/inbox-recent-activity-filter.spec.ts
 +++ b/tests/e2e/inbox-recent-activity-filter.spec.ts
-@@ -121,14 +121,6 @@ async function chooseView(page: Page, view: 'grouped' | 'list' | 'agents') {
+@@ -122,14 +122,6 @@ async function chooseView(page: Page, view: 'grouped' | 'list' | 'agents') {
    await expect(page.locator('[data-tidy-menu-popup]')).toHaveCount(0);
  }
  
@@ -3764,15 +3764,15 @@ index cd3503cc37..3371a3b440 100644
  /**
   * Three threads whose last act is the person's own reply, minutes apart, so the row times read the order: Ada Novak's
   * reply 4 min ago (Sent), Bob Tully's 18 (Sent), Charlie Dunn's 41, which its agent answered 30 min ago with a
-@@ -270,6 +262,7 @@ async function timesReadDown(page: Page, seeded: World['seeded']) {
- 
- /** Nothing on the page is wider than the screen: no sideways scroll, every row and its time inside it. */
+@@ -285,6 +277,7 @@ async function timesReadDown(page: Page, seeded: World['seeded']) {
+  * holds: right after the window narrows, the list column takes its narrow layout a frame or two after the rows do.
+  */
  async function noOverflow(page: Page) {
 +  await expect(page.locator('.ib-lbody .ib-mrow').first()).toBeVisible();
-   const widths = await page.evaluate(() => {
-     const screen = document.documentElement.clientWidth;
-     const rows = [...document.querySelectorAll('.ib-lbody [data-thread-id]')].map((row) => {
-@@ -498,10 +491,9 @@ test('Escape, one layer at a time: search closed first leaves no hold; the open
+   await expect(() => overflowNow(page)).toPass({ timeout: 5_000 });
+ }
+ 
+@@ -527,10 +520,9 @@ test('Escape, one layer at a time: search closed first leaves no hold; the open
    await expect.poll(focusedRow).toBe(threads.bob);
    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
    await expect(page.locator('[data-list-filter-count]')).toHaveCount(0);
@@ -3785,7 +3785,7 @@ index cd3503cc37..3371a3b440 100644
    const order = await listOrder(page);
    expect(order.indexOf(threads.charlie)).toBeLessThan(order.indexOf(threads.bob));
    await shot(page, '03-filter-off.png');
-@@ -643,6 +635,7 @@ test('the narrowest phone, a hundred not seen: the row draws no number; scrolled
+@@ -672,6 +664,7 @@ test('the narrowest phone, a hundred not seen: the row draws no number; scrolled
    await expect(notSeen).toHaveAttribute('aria-pressed', 'true');
    await expect(notSeen).toHaveText('Not seen');
    await expect(notSeen).toHaveAttribute('aria-label', /^Not seen, 1\d\d$/);

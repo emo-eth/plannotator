@@ -205,7 +205,7 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 1e27bd35c6..56a35aa713 100644
+index e8903bffc2..4409bbc727 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -229,6 +229,7 @@ import { newestAgentMessage } from '../thread/footAck';
@@ -358,7 +358,7 @@ index 1e27bd35c6..56a35aa713 100644
    // Only finished uploads count: a tile still uploading or refused is not what Send carries.
    // What a Send leaves unanswered: every question still open with no pick (one being saved counts as picked).
    const unanswered = thread.messages.flatMap((m) =>
-@@ -1323,13 +1304,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1341,13 +1322,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      else onOpenFile({ ...current, view }, { move: next ? 'switch-full' : how === 'exit' ? 'exit-full' : 'show-side' });
    };
    /**
@@ -377,7 +377,7 @@ index 1e27bd35c6..56a35aa713 100644
     */
    const pickView = (next: FileView) => {
      const pickedOn = fileRef.current?.id ?? null;
-@@ -3665,13 +3644,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3693,13 +3672,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      }),
    };
    /**
@@ -396,7 +396,7 @@ index 1e27bd35c6..56a35aa713 100644
     */
    const setSkippedFromList = (questions: readonly OpenQuestion[], skipped: boolean) => {
      for (const q of questions) {
-@@ -4517,8 +4494,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4545,8 +4522,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                  tap opens it whole (thread/ThreadBarTitle.tsx). The pane's h2, the focus target when focus has nowhere else to go. */}
              {!worker && <ThreadBarTitle key={thread.thread_id} thread={thread} name={barName} heading={heading} face={titleFace} />}{!artifactsOn && swarmUi.button}
              {!artifactsOn && browser.button}{!artifactsOn && sidePane.button}{sketchHeader}
@@ -406,7 +406,7 @@ index 1e27bd35c6..56a35aa713 100644
              {!artifactsOn && pullsOffered && (
                <ThreadPullsButton
                  threadId={thread.thread_id}
-@@ -5107,6 +5083,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5140,6 +5116,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
@@ -416,10 +416,10 @@ index 1e27bd35c6..56a35aa713 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 8417a60c79..94d00a1069 100644
+index 2a7e8c027a..d1fd9a93e7 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14264,6 +14264,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14281,6 +14281,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-sub-sent i { flex: none; font-style: normal; opacity: .75; }
  .pn-inbox :is(.ib-sub-sum, .ib-sub-receipt, .ib-sub-close, .ib-sub-asked, .ib-sub-sent):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
  
@@ -442,10 +442,10 @@ index 8417a60c79..94d00a1069 100644
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
     mark: 10 s, the status first, each fading in 200 ms (2%); opacity only, paused off screen (data-place-off). */
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index b3e2976c5c..9759b811cc 100644
+index c91e9d369b..a26a0fe00c 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1360,6 +1360,7 @@ packages/inbox/subagents.test.tsx
+@@ -1359,6 +1359,7 @@ packages/inbox/subagents.test.tsx
  packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
@@ -629,7 +629,7 @@ index 0000000000..439e9d7b48
 +  });
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4c04b0650e..2bd0bdfa4f 100644
+index 5657de9859..efe8cba6f2 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
 @@ -124,6 +124,7 @@

@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 00a7e56ead..d7b0f191f0 100644
+index d5a877ead3..7bafba6fa6 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,7 +49,7 @@
@@ -9759,7 +9759,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 2bd0bdfa4f..8779836172 100644
+index efe8cba6f2..f5147bde3e 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
 @@ -123,6 +123,7 @@

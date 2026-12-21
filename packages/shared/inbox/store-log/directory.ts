@@ -3,7 +3,7 @@
  * thread, file, the byte range of its latest line, its first and latest seq, flags), so the store can find a record,
  * walk a thread's records in order or list what changed after a seq without holding the records.
  *
- * Kept beside the store's maps by `InboxStore.apply`; nothing reads it yet. Ids are kept as a 64-bit hash: at a
+ * Kept by `InboxStore.apply`: the event log's catch-up (`eachChangeSince`) and the idempotency keys read it. Ids are kept as a 64-bit hash: at a
  * million records the chance two share one is about 3 in 100 million, and a reader that loads the line by its place
  * confirms the id anyway.
  */
@@ -13,6 +13,7 @@ import type { InboxLinePlace } from "./log";
 const KINDS = ["project", "message", "question", "annotation", "card", "steps", "thread_pull", "initiative", "scheduled", "swarm"] as const;
 export type InboxDirectoryKind = (typeof KINDS)[number];
 const KIND_CODE = new Map<string, number>(KINDS.map((kind, code) => [kind, code]));
+const MESSAGE = KIND_CODE.get("message")!;
 
 /** The record is gone (its thread or project was deleted): skipped by every read, its slot kept for probing. */
 const GONE = 1;
@@ -35,11 +36,14 @@ function hash64(kind: number, text: string): number {
   return h1 >>> 0;
 }
 
-function grown<T extends Uint8Array | Uint32Array | Int32Array | Float64Array>(array: T, size: number): T {
+function grown<T extends Uint8Array | Uint16Array | Uint32Array | Int32Array | Float64Array>(array: T, size: number): T {
   const next = new (array.constructor as new (n: number) => T)(size);
-  next.set(array);
+  next.set(array.length > size ? array.subarray(0, size) : array);
   return next;
 }
+
+/** Room for `used` and an eighth more: what `trim` leaves, and half again is what a full array grows to. */
+const roomFor = (used: number): number => Math.max(1024, used + (used >> 3));
 
 export class InboxRecordDirectory {
   private count = 0;
@@ -47,6 +51,7 @@ export class InboxRecordDirectory {
   private hashLow = new Uint32Array(1024);
   private kind = new Uint8Array(1024);
   private flags = new Uint8Array(1024);
+  private head = new Uint16Array(1024);
   private thread = new Int32Array(1024);
   /** The next record of the same thread, by first seq; -1 for the last. */
   private next = new Int32Array(1024);
@@ -63,6 +68,21 @@ export class InboxRecordDirectory {
   private readonly threadOrdinals = new Map<string, number>();
   private threadHead = new Int32Array(256);
   private threadTail = new Int32Array(256);
+  /** Each thread's messages, counted: a thread with none is not one the store lists. */
+  private threadMessages = new Int32Array(256);
+  private messageThreads = 0;
+  /** Each thread's newest message time (ms), as the store notes it (`noteThreadTime`). */
+  private threadLastAt = new Float64Array(256);
+  /** Every put, in the order applied (seq order): an entry, and the seq it was put at. Only `orderAt`'s position is current. */
+  private order = new Int32Array(1024);
+  private orderSeq = new Float64Array(1024);
+  private orderCount = 0;
+  /** Each entry's current position in `order`. */
+  private orderAt = new Int32Array(1024);
+  /** False once a put came with a lower seq than the one before it: then `seek` starts at the beginning. */
+  private ordered = true;
+  /** Moves when `order` is compacted, so a reader holding a position seeks again. */
+  private compactions = 0;
 
   /** The record's entry, or -1. */
   find(kind: InboxDirectoryKind, id: string): number {
@@ -74,14 +94,16 @@ export class InboxRecordDirectory {
    * A line applied as the record's latest: a new entry for a new record (`thread`: the thread it belongs to, fixed
    * from then on), else the place and latest seq move. `place` unknown: a log that keeps no files.
    */
-  put(line: InboxLine, thread: string | null, place: InboxLinePlace | undefined, partial: boolean): number {
+  put(line: InboxLine, thread: string | null, place: InboxLinePlace | undefined, partial: boolean, storedHead = 0): number {
     const kind = KIND_CODE.get(line.kind)!;
     const high = hash64(kind, line.id);
     const low = lastLow;
     let entry = this.lookup(high, low);
     if (entry < 0) entry = this.add(high, low, kind, thread, line.seq);
     this.latestSeq[entry] = line.seq;
+    this.pushOrder(entry, line.seq);
     this.flags[entry] = partial ? this.flags[entry]! | DIRECTORY_PARTIAL : this.flags[entry]! & ~DIRECTORY_PARTIAL;
+    this.head[entry] = storedHead;
     if (place) this.locate(entry, place);
     else {
       this.file[entry] = 0xffffffff;
@@ -101,6 +123,13 @@ export class InboxRecordDirectory {
     this.file[entry] = file;
     this.offset[entry] = place.offset;
     this.length[entry] = place.length;
+  }
+
+  /** Every place in `file` moves to `offsetOf(offset)` (a compaction put a copy in its place). */
+  relocateFile(file: string, offsetOf: (offset: number) => number): void {
+    const id = this.fileIds.get(file);
+    if (id === undefined) return;
+    for (let entry = 0; entry < this.count; entry++) if (this.file[entry] === id) this.offset[entry] = offsetOf(this.offset[entry]!);
   }
 
   /** A deleted record: no read finds it again. */
@@ -130,9 +159,77 @@ export class InboxRecordDirectory {
     return (this.flags[entry]! & DIRECTORY_PARTIAL) !== 0;
   }
 
+  /** A message line whose record is sent as written: the bytes before its record (`{"v":1,…,"record":`); 0 otherwise. */
+  storedHead(entry: number): number {
+    return this.head[entry]!;
+  }
+
+  /** The record's file as a number (`fileName`), -1 when it has none; its line's offset and length. */
+  fileOf(entry: number): number {
+    const file = this.file[entry]!;
+    return file === 0xffffffff ? -1 : file;
+  }
+
+  fileName(file: number): string {
+    return this.files[file]!;
+  }
+
+  offsetOf(entry: number): number {
+    return this.offset[entry]!;
+  }
+
+  lengthOf(entry: number): number {
+    return this.length[entry]!;
+  }
+
   placeOf(entry: number): InboxLinePlace | null {
     const file = this.file[entry]!;
     return file === 0xffffffff ? null : { file: this.files[file]!, offset: this.offset[entry]!, length: this.length[entry]! };
+  }
+
+  /** Every record of a kind (deleted ones left out), in the order they were first put. */
+  entriesOf(kind: InboxDirectoryKind): number[] {
+    const code = KIND_CODE.get(kind)!;
+    const out: number[] = [];
+    for (let entry = 0; entry < this.count; entry++) if (this.kind[entry] === code && !(this.flags[entry]! & GONE)) out.push(entry);
+    return out;
+  }
+
+  /** The threads holding a message, in the order their first record came. */
+  threadsWithMessages(): string[] {
+    const out: string[] = [];
+    for (let ordinal = 0; ordinal < this.threadIds.length; ordinal++) if (this.threadMessages[ordinal]! > 0) out.push(this.threadIds[ordinal]!);
+    return out;
+  }
+
+  /** How many threads hold a message. */
+  messageThreadCount(): number {
+    return this.messageThreads;
+  }
+
+  noteThreadTime(threadId: string, ms: number): void {
+    const ordinal = this.threadOrdinals.get(threadId);
+    if (ordinal !== undefined && ms > this.threadLastAt[ordinal]!) this.threadLastAt[ordinal] = ms;
+  }
+
+  /** The newest message time noted for the thread (ms), 0 when none. */
+  threadTime(threadId: string): number {
+    const ordinal = this.threadOrdinals.get(threadId);
+    return ordinal === undefined ? 0 : this.threadLastAt[ordinal]!;
+  }
+
+  hasMessages(threadId: string): boolean {
+    const ordinal = this.threadOrdinals.get(threadId);
+    return ordinal !== undefined && this.threadMessages[ordinal]! > 0;
+  }
+
+  /** A thread's messages, oldest first line first. */
+  threadMessageEntries(threadId: string): number[] {
+    const ordinal = this.threadOrdinals.get(threadId);
+    const out: number[] = [];
+    if (ordinal === undefined) return out;
+    for (let entry = this.threadHead[ordinal]!; entry >= 0; entry = this.next[entry]!) if (this.kind[entry] === MESSAGE && !(this.flags[entry]! & GONE)) out.push(entry);
+    return out;
   }
 
   /** A thread's records (every kind), oldest first line first. */
@@ -144,11 +241,43 @@ export class InboxRecordDirectory {
     return out;
   }
 
-  /** The records whose latest line is after `cursor`, in seq order. */
+  /** The records whose latest line is after `cursor`, in the order their latest lines were applied (seq order). */
   changedSince(cursor: number): number[] {
     const out: number[] = [];
-    for (let entry = 0; entry < this.count; entry++) if (!(this.flags[entry]! & GONE) && this.latestSeq[entry]! > cursor) out.push(entry);
-    return out.sort((a, b) => this.latestSeq[a]! - this.latestSeq[b]!);
+    for (let at = this.seek(cursor); at < this.orderCount; at++) {
+      const entry = this.current(at);
+      if (entry >= 0 && this.latestSeq[entry]! > cursor) out.push(entry);
+    }
+    return out;
+  }
+
+  /** The first position in the put order that may hold a line after `cursor`. */
+  seek(cursor: number): number {
+    if (!this.ordered) return 0;
+    let low = 0;
+    let high = this.orderCount;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (this.orderSeq[mid]! <= cursor) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  }
+
+  /** The entry put at position `at` while that put is still its latest (and the record is not gone), else -1. */
+  current(at: number): number {
+    const entry = this.order[at]!;
+    return this.orderAt[entry] === at && !(this.flags[entry]! & GONE) ? entry : -1;
+  }
+
+  /** How many positions the put order has; positions past it come as later lines are put. */
+  orderLength(): number {
+    return this.orderCount;
+  }
+
+  /** Changes whenever positions move (a compaction): a reader seeks again from its last seq. */
+  orderEpoch(): number {
+    return this.compactions;
   }
 
   /** How many records it holds (deleted ones left out). */
@@ -160,8 +289,49 @@ export class InboxRecordDirectory {
 
   /** What its typed arrays take, allocated. */
   bytes(): number {
-    const arrays = [this.hashHigh, this.hashLow, this.kind, this.flags, this.thread, this.next, this.file, this.offset, this.length, this.firstSeq, this.latestSeq, this.slots, this.threadHead, this.threadTail];
+    const arrays = [this.hashHigh, this.hashLow, this.kind, this.flags, this.head, this.thread, this.next, this.file, this.offset, this.length, this.firstSeq, this.latestSeq, this.slots, this.threadHead, this.threadTail, this.threadMessages, this.threadLastAt, this.order, this.orderSeq, this.orderAt];
     return arrays.reduce((sum, array) => sum + array.byteLength, 0);
+  }
+
+  /** Past twice the records, the put order keeps only each entry's current position, in the same order. */
+  private pushOrder(entry: number, seq: number): void {
+    if (this.orderCount > 0 && seq < this.orderSeq[this.orderCount - 1]!) this.ordered = false;
+    if (this.orderCount === this.order.length) {
+      if (this.orderCount >= 2 * this.count) this.compactOrder();
+      if (this.orderCount === this.order.length) {
+        this.order = grown(this.order, this.order.length + (this.order.length >> 1));
+        this.orderSeq = grown(this.orderSeq, this.orderSeq.length + (this.orderSeq.length >> 1));
+      }
+    }
+    this.order[this.orderCount] = entry;
+    this.orderSeq[this.orderCount] = seq;
+    this.orderAt[entry] = this.orderCount++;
+  }
+
+  private compactOrder(): void {
+    let kept = 0;
+    for (let at = 0; at < this.orderCount; at++) {
+      const e = this.order[at]!;
+      if (this.orderAt[e] !== at) continue;
+      this.order[kept] = e;
+      this.orderSeq[kept] = this.orderSeq[at]!;
+      this.orderAt[e] = kept++;
+    }
+    if (kept === this.orderCount) return;
+    this.orderCount = kept;
+    this.compactions++;
+  }
+
+  /** Give back the arrays' growth slack once a load is done: an eighth is left, and a full array grows by half. */
+  trim(): void {
+    this.compactOrder();
+    const size = roomFor(this.count);
+    if (size < this.kind.length) this.resize(size);
+    const order = roomFor(this.orderCount);
+    if (order < this.order.length) {
+      this.order = grown(this.order, order);
+      this.orderSeq = grown(this.orderSeq, order);
+    }
   }
 
   private lookup(high: number, low: number): number {
@@ -181,9 +351,11 @@ export class InboxRecordDirectory {
     this.hashLow[entry] = low;
     this.kind[entry] = kind;
     this.flags[entry] = 0;
+    this.head[entry] = 0;
     this.firstSeq[entry] = seq;
     this.next[entry] = -1;
     this.thread[entry] = thread === null ? -1 : this.joinThread(thread, entry);
+    if (kind === MESSAGE && thread !== null && this.threadMessages[this.thread[entry]!]!++ === 0) this.messageThreads++;
     this.place(entry);
     return entry;
   }
@@ -196,6 +368,8 @@ export class InboxRecordDirectory {
       if (ordinal === this.threadHead.length) {
         this.threadHead = grown(this.threadHead, ordinal * 2);
         this.threadTail = grown(this.threadTail, ordinal * 2);
+        this.threadMessages = grown(this.threadMessages, ordinal * 2);
+        this.threadLastAt = grown(this.threadLastAt, ordinal * 2);
       }
       this.threadHead[ordinal] = entry;
     } else this.next[this.threadTail[ordinal]!] = entry;
@@ -216,11 +390,16 @@ export class InboxRecordDirectory {
   }
 
   private grow(): void {
-    const size = this.kind.length * 2;
+    this.resize(this.kind.length + (this.kind.length >> 1));
+  }
+
+  private resize(size: number): void {
+    if (size === this.kind.length) return;
     this.hashHigh = grown(this.hashHigh, size);
     this.hashLow = grown(this.hashLow, size);
     this.kind = grown(this.kind, size);
     this.flags = grown(this.flags, size);
+    this.head = grown(this.head, size);
     this.thread = grown(this.thread, size);
     this.next = grown(this.next, size);
     this.file = grown(this.file, size);
@@ -228,5 +407,6 @@ export class InboxRecordDirectory {
     this.length = grown(this.length, size);
     this.firstSeq = grown(this.firstSeq, size);
     this.latestSeq = grown(this.latestSeq, size);
+    this.orderAt = grown(this.orderAt, size);
   }
 }
