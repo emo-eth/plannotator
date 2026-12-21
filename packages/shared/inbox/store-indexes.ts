@@ -1,10 +1,17 @@
 /**
- * The small indexes over every message that the store's whole-store scans can read instead (idempotency keys, what
- * waits to settle, sessions by host, blobs and attachments), kept as each message line is applied: what the
- * previous record put in is taken out and what the new one puts in is added, so an index always says what a scan
- * of the latest records would. Kept beside the store's maps by `InboxStore.apply`; nothing reads them yet.
+ * The small indexes over every message that the store reads instead of scanning every message (idempotency keys, what
+ * waits to settle, sessions by host and machine, blobs and attachments), kept as each message line is applied: what
+ * the previous record put in is taken out and what the new one puts in is added, so an index always says what a scan
+ * of the latest records would. Kept by `InboxStore.apply`; `store-log/kept.test.ts` holds each to that scan.
  */
-import type { InboxMessage } from "@plannotator/core/inbox-types";
+import { mayHoldInboxHtmlBlock } from "@plannotator/core/inbox-html-blocks";
+import { isInboxPermissionSession } from "@plannotator/core/inbox-permission";
+import { isPersonAuthor, type InboxMessage } from "@plannotator/core/inbox-types";
+import { grillMeShown } from "./grill-me-tip";
+import { lookMayStand } from "./looks";
+import { revealDay } from "./reveals";
+import { InboxUsageDays } from "./usage-days";
+import { routinesIntroSend } from "./routines-intro";
 
 let lastLow = 0;
 function hash64(text: string): number {
@@ -128,6 +135,10 @@ export class Counted {
     return this.counts.has(key);
   }
 
+  count(key: string): number {
+    return this.counts.get(key) ?? 0;
+  }
+
   keys(): IterableIterator<string> {
     return this.counts.keys();
   }
@@ -175,6 +186,86 @@ function sameCounted(prev: InboxMessage, next: InboxMessage, prevGhostSay: boole
   return files.length === nextFiles.length && files.every((sha, i) => sha === nextFiles[i]);
 }
 
+/**
+ * Where a message puts its sessions for `sessionMachine`: `h` an agent's own session written here (no machine), `r` a
+ * person's root naming a session with no machine, `m` a session and the linked machine the message names it on (its
+ * tags before its `to`, the first that names one).
+ */
+function placesOf(message: InboxMessage): string[] | null {
+  const author = message.author;
+  if (author.kind === "agent") {
+    if (!author.session) return null;
+    return [author.machine ? `m\0${author.session}\0${author.machine}` : `h\0${author.session}`];
+  }
+  if (!message.to && !message.tags?.length) return null;
+  const out: string[] = [];
+  if (message.id === message.thread_id) {
+    const here = new Set<string>();
+    if (message.to && !message.to.machine) here.add(message.to.session);
+    for (const tag of message.tags ?? []) if (!tag.machine) here.add(tag.session);
+    for (const session of here) out.push(`r\0${session}`);
+  }
+  const named = new Map<string, string>();
+  for (const tag of message.tags ?? []) if (tag.machine && !named.has(tag.session)) named.set(tag.session, tag.machine);
+  if (message.to?.machine && !named.has(message.to.session)) named.set(message.to.session, message.to.machine);
+  for (const [session, machine] of named) out.push(`m\0${session}\0${machine}`);
+  return out.length > 0 ? out : null;
+}
+
+function samePlaces(a: string[] | null, b: string[] | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.length === b.length && a.every((place, i) => place === b[i]);
+}
+
+const isImage = (file: { kind: string }) => file.kind === "image";
+const holdsReview = (m: InboxMessage) => m.author.kind === "agent" && !!m.guide?.review;
+const holdsImage = (m: InboxMessage) => !!m.attachments?.some(isImage) || !!m.inline_images?.some(isImage);
+const rootAgentHost = (m: InboxMessage) => (m.id === m.thread_id && m.author.kind === "agent" && m.author.host) || null;
+const step = (had: boolean, has: boolean) => (has ? 1 : 0) - (had ? 1 : 0);
+
+/**
+ * Per thread, what the reads of every thread ask before they read one: counts of the messages that may give them
+ * something (a thread at 0 gives nothing), and two of its messages' times. A time is null when not known (a later line
+ * changed a message's time or author, or the thread has no picture): the store then reads the thread.
+ */
+export class InboxThreadMarks {
+  /** Files, a guided review, or an agent's text with an html fence (`threadArtifactRefs`). */
+  artifacts = 0;
+  /** An agent's message with a picture, film or page to show (Review's looks, `Pictured.shows`). */
+  lookShows = 0;
+  /** Of those, one that may be an item without the thread's merge (`Pictured.stands`). */
+  lookCounts = 0;
+  /** An agent's review card (`guide.review`, Reviews). */
+  reviews = 0;
+  /** A picture among the files (the copies' backfill). */
+  images = 0;
+  /** A permission prompt's message (an agent message from a `perm:` session). */
+  permissionAsks = 0;
+  /** The last message's `created_at`, as `Date.parse` reads it, while the thread has a picture. */
+  lastAt: number | null = null;
+  /** The first agent message's `created_at`, as `Date.parse` reads it; undefined while it has none. */
+  firstAgentAt: number | null | undefined = undefined;
+}
+
+export interface Pictured {
+  thread: string;
+  refs: string[];
+  shows: boolean;
+  stands: boolean;
+}
+
+const permissionAsk = (message: InboxMessage) => message.author.kind === "agent" && isInboxPermissionSession(message.author.session);
+
+const SHOWN_KINDS: ReadonlySet<string> = new Set(["image", "video", "html"]);
+
+export function picturedOf(message: InboxMessage): Pictured | null {
+  if (message.author.kind !== "agent" || !hasFiles(message)) return null;
+  const inline = message.inline_images ?? [];
+  const shows = [...inline, ...(message.attachments ?? [])].some((file) => SHOWN_KINDS.has(file.kind));
+  if (inline.length === 0 && !shows) return null;
+  return { thread: message.thread_id, refs: inline.flatMap((image) => (typeof image.ref === "string" ? [image.ref] : [])), shows, stands: shows && lookMayStand(message) };
+}
+
 export class InboxMessageIndexes {
   readonly keys = new InboxKeyIndex();
   /** 👍s inside their Undo window (`acksPending`, `settleAcks`). */
@@ -199,6 +290,56 @@ export class InboxMessageIndexes {
   readonly blobs = new Counted();
   /** Attachment and inline image ids to the messages that carry them (`attachment`), nearly always one. */
   readonly attachments = new Map<string, string[]>();
+  /** Sessions an agent wrote as here, with no machine (`sessionMachine`). */
+  readonly sessionsHere = new Counted();
+  /** Sessions a person's root names with no machine (`sessionMachine`'s `rootsHere`). */
+  readonly sessionsRootHere = new Counted();
+  /** Per session, the messages naming it on a linked machine, and that machine (`sessionMachine`). */
+  readonly sessionMachines = new Map<string, Map<string, string>>();
+  /** Per `host\0session` of an agent, every thread it wrote in, taken back or not (only added to). */
+  readonly agentThreads = new Map<string, Set<string>>();
+  /** Per live review key (`review_live.key`), the messages that ever carried it (only added to; `reviewLiveThread`). */
+  readonly reviewLive = new Map<string, Set<string>>();
+  /** Each message with files or a guided review: its project, thread, blobs and attachment ids (Storage, a deletion's clean-up). */
+  readonly files = new Map<string, { project: string; thread: string; blobs: string[]; attachments: string[] }>();
+  /** Per thread (`InboxThreadMarks`). */
+  readonly threadMarks = new Map<string, InboxThreadMarks>();
+  /** Agent hosts of the thread roots (`rootAgentHosts`). */
+  readonly rootAgentHosts = new Counted();
+  /** Per agent host, its newest message's `created_at` (Feedback's agent names); only grows, so false once a later line changed one. */
+  readonly agentHostsLastAt = new Map<string, string>();
+  agentHostsLastAtExact = true;
+  /** What the usage report's day facts read of every message (`usage-days.ts`). */
+  readonly usageDays = new InboxUsageDays();
+  /** Agent messages whose text may hold an html block (the Wall's artifacts). */
+  readonly htmlMessages = new Set<string>();
+  /** Messages holding reopened notes (`reopen_held_at`; `setAsideDue`). */
+  readonly reopenHeld = new Set<string>();
+  /** The person's messages, not taken back, naming questions set aside or reopened (`setAsideDue`). */
+  readonly setAsideNotes = new Map<string, { thread: string; set_aside: readonly string[]; reopened: readonly string[] }>();
+  /** Messages carrying a yes told outside a card (`approvals[""].told`; `approvalThreads`). */
+  readonly approvalsTold = new Set<string>();
+  /** Agents' messages with a Looks good or a 👍 that is no reaction (`approvalThreads`). */
+  readonly goodMarks = new Set<string>();
+  /**
+   * Agents' messages with a picture inline, or a picture, video or page attached (`approvalThreads`): their thread, the
+   * inline pictures' refs, whether they show anything, and whether they may be a Review item by themselves.
+   */
+  readonly pictured = new Map<string, Pictured>();
+  /** The messages the person's messages answer (`reply_to`; `approvalThreads`). */
+  readonly personReplied = new Counted();
+  /** Per session, the threads of the person's messages addressed to it (`to`; `sessionThreads`). */
+  readonly personTo = new Map<string, Counted>();
+  /** Each root's `person_seen_seq`, when it is a number. */
+  readonly rootSeen = new Map<string, number>();
+  /** Per thread, the latest `created_at` (ms) of its agent messages, taken back or not. */
+  readonly agentLatestAt = new Map<string, number>();
+  /** Per project, the threads holding an agent message of it (only added to). */
+  readonly agentProjectThreads = new Map<string, Set<string>>();
+  /** The messages that show grill-me use (grill-me-tip.ts `grillMeShown`). */
+  readonly grillMe = new Set<string>();
+  /** The person's sends (routines-intro.ts `routinesIntroSend`) per local day (`revealDay`). */
+  readonly sendDays = new Counted();
 
   /** A message line applied: `entry` is its directory entry; `ghostSay`: an agent's words in a ghost thread. */
   message(prev: InboxMessage | undefined, next: InboxMessage, entry: number, ghostSay: boolean, prevGhostSay: boolean): void {
@@ -222,6 +363,52 @@ export class InboxMessageIndexes {
       this.counted(prev, -1, prevGhostSay);
       this.counted(next, 1, ghostSay);
     }
+    const placesBefore = prev ? placesOf(prev) : null;
+    const places = placesOf(next);
+    if (!samePlaces(placesBefore, places)) {
+      if (placesBefore) for (const place of placesBefore) this.place(place, id, -1);
+      if (places) for (const place of places) this.place(place, id, 1);
+    }
+    if (next.author.kind === "agent" && next.author.session) {
+      const key = hostSession(next.author.host, next.author.session);
+      const threads = this.agentThreads.get(key);
+      if (threads) threads.add(next.thread_id);
+      else this.agentThreads.set(key, new Set([next.thread_id]));
+    }
+    if (next.review_live?.key) {
+      const ids = this.reviewLive.get(next.review_live.key);
+      if (ids) ids.add(id);
+      else this.reviewLive.set(next.review_live.key, new Set([id]));
+    }
+    setWhile(this.reopenHeld, id, next.reopen_held_at != null);
+    const person = isPersonAuthor(next.author);
+    if (person && !next.taken_back_at && (next.set_aside?.length || next.reopened?.length)) {
+      this.setAsideNotes.set(id, { thread: next.thread_id, set_aside: next.set_aside ?? [], reopened: next.reopened ?? [] });
+    } else if (this.setAsideNotes.size > 0) this.setAsideNotes.delete(id);
+    setWhile(this.approvalsTold, id, !!next.approvals?.[""]?.told);
+    const picturedBefore = prev && this.pictured.size > 0 ? this.pictured.get(id) : undefined;
+    const pictured = picturedOf(next);
+    if (pictured) this.pictured.set(id, pictured);
+    else if (this.pictured.size > 0) this.pictured.delete(id);
+    this.marks(prev, next, picturedBefore, pictured);
+    setWhile(this.goodMarks, id, next.author.kind === "agent" && (!!next.looked?.at || (!!next.ack && !next.ack.reaction)));
+    const prevPerson = !!prev && isPersonAuthor(prev.author);
+    const repliedBefore = prevPerson ? prev!.reply_to : null;
+    const replied = person ? next.reply_to : null;
+    if (repliedBefore !== replied) {
+      if (repliedBefore) this.personReplied.change(repliedBefore, -1);
+      if (replied) this.personReplied.change(replied, 1);
+    }
+    const toBefore = prevPerson ? prev!.to?.session : undefined;
+    const to = person ? next.to?.session : undefined;
+    if (toBefore !== to) {
+      if (toBefore) this.personTo.get(toBefore)?.change(next.thread_id, -1);
+      if (to) (this.personTo.get(to) ?? this.personTo.set(to, new Counted()).get(to)!).change(next.thread_id, 1);
+    }
+    this.threadFacts(prev, next);
+    if (next.guide || hasFiles(next)) {
+      this.files.set(id, { project: next.project_id, thread: next.thread_id, blobs: blobsOf(next), attachments: (next.attachments ?? []).map((a) => a.id) });
+    } else if (this.files.size > 0) this.files.delete(id);
     if (!hasFiles(next) && !(prev && hasFiles(prev))) return;
     const had = new Set(prev ? attachmentIdsOf(prev) : []);
     const has = new Set(attachmentIdsOf(next));
@@ -232,6 +419,98 @@ export class InboxMessageIndexes {
       else this.attachments.delete(attachment);
     }
     for (const attachment of has) if (!had.has(attachment)) this.attachments.set(attachment, [...(this.attachments.get(attachment) ?? []), id]);
+  }
+
+  private marks(prev: InboxMessage | undefined, next: InboxMessage, picturedBefore: Pictured | undefined, pictured: Pictured | null): void {
+    const author = next.author;
+    const agent = author.kind === "agent";
+    const hostBefore = prev ? rootAgentHost(prev) : null;
+    const host = rootAgentHost(next);
+    if (hostBefore !== host) {
+      if (hostBefore) this.rootAgentHosts.change(hostBefore, -1);
+      if (host) this.rootAgentHosts.change(host, 1);
+    }
+    if (!prev) {
+      if (agent && author.host && typeof next.created_at === "string") {
+        const at = this.agentHostsLastAt.get(author.host);
+        if (at === undefined || next.created_at > at) this.agentHostsLastAt.set(author.host, next.created_at);
+      }
+    } else if ((prev.author.kind === "agent") !== agent || (agent && ((prev.author as { host?: string | null }).host !== author.host || prev.created_at !== next.created_at))) this.agentHostsLastAtExact = false;
+
+    // A message's earlier html and pictures are kept by id: its earlier record (likely out of the processor's caches) is not read again.
+    const id = next.id;
+    const html = agent && typeof next.body === "string" && mayHoldInboxHtmlBlock(next.body);
+    const hadHtml = !!prev && this.htmlMessages.size > 0 && this.htmlMessages.has(id);
+    if (html !== hadHtml) setWhile(this.htmlMessages, id, html);
+    const artifacts = step(!!prev && (hasFiles(prev) || !!prev.guide || hadHtml), hasFiles(next) || !!next.guide || html);
+    const reviews = step(!!prev && holdsReview(prev), holdsReview(next));
+    const image = holdsImage(next);
+    const images = step(!!prev && holdsImage(prev), image);
+    const shows = step(!!picturedBefore?.shows, !!pictured?.shows);
+    const counts = step(!!picturedBefore?.stands, !!pictured?.stands);
+    const permission = step(!!prev && permissionAsk(prev), permissionAsk(next));
+    const moved = !!prev && prev.created_at !== next.created_at;
+    const turned = !!prev && (prev.author.kind === "agent") !== agent;
+    // Most later lines change none of it: the thread's marks are not looked up.
+    if (prev && !moved && !turned && artifacts === 0 && reviews === 0 && images === 0 && shows === 0 && counts === 0 && permission === 0) return;
+    let marks = this.threadMarks.get(next.thread_id);
+    if (!marks) this.threadMarks.set(next.thread_id, (marks = new InboxThreadMarks()));
+    marks.artifacts += artifacts;
+    marks.reviews += reviews;
+    marks.images += images;
+    marks.lookShows += shows;
+    marks.lookCounts += counts;
+    marks.permissionAsks += permission;
+    if (!prev) {
+      // Only a thread with a picture is asked its last time (the picture copies' backfill); any other reads it.
+      marks.lastAt = marks.images > 0 ? Date.parse(next.created_at) : null;
+      if (agent && marks.firstAgentAt === undefined) marks.firstAgentAt = Date.parse(next.created_at);
+      return;
+    }
+    if (moved || (images > 0 && marks.images === 1)) marks.lastAt = null;
+    if (turned || (moved && agent)) marks.firstAgentAt = null;
+  }
+
+  private threadFacts(prev: InboxMessage | undefined, next: InboxMessage): void {
+    const id = next.id;
+    if (id === next.thread_id) {
+      if (typeof next.person_seen_seq === "number") this.rootSeen.set(id, next.person_seen_seq);
+      else if (this.rootSeen.size > 0) this.rootSeen.delete(id);
+    }
+    const agent = next.author.kind === "agent";
+    if (agent && (!prev || prev.created_at !== next.created_at || prev.author.kind !== "agent" || prev.project_id !== next.project_id)) {
+      const at = Date.parse(next.created_at);
+      if (!Number.isNaN(at) && !(at <= (this.agentLatestAt.get(next.thread_id) ?? Number.NEGATIVE_INFINITY))) this.agentLatestAt.set(next.thread_id, at);
+      const threads = this.agentProjectThreads.get(next.project_id);
+      if (threads) threads.add(next.thread_id);
+      else this.agentProjectThreads.set(next.project_id, new Set([next.thread_id]));
+    }
+    if (!prev || prev.body !== next.body || prev.author.kind !== next.author.kind || prev.subject !== next.subject || prev.thread_name !== next.thread_name) setWhile(this.grillMe, id, grillMeShown(next));
+    const was = !!prev && routinesIntroSend(prev);
+    const is = routinesIntroSend(next);
+    if (was !== is || (is && prev!.created_at !== next.created_at)) {
+      if (was) this.sendDay(prev!, -1);
+      if (is) this.sendDay(next, 1);
+    }
+  }
+
+  private sendDay(message: InboxMessage, by: 1 | -1): void {
+    const at = Date.parse(message.created_at);
+    if (!Number.isNaN(at)) this.sendDays.change(revealDay(at), by);
+  }
+
+  private place(place: string, id: string, by: 1 | -1): void {
+    const [kind, session, machine] = place.split("\0") as [string, string, string | undefined];
+    if (kind === "h") return this.sessionsHere.change(session, by);
+    if (kind === "r") return this.sessionsRootHere.change(session, by);
+    const named = this.sessionMachines.get(session);
+    if (by === 1) {
+      if (named) named.set(id, machine!);
+      else this.sessionMachines.set(session, new Map([[id, machine!]]));
+    } else if (named) {
+      named.delete(id);
+      if (named.size === 0) this.sessionMachines.delete(session);
+    }
   }
 
   private counted(message: InboxMessage | undefined, by: 1 | -1, ghostSay: boolean): void {

@@ -86,6 +86,7 @@
 // First import: the allowed Plannotator settings from the start folder's `.env`
 // files reach process.env before any module reads it (project-env-load.ts).
 import "./project-env-load";
+import "./managed-env-load";
 // Second: loopback requests ignore a proxy from here on (loopback-no-proxy.ts).
 import "./loopback-no-proxy";
 import { postReviewLiveDecision, reviewLiveDecisionWords, reviewLiveSessionOf, reviewLiveTargetOf, reviewLiveTargetOfOpenCode, takeReviewLiveKey } from "@plannotator/shared/review-live";
@@ -104,6 +105,8 @@ import { runGuideCli } from "@plannotator/server/guide-cli";
 import { reviewReaderUrl } from "@plannotator/shared/review-guide-open";
 import { runUpdateCommand } from "./update-command";
 import { runUpdatePrepareCommand } from "@plannotator/server/update-prepare";
+import { runInboxCompactCommand } from "@plannotator/server/inbox-compact";
+import { runInboxIndexCommand } from "@plannotator/server/inbox-index";
 import { runUpdateStageCommand } from "@plannotator/server/update-stage";
 import { takeUpdateHint } from "@plannotator/shared/update-check";
 import { cliDailyPingTool, scheduleDailyPing } from "@plannotator/shared/daily-ping";
@@ -596,15 +599,6 @@ let rawArgs = argsAfterOrigin.args;
         ensureRunning: () => ensureInboxRunning(swarmDataDir),
       }),
     );
-  }
-}
-// `plannotator inbox ghost --thread <id> [--to <name>] "<text>"`: an agent's words in a thread's ghost thread (inbox-ghost-command.ts).
-{
-  const args = rawArgs;
-  if (args[0] === "inbox" && args[1] === "ghost") {
-    const ghostDataDir = getPlannotatorDataDir();
-    const { runInboxGhostCommand } = await import("./inbox-ghost-command");
-    process.exit(await runInboxGhostCommand(args.slice(2), { env: process.env, askAiChild: isAskAiChild(process.env), ensureRunning: () => ensureInboxRunning(ghostDataDir) }));
   }
 }
 // `plannotator inbox bring|quiet <event-id> --why "..."`: Super Threads reading-agent verdicts (inbox-super-verdict-command.ts).
@@ -1290,6 +1284,17 @@ if (args[0] === "update") {
 // checksums into a private temp dir and prints the dir (update-prepare.ts).
 if (args[0] === "update-prepare") {
   process.exit(await runUpdatePrepareCommand(args.slice(1), { platform: process.platform }));
+}
+
+// Internal: the Inbox's compaction of one project's record files, at low
+// priority (inbox-compact.ts). The name is INBOX_COMPACT_COMMAND.
+if (args[0] === "inbox-compact") {
+  process.exit(await runInboxCompactCommand(getCliVersion() ?? "dev"));
+}
+
+// Internal: the Inbox's saved index, written at low priority (inbox-index.ts). The name is INBOX_INDEX_COMMAND.
+if (args[0] === "inbox-index") {
+  process.exit(await runInboxIndexCommand());
 }
 
 // Internal: the Inbox's background download of a newer release, at low
