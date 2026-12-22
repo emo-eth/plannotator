@@ -68,7 +68,7 @@ index 33674dc193..0a8169a88b 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 0fcc2f0a53..0fb5cc016e 100644
+index e445e523b3..d2e3f15969 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -105,7 +105,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1832,16 +1834,16 @@ function Inbox() {
+@@ -1842,16 +1844,16 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -125,7 +125,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
      };
      keepFocus();
      requestAnimationFrame(() => requestAnimationFrame(keepFocus));
-@@ -1855,9 +1857,9 @@ function Inbox() {
+@@ -1865,9 +1867,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -138,7 +138,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -2670,7 +2672,7 @@ function Inbox() {
+@@ -2680,7 +2682,7 @@ function Inbox() {
          const restoring = restoreSnooze(threadId, before.snoozed);
          if (!stood) return void restoring.then(() => markRead(threadId, false, listAtPress));
          dismissToast();
@@ -147,7 +147,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
        },
        ...(warn
          ? {
-@@ -2709,7 +2711,6 @@ function Inbox() {
+@@ -2719,7 +2721,6 @@ function Inbox() {
      if (!before || !sections) return;
      armSlide();
      setShown((current) => (current ? settleThread(current, sections, threadId) : current));
@@ -155,7 +155,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
      const { lead, detail } = markReadToast(row, 'list');
      showToast({
        lead,
-@@ -2783,7 +2784,7 @@ function Inbox() {
+@@ -2793,7 +2794,7 @@ function Inbox() {
        else close({ ...routeRef.current, thread: null, file: null });
      }
      showToast({
@@ -164,7 +164,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
        icon: 'unread',
        onUndo: () => {
          dismissToast();
-@@ -2822,7 +2823,7 @@ function Inbox() {
+@@ -2832,7 +2833,7 @@ function Inbox() {
          hidden: true,
          icon: 'thumb',
          lead: words,
@@ -173,7 +173,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
          onUndo:
            was !== undefined
              ? () =>
-@@ -2846,11 +2847,11 @@ function Inbox() {
+@@ -2856,11 +2857,11 @@ function Inbox() {
        icon: 'thumb',
        lead: 'Looks good',
        // One line at 520 px with Undo and its Z for a name up to 40 characters (longer ones are cut, shortAgentName).
@@ -187,7 +187,7 @@ index 0fcc2f0a53..0fb5cc016e 100644
        onUndo: () => void acknowledge(threadId, messageId, false, agent),
      });
    };
-@@ -4554,7 +4555,7 @@ function Inbox() {
+@@ -4564,7 +4565,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: string[] } | null>(null);
    const focusAfterShow = useRef(false);
@@ -296,7 +296,7 @@ index a018b2c827..6bc9d2d12e 100644
  }
  
 diff --git a/packages/inbox/clickToRefresh.test.tsx b/packages/inbox/clickToRefresh.test.tsx
-index a2294730f2..a112d829a4 100644
+index 3b90e2c612..6e9ed7be31 100644
 --- a/packages/inbox/clickToRefresh.test.tsx
 +++ b/packages/inbox/clickToRefresh.test.tsx
 @@ -277,7 +277,7 @@ test.skipIf(!hasDom)('clicking the project the list shows adopts the read: the h
@@ -338,7 +338,7 @@ index a2294730f2..a112d829a4 100644
  }, 30_000);
  
 diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
-index afccfb4543..2df1dad1a8 100644
+index 2f3a31d7b2..1e64e0a6ad 100644
 --- a/packages/inbox/components/InboxList.tsx
 +++ b/packages/inbox/components/InboxList.tsx
 @@ -1122,7 +1122,7 @@ export function InboxList(props: InboxListProps) {
@@ -2720,7 +2720,7 @@ index c9f97e23b5..3ce19c8bb2 100644
          await phoneRowsWhole(page, `${width} ${shot}`);
          // Name first: the name leads line 1, the time ends it.
 diff --git a/tests/e2e/inbox-list-scale.spec.ts b/tests/e2e/inbox-list-scale.spec.ts
-index 3ab17767f7..99eee6131f 100644
+index 9d1869c3ed..7dde9dfca2 100644
 --- a/tests/e2e/inbox-list-scale.spec.ts
 +++ b/tests/e2e/inbox-list-scale.spec.ts
 @@ -2,8 +2,8 @@
@@ -2806,7 +2806,7 @@ index 3ab17767f7..99eee6131f 100644
    await row(0).focus();
    await page.keyboard.press('End');
    await expect(row(ROWS - 1)).toBeFocused();
-@@ -511,7 +515,7 @@ test('Show brings in new threads below the view, and the "N new" pill counts the
+@@ -513,7 +517,7 @@ test('Show brings in new threads below the view, and the "N new" pill counts the
    await expect(page.locator('[data-list-new-pill]')).toHaveAttribute('data-off', '');
    await bar.click();
    await expect(bar).toHaveCount(0);

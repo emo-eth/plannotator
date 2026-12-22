@@ -188,10 +188,10 @@ index 14d606666f..bbb3e28b4a 100644
  /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
  export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index c797a5eec8..0fcc2f0a53 100644
+index 59eae7a77e..e445e523b3 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
-@@ -2880,7 +2880,7 @@ function Inbox() {
+@@ -2890,7 +2890,7 @@ function Inbox() {
  
    const { snooze, unsnooze, restoreSnooze } = snoozeWrites({ rowOf, threadRow: () => threadRow, showError, showToast, dismissToast, afterWrite, say, armSlide, setShown, shownRef, routeRef, latestRef, listCovered, snoozeMoved, snoozedThisLoad });
  
@@ -200,7 +200,7 @@ index c797a5eec8..0fcc2f0a53 100644
    const closeOpenThread = () => (fromCard ? backToCard() : close({ ...routeRef.current, thread: null, file: null }));
    // Every archive made here: its rows leave the list at once, and the open thread closes (archiveLeave.ts).
    const archiveLeaves = archiveLeave({ shownRef, setShown, armSlide, leaving, routeRef, closeThread: closeOpenThread, panesBeside: () => routeRef.current.page === 'inbox' && paneCount(windowPanes.layout) > 1 });
-@@ -5236,6 +5236,7 @@ function Inbox() {
+@@ -5246,6 +5246,7 @@ function Inbox() {
            onMarkUnread={(row) => void markUnread(row.thread_id)}
            onSendNow={(row) => void sendNowFromRow(row)}
            onRowAction={rowAction}
@@ -208,7 +208,7 @@ index c797a5eec8..0fcc2f0a53 100644
            bulk={bulk}
            onSnooze={snoozeOn ? (row, until) => void snooze(row, until) : undefined}
            snoozesOf={(row) => rowSnoozes(row, machines)}
-@@ -5495,7 +5496,7 @@ function Inbox() {
+@@ -5505,7 +5506,7 @@ function Inbox() {
              phone, stack, full, fromCard, fileOpen, staleNotice, reconnectLine, notifyAgainIn: notifyAgain ? notifyAgainThread : null, notifications,
              soundOn: sound.settings.enabled, settings, saveTour, go, leave, close, openCompose, pullReviewOf, reviewView, pullsShown, stepsBus,
              boardEnabled, cards, backToCard, openThreadRow, rowOf: (id) => latestRows.get(id) ?? null, snoozeBack, refreshThread, refreshList, shown,
@@ -356,7 +356,7 @@ index c9e30047d2..d0e8a1a53c 100644
                <>
                  {phone && (
 diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
-index 80eeb0f7a6..afccfb4543 100644
+index 43bd4a587f..2f3a31d7b2 100644
 --- a/packages/inbox/components/InboxList.tsx
 +++ b/packages/inbox/components/InboxList.tsx
 @@ -37,6 +37,7 @@ import { useDesktopHeadFold } from '../shell/WindowStrip';
@@ -1538,7 +1538,7 @@ index 6bfeed1b2b..96109f2bbf 100644
    await choose('mark-unread');
    expect(posted.some((p) => p.path === `/api/inbox/threads/${ids.waiting}/mark-unread`)).toBe(true);
 diff --git a/packages/inbox/thread/ThreadSlot.tsx b/packages/inbox/thread/ThreadSlot.tsx
-index 811c4b652a..bf03f4c964 100644
+index eebdb4991f..9eec29f7ef 100644
 --- a/packages/inbox/thread/ThreadSlot.tsx
 +++ b/packages/inbox/thread/ThreadSlot.tsx
 @@ -22,7 +22,7 @@ import { VISIT_PANE } from '../panes/coordinatorPane';
@@ -1566,7 +1566,7 @@ index 811c4b652a..bf03f4c964 100644
            onUnsnooze={host.snoozeOn && rowSnoozes({ machine: machineOf(thread.thread_id) ?? undefined }, machines) ? () => void host.unsnooze(thread) : undefined}
            snoozeBlocked={(() => {
 diff --git a/packages/inbox/thread/paneProps.ts b/packages/inbox/thread/paneProps.ts
-index 2ce291e2a2..1d3b053cc8 100644
+index 2425552fa1..cc46173e84 100644
 --- a/packages/inbox/thread/paneProps.ts
 +++ b/packages/inbox/thread/paneProps.ts
 @@ -10,6 +10,7 @@ import type { ReuseSource } from '../reuse';
@@ -2192,7 +2192,7 @@ index 760a5e25b4..6dcd592379 100644
  
    test("a time gone by is refused; Unsnooze ends it", async () => {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index f5db320175..2d042cd257 100644
+index 613645448c..afc1a57499 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -131,6 +131,7 @@ import {
@@ -2203,7 +2203,7 @@ index f5db320175..2d042cd257 100644
    type InboxMessage,
    type InboxSentFrom,
    type InboxProject,
-@@ -1250,8 +1251,9 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1253,8 +1254,9 @@ const ERROR_STATUS: Record<string, number> = {
    // Snoozes (packages/shared/inbox/snoozes.ts): a time gone by, and a file from a newer Plannotator.
    snooze_past: 409,
    snoozes_newer: 409,
@@ -2214,7 +2214,7 @@ index f5db320175..2d042cd257 100644
    priority_nothing_waits: 409,
    priority_taken_out: 409,
    // Attachments and annotations (step 2).
-@@ -2949,11 +2951,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2952,11 +2954,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // One pass over the store feeds both the folders' counts and the sections.
      // `pinned_at`, `snoozed` and `priority` (additive) on the window's and the phone's rows only: never on anything an agent reads.
      const pinnedAt = new Map(store.pins().map((pin) => [pin.thread_id, pin.pinned_at]));
@@ -2701,7 +2701,7 @@ index 5399e66ec4..ace9742146 100644
 +  });
  });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 11c943a1b6..61639b73ed 100644
+index dcf3a73206..5c276d22e9 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -101,6 +101,8 @@ import {
@@ -2722,7 +2722,7 @@ index 11c943a1b6..61639b73ed 100644
  import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
  import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
  import { INBOX_CARD_PR_HINT } from "./cards";
-@@ -3374,18 +3376,24 @@ export class InboxStore {
+@@ -3376,18 +3378,24 @@ export class InboxStore {
      }
    }
  
@@ -2751,7 +2751,7 @@ index 11c943a1b6..61639b73ed 100644
          }
        });
      }
-@@ -3393,25 +3401,27 @@ export class InboxStore {
+@@ -3395,25 +3403,27 @@ export class InboxStore {
      if (gone(before.threads, kept.threads) || gone(before.off, kept.off) || gone(before.items, kept.items)) this.priorityChanged();
    }
  
@@ -2789,7 +2789,7 @@ index 11c943a1b6..61639b73ed 100644
      writeInboxPriority(this.dir, state);
      this.priorityState = state;
      this.priorityChanged();
-@@ -3483,6 +3493,18 @@ export class InboxStore {
+@@ -3485,6 +3495,18 @@ export class InboxStore {
      this.priorityChanged();
    }
  
@@ -2808,7 +2808,7 @@ index 11c943a1b6..61639b73ed 100644
    /**
     * An agent ranks a thread for what waits on the person there: the open questions of `messageId` (else of the thread),
     * the blocking ones when any is, else the agent's last message. Writing it again keeps its age. Refused when nothing
-@@ -3520,7 +3542,8 @@ export class InboxStore {
+@@ -3522,7 +3544,8 @@ export class InboxStore {
    /** An agent takes its item back; the person's own add stays, an add an agent made by command goes. */
    unrankPriority(threadId: string): void {
      if (!this.isThreadRoot(threadId)) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
@@ -2818,7 +2818,7 @@ index 11c943a1b6..61639b73ed 100644
      if (this.priorityState.items.some((e) => e.thread_id === threadId)) this.commitItem(threadId, null);
    }
  
-@@ -3556,45 +3579,90 @@ export class InboxStore {
+@@ -3558,45 +3581,90 @@ export class InboxStore {
  
    /**
     * The person's Add to Priority (`on`) or Remove from Priority. Add writes
@@ -2925,7 +2925,7 @@ index 11c943a1b6..61639b73ed 100644
        // See above.
      }
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index ac9e4ca7bb..94c14448e8 100644
+index b4f102f101..f253b9fe13 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -402,6 +402,7 @@ packages/inbox/keyboardKeys.test.tsx

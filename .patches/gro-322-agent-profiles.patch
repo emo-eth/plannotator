@@ -1,5 +1,5 @@
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 4daf257c21..4cc974fd29 100644
+index 5a2141bc44..ad423b20f2 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
 @@ -719,8 +719,14 @@ export const INBOX_CALL_ACTIONS: readonly string[] = INBOX_TOOL_ACTIONS;
@@ -780,7 +780,7 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index 9861e561d2..38b9160b3f 100644
+index c5344ef4eb..122d5a8044 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
 @@ -264,6 +264,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
@@ -863,7 +863,7 @@ index 625deeea63..7e315f1f66 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index fc3ac11887..8a94859559 100644
+index 0b4803e0bf..b9eb1d07c7 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -67,6 +67,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
