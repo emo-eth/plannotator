@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index dd41534db9..d5a877ead3 100644
+index cb74b2f53b..5dd9e9dfb8 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@
@@ -24,7 +24,7 @@ index 7aa4d47dc4..d2274b35a2 100644
                  <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
                    <Icon name="folder" size={15} />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 0e91f4f5e0..36d7ccf95e 100644
+index ed5e3f6c98..4223685787 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14121,7 +14121,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
@@ -340,17 +340,17 @@ index 0000000000..80e6089d6c
 +  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4545e86337..5657de9859 100644
+index 9dab6819ef..df17fdc9a7 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -123,6 +123,7 @@
-   "inbox-filter-section-fields.spec.ts": 12,
-   "inbox-first-run.spec.ts": 27,
-   "inbox-fit-counts.spec.ts": 81,
+@@ -147,6 +147,7 @@
+   "inbox-filter-section-fields.spec.ts": 8,
+   "inbox-first-run.spec.ts": 25,
+   "inbox-fit-counts.spec.ts": 48,
 +  "inbox-fork-layout.spec.ts": 20,
-   "inbox-floating-comments.spec.ts": 22,
-   "inbox-full-view.spec.ts": 57,
-   "inbox-fullscreen-close.spec.ts": 13,
+   "inbox-floating-comments.spec.ts": 23,
+   "inbox-full-view.spec.ts": 68,
+   "inbox-fullscreen-close.spec.ts": 8,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
 index d3f587a006..5f5d3d0b7b 100644
 --- a/tests/e2e/slice-rules.ts

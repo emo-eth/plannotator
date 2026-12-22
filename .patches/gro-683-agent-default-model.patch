@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index 4d6863c741..b34a0f95ed 100644
+index 8a94859559..51f353dc5b 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -280,7 +280,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
@@ -12,7 +12,7 @@ index 4d6863c741..b34a0f95ed 100644
  - `theme` (`{ mode?, light?, dark? }`): the palette for each half and the mode, written by Settings, the Inbox and `plannotator theme use`. A palette is a built-in id or the id of a theme added with `plannotator theme add`, kept as `<data dir>/themes/<id>.json` (no env var; see "Theme files" in `guides-and-shared-ui.md`). `plannotator theme remove` sets a half that used the removed theme back to `plannotator`.
  - `tailscale` (`true` / `false`, default `false`): `PLANNOTATOR_TAILSCALE` as a config key, for `review`, `annotate` and `annotate-last`/`last`. The env var wins over it, so `PLANNOTATOR_TAILSCALE=0` runs one session locally.
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index 38acfab3eb..0a7110e727 100644
+index 338d183f29..4584176481 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -232,15 +232,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
@@ -48,7 +48,7 @@ index 38acfab3eb..0a7110e727 100644
  ### The window
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index b157cf4b5d..ca69f8358d 100644
+index 583951df62..f8bd1c266c 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -409,8 +409,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -798,10 +798,10 @@ index da65ae86a3..02fe6e503b 100644
  export const LAUNCH_CHOICES_WAIT_MS = 250;
  export const LAUNCH_CHOICES_RUN_MS = 5_000;
 diff --git a/packages/server/inbox-launch-host.ts b/packages/server/inbox-launch-host.ts
-index f34b96c049..636bf3f57b 100644
+index a4afcc2122..b69bd9a70c 100644
 --- a/packages/server/inbox-launch-host.ts
 +++ b/packages/server/inbox-launch-host.ts
-@@ -29,7 +29,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
+@@ -30,7 +30,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
  import type { INBOX_T3_HOST, InboxCloudFacts, InboxLaunchAgent, InboxLaunchError, InboxLaunchHeld, InboxLaunchInner, InboxLaunchNotReady, InboxLaunchRecord, InboxMessage } from "@plannotator/core/inbox-types";
  import type { InboxRunHostState } from "@plannotator/core/inbox-run-line";
  import type { InboxLaunchChoices } from "@plannotator/core/inbox-launch-choice";
@@ -810,7 +810,7 @@ index f34b96c049..636bf3f57b 100644
  import { inboxDir } from "@plannotator/shared/inbox/schema";
  import type { InboxStore } from "@plannotator/shared/inbox/store";
  import { INBOX_UPLOADS_DIR } from "@plannotator/shared/inbox/uploads";
-@@ -296,7 +296,7 @@ export interface LaunchHostContext {
+@@ -309,7 +309,7 @@ export interface LaunchHostContext {
     */
    loginEnv: () => Promise<LaunchEnv>;
    /** config.json's `inboxLaunch`. */
@@ -1025,7 +1025,7 @@ index 3dcdbf96be..f560d5df39 100644
    test("another site's page is refused, and never starts the login shell; the owner reads it on their phone too", async () => {
      const { get, reads } = setup();
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index 534c768779..91a7e4c123 100644
+index 5af40fbaeb..c0445ae472 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -55,7 +55,7 @@
@@ -1077,7 +1077,7 @@ index 534c768779..91a7e4c123 100644
      return configCache.value;
    };
    /** "Start new agents in" as it counts now: boat only while its switch is on. */
-@@ -2602,6 +2606,7 @@ ${result.text}`);
+@@ -2640,6 +2644,7 @@ ${result.text}`);
        ? {
            enabled: true,
            ...claude.settingsState(),
@@ -1085,7 +1085,7 @@ index 534c768779..91a7e4c123 100644
            // Settings → Agents' "Scratch folders": where new ones go.
            scratch_dir: scratchRoot(),
            scratch_dir_shown: options.displayFolder(scratchRoot()),
-@@ -2877,6 +2882,12 @@ ${result.text}`);
+@@ -2915,6 +2920,12 @@ ${result.text}`);
          return json({ launch: settingsState() });
        }
        if (!enabled()) return json({ error: "Launch is off.", code: "launch_off" }, 404);
@@ -1098,7 +1098,7 @@ index 534c768779..91a7e4c123 100644
        if ("scratch_dir" in body) {
          // Settings → Agents' "Scratch folders": a full path (`~/` is the person's home); empty or null is the default.
          const raw = body.scratch_dir;
-@@ -3588,16 +3599,20 @@ ${result.text}`);
+@@ -3626,16 +3637,20 @@ ${result.text}`);
        // Lists not read yet (a slow CLI) check the tokens only: a slow CLI never refuses the start.
        const lists = host.choices ? launchChoicesReadable(await withinLaunchWait(host.choices())) : null;
        if (target.choice && !host.choices) throw new InboxError("validation_error", `${host.name} takes no model or effort from the Inbox. Nothing was sent.`, { field: "to.launch.model" });
@@ -1129,7 +1129,7 @@ index 534c768779..91a7e4c123 100644
        }
        // OpenCode's own agent (build, plan, …): one it lists, and only for an agent CLI that lists them.
        const primaryAgent = target.choice?.primary_agent;
-@@ -3605,8 +3620,6 @@ ${result.text}`);
+@@ -3643,8 +3658,6 @@ ${result.text}`);
        if (primaryAgent && lists?.primary_agents && !lists.primary_agents.includes(primaryAgent)) {
          throw new InboxError("validation_error", `${host.name} has no agent ${primaryAgent}: ${lists.primary_agents.join(", ") || "none listed"}. Nothing was sent.`, { field: "to.launch.primary_agent" });
        }
@@ -1138,7 +1138,7 @@ index 534c768779..91a7e4c123 100644
        const id = inboxId("lch");
        // How it starts, fixed for this launch (the host's `startOf`: for Claude Code the switch, the person's own
        // setup with this folder's settings, and the last finished shell read, however old; the start reads the
-@@ -3863,18 +3876,20 @@ ${result.text}`);
+@@ -3901,18 +3914,20 @@ ${result.text}`);
        // boat linked here: Claude Code and Codex start on its machines also when they aren't installed or signed in here.
        const boatHere = !!options.boat && options.boatLinked?.() === true;
        const boatOnly = (host: AgentHost, i: number) => boatHere && !answers[i]!.ok && startInTakes("boat", host);
@@ -1161,7 +1161,7 @@ index 534c768779..91a7e4c123 100644
            const namedProject =
              namedHere && namedHere !== INBOX_SCRATCH_PICK
                ? projects.find((p) => p.id === namedHere && p.exists && !p.slow && !onNetworkDrive(p.root, mounted) && !outsideHome(options.homeDir, p.root))
-@@ -3883,10 +3898,7 @@ ${result.text}`);
+@@ -3921,10 +3936,7 @@ ${result.text}`);
            // A list still being read past the wait, or one that could not be read: compose has Default and says so
            // (OpenCode), with no last pick (Default stays picked).
            const lists = host.choices ? await withinLaunchWait(host.choices(defaultIn === undefined ? {} : { defaultIn }), undefined, host.choicesWhileReading ?? null) : null;
@@ -1194,7 +1194,7 @@ index 8311df754e..8adf5e817d 100644
    const w = setup(false, [codexHost()]);
    w.reviewOn(CODEX, "2026-11-18T09:00:00.000Z");
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index ecf4201be8..483831ef5c 100644
+index 54d1344e07..7fabf28464 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -1033,7 +1033,8 @@ export interface PlannotatorConfig {
