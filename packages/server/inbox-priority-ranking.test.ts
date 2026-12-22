@@ -159,7 +159,7 @@ test("a file from before items keeps the person's Priority, and items survive a 
   const store = InboxStore.open(c.root);
   expect(store.priorityRanking().map((r) => [r.name, r.pinned])).toEqual([["pinned", true]]);
   store.rankPriority(ranked, { why: "w", urgency: "high" });
-  expect(JSON.parse(readFileSync(file, "utf8")).threads).toEqual([{ thread_id: pinned, at: "2026-12-01T00:00:00.000Z" }]);
+  expect(JSON.parse(readFileSync(file, "utf8")).threads).toEqual([{ thread_id: pinned, at: "2026-12-01T00:00:00.000Z", level: 1 }]);
   expect(InboxStore.open(c.root).priorityRanking().map((r) => r.name)).toEqual(["pinned", "ranked"]);
 });
 
