@@ -35,10 +35,10 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index fcb9143f87..40e0b953f1 100644
+index f2de686ea5..5d632f7077 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
-@@ -242,6 +242,8 @@ More rules:
+@@ -243,6 +243,8 @@ More rules:
  
  **The list** (`packages/core/inbox-list.ts`, pure, re-exported by `packages/shared/inbox/list.ts`; labels in `INBOX_SECTIONS`, `packages/core/inbox-types.ts`). The sections, in order: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Sent sits below New because it waits on the agent, not on the person (owner ruling 2026-10-11).
  
@@ -48,7 +48,7 @@ index fcb9143f87..40e0b953f1 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index ca5aef48ac..5b6ff25a48 100644
+index 33674dc193..0a8169a88b 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -3289,12 +3289,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
@@ -68,7 +68,7 @@ index ca5aef48ac..5b6ff25a48 100644
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 60dbd8023b..f6667f04ba 100644
+index 0fcc2f0a53..0fb5cc016e 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -43,6 +43,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -105,7 +105,7 @@ index 60dbd8023b..f6667f04ba 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1826,16 +1828,16 @@ function Inbox() {
+@@ -1832,16 +1834,16 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -125,7 +125,7 @@ index 60dbd8023b..f6667f04ba 100644
      };
      keepFocus();
      requestAnimationFrame(() => requestAnimationFrame(keepFocus));
-@@ -1849,9 +1851,9 @@ function Inbox() {
+@@ -1855,9 +1857,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -138,7 +138,7 @@ index 60dbd8023b..f6667f04ba 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -2673,7 +2675,7 @@ function Inbox() {
+@@ -2670,7 +2672,7 @@ function Inbox() {
          const restoring = restoreSnooze(threadId, before.snoozed);
          if (!stood) return void restoring.then(() => markRead(threadId, false, listAtPress));
          dismissToast();
@@ -147,7 +147,7 @@ index 60dbd8023b..f6667f04ba 100644
        },
        ...(warn
          ? {
-@@ -2712,7 +2714,6 @@ function Inbox() {
+@@ -2709,7 +2711,6 @@ function Inbox() {
      if (!before || !sections) return;
      armSlide();
      setShown((current) => (current ? settleThread(current, sections, threadId) : current));
@@ -155,7 +155,7 @@ index 60dbd8023b..f6667f04ba 100644
      const { lead, detail } = markReadToast(row, 'list');
      showToast({
        lead,
-@@ -2786,7 +2787,7 @@ function Inbox() {
+@@ -2783,7 +2784,7 @@ function Inbox() {
        else close({ ...routeRef.current, thread: null, file: null });
      }
      showToast({
@@ -164,7 +164,7 @@ index 60dbd8023b..f6667f04ba 100644
        icon: 'unread',
        onUndo: () => {
          dismissToast();
-@@ -2825,7 +2826,7 @@ function Inbox() {
+@@ -2822,7 +2823,7 @@ function Inbox() {
          hidden: true,
          icon: 'thumb',
          lead: words,
@@ -173,7 +173,7 @@ index 60dbd8023b..f6667f04ba 100644
          onUndo:
            was !== undefined
              ? () =>
-@@ -2849,11 +2850,11 @@ function Inbox() {
+@@ -2846,11 +2847,11 @@ function Inbox() {
        icon: 'thumb',
        lead: 'Looks good',
        // One line at 520 px with Undo and its Z for a name up to 40 characters (longer ones are cut, shortAgentName).
@@ -187,7 +187,7 @@ index 60dbd8023b..f6667f04ba 100644
        onUndo: () => void acknowledge(threadId, messageId, false, agent),
      });
    };
-@@ -4557,7 +4558,7 @@ function Inbox() {
+@@ -4554,7 +4555,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: string[] } | null>(null);
    const focusAfterShow = useRef(false);
@@ -296,10 +296,10 @@ index a018b2c827..6bc9d2d12e 100644
  }
  
 diff --git a/packages/inbox/clickToRefresh.test.tsx b/packages/inbox/clickToRefresh.test.tsx
-index 54325e9f89..1753139bf2 100644
+index a2294730f2..a112d829a4 100644
 --- a/packages/inbox/clickToRefresh.test.tsx
 +++ b/packages/inbox/clickToRefresh.test.tsx
-@@ -273,7 +273,7 @@ test.skipIf(!hasDom)('clicking the project the list shows adopts the read: the h
+@@ -277,7 +277,7 @@ test.skipIf(!hasDom)('clicking the project the list shows adopts the read: the h
    act(() => row.focus());
    mouseClick(row);
    await until(() => rowOf(el, late) !== null, 'the refresh');
@@ -308,7 +308,7 @@ index 54325e9f89..1753139bf2 100644
    expect(notice(el)).toBeNull();
    // Still on the same list (no navigation), focus where the person pressed.
    expect(window.location.hash).toBe(`#project=${world.project}`);
-@@ -299,9 +299,8 @@ test.skipIf(!hasDom)('with a thread open, Inbox in the sidebar closes it as befo
+@@ -303,9 +303,8 @@ test.skipIf(!hasDom)('with a thread open, Inbox in the sidebar closes it as befo
    mouseClick(nav);
    await until(() => el.querySelector('section.ib-pane') === null, 'the thread closed');
    await until(() => rowOf(el, late) !== null && notice(el) === null, 'the refresh');
@@ -320,7 +320,7 @@ index 54325e9f89..1753139bf2 100644
    expect(window.location.hash).toBe('');
    await until(() => live() === 'Inbox refreshed', 'the announcement');
    // Focus stays on Inbox; now on the list, it offers the refresh.
-@@ -348,13 +347,12 @@ test.skipIf(!hasDom)('a stale row on screen (an agent replied in a thread the li
+@@ -352,13 +351,12 @@ test.skipIf(!hasDom)('a stale row on screen (an agent replied in a thread the li
    const first = world.news[0]!;
    await openRow(el, first);
    closeThread();
