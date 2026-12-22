@@ -726,6 +726,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
 .pn-inbox [data-co-chat] > .ib-pfoot > * { pointer-events: auto; }
 .pn-inbox [data-co-chat] > .ib-pfoot .ib-rbox { margin-bottom: 0; }
 .pn-inbox [data-co-chat] > .ib-pfoot > :is(.ib-archnote, .ib-acts:not(.ib-footrow), [data-foot-error], [data-foot-held], .ib-error) { padding: 8px 12px; border-radius: 14px; background: var(--card); }
+/* The session line too, at its own height: the messages scroll behind it, never through its words. */
+.pn-inbox [data-co-chat] > .ib-pfoot > .ib-session-line { padding-inline: 12px; border-radius: 14px; background: var(--card); }
 
 /* No line over any message, whatever it follows. A reply on its way ("Sending…") follows the working block, not a
    message, so `+` alone left it the thread's line until it landed (the owner, 2026-12-14: "a flash of a weird line
