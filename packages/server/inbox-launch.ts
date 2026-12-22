@@ -855,13 +855,51 @@ export function createInboxLaunch(options: {
   /** Every launch: each launched root and reply that started a new session, and each scheduled run's divider (one launch per run, many in that one thread). */
   // Read again only once a launched message changed: a delivery, a list read and a sweep each ask, per agent.
   let rootsRead: { at: number; all: readonly InboxMessage[] } | null = null;
+  let sessionIndexRead: {
+    at: number;
+    sessions: Map<string, InboxLaunchedSession>;
+    claude: Map<string, string>;
+    byThread: Map<string, InboxMessage[]>;
+    byLaunch: Map<string, InboxMessage[]>;
+  } | null = null;
   const roots = (): readonly InboxMessage[] => {
     const at = store.launchesVersion();
     if (rootsRead?.at !== at) rootsRead = { at, all: [...store.launchedRoots(), ...store.scheduledRunLaunches()] };
     return rootsRead.all;
   };
+  const sessionIndex = () => {
+    const at = store.launchesVersion();
+    if (sessionIndexRead?.at === at) return sessionIndexRead;
+    const sessions = new Map<string, InboxLaunchedSession>();
+    const claude = new Map<string, string>();
+    const byThread = new Map<string, InboxMessage[]>();
+    const byLaunch = new Map<string, InboxMessage[]>();
+    for (const root of store.launchedRoots()) {
+      const list = byThread.get(root.thread_id);
+      if (list) list.push(root);
+      else byThread.set(root.thread_id, [root]);
+    }
+    for (const root of roots()) {
+      const launch = root.launch!;
+      const same = byLaunch.get(launch.id);
+      if (same) same.push(root);
+      else byLaunch.set(launch.id, [root]);
+      const session = inboxLaunchedSession(root);
+      if (launch.deleted_at || !session) continue;
+      if (launch.agent === "claude-code" && !claude.has(session)) claude.set(session, launch.id);
+      if (hostOf(launch)) {
+        sessions.set(session, {
+          in: inboxLaunchInT3(launch) ? "t3" : inboxLaunchInOrca(launch) ? "orca" : inboxLaunchInRex(launch) ? "rex" : "background",
+          block: ownPaneOf(launch)?.block ?? null,
+          ref: launch.session_ref ?? null,
+        });
+      }
+    }
+    sessionIndexRead = { at, sessions, claude, byThread, byLaunch };
+    return sessionIndexRead;
+  };
   /** A thread's launched messages, oldest first: its root, when New message launched it, then each reply sent to a new session. */
-  const launchesOf = (threadId: string): InboxMessage[] => store.launchedRoots().filter((m) => m.thread_id === threadId);
+  const launchesOf = (threadId: string): InboxMessage[] => sessionIndex().byThread.get(threadId) ?? [];
   /**
    * The launch that started `session`, for a side question in `threadId` (GRO-702): this thread's own, else the one in
    * the thread it was started in, since an Inbox-started session can come to own other threads (it wrote there last).
@@ -966,7 +1004,7 @@ export function createInboxLaunch(options: {
       permissions: host.permissions({
         store,
         launchDir,
-        rootOf: (launchId) => roots().find((root) => root.launch!.id === launchId && mine(root)) ?? null,
+        rootOf: (launchId) => sessionIndex().byLaunch.get(launchId)?.find(mine) ?? null,
         roots: () => roots().filter(mine),
         displayFolder: options.displayFolder,
         host: { stateOf: (ref) => sessionIn(host, ref), readAt: () => stateOf(host).view?.at ?? 0 },
@@ -4220,14 +4258,11 @@ ${result.text}`);
      * `block`: its own Rex pane, when the Inbox had Rex make one; `ref`: its host's own id for it (`claude attach <ref>`).
      */
     launchedSessions(): Map<string, InboxLaunchedSession> {
-      const out = new Map<string, InboxLaunchedSession>();
-      for (const root of roots()) {
-        const launch = root.launch!;
-        const session = inboxLaunchedSession(root);
-        if (launch.deleted_at || !session || !hostOf(launch)) continue;
-        out.set(session, { in: inboxLaunchInT3(launch) ? "t3" : inboxLaunchInOrca(launch) ? "orca" : inboxLaunchInRex(launch) ? "rex" : "background", block: ownPaneOf(launch)?.block ?? null, ref: launch.session_ref ?? null });
-      }
-      return out;
+      return new Map(sessionIndex().sessions);
+    },
+    /** O(1) membership check equivalent to `launchedSessions().has(session)` without copying the map. */
+    hasLaunchedSession(session: string): boolean {
+      return sessionIndex().sessions.has(session);
     },
     /** A finished session's Stop, as a coordinator's (`stopThread`): whichever launch runs it. The same session starts again on a reply. */
     async stopSession(session: string): Promise<InboxRun | null> {
@@ -4421,11 +4456,7 @@ ${result.text}`);
       return null;
     },
     claudeLaunchOf(session: string): string | null {
-      for (const root of roots()) {
-        const launch = root.launch!;
-        if (!launch.deleted_at && launch.agent === "claude-code" && inboxLaunchedSession(root) === session) return launch.id;
-      }
-      return null;
+      return sessionIndex().claude.get(session) ?? null;
     },
 
     claudeSteps(launchId: string, events: unknown): void {
