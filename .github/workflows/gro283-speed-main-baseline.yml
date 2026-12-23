@@ -39,7 +39,7 @@ jobs:
       - name: Compare fork main with the PR head
         env:
           E2E_SPEED_SUMMARY: .local/gro283-speed-main.md
-        run: bash scripts/ci-e2e-in-image.sh . bun scripts/inbox-perf/release-speed.ts --base .local/main --repo . --pairs 2 --seconds 20
+        run: bash scripts/ci-e2e-in-image.sh . bun scripts/inbox-perf/release-speed.ts --base .local/main --repo . --pairs 5 --seconds 20
 
       - name: Keep the measurements
         if: always()
