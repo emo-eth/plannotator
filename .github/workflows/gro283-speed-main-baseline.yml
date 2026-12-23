@@ -1,0 +1,49 @@
+name: GRO-283 fork-main speed comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare PR head with fork main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out fork main at the v0.29.52 sync base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: cc512b8adc3a49491106f6c146fb48b43afd006b
+          path: .local/main
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+
+      - name: Install and build the PR head
+        run: bun install --frozen-lockfile && bun run build:review && bun run build:hook
+
+      - name: Install and build fork main
+        working-directory: .local/main
+        run: bun install --frozen-lockfile && bun run build:review && bun run build:hook
+
+      - name: Compare fork main with the PR head
+        env:
+          E2E_SPEED_SUMMARY: .local/gro283-speed-main.md
+        run: bash scripts/ci-e2e-in-image.sh . bun scripts/inbox-perf/release-speed.ts --base .local/main --repo . --pairs 2 --seconds 20
+
+      - name: Keep the measurements
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gro283-speed-main-baseline-${{ github.sha }}
+          path: .local/gro283-speed-main.md
+          if-no-files-found: warn
+          retention-days: 1
