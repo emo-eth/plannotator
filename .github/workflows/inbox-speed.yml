@@ -61,9 +61,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-          echo "The last release is ${tag}"
-          git clone --quiet --depth 1 --branch "${tag}" "https://github.com/${GITHUB_REPOSITORY}.git" "$RUNNER_TEMP/release"
+          release_repo="backnotprop/plannotator"
+          tag="$(gh release view --repo "$release_repo" --json tagName --jq .tagName)"
+          echo "The latest upstream release is ${tag}"
+          git clone --quiet --depth 1 --branch "${tag}" "https://github.com/${release_repo}.git" "$RUNNER_TEMP/release"
           (cd "$RUNNER_TEMP/release" && bun install --frozen-lockfile && bun run --cwd apps/inbox build)
           mkdir -p .local
           mv "$RUNNER_TEMP/release" .local/release

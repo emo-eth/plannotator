@@ -1637,11 +1637,13 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     // The opener counts only when it opens the file that is opening now (not a button pressed a moment ago).
     const recent = lastOpener.current && performance.now() - lastOpener.current.at < 2000 ? lastOpener.current : null;
     const opener = sameThread && was.file === 'none' && file && recent && opensFile(recent.el, file.id) ? recent : null;
+    // O and F can open a file from another message; keep the message that held focus as the reading place.
+    const keyboardPlace = sameThread && was.file === 'none' && file && lastInput() === 'keyboard' ? keyOpener.current?.el ?? null : null;
     stopHold();
     const untouched = was.file !== 'none' && place.current.saved !== null && place.current.placedTop !== null && body !== null && Math.abs(body.scrollTop - place.current.placedTop) <= 1;
     if (!sameThread) place.current.saved = null;
     else if (placeShown(was) && body && !untouched) {
-      place.current.saved = capturePlace(body, opener?.el ?? null);
+      place.current.saved = capturePlace(body, opener?.el ?? keyboardPlace ?? null);
       place.current.placedTop = null;
     }
     // A file opening from the messages on screen: remember what opened it by keyboard, for focus on the way back.

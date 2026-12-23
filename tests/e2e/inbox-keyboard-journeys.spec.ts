@@ -321,7 +321,8 @@ test('S1: deep work in one thread, a detour, and back', async () => {
 
   await moveTo(headOf(7));
   await at('back on 7', { focus: headOf(7), address: addr(rollout), view: 'thread' });
-  const placeAtO = await placeOf(headOf(7));
+  // J/N scroll smoothly; record the intended place only after that movement has stopped.
+  const placeAtO = await settledPlace(headOf(7));
   await press('o');
   await at('O: dashboard.webp beside', { focus: pane(), address: addr(rollout, { view: 'side' }), view: 'side' });
   expect(await fileName()).toContain(world.files.dashboard);
@@ -366,9 +367,9 @@ test('S1: deep work in one thread, a detour, and back', async () => {
   await viewIs('side');
   await press('Escape');
   await at('file closed', { focus: headOf(7), address: addr(rollout), view: 'thread' });
-  // The sidebar and the list spring back from full screen; the place is measured once they have.
-  await page.waitForTimeout(900);
-  expect(Math.abs((await placeOf(headOf(7))) - placeAtO), 'message 7 is where it was at O').toBeLessThanOrEqual(2);
+  // The sidebar and the list spring back from full screen; wait past the place hold and the layout change.
+  await page.waitForTimeout(1600);
+  expect(Math.abs((await settledPlace(headOf(7))) - placeAtO), 'message 7 is where it was at O').toBeLessThanOrEqual(2);
 
   await press('r');
   const box = page.locator('section.ib-pane textarea[aria-label^="Reply to"]');
