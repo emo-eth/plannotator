@@ -1,7 +1,9 @@
 name: GRO-283 fork-main speed comparison
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - diag/gro-283-speed-main-20261223
 
 permissions:
   contents: read
