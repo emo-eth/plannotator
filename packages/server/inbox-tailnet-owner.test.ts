@@ -455,7 +455,9 @@ describe("stopping, deleting and waking a launched agent from the owner's phone"
 
   test("the owner's reply over the tailnet to a stopped session starts it again", async () => {
     const w = await launchedWorld();
-    const b = w.stopped("b");
+    const b = w.launched("b");
+    w.inbox.store.recordDelivery(b.messageId, { host: "claude-code", session: "sess-b" });
+    expect((await call(w, "local", { path: `/api/inbox/launch/${b.id}/stop`, body: {} })).status).toBe(200);
     expect((await reply(w, "owner", b.messageId, "r-owner")).status).toBe(200);
     expect(await waitFor(() => respawned(b))).toBe(true);
   });
