@@ -21,7 +21,8 @@ export async function listWindowsPiProcesses(): Promise<WindowsPiProcess[] | nul
     const system = process.env.SystemRoot || "C:\\Windows";
     const powershell = join(system, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
     const proc = Bun.spawn([powershell, "-NoProfile", "-NonInteractive", "-Command", QUERY], {
-      env: { ...process.env }, stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true, timeout: 4_000,
+      // Get-CimInstance can take more than four seconds on a Windows CI runner.
+      env: { ...process.env }, stdin: "ignore", stdout: "pipe", stderr: "ignore", windowsHide: true, timeout: 15_000,
     });
     const [text, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
     const rows: unknown = code === 0 ? JSON.parse(text) : null;
