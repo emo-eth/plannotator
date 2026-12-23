@@ -455,6 +455,22 @@ test("3. From Studio's window, Laptop's chat sends from the right, and its Tot i
   await page.getByRole('menuitem', { name: 'Change Tot' }).click();
   await picker.locator('[data-tot="codex"]').click();
   await expect.poll(kept, { timeout: 20_000 }).toBe('codex');
+  // Renamed from its sidebar entry in Studio's window: kept on Laptop's record.
+  await page.locator(`[data-coordinator-nav="${coordinator}"]`).hover();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
+  const navField = page.getByRole('textbox', { name: 'Coordinator name' });
+  await expect(navField).toBeFocused();
+  await navField.fill('Sidebar desk');
+  await navField.press('Enter');
+  await expect(page.locator(`[data-coordinator-nav="${coordinator}"]`)).toContainText('Sidebar desk');
+  await expect(chatPane.locator('[data-co-head]')).toContainText('Sidebar desk');
+  await expect
+    .poll(async () => {
+      const res = await fetch(`${base(laptop)}/api/inbox/coordinators`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+      return ((await res.json()) as { coordinators: { id: string; name: string | null }[] }).coordinators.find((c) => c.id === coordinator)?.name;
+    }, { timeout: 20_000 })
+    .toBe('Sidebar desk');
   // Renamed from Studio's window (its chat's "…"): the thread's rename goes to Laptop, and its new name shows here at once,
   // over the name it was made with; the reply box says it too.
   await chatPane.locator('[data-thread-more]').first().click();
