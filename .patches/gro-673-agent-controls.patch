@@ -366,10 +366,19 @@ index 64d7eb4983..5adb89f851 100644
  
  /** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
 diff --git a/packages/inbox/coordinator/coordinator.css b/packages/inbox/coordinator/coordinator.css
-index 2c7196312e..100967d044 100644
+index 2c7196312e..b217e395d4 100644
 --- a/packages/inbox/coordinator/coordinator.css
 +++ b/packages/inbox/coordinator/coordinator.css
-@@ -912,7 +912,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
+@@ -726,6 +726,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
+ .pn-inbox [data-co-chat] > .ib-pfoot > * { pointer-events: auto; }
+ .pn-inbox [data-co-chat] > .ib-pfoot .ib-rbox { margin-bottom: 0; }
+ .pn-inbox [data-co-chat] > .ib-pfoot > :is(.ib-archnote, .ib-acts:not(.ib-footrow), [data-foot-error], [data-foot-held], .ib-error) { padding: 8px 12px; border-radius: 14px; background: var(--card); }
++/* The session line too, at its own height: the messages scroll behind it, never through its words. */
++.pn-inbox [data-co-chat] > .ib-pfoot > .ib-session-line { padding-inline: 12px; border-radius: 14px; background: var(--card); }
+ 
+ /* No line over any message, whatever it follows. A reply on its way ("Sending…") follows the working block, not a
+    message, so `+` alone left it the thread's line until it landed (the owner, 2026-12-14: "a flash of a weird line
+@@ -912,7 +914,8 @@ button.ib-co-reason:hover { background: var(--co-step); }
  /* While working, progress lives above Reply. An empty run line takes no room.
     Right under a message the person sent it keeps its room (the rules for `data-send-tail` below): taking it away as the agent starts would move that message. */
  .ib-co-runfoot .ib-run-main:has(> .ib-run-text:empty), .ib-co-runfoot .ib-run-acts:empty { display: none; }
