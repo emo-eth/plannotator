@@ -176,14 +176,14 @@ index cf6d4cdc3c..3214948b15 100644
          {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
          {footNote}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 7b7aefb691..bdf666365f 100644
+index 7b7aefb691..70951d220d 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14185,6 +14185,8 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-session-line { margin: 0 0 8px; font-size: var(--ib-fs-12-5, 12.5px); color: var(--muted-foreground); }
  .pn-inbox .ib-session-line .ib-run-btn { display: inline-flex; align-items: center; flex: none; gap: 5px; padding: 3px 0; font-weight: 550; }
  .ib-session-line .ib-session-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-+.ib-session-line .ib-session-model-tag { flex: none; margin-inline-end: 6px; padding: 0 5px; border: 1px solid var(--ib-hair); border-radius: 5px; font-size: 11px; line-height: 15px; }
++.ib-session-line .ib-session-model-tag { flex: none; margin-inline-end: 6px; padding: 0 5px; border: 1px solid var(--ib-hair); border-radius: 5px; font-size: var(--ib-fs-11, 11px); line-height: 15px; }
 +.ib-pm [data-launch-item="model"] bdi { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
  .ib-session-line [data-session-restart] { margin-left: auto; }
  .ib-tmeta [data-launch-choice] { white-space: normal; overflow-wrap: anywhere; min-width: 0; }
