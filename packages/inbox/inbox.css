@@ -2016,6 +2016,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }
 .ib-scols { display: flex; gap: 44px; align-items: flex-start; }
 .ib-snav { width: 184px; flex: none; position: sticky; top: 0; }
 .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
+.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
+.ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
+.pn-inbox .ib-sfind input:focus { outline: none; }
+.ib-sfind input::-webkit-search-cancel-button { display: none; }
+.ib-sfind-empty { padding: 10px; font-size: var(--ib-fs-13, 13px); color: var(--muted-foreground); }
+.ib-snav a:has(.ib-sfind-hit) { height: auto; padding-block: 7px; align-items: flex-start; }
+.ib-sfind-hit { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ib-sfind-hit small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 3px; font-size: var(--ib-fs-12, 12px); line-height: 1.4; font-weight: 400; color: var(--muted-foreground); }
 .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
 .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
 .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
@@ -4517,6 +4526,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
   .pn-inbox .ib-del-l { min-height: 44px; }
   /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
   .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
+  .ib-plist .ib-sfind { height: 44px; margin-top: 8px; }
+  .ib-plist .ib-sfind input { font-size: var(--ib-fs-16-in, 16px); }
+  .ib-plist .ib-sfind .ib-lflt-clear { width: 44px; height: 44px; }
+  .ib-plist .ib-sfind-hit small { font-size: var(--ib-fs-13-5, 13.5px); }
   .ib-scols { display: block; }
   .ib-spg { max-width: none; }
   .ib-spg > h1 { font-size: var(--ib-fs-24, 24px); margin-top: 4px; }
