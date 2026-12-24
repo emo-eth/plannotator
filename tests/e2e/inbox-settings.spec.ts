@@ -150,7 +150,7 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   await expect.poll(() => sidebarState(page)).toBe('collapsed');
   expect(await sidebarCookie(context)).toBe(cookieBefore);
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
-  await expect(nav.getByRole('link')).toHaveText(['General', 'Appearance', 'Capabilities', 'Rows', 'Agents', 'Prompts', 'Remote devices', 'Machines', 'Accounts', 'Voice', 'Activity', 'Archived', 'Storage', 'About']);
+  await expect(nav.getByRole('link')).toHaveText(['General', 'Appearance', 'Capabilities', 'Rows', 'Agents', 'Cloud agents', 'Prompts', 'Remote devices', 'Machines', 'Accounts', 'Voice', 'Activity', 'Archived', 'Storage', 'About']);
   await expect(nav.getByRole('link', { name: 'General' })).toHaveAttribute('aria-current', 'page');
   await shot(page, 'general');
 
@@ -204,6 +204,29 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba
   expect(world.errors).toEqual([]);
 });
 
+test('Settings search owns typed slashes and Escape, and Enter opens the matching controls without losing the query', async () => {
+  const { page } = world;
+  await page.goto(`${world.url}#settings/general`);
+  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  await search.fill('whole inbox');
+  await expect(page.getByRole('link', { name: /Appearance.*Text size/ })).toBeVisible();
+  await search.press('Enter');
+  await expect(page).toHaveURL(/#settings\/appearance$/);
+  await expect(search).toHaveValue('whole inbox');
+  await page.getByRole('radio', { name: '15 px' }).check();
+  await expect(page.locator('[data-settings-text-size]')).toHaveAttribute('data-settings-text-size', '15');
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toBeFocused();
+  await search.pressSequentially('/nonexistent');
+  await expect(search).toHaveValue('/nonexistent');
+  await expect(page.getByText('No settings found', { exact: true })).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('link', { name: 'General', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#settings\/appearance$/);
+  expect(world.errors).toEqual([]);
+});
+
 test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pair a phone from step 1 to the code', async () => {
   // The config's launch args are Chromium-only; Linux WebKit refuses them (inbox-mobile.spec.ts does the same).
   const phoneBrowser = await webkit.launch({ args: [] });
@@ -215,10 +238,12 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
     await page.goto(`${world.url}#settings`);
     const list = page.locator('[data-settings-list]');
     await expect(list.getByRole('heading', { name: 'Settings' })).toBeVisible();
-    await expect(list.getByRole('link')).toHaveCount(14);
+    await expect(list.getByRole('link')).toHaveCount(15);
     await expect(page.locator('.ib-snav')).toHaveCount(0);
     await shot(page, 'phone-1-list');
 
+    const search = list.getByRole('searchbox', { name: 'Search settings' });
+    await search.fill('Tailscale');
     await list.getByRole('link', { name: /Remote devices/ }).click();
     await expect(page).toHaveURL(/#settings\/devices$/);
     await expect(page.getByRole('heading', { name: 'Remote devices', level: 1 })).toBeVisible();
@@ -244,6 +269,9 @@ test('iPhone (WebKit): the list of sections, a section with ‹ Settings, and Pa
 
     await back.click();
     await expect(list).toBeVisible();
+    await expect(search).toHaveValue('Tailscale');
+    await list.getByRole('button', { name: 'Clear search' }).click();
+    await expect(list.getByRole('link', { name: /General/ })).toBeVisible();
     expect(errors).toEqual([]);
   } finally {
     await phoneBrowser.close();

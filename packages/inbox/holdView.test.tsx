@@ -13,7 +13,7 @@ import { act, useLayoutEffect, useState, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 
 const hasDom = typeof document !== 'undefined';
-const { holdView, restoreView, useShowHold } = await import('./holdView');
+const { holdView, restoreView, useReturnHold, useShowHold } = await import('./holdView');
 
 const BOX_TOP = 100;
 const VIEW = 600;
@@ -152,6 +152,51 @@ function Parent({ box }: { box: RefObject<HTMLElement | null> }) {
   }, [shown]);
   return <List box={box} onShow={() => setShown((n) => n + 1)} />;
 }
+
+function ReturnHold({ box, covered }: { box: RefObject<HTMLElement | null>; covered: boolean }) {
+  useReturnHold(box, null, covered, true);
+  return null;
+}
+
+test.skipIf(!hasDom)('a phone thread keeps the visible row in place when the covered list reflows', () => {
+  draw(rows(40));
+  scrollTop = 700;
+  const before = onScreen('r20');
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const box = { current: body } as RefObject<HTMLElement | null>;
+  const savedFrame = globalThis.requestAnimationFrame;
+  const savedCancelFrame = globalThis.cancelAnimationFrame;
+  const savedElementFromPoint = document.elementFromPoint;
+  let frame: FrameRequestCallback | null = null;
+  globalThis.requestAnimationFrame = (callback) => {
+    frame = callback;
+    return 1;
+  };
+  globalThis.cancelAnimationFrame = () => {
+    frame = null;
+  };
+  document.elementFromPoint = () => body.querySelector<HTMLElement>('[data-thread-id="r20"]');
+  try {
+    act(() => root.render(<ReturnHold box={box} covered={false} />));
+    act(() => body.dispatchEvent(new Event('scroll')));
+    // phoneRowMount draws around the open thread before the cover effect can run; shortened estimates clamp the list to its top.
+    for (const id of Object.keys(at)) at[id] -= 300;
+    scrollTop = 0;
+    act(() => root.render(<ReturnHold box={box} covered />));
+    act(() => root.render(<ReturnHold box={box} covered={false} />));
+    expect(frame).not.toBeNull();
+    act(() => frame!(0));
+    expect(onScreen('r20')).toBe(before);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    globalThis.requestAnimationFrame = savedFrame;
+    globalThis.cancelAnimationFrame = savedCancelFrame;
+    document.elementFromPoint = savedElementFromPoint;
+  }
+});
 
 test.skipIf(!hasDom)('Show through the list\'s hook: the rows are back in place in the same commit, before the parent\'s layout effect', () => {
   draw(rows(40), 50);

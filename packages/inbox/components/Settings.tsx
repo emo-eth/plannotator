@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { KeyboardSettings } from './KeyboardSettings';
 import { INBOX_SYSTEM_SWITCH_SHOWN } from '@plannotator/core/inbox-types';
 import type { InboxSound } from '../sound';
@@ -41,6 +41,8 @@ import { useVoiceSettings, voiceWhere } from '../voice';
 import { RowsSection, rowsSummary, type RowsSectionProps } from './RowsSettings';
 import { useListLook } from '../listLook';
 import { DecisionData } from './DecisionData';
+import { ActivityChart } from '../appParts';
+import { usePartReady } from '../lazyParts';
 import type { SystemProjectRow } from '@plannotator/core/inbox-system';
 import { openSystemSetup } from '../system/opener';
 import { systemStateWords } from '../system/projects';
@@ -57,6 +59,9 @@ import { useFullInboxRow } from './FullInboxRow';
 import { LoadError } from './SettingsLoadError';
 import { ReviewsSection, useReviewsShown } from '../reviewSettings/ReviewsSection';
 import { OldArchivedDelete } from './OldArchivedDelete';
+import { SettingsSearch } from './SettingsSearch';
+import { LEDE, matchSettings } from '../settingsSearch';
+import { settingsSearchIndex } from '../settingsSearchIndex';
 
 const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
   { host: 'claude-code', name: 'Claude Code' },
@@ -66,6 +71,7 @@ const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
   { host: 'cline', name: 'Cline' },
   { host: 'openclaw', name: 'OpenClaw' },
   { host: 'hermes', name: 'Hermes Agent' },
+  { host: 'amp', name: 'Amp' },
 ];
 
 const SECTION_ICON: Record<SettingsSection, IconName> = {
@@ -873,26 +879,6 @@ function StoreTable({
   );
 }
 
-const LEDE: Record<SettingsSection, string> = {
-  general: 'How the Inbox gets your attention.',
-  appearance: 'How the Inbox looks.',
-  // Rows draws its own lede, with Undo and Reset beside it (RowsSettings.tsx).
-  rows: '',
-  reviews: 'How a review reads, here and in code review. A change made in either holds in both.',
-  agents: "How each agent on this computer reaches the Inbox and learns when to use it. A change applies to that agent's next session; sessions already running keep what they started with.",
-  'cloud-agents': 'Agents that run on other machines: on your own cloud accounts, and ones you pair.',
-  accounts: '',
-  prompts: "What Plannotator tells your agents. A change applies to each agent's next session.",
-  devices: 'Your phone, and browsers on your other devices.',
-  machines: 'Your other computers with Plannotator. Each keeps its own Inbox; this one shows their threads too.',
-  voice: 'Speak a reply instead of typing it.',
-  archived: 'Threads you archived stay out of the list. Unarchive one to put it back and open it.',
-  storage: '',
-  about: 'The version, and how Plannotator keeps itself up to date.',
-  capabilities: 'What the Inbox does beyond your messages. Each switch turns a whole feature on or off.',
-  activity: 'Your threads hour by hour: one row per thread in the order they began, a mark for each hour with messages. Under it, the decisions you made.',
-};
-
 /**
  * Settings (design of record `.product/approved/inbox-settings-tabs/`,
  * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
@@ -1021,15 +1007,34 @@ export function SettingsPage(props: SettingsPageProps) {
   const voice = useVoiceSettings();
   const [look] = useListLook();
   const reviewsShown = useReviewsShown(settings);
-  const sections = SETTINGS_SECTIONS.filter(
+  const available = SETTINGS_SECTIONS.filter(
     (id) => (id !== 'reviews' || reviewsShown) && (id !== 'capabilities' || board !== null || steps !== null || decisionMode !== null || scheduled !== null || codeReview !== null || floatDrafts !== null || experimental !== null) && (id !== 'cloud-agents' || cloudShown === true) && (id !== 'machines' || machines.length > 0) && (id !== 'voice' || voice !== null),
   );
+  // Filter only the navigation. Opening a result uses the ordinary route and its live controls;
+  // typing must not mount every page (Storage walks the disk, Accounts reads each machine).
+  const [query, setQuery] = useState('');
+  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props, cloud.shown === true)) : null;
+  const sections = matches ? [...matches.keys()] : available;
+  const sectionName = (id: SettingsSection) => {
+    const labels = matches?.get(id);
+    if (!labels?.length) return SETTINGS_SECTION_LABEL[id];
+    return (
+      <span className="ib-sfind-hit">
+        {SETTINGS_SECTION_LABEL[id]}
+        <small>{labels.join(' · ')}</small>
+      </span>
+    );
+  };
   /** The phone's list of sections, in its groups: settings, then your data and Plannotator. */
   const dataSection = (id: SettingsSection) => id === 'activity' || id === 'archived' || id === 'storage' || id === 'about';
-  const phoneGroups: { label: string; ids: SettingsSection[] }[] = [
+  const phoneGroups = matches ? [{ label: 'Search results', ids: sections }] : [
     { label: 'Settings', ids: sections.filter((id) => !dataSection(id)) },
     { label: 'Your data and Plannotator', ids: sections.filter(dataSection) },
-  ].filter((group) => group.ids.length > 0);
+  ];
+  const search = <SettingsSearch query={query} onQuery={setQuery} results={sections} onOpen={(id) => {
+    if (id === section && !historyOpen && !pairing) heading.current?.focus();
+    else onSection?.(id);
+  }} />;
 
   const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
   const loadFailed = !settings && error !== null;
@@ -1228,12 +1233,7 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'activity':
         // The chart on top, the decision numbers under it (approval "settings-storage-activity"). DecisionData asks
         // the server to count when it mounts, so only this section, while shown, ever asks.
-        body = (
-          <>
-            {props.activity}
-            <DecisionData />
-          </>
-        );
+        body = <ActivityBody chart={props.activity} />;
         break;
       case 'about':
         body = about;
@@ -1304,7 +1304,8 @@ export function SettingsPage(props: SettingsPageProps) {
           <SidebarTrigger />
           <h1>Settings</h1>
         </div>
-        {phoneGroups.map((group) => (
+        {search}
+        {phoneGroups.filter((group) => group.ids.length > 0).map((group) => (
           <ul className="ib-card" key={group.label} aria-label={group.label}>
             {group.ids.map((id) => (
               <li key={id}>
@@ -1312,8 +1313,8 @@ export function SettingsPage(props: SettingsPageProps) {
                   <span className="ib-tile">
                     <Icon name={SECTION_ICON[id]} />
                   </span>
-                  {SETTINGS_SECTION_LABEL[id]}
-                  <span className="ib-v">{value(id)}</span>
+                  {sectionName(id)}
+                  {!matches && <span className="ib-v">{value(id)}</span>}
                   {/* The archived count is the row's value here; only the dots add to it. */}
                   {id !== 'archived' && badge(id)}
                   <Icon name="chevR" size={15} className="ib-chev" />
@@ -1404,12 +1405,13 @@ export function SettingsPage(props: SettingsPageProps) {
               <div className="ib-eyebrow" aria-hidden="true">
                 Settings
               </div>
+              {search}
               <ul>
                 {sections.map((id) => (
                   <li key={id}>
                     <a href={`#${settingsHash({ section: id })}`} aria-current={id === section ? 'page' : undefined} onClick={go(id)} data-settings-link={id}>
                       <Icon name={SECTION_ICON[id]} />
-                      {SETTINGS_SECTION_LABEL[id]}
+                      {sectionName(id)}
                       {badge(id)}
                     </a>
                   </li>
@@ -1421,5 +1423,21 @@ export function SettingsPage(props: SettingsPageProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Activity: the chart, and the decision numbers under it, drawn together once the chart's own chunk is in (a first open
+ * before the window has warmed it), so the numbers never draw first and jump down when the chart arrives.
+ */
+function ActivityBody({ chart }: { chart: ReactNode }) {
+  const lazy = isValidElement(chart) && chart.type === ActivityChart;
+  const ready = usePartReady(ActivityChart.part, lazy);
+  if (lazy && !ready) return null;
+  return (
+    <>
+      {chart}
+      <DecisionData />
+    </>
   );
 }

@@ -1,8 +1,8 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index a65598607f..4b3697aad2 100644
+index c29da59518..c02cdcb059 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
-@@ -567,7 +567,7 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
+@@ -578,7 +578,7 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
   * field, every connection's `plannotator_inbox` tool carries it. The agent's mark is the person's own mark.
   */
  export const INBOX_PRIORITY_FIELD_DESCRIPTION =
@@ -12,10 +12,10 @@ index a65598607f..4b3697aad2 100644
  /** The `thread_pulls` tool's `add` field (approved text). */
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index 76b4200dc2..825d149c69 100644
+index 1e5690b0dc..177a5312b3 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
-@@ -106,8 +106,17 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
+@@ -124,8 +124,17 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
            "description": "Pull/merge requests this thread is responsible for: added to the thread, so the person sees their live state on its row. You own your thread's list. Full refs, any repo: `owner/repo#123` (GitHub), `group/sub/project!45` (GitLab), or the URL (Bitbucket: the URL only). Pass it when you open or take on one for this work, not on later messages. Merged ones stay. To remove one that is no longer part of the work, or add without a message: action thread_pulls."
          },
          "priority": {
@@ -36,10 +36,10 @@ index 76b4200dc2..825d149c69 100644
          "steps": {
            "maxItems": 12,
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 0136fa5f8e..736d76aa00 100644
+index 03bfedaa3e..ef8a48097f 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -249,13 +249,16 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
+@@ -251,13 +251,16 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
  - The one-time Snooze announcement, and the "ever snoozed" mark that every snooze route writes (config.json `inboxSnoozeIntro.snoozedAt`), are described in `inbox-window.md` ("The one-time Snooze dialog"). The tour's "Also in your Inbox" card lists Snooze.
  
  **Thread priority** (the person's side; `packages/shared/inbox/priority.ts`, `packages/server/inbox-priority.ts`, `packages/inbox/priority.ts`, `held.ts` `listGroups`). The person moves a thread to the top of the list, into a **Priority** group drawn first. Only the row's place changes: its section, marks (Stopped, Holds up, the question count, bold while unread), counts, notifications and what agents read stay as they were. The person or an agent sets it; it is one mark either way, and the row's `priority` carries `ask: null`.
@@ -59,13 +59,13 @@ index 0136fa5f8e..736d76aa00 100644
 +- **Levels and order in the window** (`components/PriorityLevelMenu.tsx`, `priorityWrites.ts`). Below Add/Remove, **Priority level** (`data-priority-level-item`, showing the row's level) swaps the menu in place, as Snooze does, for **‹ Priority level**: P0 Urgent, P1 High, P2 Normal, P3 Low (`data-priority-level-choice`, the row's own ticked), then, for a row in Priority, **Move up** / **Move down** (`data-priority-move`) where there is a row above or below in the group. Move up puts the row just before the row drawn above it and takes that row's level, so moving past the last P0 row makes it P0. The same item is in the open thread's ⋯ More. A level says **Priority P0 · Urgent** · “subject” · Undo; a move says **Moved up in Priority** / **Moved down in Priority** · Undo; Undo puts the level and place back (`Priority level put back.` / `Put back in its place.`). A row drawn in Priority leads its title with a small level chip (`.ib-plevel`, `data-take="level"`): P0 in the destructive hue, P1 in the warning hue, P2 and P3 quiet.
 +- Tests: `packages/shared/inbox/store-priority.test.ts` (file, v1 to v2, restart, archive, levels and places, the twin property, and two properties: any run of adds, levels, moves, Undos and removes keeps `threads` sorted by level with no thread twice, and a write then its Undo gives back the exact order), `packages/server/inbox-priority.test.ts` (route, guards, events, agents see nothing, the phone's door, an agent's mark, levels and places with their Undo), `packages/server/inbox-mcp-priority.test.ts` (send_message's `priority`: lines, structured, the person's Remove, read_thread), the Priority case in `packages/server/inbox-snooze.test.ts`, `packages/inbox/held.test.ts` ("the Priority group", level order and another tab's reorder), the DOM tests `packages/inbox/priority.test.tsx` (levels, Move up, the chip, Undo) and the held-list case in `openStaysPut.test.tsx`, and `tests/e2e/inbox-priority.spec.ts` (compiled binary; desktop Chromium and an iPhone in WebKit, light and dark; PNGs in `PLANNOTATOR_PRIORITY_SHOTS`).
  
- **Folding a thread** (design record, not in this repo; variant "Land"; `@plannotator/core/inbox-folding` (`packages/core/inbox-folding.ts`; `packages/inbox/folding.ts` re-exports it), drawn by `components/Thread.tsx`).
- - What is new: the agent messages after the person's last look or their own last reply, whichever is later (`lookBoundary`, the list's rule). The window reads it from the thread payload BEFORE it records the look: `GET /api/inbox/threads/:id` carries each message's `seq` (its first line's) and, on a person's reply, `sent_annotations` (`InboxStore.windowThread`; additive, absent from an older Inbox, not on the MCP tools). `App.tsx` keeps the boundary per open thread (`look`, from the first read of that thread) and passes it to `ThreadPane` as `lookSeq`, so the "New" marks last until the person leaves the thread. A reply the person sends during the visit is a look too: the pane's effective boundary is the later of `lookSeq` and the highest seq of any person message in the thread now, so what the reply answers stops being new at once (the fold plan is not re-decided). A guided review opens as an overlay (the full-window review, `ReviewPane`), so the pane and its fold state stay mounted under it. A payload without seqs folds nothing and marks nothing new.
+ **Priority ranking** (the data and the agents' side; experimental switch `priority-ranking`, off by default, hidden until its screen is approved: `PLANNOTATOR_EXPERIMENTAL=priority-ranking`, or config.json `{ "experimental": { "priorityRanking": true } }`; it is read per request, so an agent sees it from its next session). One ranked list of what waits on the person, kept by the agents. Nothing classifies, and no agent claims a place.
+ - **An item** (`InboxPriorityItem`, one per thread, `items` in `inbox/priority.json` beside the person's `threads` and `off`; a file without it loads as before): `why`, `urgency` (urgent, high, medium, low), `blocks` (empty: the questions' `Holds up:` entries stand in), `blocked_by`, and `waits`, what it stands on, which the store fills: the open questions of the message (else of the thread), only the `Stopped:` / `Holds up:` ones when there are any, else the agent's message itself.
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 5956f090c6..a7b140c086 100644
+index 14d606666f..bbb3e28b4a 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3202,23 +3202,81 @@ export interface InboxRowPriority {
+@@ -3262,23 +3262,81 @@ export interface InboxRowPriority {
    /** When the person added it. */
    at: string;
    ask: null;
@@ -148,24 +148,27 @@ index 5956f090c6..a7b140c086 100644
 +  return level(left) - level(right) || rank(left) - rank(right) || (unranked ? right.last_at.localeCompare(left.last_at) : 0) || left.thread_id.localeCompare(right.thread_id);
  }
  
- export const INBOX_PRIORITY_GROUP = { id: "priority", label: "Priority" } as const;
-@@ -4577,11 +4635,12 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
+ export const INBOX_PRIORITY_URGENCIES = ["urgent", "high", "medium", "low"] as const;
+@@ -4681,13 +4739,14 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
   * on the entry a running Inbox builds (the steps test's way), 21,422 bytes; main had drifted to 21,196 since the last
   * measure, the sentence is +226. The Board entry is not measured: the same +1,044 on 22,353, 23,397. Tokens scaled as
   * before (3.72, 3.66), rounded to the nearest 10: 5,760 and 6,390.
-+ * 2026-12-17: one body text on every host (INBOX_BODY_GUIDE). Upstream measured 17,266 bytes, 19,241 with Board.
-+ * Fork: levels add 228 bytes to each entry (previous measurements). Tokens scaled as above.
-  */
--// 2026-12-17: one body text on every host (INBOX_BODY_GUIDE); bytes measured in the tests, tokens scaled from them.
--const INBOX_TOOL_COST_NOW = { bytes: 17266, tokens: 4640 };
-+const INBOX_TOOL_COST_NOW = { bytes: 17494, tokens: 4700 };
- /** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
--export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19241, tokens: 5270 } as const;
-+export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 19469, tokens: 5320 } as const;
+- */
++*/
+ // 2026-12-17: one body text on every host (INBOX_BODY_GUIDE); bytes measured in the tests, tokens scaled from them.
+ // 2026-12-18: the body's `Shows:` and name-the-subject sentences, +284 bytes as JSON on both; tokens scaled (3.72, 3.66).
+ // 2026-12-19: send_message's `reason`, measured at 18,428 bytes in the steps test; the Board entry the same +878; tokens scaled (3.72, 3.66).
+-const INBOX_TOOL_COST_NOW = { bytes: 18428, tokens: 4950 };
+-/** The entry with the Board on (the `card` action listed): for the switch's words, measured on Pi. */
+-export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20403, tokens: 5570 } as const;
++// Fork: levels add 228 bytes to each entry (previous measurements); tokens scaled as above.
++const INBOX_TOOL_COST_NOW = { bytes: 18656, tokens: 5020 };
++/** The entry with the Board on (the `card` action listed): fork's level fields added to upstream's measured value. */
++export const INBOX_TOOL_COST_WITH_BOARD = { bytes: 20631, tokens: 5640 } as const;
  export const INBOX_TOOL_COST: Readonly<Record<InboxToolCostHost, { bytes: number; tokens: number }>> = {
    pi: INBOX_TOOL_COST_NOW,
    opencode: INBOX_TOOL_COST_NOW,
-@@ -4823,6 +4882,9 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4938,6 +4997,9 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * `unread-ends-read`: its `threads/:id/mark-unread` ends a Mark read too (the owner, 2026-12-01) and takes `undo` and
   * `look_only`. To a machine without it a window sends `unread` first, then `mark-unread`, and undoes with a look and
   * a Mark read (packages/inbox/undoMarkUnread.ts).
@@ -175,20 +178,20 @@ index 5956f090c6..a7b140c086 100644
   * `agent-rename`: its `threads/:id/name` also takes an agent's `rename_thread` from a linked machine (`agent`, and
   * `subject` with or without `name`). An agent's rename of a thread on a machine without it is refused, nothing sent.
   * `cards-move`: its door takes `cards/move`, select mode's bulk move (every one or none). To a machine without it the
-@@ -4860,7 +4922,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -4980,7 +5042,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * `pulls-by`: it records a command's Add PR or Remove on a thread (`threads/:id/pulls` with `by`) as that agent's, never
   * the person's. An older one would store it as the person's, so a command refuses it.
   */
--export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by"] as const;
-+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by"] as const;
+-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items"] as const;
++export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items"] as const;
  export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
  /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
  export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 8e4a9634a1..48bc5a714b 100644
+index 59eae7a77e..e445e523b3 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
-@@ -2862,7 +2862,7 @@ function Inbox() {
+@@ -2890,7 +2890,7 @@ function Inbox() {
  
    const { snooze, unsnooze, restoreSnooze } = snoozeWrites({ rowOf, threadRow: () => threadRow, showError, showToast, dismissToast, afterWrite, say, armSlide, setShown, shownRef, routeRef, latestRef, listCovered, snoozeMoved, snoozedThisLoad });
  
@@ -197,7 +200,7 @@ index 8e4a9634a1..48bc5a714b 100644
    const closeOpenThread = () => (fromCard ? backToCard() : close({ ...routeRef.current, thread: null, file: null }));
    // Every archive made here: its rows leave the list at once, and the open thread closes (archiveLeave.ts).
    const archiveLeaves = archiveLeave({ shownRef, setShown, armSlide, leaving, routeRef, closeThread: closeOpenThread, panesBeside: () => routeRef.current.page === 'inbox' && paneCount(windowPanes.layout) > 1 });
-@@ -5217,6 +5217,7 @@ function Inbox() {
+@@ -5246,6 +5246,7 @@ function Inbox() {
            onMarkUnread={(row) => void markUnread(row.thread_id)}
            onSendNow={(row) => void sendNowFromRow(row)}
            onRowAction={rowAction}
@@ -205,7 +208,7 @@ index 8e4a9634a1..48bc5a714b 100644
            bulk={bulk}
            onSnooze={snoozeOn ? (row, until) => void snooze(row, until) : undefined}
            snoozesOf={(row) => rowSnoozes(row, machines)}
-@@ -5476,7 +5477,7 @@ function Inbox() {
+@@ -5505,7 +5506,7 @@ function Inbox() {
              phone, stack, full, fromCard, fileOpen, staleNotice, reconnectLine, notifyAgainIn: notifyAgain ? notifyAgainThread : null, notifications,
              soundOn: sound.settings.enabled, settings, saveTour, go, leave, close, openCompose, pullReviewOf, reviewView, pullsShown, stepsBus,
              boardEnabled, cards, backToCard, openThreadRow, rowOf: (id) => latestRows.get(id) ?? null, snoozeBack, refreshThread, refreshList, shown,
@@ -215,20 +218,20 @@ index 8e4a9634a1..48bc5a714b 100644
              patchQuestions, onPickSaves, afterWrite, rowPatches, decideInThread, decideQuestion, searchLanding, decideLanding, landed, canvasReply, setCanvasReply,
              seenOnSight, trackLook, panesOnScreen, setOpenThreadCovered, listTitle, setThreadFull, leaveFull, showToast,
 diff --git a/packages/inbox/ack.test.tsx b/packages/inbox/ack.test.tsx
-index 77131e9ff4..7af5624e9f 100644
+index 6f336bf869..98e32ab476 100644
 --- a/packages/inbox/ack.test.tsx
 +++ b/packages/inbox/ack.test.tsx
-@@ -199,7 +199,7 @@ test.skipIf(!hasDom)('hidden while a question waits: the foot is Reply and the o
+@@ -203,7 +203,7 @@ test.skipIf(!hasDom)('no plain 👍 while a question waits: the foot is Reply an
    expect(footButtons(el)).toEqual(['Reply', '1 open question']);
  });
  
--test.skipIf(!hasDom)('a click presses the button and the pill shows, with no toast; the row says Looks good; Z takes it back', async () => {
-+test.skipIf(!hasDom)('a click presses the button and the pill shows, with no toast; the row omits Looks good; Z takes it back', async () => {
+-test.skipIf(!hasDom)('the message\'s 👍 draws the pill, with no toast; the row moves to Quiet; Z takes it back', async () => {
++test.skipIf(!hasDom)('the message\'s 👍 draws the pill, with no toast; the row omits Looks good; Z takes it back', async () => {
    const thread = world.news[1]!;
    const el = await renderApp(`#thread=${thread}`);
-   await until(() => ackButton(el) !== null, 'the Looks good button');
+   await until(() => face(el, thread) !== null, 'the message face');
 diff --git a/packages/inbox/api.ts b/packages/inbox/api.ts
-index 9a5f3fd9bf..a336ed6f53 100644
+index b2b10bf09e..793bbf26fc 100644
 --- a/packages/inbox/api.ts
 +++ b/packages/inbox/api.ts
 @@ -11,7 +11,7 @@ export type { StartThreadInput };
@@ -240,7 +243,7 @@ index 9a5f3fd9bf..a336ed6f53 100644
  import type { InboxAttachmentVerdictReply, InboxAttachmentViewDigest, InboxShowMeTarget } from '@plannotator/core/inbox-review';
  import type { SystemSetup, SystemSetupAnswer, SystemSetupInput } from '@plannotator/core/inbox-system-setup';
  import type { SystemDrawingAnswer, SystemProjectsAnswer, SystemPullsAnswer } from '@plannotator/core/inbox-system';
-@@ -1794,8 +1794,8 @@ export const inboxApi = {
+@@ -1796,8 +1796,8 @@ export const inboxApi = {
    /** Unpin's Undo, on the thread's own machine: pin this one thread again at its old index there, with the time it was first pinned. */
    pinRestore: (restore: { thread_id: string; index: number; pinned_at: string }) =>
      post<{ pins: { thread_id: string; pinned_at: string }[] }>(inboxUrl('/pins', undefined, machineOf(restore.thread_id)), { restore }),
@@ -251,11 +254,16 @@ index 9a5f3fd9bf..a336ed6f53 100644
      post<{ before: InboxPriorityBefore }>(threadUrl(threadId, '/priority'), typeof change === 'boolean' ? { priority: change } : change),
    /**
     * Put a thread in a tag (`on`) or take it out (approval "inbox-thread-tags"): the thread's tags after. On the thread's
+@@ -2006,4 +2006,3 @@ interface LinkedPageBase {
+ 
+ export type LinkedPageView = LinkedPageBase & ({ html: string } | { html: null; text: string });
+ 
+-
 diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
-index 0dca13fa7c..ad6308274b 100644
+index c9e30047d2..d0e8a1a53c 100644
 --- a/packages/inbox/components/CopyMenus.tsx
 +++ b/packages/inbox/components/CopyMenus.tsx
-@@ -35,6 +35,8 @@ import { MenuEmojiRow, offeredCells } from '../thread/ReactStrip';
+@@ -36,6 +36,8 @@ import { MenuEmojiRow, offeredCells } from '../thread/ReactStrip';
  import { useSavedReactions } from '../reactions';
  import { canRenameThread } from '../data/actions/renameThread';
  import { startThreadRename, useThreadRenameHost } from '../thread/threadRename';
@@ -264,7 +272,7 @@ index 0dca13fa7c..ad6308274b 100644
  import { useSharedAuthorName } from '../thread/authorNameContext';
  
  /**
-@@ -328,8 +330,8 @@ export interface ThreadMoreLaunch {
+@@ -329,8 +331,8 @@ export interface ThreadMoreLaunch {
  export function ThreadMore(
    props: CopyMenuHost & {
      pin?: { pinned: boolean; onToggle: () => void };
@@ -275,7 +283,7 @@ index 0dca13fa7c..ad6308274b 100644
      /** Mark read (E), offered while something here waits on the person. */
      markRead?: () => void;
      canMarkRead?: boolean;
-@@ -371,6 +373,9 @@ export function ThreadMore(
+@@ -373,6 +375,9 @@ export function ThreadMore(
    const [tagView, setTagView] = useState(false);
    const tags = useThreadTags();
    const tagging = !!tags?.can(thread.thread_id);
@@ -285,7 +293,7 @@ index 0dca13fa7c..ad6308274b 100644
    // Only a new request opens it: the menu mounting again (J/K into a thread) keeps it shut.
    const seenRequest = useRef(snoozeRequest);
    useEffect(() => {
-@@ -393,15 +398,17 @@ export function ThreadMore(
+@@ -395,15 +400,17 @@ export function ThreadMore(
    // Back from the times: focus goes to Snooze again, not to the item now at its old index.
    const backed = useRef(false);
    const tagBack = useRef(false);
@@ -306,7 +314,7 @@ index 0dca13fa7c..ad6308274b 100644
    useLayoutEffect(() => {
      if (!exportView) return;
      return focusAfterSwap(() => popup.current?.querySelector<HTMLElement>('[data-decision-export]'));
-@@ -513,6 +520,7 @@ export function ThreadMore(
+@@ -515,6 +522,7 @@ export function ThreadMore(
        {leadItems && (pin || priority || tagging) && <Menu.Separator className="ib-pm-sep" />}
        {pinItem}
        {priorityItem}
@@ -314,7 +322,7 @@ index 0dca13fa7c..ad6308274b 100644
        <AddTagItem threadId={thread.thread_id} onOpen={() => setTagView(true)} />
      </>
    );
-@@ -539,6 +547,7 @@ export function ThreadMore(
+@@ -541,6 +549,7 @@ export function ThreadMore(
            setView(null);
            setExportView(false);
            setTagView(false);
@@ -322,7 +330,7 @@ index 0dca13fa7c..ad6308274b 100644
          }
        }}
      >
-@@ -570,6 +579,24 @@ export function ThreadMore(
+@@ -572,6 +581,24 @@ export function ThreadMore(
                    onClose={() => setOpen(false)}
                  />
                </>
@@ -348,10 +356,10 @@ index 0dca13fa7c..ad6308274b 100644
                <>
                  {phone && (
 diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
-index 3d660be3d3..a81b38e5aa 100644
+index 43bd4a587f..2f3a31d7b2 100644
 --- a/packages/inbox/components/InboxList.tsx
 +++ b/packages/inbox/components/InboxList.tsx
-@@ -37,6 +37,7 @@ import { useDesktopHeadFold } from '../shell/DesktopRail';
+@@ -37,6 +37,7 @@ import { useDesktopHeadFold } from '../shell/WindowStrip';
  import { ListHeadSearchCompose } from '../parts/ListHeadSearchCompose';
  import { ListFilterButton, ViewSwitchBar, ListViewSaid, useTitleFilterList, type ListFilterSource } from './ListFilter';
  import { machineTakes, type MachinesModel } from '../machines';
@@ -359,7 +367,7 @@ index 3d660be3d3..a81b38e5aa 100644
  import { listLookClasses, useListLook } from '../listLook';
  import { flatRows, useListSections, useListView, type ListPlaces, type ListSort } from '../listView';
  import { useStarredAbove } from '../starredPills';
-@@ -169,6 +170,8 @@ export interface InboxListProps {
+@@ -170,6 +171,8 @@ export interface InboxListProps {
     * Mark unread, Archive). Absent: no menu, the browser's own.
     */
    onRowAction?: (row: InboxListRow, action: RowMenuAction) => unknown;
@@ -368,7 +376,7 @@ index 3d660be3d3..a81b38e5aa 100644
    /** The picks' actions (bulkWrites.ts): rows can be picked, from the row menu, the ⋮ or ⌘ / Shift and a click. Absent: no picking. */
    bulk?: BulkWrites;
    /** A press on a starred row's star. Absent (an older Inbox keeps no pins): the star is only a mark. */
-@@ -1072,6 +1075,7 @@ export function InboxList(props: InboxListProps) {
+@@ -1071,6 +1074,7 @@ export function InboxList(props: InboxListProps) {
            onSnoozeBlocked={props.onSnoozeBlocked}
            pinnedOf={props.pinned ? (row) => (!props.machines || machineTakes(row, props.machines, 'star') ? props.pinned!.has(row.thread_id) : null) : undefined}
            prioritizesOf={props.machines ? (row) => machineTakes(row, props.machines!, 'priority') : undefined}
@@ -463,7 +471,7 @@ index 0000000000..ddede334f6
 +  );
 +}
 diff --git a/packages/inbox/components/RowMenu.tsx b/packages/inbox/components/RowMenu.tsx
-index 96bf4f3317..bc5fdd9ff1 100644
+index acde13b67a..7fb591b191 100644
 --- a/packages/inbox/components/RowMenu.tsx
 +++ b/packages/inbox/components/RowMenu.tsx
 @@ -23,6 +23,8 @@ import type { BandMenuAction } from '../markAllRead';
@@ -484,7 +492,7 @@ index 96bf4f3317..bc5fdd9ff1 100644
    /** A Mark read resolves false when its set-aside warning was cancelled (App.tsx `rowAction`; a drop on Quiet reads it). */
    onAction: (row: InboxListRow, action: RowMenuAction) => unknown;
    /** The row whose menu is open (its muted background), or null when it closes. */
-@@ -206,19 +210,23 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -207,19 +211,23 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
    const shownView = target ? snoozeView : null;
    const [tagView, setTagView] = useState(false);
    const shownTags = !!target && tagView;
@@ -510,7 +518,7 @@ index 96bf4f3317..bc5fdd9ff1 100644
    const tags = useThreadTags();
    // In a tag's list (approval "inbox-thread-tags"), a row in it offers Remove from <tag>.
    const listed = tags?.listed ?? null;
-@@ -320,7 +328,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -321,7 +329,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
            <RowDragHelp.Provider value={dragOff ? null : THREAD_DRAG_HELP_ID}>{props.children}</RowDragHelp.Provider>
          </RowActsContext.Provider>
        </ContextMenu.Trigger>
@@ -519,7 +527,7 @@ index 96bf4f3317..bc5fdd9ff1 100644
        <ContextMenu.Portal container={portal ?? undefined}>
          {props.phone && <ContextMenu.Backdrop className="ib-pm-scrim" />}
          <ContextMenu.Positioner className="ib-pm-pos" data-phone={props.phone ? '' : undefined}>
-@@ -411,6 +419,16 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -412,6 +420,16 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                    setTagView(false);
                  }}
                />
@@ -536,7 +544,7 @@ index 96bf4f3317..bc5fdd9ff1 100644
              ) : (
                <>
                  {target && <OpenBesideItem threadId={target.thread_id} />}
-@@ -437,6 +455,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -438,6 +456,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                  )}
                  {/* Pin thread first, then Add to Priority, then Add tag (and Remove from, in a tag's list), in their own group. */}
                  {pinning.map(item)}
@@ -544,7 +552,7 @@ index 96bf4f3317..bc5fdd9ff1 100644
                  {/* Until the person uses tags, only the thread's ⋯ offers Add tag (threadTags.ts `tagsUsed`). */}
                  {target && !tags?.unused && <AddTagItem threadId={target.thread_id} onOpen={() => setTagView(true)} />}
                  {removable && target && (
-@@ -451,7 +470,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -452,7 +471,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                      </span>
                    </Menu.Item>
                  )}
@@ -737,12 +745,12 @@ index 660921cdc1..46624aa4d4 100644
        landed = null;
        const combine = live.current.picks?.combineWith;
 diff --git a/packages/inbox/components/rowParts.tsx b/packages/inbox/components/rowParts.tsx
-index 36b270c346..585da7854a 100644
+index 382722d1f1..110095d339 100644
 --- a/packages/inbox/components/rowParts.tsx
 +++ b/packages/inbox/components/rowParts.tsx
 @@ -25,7 +25,8 @@ import { ListPlacesScope } from '../agents/placeMark';
  import { ListOhMyPiScope } from '../agents/ohMyPiMark';
- import { AuthorMark, Icon } from '../icons';
+ import { AuthorMark, Icon } from '../icons'; import { LaterPreview } from '../compose/LaterRow';
  import { canMarkUnread, offersRowMarkRead } from '../markRead';
 -import { inboxHasUnsent, inboxRowArchived } from '@plannotator/core/inbox-types';
 +import { inboxHasUnsent, inboxRowArchived, inboxRowInPriority } from '@plannotator/core/inbox-types';
@@ -810,7 +818,7 @@ index 1d1d0e937f..6e54680f01 100644
  
  // The open row is drawn read as its look goes out (the owner, 2026-11-02: its hover action must be Mark unread at
 diff --git a/packages/inbox/held.ts b/packages/inbox/held.ts
-index 3a3b22ab55..8ba30ecb77 100644
+index 6e7da1c3a7..f8034e38ea 100644
 --- a/packages/inbox/held.ts
 +++ b/packages/inbox/held.ts
 @@ -6,13 +6,14 @@
@@ -878,7 +886,7 @@ index 3a3b22ab55..8ba30ecb77 100644
      const at = threads.findIndex((row) => orderOf(place)(next, row) < 0);
      threads.splice(at < 0 ? threads.length : at, 0, next);
      return { ...section, threads };
-@@ -406,18 +420,21 @@ export function snoozeChangedRows(shown: readonly InboxListSection[], latest: re
+@@ -422,18 +436,21 @@ export function snoozeChangedRows(shown: readonly InboxListSection[], latest: re
  /**
   * The rows on screen a Priority change moves by itself (`event: priority` with no thread open, as
   * `snoozeChangedRows` for a snooze): each row drawn in Priority that the read no longer puts there, or drawn
@@ -905,10 +913,19 @@ index 3a3b22ab55..8ba30ecb77 100644
    }
    return out;
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index cd13c94049..4fabda6d08 100644
+index d586067871..4ec31b7d8b 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14006,6 +14006,9 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -835,7 +835,7 @@ html[data-pn-inbox] [data-skill-human-only-notice] > p { padding-left: 0; }
+ /* The menu: the Inbox's dropdown (the search chips' .ib-sp-menu), on Base UI Menu / ContextMenu. It opens at once, with
+    no fade or scale, so its rows are there on the frame after the press; a phone's sheet keeps a short rise (below). */
+ .ib-pm-pos { z-index: 80; outline: none; }
+-.ib-pm { min-width: 184px; padding: 4px; border-radius: var(--ib-rl-lg-s, 8px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--ib-float-s, 0 0 0 1px var(--border), 0 12px 30px -12px oklch(0 0 0 / 0.5)); transform-origin: var(--transform-origin, top left); outline: none; font-size: var(--ib-fs-13, 13px); }
++.ib-pm { min-width: 184px; max-height: min(calc(100dvh - 16px), var(--available-height, calc(100dvh - 16px))); overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: var(--ib-rl-lg-s, 8px); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--ib-float-s, 0 0 0 1px var(--border), 0 12px 30px -12px oklch(0 0 0 / 0.5)); transform-origin: var(--transform-origin, top left); outline: none; font-size: var(--ib-fs-13, 13px); }
+ @keyframes ib-pm-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: scale(1); } }
+ .ib-pmi { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border-radius: var(--ib-rl-xs-s, 5px); font-size: var(--ib-fs-13, 13px); white-space: nowrap; text-align: left; cursor: default; outline: none; user-select: none; }
+ .ib-pmi .ib-ic { width: 15px; height: 15px; color: var(--muted-foreground); flex: none; }
+@@ -14026,6 +14026,9 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  }
  .ib-tcomb { position: absolute; z-index: 15; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--primary); font-size: var(--ib-fs-12-5, 12.5px); font-weight: 550; white-space: nowrap; overflow: hidden; }
  .ib-tcomb[data-end] { justify-content: flex-end; }
@@ -918,7 +935,7 @@ index cd13c94049..4fabda6d08 100644
  /* The empty thread panel while a row is carried (EmptyThreadPanel.tsx): the pane drop zone's tint, stronger under the
     pointer, and "Open here" in the reply box's drop label. */
  .ib-pempty[data-thread-drop="target"] { background-image: linear-gradient(color-mix(in oklch, var(--primary) 6%, transparent), color-mix(in oklch, var(--primary) 6%, transparent)); }
-@@ -14082,6 +14085,17 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -14103,6 +14106,17 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-sknf > .ib-namer-in { width: 100%; }
  .pn-inbox .ib-namer-in[data-skill] { color: var(--primary); }
  
@@ -963,10 +980,10 @@ index 43a236852a..047885358c 100644
      draftSignals: createKeyedSignal(), filesSignals: createKeyedSignal(),
      ask: { side: undefined, sideWords: undefined }, askReply: null, setAskReply: noop, canvasReply: null, setCanvasReply: noop,
 diff --git a/packages/inbox/pinnedThreads.test.tsx b/packages/inbox/pinnedThreads.test.tsx
-index 11a3a76829..f11dbb99d9 100644
+index 883415ed4f..6d7ea98c17 100644
 --- a/packages/inbox/pinnedThreads.test.tsx
 +++ b/packages/inbox/pinnedThreads.test.tsx
-@@ -270,9 +270,9 @@ test.skipIf(!hasDom)('no section when nothing is pinned; Star thread leads the r
+@@ -269,9 +269,9 @@ test.skipIf(!hasDom)('no section when nothing is pinned; Star thread leads the r
    await until(() => rowMenu()?.getAttribute('data-row-menu') === ids.stopped, 'the row menu');
    const items = [...rowMenu()!.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim());
    // No tag used yet in this Inbox: Add tag waits in the thread's ⋯ (tagsHiddenUntilUsed.test.tsx), not here.
@@ -979,7 +996,7 @@ index 11a3a76829..f11dbb99d9 100644
    await act(async () => {
      rowMenu()!.querySelector<HTMLElement>('[data-row-action="pin"]')!.click();
    });
-@@ -331,14 +331,16 @@ test.skipIf(!hasDom)("the header ⋯ menu's Star thread pins and Unstar thread u
+@@ -330,14 +330,16 @@ test.skipIf(!hasDom)("the header ⋯ menu's Star thread pins and Unstar thread u
    await renderApp(`#thread=${ids.waiting}`);
    await until(() => !!document.querySelector('[data-thread-more]'), 'the header ⋯');
    expect(document.querySelector('[data-pin-toggle]')).toBeNull();
@@ -1002,7 +1019,7 @@ index 11a3a76829..f11dbb99d9 100644
    await until(() => !threadMenu(), 'the menu to close');
    await until(() => pinnedOrder().includes(ids.waiting), 'the pinned row');
 diff --git a/packages/inbox/priority.test.tsx b/packages/inbox/priority.test.tsx
-index 4ff1891421..f24aa8bcef 100644
+index f764c63ef2..4632bd0306 100644
 --- a/packages/inbox/priority.test.tsx
 +++ b/packages/inbox/priority.test.tsx
 @@ -8,12 +8,14 @@
@@ -1022,7 +1039,7 @@ index 4ff1891421..f24aa8bcef 100644
  import { act } from 'react';
  import { createRoot, type Root } from 'react-dom/client';
  import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-@@ -75,7 +77,24 @@ function withoutPriority(value: unknown): unknown {
+@@ -74,7 +76,24 @@ function withoutPriority(value: unknown): unknown {
    return out;
  }
  
@@ -1048,7 +1065,7 @@ index 4ff1891421..f24aa8bcef 100644
  
  beforeAll(async () => {
    if (!hasDom) return;
-@@ -89,14 +108,15 @@ beforeAll(async () => {
+@@ -88,14 +107,15 @@ beforeAll(async () => {
      stdout: 'pipe',
      stderr: 'inherit',
    });
@@ -1070,7 +1087,7 @@ index 4ff1891421..f24aa8bcef 100644
    port = started.port;
    worlds = started.worlds;
  });
-@@ -234,7 +254,7 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its
+@@ -233,7 +253,7 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its
  
    await undo();
    await until(() => drawnIn(ids.waiting) === 'priority', 'the row back in Priority');
@@ -1079,7 +1096,7 @@ index 4ff1891421..f24aa8bcef 100644
    await until(() => live().includes('Back in Priority.'), 'the live line');
  });
  
-@@ -297,3 +317,79 @@ test.skipIf(!hasDom)("a project's page whose rows hold no Priority row draws no
+@@ -296,3 +316,79 @@ test.skipIf(!hasDom)("a project's page whose rows hold no Priority row draws no
    expect(groups()[0]).toBe('priority');
    expect(drawnIn(ids.waiting)).toBe('priority');
  });
@@ -1509,10 +1526,10 @@ index ca64eeca24..7dd5c848da 100644
 +  return { setPriority, restorePriority, setPriorityLevel, movePriority };
  }
 diff --git a/packages/inbox/rowMenu.test.tsx b/packages/inbox/rowMenu.test.tsx
-index b73b197fdd..fd3087001a 100644
+index 6bfeed1b2b..96109f2bbf 100644
 --- a/packages/inbox/rowMenu.test.tsx
 +++ b/packages/inbox/rowMenu.test.tsx
-@@ -281,6 +281,7 @@ test.skipIf(!hasDom)('a right-click opens the menu on that row, without opening
+@@ -280,6 +280,7 @@ test.skipIf(!hasDom)('a right-click opens the menu on that row, without opening
    await renderApp();
    await openMenu(ids.waiting);
    // No tag used yet in this Inbox: Add tag waits in the thread's ⋯ (tagsHiddenUntilUsed.test.tsx).
@@ -1520,7 +1537,7 @@ index b73b197fdd..fd3087001a 100644
    expect(items()).toEqual(['Open in its own tab', 'Select', 'Star thread', 'Add to Priority', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Snooze', 'Mark read', 'Archive']);
    expect(menu()!.querySelector('[role="separator"]')).not.toBeNull();
    // The row keeps a muted background while its menu is open; nothing opened, nothing selected.
-@@ -349,7 +350,7 @@ test.skipIf(!hasDom)('Mark read leaves the row in place, read, with its toast; i
+@@ -348,7 +349,7 @@ test.skipIf(!hasDom)('Mark read leaves the row in place, read, with its toast; i
    await until(() => !!rowButton(ids.waiting), 'the row in Quiet');
    await openMenu(ids.waiting);
    // No Move back (the owner, 2026-12-01): Mark unread is the way back to the top.
@@ -1530,7 +1547,7 @@ index b73b197fdd..fd3087001a 100644
    await choose('mark-unread');
    expect(posted.some((p) => p.path === `/api/inbox/threads/${ids.waiting}/mark-unread`)).toBe(true);
 diff --git a/packages/inbox/thread/ThreadSlot.tsx b/packages/inbox/thread/ThreadSlot.tsx
-index 4679c90d23..4213582da5 100644
+index eebdb4991f..9eec29f7ef 100644
 --- a/packages/inbox/thread/ThreadSlot.tsx
 +++ b/packages/inbox/thread/ThreadSlot.tsx
 @@ -22,7 +22,7 @@ import { VISIT_PANE } from '../panes/coordinatorPane';
@@ -1542,7 +1559,7 @@ index 4679c90d23..4213582da5 100644
  import { threadLink } from '../rowMenu';
  import { threadBoardCard } from '../steps/model';
  import { openTakenBack } from '../takenBackCompose';
-@@ -190,10 +190,10 @@ export function ThreadSlot({ paneId, threadId, active, shown: onPage = true, hel
+@@ -190,10 +190,10 @@ function ThreadSlotOf({ paneId, threadId, active, shown: onPage = true, held: gi
            onArchive={(next) => void host.archive(thread.thread_id, thread.messages[0]!.id, next)}
            pinned={host.pinnedIds.has(thread.thread_id)}
            onPin={host.pinsOn && machineTakes({ machine: machineOf(thread.thread_id) ?? undefined }, machines, 'star') ? (next) => host.setPin(thread, next) : undefined}
@@ -1558,7 +1575,7 @@ index 4679c90d23..4213582da5 100644
            onUnsnooze={host.snoozeOn && rowSnoozes({ machine: machineOf(thread.thread_id) ?? undefined }, machines) ? () => void host.unsnooze(thread) : undefined}
            snoozeBlocked={(() => {
 diff --git a/packages/inbox/thread/paneProps.ts b/packages/inbox/thread/paneProps.ts
-index f6c0c002f6..4dee5db90c 100644
+index 2425552fa1..cc46173e84 100644
 --- a/packages/inbox/thread/paneProps.ts
 +++ b/packages/inbox/thread/paneProps.ts
 @@ -10,6 +10,7 @@ import type { ReuseSource } from '../reuse';
@@ -1592,7 +1609,7 @@ index fafe88dac5..3de9bbaa9c 100644
      draftSignals: createKeyedSignal(), filesSignals: createKeyedSignal(),
      ask: { side: undefined, sideWords: undefined }, askReply: null, setAskReply: noop, canvasReply: null, setCanvasReply: noop,
 diff --git a/packages/inbox/thread/slotHost.ts b/packages/inbox/thread/slotHost.ts
-index 682b72fe58..c4d2160a94 100644
+index 199977e24e..f033850aea 100644
 --- a/packages/inbox/thread/slotHost.ts
 +++ b/packages/inbox/thread/slotHost.ts
 @@ -1,5 +1,5 @@
@@ -1611,33 +1628,11 @@ index 682b72fe58..c4d2160a94 100644
    snoozeOn: boolean;
    snooze: (thread: InboxThread, until: string) => unknown;
    unsnooze: (thread: InboxThread) => unknown;
-diff --git a/packages/server/inbox-assistant-relay.ts b/packages/server/inbox-assistant-relay.ts
-index e2f2605c0a..c9fc9b99fb 100644
---- a/packages/server/inbox-assistant-relay.ts
-+++ b/packages/server/inbox-assistant-relay.ts
-@@ -25,6 +25,7 @@ import { INBOX_CLOUD_HOSTS, inboxCloudPresetRole, INBOX_CLOUD_PRESETS } from "@p
- import { INBOX_HOST_NAMES, type InboxMessage } from "@plannotator/core/inbox-types";
- import { InboxError } from "@plannotator/shared/inbox/schema";
- import type { InboxStore } from "@plannotator/shared/inbox/store";
-+import type { AgentPriorityInput } from "./inbox-mcp-priority";
- 
- export interface InboxAssistantMcpContext {
-   /** The caller is the person's assistant (a pairing with the role `assistant`): its pairing's name. Absent: any other agent. */
-@@ -38,7 +39,8 @@ interface RelayInput {
-   agent_session?: string;
-   agent_host?: string;
-   idempotency_key?: string;
--  priority?: boolean;
-+  /** Fork (GRO-244): a level 0 to 3 as well as true/false. Never passed on: only whether it was given is read. */
-+  priority?: AgentPriorityInput;
-   attachments?: readonly unknown[];
-   answered_in_reply?: readonly unknown[];
-   done?: unknown;
 diff --git a/packages/server/inbox-far-answers.test.ts b/packages/server/inbox-far-answers.test.ts
-index 00ea0f6349..80d5facd43 100644
+index d74081adec..7bd6bb0d88 100644
 --- a/packages/server/inbox-far-answers.test.ts
 +++ b/packages/server/inbox-far-answers.test.ts
-@@ -112,6 +112,19 @@ describe("an agent's answer in another computer's thread", () => {
+@@ -118,6 +118,19 @@ describe("an agent's answer in another computer's thread", () => {
      expect(older.sent).toHaveLength(1);
    });
  
@@ -1658,10 +1653,10 @@ index 00ea0f6349..80d5facd43 100644
      const refuses = (): OutboxAnswer => ({ status: 404, body: { code: "message_not_found", error: "No message." } });
      const { deps, outbox, state } = laptop(refuses);
 diff --git a/packages/server/inbox-machines.test.ts b/packages/server/inbox-machines.test.ts
-index 20566b5533..2a5792d50c 100644
+index 6a7b7efc0d..ad38b2ce6d 100644
 --- a/packages/server/inbox-machines.test.ts
 +++ b/packages/server/inbox-machines.test.ts
-@@ -2060,13 +2060,13 @@ describe("a star or Priority on a linked machine's thread lives on that machine
+@@ -2062,13 +2062,13 @@ describe("a star or Priority on a linked machine's thread lives on that machine
        // Added from A: one copy, on B, and A's answer comes after its list of B was read.
        const added = await forward(a.port, bId, `threads/${one}/priority`, { priority: true });
        expect(added.status).toBe(200);
@@ -1679,35 +1674,36 @@ index 20566b5533..2a5792d50c 100644
        // Removed in B's own window: A's list follows (`event: priority` on B's stream), with no write of A's.
        expect((await post(b.port, `/api/inbox/threads/${one}/priority`, { priority: false })).status).toBe(200);
 diff --git a/packages/server/inbox-mcp-far-reply.ts b/packages/server/inbox-mcp-far-reply.ts
-index cd23b0cf2b..7248495362 100644
+index 080ddc2734..84c3bc0ce5 100644
 --- a/packages/server/inbox-mcp-far-reply.ts
 +++ b/packages/server/inbox-mcp-far-reply.ts
-@@ -51,6 +51,8 @@ export interface FarReplyDeps {
+@@ -52,6 +52,8 @@ export interface FarReplyDeps {
    /** Whether that computer's list says it takes an agent's answer (mark `tag-across`); null while this Inbox holds no list of it. */
    takes: (machine: string) => boolean | null;
    answersInReply?: (machine: string) => boolean;
 +  /** Whether that computer's send_message takes a Priority level (mark `priority-levels`); an older one takes a boolean only. */
 +  priorityLevels?: (machine: string) => boolean;
+   /** While the Priority ranking is on here (`on`): whether that computer keeps items (mark `priority-items`). */
+   ranks?: { on: () => boolean; takes: (machine: string) => boolean };
    holdWrite: (machine: string, route: string, body: Record<string, unknown>, thread: string | null, waitMs: number, own?: { notify?: boolean; files?: readonly OutboxFile[] }) => Promise<OutboxEntry | null> | null;
-   /** A held write of this Inbox's own, by its key (null: never held). */
-   heldWrite: (key: string) => OutboxEntry | null;
-@@ -113,6 +115,7 @@ export function farReplyDeps(machines: FarReplyMachines, wakes: { placeOf: (id:
+@@ -116,6 +118,7 @@ export function farReplyDeps(machines: FarReplyMachines, wakes: { placeOf: (id:
        return link.list ? link.list.marks.includes(TAG_ACROSS_MARK) : null;
      },
      answersInReply: (machine) => peer(machine)?.list?.marks.includes(ANSWERED_IN_REPLY_MARK) ?? false,
 +    priorityLevels: (machine) => peer(machine)?.list?.marks.includes("priority-levels") ?? false,
+     ranks: { on: rankingOn, takes: (machine) => peer(machine)?.list?.marks.includes(PRIORITY_ITEMS_MARK) ?? false },
      holdWrite: machines.holdWrite,
      heldWrite: machines.heldWrite,
-     dismissHeld: machines.dismissHeld,
-@@ -203,6 +206,8 @@ export async function farAgentReply(
-     const { answered_in_reply: _answered, ...without } = input;
-     input = without as typeof input;
+@@ -214,6 +217,9 @@ export async function farAgentReply(
+   if (ranking) {
+     const { priority, ...without } = input;
+     input = (unranked ? without : { ...without, priority, priority_item: true }) as typeof input;
++  } else if (typeof input.priority === "number" && !(was ? typeof was.priority === "number" : deps.priorityLevels?.(place.machine))) {
++    // An agent's first level for a computer whose send_message takes a boolean only: sent as `true`, so the send lands.
++    input = { ...input, priority: true };
    }
-+  // An agent's first level for a computer whose send_message takes a boolean only: sent as `true`, so the send lands.
-+  if (typeof input.priority === "number" && !(was ? typeof was.priority === "number" : deps.priorityLevels?.(place.machine))) input = { ...input, priority: true };
    if (before && !sameInboxSend(farCall(was ?? {}), farCall({ ...input, body: pictures.body, reply_to: replyTo }))) {
      throw new InboxError("idempotency_key_reused", "This idempotency_key was already used for a different message.");
-   }
 diff --git a/packages/server/inbox-mcp-priority.test.ts b/packages/server/inbox-mcp-priority.test.ts
 index 949409d1e8..a1ca1f1210 100644
 --- a/packages/server/inbox-mcp-priority.test.ts
@@ -1800,10 +1796,10 @@ index 949409d1e8..a1ca1f1210 100644
 +  );
 +});
 diff --git a/packages/server/inbox-mcp-priority.ts b/packages/server/inbox-mcp-priority.ts
-index 0760f8d10c..51307576e5 100644
+index c31bd2521e..9e51a5636d 100644
 --- a/packages/server/inbox-mcp-priority.ts
 +++ b/packages/server/inbox-mcp-priority.ts
-@@ -1,39 +1,66 @@
+@@ -1,14 +1,16 @@
  /**
   * Thread priority, the agent's side: send_message's `priority` field and the line its result adds. The agent's
   * mark is the person's own (store.setPriority): it shows in the Priority group and stays until the agent or the
@@ -1811,24 +1807,38 @@ index 0760f8d10c..51307576e5 100644
 + * person takes it out. A level (0 to 3) in place of `true` is the agent's first guess at how urgent the thread is.
 + * It is used only while the thread is not in Priority yet: a level or place the thread already has (the person's, or
 + * an earlier send's) is never changed by an agent (GRO-244).
+  *
+  * While the ranking is on (experimental `priority-ranking`), the field writes the agent's item instead
+  * (store.rankPriority), never the person's own mark, and read_thread's `priority_list` reads the ranked list.
   */
  
  import { z } from "zod";
-+import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_LEVELS, type InboxPriorityLevel } from "@plannotator/core/inbox-types";
+-import { INBOX_HOST_NAMES, INBOX_PRIORITY_URGENCIES, type InboxAuthor, type InboxLineBy, type InboxMessage, type InboxPriorityItemInput, type InboxRankedThread } from "@plannotator/core/inbox-types";
++import { INBOX_HOST_NAMES, INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_LEVELS, INBOX_PRIORITY_URGENCIES, type InboxAuthor, type InboxLineBy, type InboxMessage, type InboxPriorityItemInput, type InboxPriorityLevel, type InboxRankedThread } from "@plannotator/core/inbox-types";
  import { INBOX_PRIORITY_FIELD_DESCRIPTION } from "@plannotator/shared/inbox/connection";
- import type { InboxStore } from "@plannotator/shared/inbox/store";
+ import { checkPriorityItem, compareRanked, INBOX_PRIORITY_ITEM_DESCRIPTION } from "@plannotator/shared/inbox/priority";
+ import { InboxError } from "@plannotator/shared/inbox/schema";
+@@ -19,8 +21,13 @@ import { farPriority } from "./inbox-mcp-far-find";
+ import { shortTime } from "./inbox-mcp-read";
+ import { okComplete, type ToolResult } from "./inbox-mcp-result";
  
 -/** send_message's `priority` field (approval "inbox-thread-priority"). */
 -export const PRIORITY_FIELD = z.boolean().describe(INBOX_PRIORITY_FIELD_DESCRIPTION);
 +/** send_message's `priority` field (approval "inbox-thread-priority"): a boolean, or a level 0 (P0) to 3 (P3). */
 +export const PRIORITY_FIELD = z.union([z.boolean(), z.number().int().min(0).max(3)]).describe(INBOX_PRIORITY_FIELD_DESCRIPTION);
- 
--/** The result's line after `priority: true`. */
++
 +export type AgentPriorityInput = boolean | number;
 +
 +/** The thread's Priority after the send: out, or in at `level`; `kept` when the agent's level was not used (the thread had one). */
 +export type AgentPriority = { on: false } | { on: true; level: InboxPriorityLevel; kept: boolean };
-+
+ 
+ /** The same field while the ranking is on. */
+ export const PRIORITY_ITEM_FIELD = z
+@@ -32,31 +39,50 @@ export const PRIORITY_ITEM_FIELD = z
+   ])
+   .describe(INBOX_PRIORITY_ITEM_DESCRIPTION);
+ 
+-/** The result's line after `priority: true`. */
 +/** The result's line after `priority: true` or a level. */
  export const INBOX_PRIORITY_IN_TEXT = " In the person's Priority.";
  
@@ -1884,61 +1894,80 @@ index 0760f8d10c..51307576e5 100644
 +  if (priority === null) return {};
 +  return priority.on ? { priority: true, priority_level: priority.level, ...(priority.kept ? { priority_level_kept: true } : {}) } : { priority: false };
  }
+ 
+ /** The ranking's side of a send: the item written or taken back, and the result's line. The message itself already went through. */
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index eb9bb8ea46..e5e9d9fc55 100644
+index 5f782b3518..355cd016fc 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
-@@ -87,7 +87,7 @@ import { notePullFoundLater, pullsToLookUp, quietHint, type InboxKnownPulls } fr
- import { registerInboxScheduledTool, type InboxScheduledMcpContext } from "./inbox-mcp-scheduled";
+@@ -89,7 +89,7 @@ import { registerInboxScheduledTool, type InboxScheduledMcpContext } from "./inb
  import type { InboxSpacesMcpContext } from "./inbox-mcp-spaces";
  import { forgejoUrl, type ProjectHostOf } from "./inbox-thread-pulls";
--import { applyAgentPriority, priorityLine, PRIORITY_FIELD } from "./inbox-mcp-priority";
-+import { applyAgentPriority, priorityLine, priorityStructured, PRIORITY_FIELD, type AgentPriority, type AgentPriorityInput } from "./inbox-mcp-priority";
+ import { INBOX_PRIORITY_LIST_DESCRIPTION } from "@plannotator/shared/inbox/priority";
+-import { applyAgentPriority, applyPriorityItem, priorityLine, PRIORITY_FIELD, PRIORITY_ITEM_FIELD, readPriorityList } from "./inbox-mcp-priority";
++import { applyAgentPriority, applyPriorityItem, priorityLine, priorityStructured, PRIORITY_FIELD, PRIORITY_ITEM_FIELD, readPriorityList, type AgentPriority, type AgentPriorityInput } from "./inbox-mcp-priority";
  import { BRANCH_FIELD, branchReportOf, checkBranchSend, planBranchSend, type BranchSendPlan, type InboxBranchMcpContext } from "./inbox-mcp-branch";
  import { inboxBranchReportedLine, inboxBranchSameLine } from "@plannotator/core/inbox-branch-reports";
  import { changePullsAsAgent, checkProjectPullRefs, checkPullRefs, pullsActor, pullsChangeText, PULLS_FIELD, registerInboxThreadPullsTool, threadPullsText, type InboxPullsMcpContext, type InboxPullsMcpLive } from "./inbox-mcp-pulls";
-@@ -699,8 +699,8 @@ export type AgentSendInput = {
+@@ -714,8 +714,8 @@ export type AgentSendInput = {
    look?: unknown;
    look_name?: unknown;
    answered_in_reply?: { question: string; reply?: string; quote?: string }[];
--  /** send_message only: mark (`true`) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
--  priority?: boolean;
-+  /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority (inbox-mcp-priority.ts). */
-+  priority?: AgentPriorityInput;
+-  /** send_message only: mark (`true`) or unmark (`false`) the thread in the person's Priority, or the agent's item in the ranking (inbox-mcp-priority.ts). */
+-  priority?: boolean | InboxPriorityItemInput;
++  /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority, or the agent's item in the ranking (inbox-mcp-priority.ts). */
++  priority?: AgentPriorityInput | InboxPriorityItemInput;
    agent_session?: string;
    agent_name?: string;
    agent_host?: string;
-@@ -1008,7 +1008,7 @@ export async function sendAgentMessage(
+@@ -1022,7 +1022,7 @@ export async function sendAgentMessage(
    input: AgentSendInput,
    guide?: InboxGuideRef,
    wakes = false,
--): Promise<{ structured: Record<string, unknown>; replayed: boolean; notFramed: string[]; questions: number; asked: { key: string; prompt: string }[]; attachments: number; superseded: number; actions: number; done: number; answered: number; imagesNotShown: ImageNotShown[]; mediaNotShown: MediaNotShown[]; linksNotFound: LinkNotFound[]; questionMediaNotShown: QuestionMediaNotShown[]; pagesNotShown: PageNotShown[]; attachedImagesNotInBody: string[]; questionOpenersWithText: QuestionOpenerWithText[]; noStakes: number; recommendedInLabel: number; questionsToCheck: InboxQuestionToCheck[]; choicesWithoutPictures: { keys: string[]; pictures: number }; withoutPictures: QuestionWithoutPictures[]; aboutLooks: string[]; pointsOut: QuestionPointsOut[]; unaskedFiles: string[]; naming: InboxSendResult["naming"] | null; priority: boolean | null }> {
-+): Promise<{ structured: Record<string, unknown>; replayed: boolean; notFramed: string[]; questions: number; asked: { key: string; prompt: string }[]; attachments: number; superseded: number; actions: number; done: number; answered: number; imagesNotShown: ImageNotShown[]; mediaNotShown: MediaNotShown[]; linksNotFound: LinkNotFound[]; questionMediaNotShown: QuestionMediaNotShown[]; pagesNotShown: PageNotShown[]; attachedImagesNotInBody: string[]; questionOpenersWithText: QuestionOpenerWithText[]; noStakes: number; recommendedInLabel: number; questionsToCheck: InboxQuestionToCheck[]; choicesWithoutPictures: { keys: string[]; pictures: number }; withoutPictures: QuestionWithoutPictures[]; aboutLooks: string[]; pointsOut: QuestionPointsOut[]; unaskedFiles: string[]; naming: InboxSendResult["naming"] | null; priority: AgentPriority | null }> {
+-): Promise<{ structured: Record<string, unknown>; replayed: boolean; notFramed: string[]; questions: number; asked: { key: string; prompt: string }[]; attachments: number; superseded: number; actions: number; done: number; answered: number; imagesNotShown: ImageNotShown[]; mediaNotShown: MediaNotShown[]; linksNotFound: LinkNotFound[]; questionMediaNotShown: QuestionMediaNotShown[]; pagesNotShown: PageNotShown[]; attachedImagesNotInBody: string[]; questionOpenersWithText: QuestionOpenerWithText[]; noStakes: number; recommendedInLabel: number; questionsToCheck: InboxQuestionToCheck[]; choicesWithoutPictures: { keys: string[]; pictures: number }; withoutPictures: QuestionWithoutPictures[]; aboutLooks: string[]; pointsOut: QuestionPointsOut[]; unaskedFiles: string[]; naming: InboxSendResult["naming"] | null; priority: boolean | null; priorityText: string }> {
++): Promise<{ structured: Record<string, unknown>; replayed: boolean; notFramed: string[]; questions: number; asked: { key: string; prompt: string }[]; attachments: number; superseded: number; actions: number; done: number; answered: number; imagesNotShown: ImageNotShown[]; mediaNotShown: MediaNotShown[]; linksNotFound: LinkNotFound[]; questionMediaNotShown: QuestionMediaNotShown[]; pagesNotShown: PageNotShown[]; attachedImagesNotInBody: string[]; questionOpenersWithText: QuestionOpenerWithText[]; noStakes: number; recommendedInLabel: number; questionsToCheck: InboxQuestionToCheck[]; choicesWithoutPictures: { keys: string[]; pictures: number }; withoutPictures: QuestionWithoutPictures[]; aboutLooks: string[]; pointsOut: QuestionPointsOut[]; unaskedFiles: string[]; naming: InboxSendResult["naming"] | null; priority: AgentPriority | null; priorityText: string }> {
    const { store } = context;
    refuseIdShapedThread(input.thread, input.reply_to);
    refuseBadSubject(input.subject);
-@@ -1132,7 +1132,7 @@ export async function sendAgentMessage(
+@@ -1147,9 +1147,9 @@ export async function sendAgentMessage(
    if (!result.replayed) context.standIn?.()?.link(message, standsFor);
    const notLinked = result.replayed ? [] : (context.standIn?.()?.forgotten(message) ?? []);
    const contextHint = !result.replayed && context.standIn?.()?.threadContextHint(message);
 -  // The person's Priority, marked or unmarked as the agent said; a replay sets the same again.
+-  const ranked = context.rankingOn?.() && input.priority !== undefined && !result.replayed ? applyPriorityItem(store, message, input.priority) : null;
+-  const priority = context.rankingOn?.() ? (ranked?.priority ?? null) : applyAgentPriority(store, message.thread_id, input.priority as boolean | undefined);
 +  // The person's Priority, marked or unmarked as the agent said (a level only for a thread not in it yet); a replay sets the same again.
-   const priority = applyAgentPriority(store, message.thread_id, input.priority);
++  const ranked = context.rankingOn?.() && input.priority !== undefined && !result.replayed ? applyPriorityItem(store, message, input.priority as boolean | InboxPriorityItemInput) : null;
++  const priority = context.rankingOn?.() ? null : applyAgentPriority(store, message.thread_id, input.priority as AgentPriorityInput | undefined);
    const landed = store.project(message.project_id)!;
    // A question inside an attached file (issue #2828) names the file it is in.
-@@ -1247,8 +1247,8 @@ export async function sendAgentMessage(
+   const questions = (message.questions ?? []).filter((q) => q.kind !== "action").map((q) => ({ key: q.key, kind: q.kind, prompt: q.prompt, ...(q.attachment ? { file: q.attachment.name } : {}) }));
+@@ -1264,8 +1264,8 @@ export async function sendAgentMessage(
        ...(result.naming ? { named_thread: result.naming.status === "named" ? result.naming.name : null } : {}),
        ...(result.naming?.status === "refused" ? { naming_refused: result.naming.code } : {}),
        ...(result.naming && result.naming.status !== "named" ? { name_this_thread: true } : {}),
 -      /** The thread's Priority after this send (inbox-mcp-priority.ts): absent when it passed no `priority`. */
 -      ...(priority !== null ? { priority } : {}),
 +      /** The thread's Priority after this send (inbox-mcp-priority.ts), and its level while in: absent when it passed no `priority`. */
-+      ...priorityStructured(priority),
++      ...(ranked ? (ranked.priority !== null ? { priority: ranked.priority } : {}) : priorityStructured(priority)),
        /** Images the body shows that the window will not (missing, not an image, too large, hidden, remote). */
        ...(notShown.length > 0 ? { images_not_shown: notShown.slice(0, IMAGES_NOT_SHOWN_MAX) } : {}),
        ...(notShown.length > IMAGES_NOT_SHOWN_MAX ? { images_not_shown_more: notShown.length - IMAGES_NOT_SHOWN_MAX } : {}),
+diff --git a/packages/server/inbox-priority-ranking.test.ts b/packages/server/inbox-priority-ranking.test.ts
+index 7b94bb5a45..b33e1f6705 100644
+--- a/packages/server/inbox-priority-ranking.test.ts
++++ b/packages/server/inbox-priority-ranking.test.ts
+@@ -159,7 +159,7 @@ test("a file from before items keeps the person's Priority, and items survive a
+   const store = InboxStore.open(c.root);
+   expect(store.priorityRanking().map((r) => [r.name, r.pinned])).toEqual([["pinned", true]]);
+   store.rankPriority(ranked, { why: "w", urgency: "high" });
+-  expect(JSON.parse(readFileSync(file, "utf8")).threads).toEqual([{ thread_id: pinned, at: "2026-12-01T00:00:00.000Z" }]);
++  expect(JSON.parse(readFileSync(file, "utf8")).threads).toEqual([{ thread_id: pinned, at: "2026-12-01T00:00:00.000Z", level: 1 }]);
+   expect(InboxStore.open(c.root).priorityRanking().map((r) => r.name)).toEqual(["pinned", "ranked"]);
+ });
+ 
 diff --git a/packages/server/inbox-priority.test.ts b/packages/server/inbox-priority.test.ts
-index 4f132a32e6..ef1a089b54 100644
+index d7fc16902b..3249f809d4 100644
 --- a/packages/server/inbox-priority.test.ts
 +++ b/packages/server/inbox-priority.test.ts
 @@ -66,23 +66,23 @@ describe("the person's Priority", () => {
@@ -2072,10 +2101,10 @@ index 4f132a32e6..ef1a089b54 100644
 +  });
  });
 diff --git a/packages/server/inbox-priority.ts b/packages/server/inbox-priority.ts
-index 59471f4f4c..0224181f74 100644
+index 10d3a4ada5..cf7b1874ac 100644
 --- a/packages/server/inbox-priority.ts
 +++ b/packages/server/inbox-priority.ts
-@@ -3,19 +3,25 @@
+@@ -3,21 +3,27 @@
   * window's route (same origin for every POST, as every window write; the
   * page's `serverSession`; the owner over the tailnet like every window route):
   *
@@ -2088,6 +2117,8 @@ index 59471f4f4c..0224181f74 100644
 + *   POST /api/inbox/threads/:id/priority   `{ place: { before | after: <thread id> } }`: move it next to another
 + *                                          thread in Priority, taking that thread's level (Move up, Move down); `{ before }`
 + *   POST /api/inbox/threads/:id/priority   `{ restore: { at, off_at, level?, rank? } }`: Undo, that `before` written back; `{ before }`
+  *   POST /api/inbox/threads/:id/priority   `{ item: true, priority: {…} | true | false }`: an agent's item in the
+  *                                          ranking written or taken back (`plannotator inbox threads priority`), never the person's add
   *
   * The state lives in `inbox/priority.json`, outside the event log
   * (shared/inbox/priority.ts): agents, the MCP, search and the phone's event
@@ -2110,7 +2141,7 @@ index 59471f4f4c..0224181f74 100644
   */
  
  import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
-@@ -25,6 +31,8 @@ import type { InboxLineBy } from "@plannotator/core/inbox-types";
+@@ -28,6 +34,8 @@ import type { InboxLineBy } from "@plannotator/core/inbox-types";
  
  export const INBOX_PRIORITY_PATH = /^\/api\/inbox\/threads\/([A-Za-z0-9_]+)\/priority$/;
  
@@ -2119,10 +2150,10 @@ index 59471f4f4c..0224181f74 100644
  export function createInboxPriority(options: {
    store: InboxStore;
    serverSession: string;
-@@ -41,13 +49,21 @@ export function createInboxPriority(options: {
-     if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-     const body = await options.readBody(req);
-     if (checkServerSession(body, serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
+@@ -50,13 +58,21 @@ export function createInboxPriority(options: {
+       else store.rankPriority(match[1]!, body.priority === true ? {} : checkPriorityItem(body.priority), by);
+       return json({ ranked: body.priority !== false, ...(by ? { by } : {}) });
+     }
 -    const hasPriority = body.priority !== undefined;
 -    const hasRestore = body.restore !== undefined;
 -    if (hasPriority === hasRestore) throw new InboxError("validation_error", "Send one of priority or restore.", { field: hasPriority ? "restore" : "priority" });
@@ -2170,10 +2201,10 @@ index 760a5e25b4..6dcd592379 100644
  
    test("a time gone by is refused; Unsnooze ends it", async () => {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 1dc4915e28..9361cf136a 100644
+index d7ce37d985..bf63c5eba3 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -127,6 +127,7 @@ import {
+@@ -132,6 +132,7 @@ import {
    type InboxAgent,
    type InboxAgentsGroup,
    type InboxListRow,
@@ -2181,7 +2212,7 @@ index 1dc4915e28..9361cf136a 100644
    type InboxMessage,
    type InboxSentFrom,
    type InboxProject,
-@@ -1207,8 +1208,9 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1254,8 +1255,9 @@ const ERROR_STATUS: Record<string, number> = {
    // Snoozes (packages/shared/inbox/snoozes.ts): a time gone by, and a file from a newer Plannotator.
    snooze_past: 409,
    snoozes_newer: 409,
@@ -2189,10 +2220,10 @@ index 1dc4915e28..9361cf136a 100644
 +  // priority.json from a newer Plannotator (packages/shared/inbox/priority.ts), and a move beside a thread that left Priority.
    priority_newer: 409,
 +  priority_place_gone: 409,
+   priority_nothing_waits: 409,
+   priority_taken_out: 409,
    // Attachments and annotations (step 2).
-   attachment_not_found: 404,
-   attachment_missing: 404,
-@@ -2773,11 +2775,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2953,11 +2955,14 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // One pass over the store feeds both the folders' counts and the sections.
      // `pinned_at`, `snoozed` and `priority` (additive) on the window's and the phone's rows only: never on anything an agent reads.
      const pinnedAt = new Map(store.pins().map((pin) => [pin.thread_id, pin.pinned_at]));
@@ -2211,10 +2242,10 @@ index 1dc4915e28..9361cf136a 100644
      // Launched threads (only while launch is on): "Starting" / "Working", and a session blocked on a prompt in Stopped on you.
      // Resolved once per list: off, it is the identity and no row costs anything. Only this Inbox's own rows: a linked
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 71e444a678..05d4030f75 100644
+index 17edbd61af..4ed162c161 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
-@@ -612,7 +612,7 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
+@@ -623,7 +623,7 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
   * field, every connection's `plannotator_inbox` tool carries it. The agent's mark is the person's own mark.
   */
  export const INBOX_PRIORITY_FIELD_DESCRIPTION =
@@ -2224,15 +2255,15 @@ index 71e444a678..05d4030f75 100644
  /** The `thread_pulls` tool's `add` field (approved text). */
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 diff --git a/packages/shared/inbox/priority.ts b/packages/shared/inbox/priority.ts
-index 4116397ccc..b444e9df6e 100644
+index 431ee241cb..ac1802cefc 100644
 --- a/packages/shared/inbox/priority.ts
 +++ b/packages/shared/inbox/priority.ts
-@@ -1,65 +1,98 @@
+@@ -1,31 +1,59 @@
  /**
   * Plannotator Inbox: the threads the person put in the list's Priority group.
   *
-- *   inbox/priority.json   { v: 1, threads: [{ thread_id, at, by? }], off: [{ thread_id, at }] }, 0600, written whole (temp, then rename)
-+ *   inbox/priority.json   { v: 2, threads: [{ thread_id, at, level, by? }], off: [{ thread_id, at }] }, 0600, written whole (temp, then rename)
+- *   inbox/priority.json   { v: 1, threads: [{ thread_id, at, by? }], off: [{ thread_id, at }], items?: [InboxPriorityItem] }, 0600, written whole (temp, then rename)
++ *   inbox/priority.json   { v: 2, threads: [{ thread_id, at, level, by? }], off: [{ thread_id, at }], items?: [InboxPriorityItem] }, 0600, written whole (temp, then rename)
   *
   * `by`: an add an agent made by command, so the window can say who.
   *
@@ -2240,12 +2271,15 @@ index 4116397ccc..b444e9df6e 100644
   * person and the window, and must never enter the event log, which agents'
 - * cursors, the phone relay and search read. `threads` are the person's adds;
 - * `off` are the threads where the person took an agent's ask out, each with
-- * when. A deleted thread leaves the file.
+- * when. A deleted thread leaves the file. `items` are the agents' (the Priority
+- * ranking): never drawn as the person's, and ranked under the person's adds.
 + * cursors, the phone relay and search read. `threads` are the person's adds,
 + * in the person's order: sorted by `level` (0 Urgent to 3 Low), and within a
 + * level in the order the person put them; a thread's `rank` is its place in
 + * its level. `off` are the threads where the person took an agent's ask out,
-+ * each with when. A deleted thread leaves the file.
++ * each with when. A deleted thread leaves the file. `items` are the agents'
++ * (the Priority ranking): never drawn as the person's, and ranked under the
++ * person's adds.
 + *
 + * A v1 file (`{ v: 1, threads: [{ thread_id, at }] }`, before levels) reads
 + * as every add at the default level (P1), each kept with its time; the store
@@ -2254,17 +2288,22 @@ index 4116397ccc..b444e9df6e 100644
  
  import { chmodSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
  import { join } from "node:path";
--import { isInboxId, type InboxLineBy, type InboxPriorityBefore, type InboxPriorityEntry } from "@plannotator/core/inbox-types";
+-import { INBOX_PRIORITY_URGENCIES, isInboxId, type InboxLineBy, type InboxPriorityBefore, type InboxPriorityEntry, type InboxPriorityItem, type InboxPriorityItemInput, type InboxPriorityUrgency, type InboxRankedThread } from "@plannotator/core/inbox-types";
 +import {
 +  INBOX_PRIORITY_DEFAULT_LEVEL,
++  INBOX_PRIORITY_URGENCIES,
 +  isInboxId,
 +  isInboxPriorityLevel,
 +  type InboxLineBy,
 +  type InboxPriorityBefore,
 +  type InboxPriorityEntry,
++  type InboxPriorityItem,
++  type InboxPriorityItemInput,
 +  type InboxPriorityLevel,
 +  type InboxPriorityOff,
 +  type InboxPriorityPlace,
++  type InboxPriorityUrgency,
++  type InboxRankedThread,
 +} from "@plannotator/core/inbox-types";
  import { InboxError } from "./schema";
  
@@ -2275,14 +2314,18 @@ index 4116397ccc..b444e9df6e 100644
    threads: InboxPriorityEntry[];
 -  off: InboxPriorityEntry[];
 +  off: InboxPriorityOff[];
-+}
-+
+   items: InboxPriorityItem[];
+ }
+ 
 +/** What the file held: the state, and whether it was a v1 file (no levels yet), which the store orders and writes again. */
 +export interface InboxPriorityRead extends InboxPriorityState {
 +  v1: boolean;
- }
- 
- function fileOf(inboxDirPath: string): string {
++}
++
+ /** send_message's `priority` while the ranking is on (experimental `priority-ranking`). DRAFT words, the owner's to approve. */
+ export const INBOX_PRIORITY_ITEM_DESCRIPTION =
+   "Priority is one ranked list of what waits on the person, across every thread, and the agents keep it. When what waits in this thread holds up other work, read the list first (read_thread with `priority_list`), judge where yours sits beside the others, then write it: `why` it matters, how urgent you judge it, what it `blocks` (threads, decisions, agents, by id or name) and what it is `blocked_by`. Most messages need none. It leaves by itself once the person answers; send `false` if it stops holding anything up before that. What the person put there themselves comes first and stays theirs.";
+@@ -100,38 +128,49 @@ function fileOf(inboxDirPath: string): string {
    return join(inboxDirPath, INBOX_PRIORITY_FILE);
  }
  
@@ -2324,14 +2367,14 @@ index 4116397ccc..b444e9df6e 100644
    try {
      value = JSON.parse(readFileSync(fileOf(inboxDirPath), "utf8"));
    } catch {
--    return { threads: [], off: [] };
-+    return { threads: [], off: [], v1: false };
+-    return { threads: [], off: [], items: [] };
++    return { threads: [], off: [], items: [], v1: false };
    }
-   const file = value as { v?: unknown; threads?: unknown; off?: unknown } | null;
--  if (!file || typeof file !== "object" || file.v !== 1) return { threads: [], off: [] };
--  return { threads: entries(file.threads), off: entries(file.off) };
-+  if (!file || typeof file !== "object" || (file.v !== 1 && file.v !== VERSION)) return { threads: [], off: [], v1: false };
-+  return { threads: sortedByLevel(entries(file.threads)), off: entries(file.off).map(({ thread_id, at }) => ({ thread_id, at })), v1: file.v === 1 };
+   const file = value as { v?: unknown; threads?: unknown; off?: unknown; items?: unknown } | null;
+-  if (!file || typeof file !== "object" || file.v !== 1) return { threads: [], off: [], items: [] };
+-  return { threads: entries(file.threads), off: entries(file.off), items: items(file.items) };
++  if (!file || typeof file !== "object" || (file.v !== 1 && file.v !== VERSION)) return { threads: [], off: [], items: [], v1: false };
++  return { threads: sortedByLevel(entries(file.threads)), off: entries(file.off).map(({ thread_id, at }) => ({ thread_id, at })), items: items(file.items), v1: file.v === 1 };
  }
  
  /**
@@ -2345,7 +2388,7 @@ index 4116397ccc..b444e9df6e 100644
   */
  function fileState(inboxDirPath: string): "missing" | "ok" | "bad" | "newer" {
    let raw: string;
-@@ -71,8 +104,8 @@ function fileState(inboxDirPath: string): "missing" | "ok" | "bad" | "newer" {
+@@ -143,8 +182,8 @@ function fileState(inboxDirPath: string): "missing" | "ok" | "bad" | "newer" {
    try {
      const file = JSON.parse(raw) as { v?: unknown } | null;
      if (!file || typeof file !== "object" || Array.isArray(file)) return "bad";
@@ -2356,7 +2399,7 @@ index 4116397ccc..b444e9df6e 100644
    } catch {
      return "bad";
    }
-@@ -103,20 +136,84 @@ export function writeInboxPriority(inboxDirPath: string, state: InboxPrioritySta
+@@ -175,20 +214,84 @@ export function writeInboxPriority(inboxDirPath: string, state: InboxPrioritySta
      }
      return;
    }
@@ -2364,8 +2407,8 @@ index 4116397ccc..b444e9df6e 100644
 +  const threads = state.threads.map(({ thread_id, at, level, by }) => ({ thread_id, at, level, ...(by ? { by } : {}) }));
 +  const off = state.off.map(({ thread_id, at }) => ({ thread_id, at }));
    const temp = `${path}.${process.pid}.tmp`;
--  writeFileSync(temp, `${JSON.stringify({ v: 1, threads: wire(state.threads), off: wire(state.off) })}\n`, { mode: 0o600 });
-+  writeFileSync(temp, `${JSON.stringify({ v: VERSION, threads, off })}\n`, { mode: 0o600 });
+-  writeFileSync(temp, `${JSON.stringify({ v: 1, threads: wire(state.threads), off: wire(state.off), ...(state.items.length > 0 ? { items: state.items } : {}) })}\n`, { mode: 0o600 });
++  writeFileSync(temp, `${JSON.stringify({ v: VERSION, threads, off, ...(state.items.length > 0 ? { items: state.items } : {}) })}\n`, { mode: 0o600 });
    // `mode` applies only when the file is created: a temp file a crash left keeps its old mode.
    chmodSync(temp, 0o600);
    renameSync(temp, path);
@@ -2667,28 +2710,28 @@ index 5399e66ec4..ace9742146 100644
 +  });
  });
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 299e91eeff..27b8c61158 100644
+index dcf3a73206..5c276d22e9 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -99,6 +99,8 @@ import {
+@@ -101,6 +101,8 @@ import {
    type InboxReplyDraft,
    type InboxPin,
    type InboxPriorityBefore,
 +  type InboxPriorityEntry,
 +  INBOX_PRIORITY_DEFAULT_LEVEL,
-   type InboxSupersededBy,
-   type InboxListRow,
-   type InboxListRowSuper,
-@@ -219,7 +221,7 @@ import { checkInboxPinOrder, checkInboxPinRestore, readInboxPins, writeInboxPins
- import { isInboxArtifactKey, readInboxArtifactPins, writeInboxArtifactPins } from "./artifact-pins";
+   type InboxPriorityItem,
+   type InboxPriorityItemInput,
+   type InboxRankedThread,
+@@ -231,7 +233,7 @@ import { isInboxArtifactKey, readInboxArtifactPins, writeInboxArtifactPins } fro
  import { inboxThreadArtifactRefs, type InboxArtifactPin, type InboxArtifactRef } from "@plannotator/core/inbox-artifact-pins";
+ import type { InboxArtifactMarkRecord } from "@plannotator/core/inbox-artifact-marks";
  import { readInboxSnoozes, refuseInboxSnoozeUntil, writeInboxSnoozes } from "./snoozes";
--import { checkInboxPriorityRestore, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
-+import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, movePriorityEntry, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
+-import { checkInboxPriorityRestore, compareRanked, priorityNames, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
++import { checkInboxPriorityLevel, checkInboxPriorityPlace, checkInboxPriorityRestore, compareRanked, movePriorityEntry, priorityNames, priorityRank, putPriority, readInboxPriority, writeInboxPriority, type InboxPriorityState } from "./priority";
  import { readInboxTagColours, readInboxThreadTags, writeInboxTagColours, writeInboxThreadTags, type InboxTagColoursFile, type InboxThreadTagMark } from "./thread-tags";
  import { inboxSnoozeRefusal, inboxSnoozeRunning, type InboxSnooze } from "@plannotator/core/inbox-snooze";
  import { INBOX_CARD_PR_HINT } from "./cards";
-@@ -2095,86 +2097,151 @@ export class InboxStore {
+@@ -3376,18 +3378,24 @@ export class InboxStore {
      }
    }
  
@@ -2700,23 +2743,25 @@ index 299e91eeff..27b8c61158 100644
    private loadPriority(): void {
      const before = this.priorityState;
      const read = readInboxPriority(this.dir);
--    const kept: InboxPriorityState = { threads: read.threads.filter((e) => this.isThreadRoot(e.thread_id)), off: read.off.filter((e) => this.isThreadRoot(e.thread_id)) };
+-    const kept: InboxPriorityState = { threads: read.threads.filter((e) => this.isThreadRoot(e.thread_id)), off: read.off.filter((e) => this.isThreadRoot(e.thread_id)), items: read.items.filter((e) => this.isThreadRoot(e.thread_id)) };
 +    const exists = read.threads.filter((e) => this.isThreadRoot(e.thread_id));
 +    const lastAt = (threadId: string) => this.threadSummary(threadId)?.last_at ?? "";
 +    const threads = read.v1 ? [...exists].sort((a, b) => lastAt(b.thread_id).localeCompare(lastAt(a.thread_id)) || a.thread_id.localeCompare(b.thread_id)) : exists;
-+    const kept: InboxPriorityState = { threads, off: read.off.filter((e) => this.isThreadRoot(e.thread_id)) };
++    const kept: InboxPriorityState = { threads, off: read.off.filter((e) => this.isThreadRoot(e.thread_id)), items: read.items.filter((e) => this.isThreadRoot(e.thread_id)) };
      this.priorityState = kept;
--    if (kept.threads.length !== read.threads.length || kept.off.length !== read.off.length) {
-+    if (read.v1 || kept.threads.length !== read.threads.length || kept.off.length !== read.off.length) {
-       try {
-         writeInboxPriority(this.dir, kept);
-       } catch {
--        // Best effort: the next load prunes it again.
-+        // Best effort: the next load prunes (and orders) it again.
-       }
+-    if (kept.threads.length !== read.threads.length || kept.off.length !== read.off.length || kept.items.length !== read.items.length) {
++    if (read.v1 || kept.threads.length !== read.threads.length || kept.off.length !== read.off.length || kept.items.length !== read.items.length) {
+       this.writeAfterLoad(() => {
+         try {
+           writeInboxPriority(this.dir, kept);
+         } catch {
+-          // Best effort: the next load prunes it again.
++          // Best effort: the next load prunes (and orders) it again.
+         }
+       });
      }
-     const gone = (list: readonly { thread_id: string }[], now: readonly { thread_id: string }[]) => list.some((e) => !now.some((k) => k.thread_id === e.thread_id));
-     if (gone(before.threads, kept.threads) || gone(before.off, kept.off)) this.priorityChanged();
+@@ -3395,25 +3403,27 @@ export class InboxStore {
+     if (gone(before.threads, kept.threads) || gone(before.off, kept.off) || gone(before.items, kept.items)) this.priorityChanged();
    }
  
 -  /** The person's adds (`threads`) and the asks they took out (`off`). */
@@ -2743,15 +2788,17 @@ index 299e91eeff..27b8c61158 100644
 -    const wasBy = this.priorityState.threads.find((e) => e.thread_id === threadId)?.by;
 -    if (was.at === next.at && was.off_at === next.off_at && JSON.stringify(wasBy) === JSON.stringify(next.at === null ? undefined : by)) return;
 -    const put = (list: InboxPriorityState["threads"], at: string | null, who?: InboxLineBy) => [...list.filter((e) => e.thread_id !== threadId), ...(at === null ? [] : [{ thread_id: threadId, at, ...(who ? { by: who } : {}) }])];
--    const state: InboxPriorityState = { threads: put(this.priorityState.threads, next.at, by), off: put(this.priorityState.off, next.off_at) };
+-    const state: InboxPriorityState = { threads: put(this.priorityState.threads, next.at, by), off: put(this.priorityState.off, next.off_at), items: this.priorityState.items };
 +  /** Write the adds as `threads` and the thread's `off` as `offAt` (null: none); nothing when nothing changes. */
 +  private commitPriority(threadId: string, threads: InboxPriorityEntry[], offAt: string | null): void {
 +    const off = [...this.priorityState.off.filter((e) => e.thread_id !== threadId), ...(offAt === null ? [] : [{ thread_id: threadId, at: offAt }])];
 +    const same = (a: readonly InboxPriorityEntry[], b: readonly InboxPriorityEntry[]) => a.length === b.length && a.every((e, i) => e.thread_id === b[i]!.thread_id && e.at === b[i]!.at && e.level === b[i]!.level && e.by === b[i]!.by);
 +    if (same(threads, this.priorityState.threads) && this.priorityBefore(threadId).off_at === offAt) return;
-+    const state: InboxPriorityState = { threads, off };
++    const state: InboxPriorityState = { threads, off, items: this.priorityState.items };
      writeInboxPriority(this.dir, state);
      this.priorityState = state;
+     this.priorityChanged();
+@@ -3485,6 +3495,18 @@ export class InboxStore {
      this.priorityChanged();
    }
  
@@ -2767,6 +2814,21 @@ index 299e91eeff..27b8c61158 100644
 +    if (root.resolved_at !== null && !this.agentAfterArchive(root.id)) throw new InboxError("thread_resolved", "This thread is archived; unarchive it first.");
 +  }
 +
+   /**
+    * An agent ranks a thread for what waits on the person there: the open questions of `messageId` (else of the thread),
+    * the blocking ones when any is, else the agent's last message. Writing it again keeps its age. Refused when nothing
+@@ -3522,7 +3544,8 @@ export class InboxStore {
+   /** An agent takes its item back; the person's own add stays, an add an agent made by command goes. */
+   unrankPriority(threadId: string): void {
+     if (!this.isThreadRoot(threadId)) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
+-    if (this.priorityState.threads.find((e) => e.thread_id === threadId)?.by) this.commitPriority(threadId, { ...this.priorityBefore(threadId), at: null });
++    const threads = this.priorityState.threads;
++    if (threads.find((e) => e.thread_id === threadId)?.by) this.commitPriority(threadId, threads.filter((e) => e.thread_id !== threadId), this.priorityBefore(threadId).off_at);
+     if (this.priorityState.items.some((e) => e.thread_id === threadId)) this.commitItem(threadId, null);
+   }
+ 
+@@ -3558,45 +3581,90 @@ export class InboxStore {
+ 
    /**
     * The person's Add to Priority (`on`) or Remove from Priority. Add writes
 -   * their entry (adding an added thread keeps its first time) and drops any
@@ -2798,8 +2860,10 @@ index 299e91eeff..27b8c61158 100644
 +      }
 +      this.commitPriority(threadId, next, null);
      } else {
--      this.commitPriority(threadId, { at: null, off_at: before.off_at });
-+      this.commitPriority(threadId, threads.filter((e) => e.thread_id !== threadId), before.off_at);
+       // The person's Remove also holds out what an agent ranked; an agent's own `off` is unrankPriority.
+       const item = by ? undefined : this.priorityState.items.find((e) => e.thread_id === threadId);
+-      this.commitPriority(threadId, { at: null, off_at: item && this.standingItem(item) ? this.now().toISOString() : before.off_at });
++      this.commitPriority(threadId, threads.filter((e) => e.thread_id !== threadId), item && this.standingItem(item) ? this.now().toISOString() : before.off_at);
      }
      return before;
    }
@@ -2870,10 +2934,10 @@ index 299e91eeff..27b8c61158 100644
        // See above.
      }
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 34f9a94eba..a67dfa99d5 100644
+index b4196a8bbe..7d00719e81 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -394,6 +394,7 @@ packages/inbox/keyboardKeys.test.tsx
+@@ -402,6 +402,7 @@ packages/inbox/keyboardKeys.test.tsx
  packages/inbox/keyGuardsPageQueries.test.tsx
  packages/ui/shortcuts/runtime.guardCalls.test.tsx
  packages/inbox/rowSlotRenders.test.tsx
@@ -2882,15 +2946,15 @@ index 34f9a94eba..a67dfa99d5 100644
  packages/inbox/rowWatchers.test.tsx
  packages/inbox/actionDraftSend.test.tsx
 diff --git a/tests/e2e/inbox-copy-message.spec.ts b/tests/e2e/inbox-copy-message.spec.ts
-index 580f0ebc11..2c62300a10 100644
+index 56dc11ea1e..1a7060e2a1 100644
 --- a/tests/e2e/inbox-copy-message.spec.ts
 +++ b/tests/e2e/inbox-copy-message.spec.ts
 @@ -224,7 +224,7 @@ test("the header's ⋯: Copy thread copies every message, the answer on its ques
    // Off a phone Snooze is the header's clock (approval "inbox-thread-header"), not in this menu.
    // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
    // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread']);
-+  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Archive thread']);
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Details', 'Archive thread']);
++  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Details', 'Archive thread']);
    await shot(page, 'desktop-light-thread-menu-open.png');
    await threadMenu(page).locator('[data-copy-item="thread"]').click();
    await expect(toast(page)).toContainText('Thread copied');
@@ -2950,15 +3014,15 @@ index 2360a49fb5..294290747b 100644
    test(`iPhone 15 (WebKit, ${scheme}): a held row's sheet adds it to Priority; the toast's Undo takes it out`, async () => {
      const { defaultBrowserType: _ignored, ...device } = devices['iPhone 15'];
 diff --git a/tests/e2e/inbox-request-guide.spec.ts b/tests/e2e/inbox-request-guide.spec.ts
-index 6d5c2dcb6a..b1452cd53c 100644
+index 10763fe2b1..298cb96e89 100644
 --- a/tests/e2e/inbox-request-guide.spec.ts
 +++ b/tests/e2e/inbox-request-guide.spec.ts
-@@ -137,7 +137,7 @@ test('the item sits above Archive; a click puts the request in the thread, Queue
+@@ -137,7 +137,7 @@ test('the item sits above Details and Archive; a click puts the request in the t
    await expect(threadMenu(page)).toBeVisible();
    // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
    // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread']);
-+  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Archive thread']);
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Details', 'Archive thread']);
++  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Details', 'Archive thread']);
    await requestItem(page).hover();
    await shot(page, 'desktop-light-menu-open.png');
    await requestItem(page).click();

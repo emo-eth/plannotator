@@ -54,6 +54,8 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   // Picks, the reply's Send and reopen answer questions: the person's own (an agent answers none; a coordinator answers
   // through `coordinator answer`). Whether another agent may answer a question put to the person is not settled.
   "POST messages/:id/picks": "person",
+  // Emptying the trash removes files for good: the person's press in the window only, never a command.
+  "POST trash/empty": "person",
   "POST messages/:id/reopen": "not yet",
   "POST messages/:id/reply": "not yet",
   "POST messages/:id/action": "not yet",
@@ -90,6 +92,9 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   // The person chooses the live session’s model or resumes it without sending a message.
   "POST launch/:id/model": "person",
   "POST launch/:id/restart": "person",
+  // Full permissions for the agents a computer starts: the person's own switch (a linked computer's coordinator card),
+  // never an agent's, which would turn off its own approvals.
+  "POST launch/settings": "person",
   "POST rex/show": "n/a",
   "POST threads/:id/ask": "not yet",
   "POST threads/:id/ask/seen": "n/a",
@@ -106,8 +111,10 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   "POST threads/:id/swarm": "not yet",
   "POST threads/:id/swarm/add": "not yet",
   "POST threads/:id/swarm/start": "not yet",
-  "POST threads/:id/ghost": "not yet",
   "POST threads/:id/ship-it": "not yet",
+  // Send later: `plannotator inbox later` (inbox-later-command.ts) schedules on this computer's own Inbox, not yet through this table.
+  "POST later": "not yet",
+  "POST later/:id": "not yet",
   "POST scheduled": "not yet",
   "POST scheduled/preview": "not yet",
   "POST scheduled/(sch_[A-Za-z0-9_-]{1,80})": "not yet",
@@ -131,9 +138,12 @@ const WINDOW_ONLY: Readonly<Record<string, WindowOnlyReason>> = {
   "POST capabilities": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/end": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/instructions": "not yet",
+  // The Context tab's files (inbox-coordinator.md, "Context"): the person's uploads; an agent reads them, adds none yet.
+  "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/files": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/settings": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/tot": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/clear": "not yet",
+  "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/hide": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/restart": "not yet",
   "POST coordinators/(coo_[0-9A-HJKMNP-TV-Z]{26})/switch": "not yet",
   "POST spaces": "not yet",

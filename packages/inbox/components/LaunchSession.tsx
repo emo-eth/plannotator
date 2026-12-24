@@ -25,9 +25,11 @@ interface SessionProps {
   machine: MachineView | null;
   run: InboxRun | null;
   onChanged?: () => void;
+  /** The thread's ⋯ "Change model…" (GRO-698) counts each press; the dialog opens on the Model section. */
+  openSignal?: number;
 }
 
-export function LaunchSession({ launch, machine, run, onChanged }: SessionProps) {
+export function LaunchSession({ launch, machine, run, onChanged, openSignal = 0 }: SessionProps) {
   const [status, setStatus] = useState<SessionState | null>(null);
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<InboxLaunchChoices | null>(null);
@@ -41,6 +43,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
   const path = `/launch/${encodeURIComponent(launch.id)}`;
   const steps = useRunSteps(open ? launch.id : null, owner);
   useSecondClock(open && !!steps && steps.ended_at === undefined);
+  // Only a new press opens it: a remount (another session on the thread) keeps the count and stays closed.
+  const openedFor = useRef(openSignal);
+  useEffect(() => {
+    if (openSignal === openedFor.current) return;
+    openedFor.current = openSignal;
+    setOpen(true);
+  }, [openSignal]);
   useEffect(() => {
     if (!served || busy) return;
     const controller = new AbortController();
@@ -102,7 +111,11 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
         <button className="ib-run-btn" type="button" data-view-session="" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Icon name="terminal" size={15} /> View session
         </button>
-        <span className="ib-session-model" title={model}>{model ?? name}{status?.next_model && ` · Next: ${status.next_model}`}</span>
+        <span className="ib-session-model" title={model}>
+          {model && <span className="ib-session-model-tag">Model</span>}
+          {model ?? name}
+          {status?.next_model && ` · Next: ${status.next_model}`}
+        </span>
         {!open && restart}
       </div>
       {!open && error && <p className="ib-error" role="alert">{error}</p>}
@@ -126,6 +139,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
               {busy === 'models' ? 'Reading models…' : busy === 'model' ? 'Switching…' : 'Switch model'} <Icon name="chevD" size={13} />
             </button>}
           </div>
+          {status && !status.can_switch && (
+            <p className="ib-sub" data-switch-unavailable="">
+              {launch.boat
+                ? 'A cloud agent runs on its own model; the Inbox cannot switch it.'
+                : 'This session cannot switch models from the Inbox.'}
+            </p>
+          )}
           {choices && <ModelFilterColumn models={choices.models} choices={choices} picked={picked ?? null} onPick={(value) => value && void act('model', value)} sessionOnly />}
           {error && <p className="ib-error" role="alert">{error}</p>}
           <h3>Recent activity</h3>

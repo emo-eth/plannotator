@@ -1,29 +1,22 @@
 /**
- * Compose: send a new message to a connected agent (approval record
- * "inbox-compose-to-agent", 2026-10-14; variant Compose). A modal dialog
- * pinned to the upper part of the window like the search palette (a
- * full-screen sheet on a phone): To above the message.
+ * Compose: send a new message to a connected agent (approval "inbox-compose-to-agent", 2026-10-14; variant Compose). A
+ * modal pinned to the window's upper part like the search palette (a full-screen sheet on a phone): To above the message.
  *
- * - A plain New message opens with To EMPTY and focus on To, so the person
- *   picks the agent before writing (the owner: "I keep sending messages to the
- *   wrong agent"). Send says "Choose an agent to send it." until one is picked.
- *   To is filled only where the person already chose: a reopened draft, and
- *   "Message <host>" (the palette, the first-run screen) (`composeOpening`).
- *
- * - Sending needs a live session. With none, Send stays visible but does nothing except say so, and Save draft is offered.
+ * - A plain New message opens with To EMPTY and focused, so the person picks the agent before writing (the owner: "I keep
+ *   sending messages to the wrong agent"); Send says "Choose an agent to send it." until then. To is filled only where
+ *   the person already chose: a reopened draft, and "Message <host>" (the palette, the first-run screen) (`composeOpening`).
+ * - Sending needs a live session. With none, Send stays visible but only says so, and Save draft is offered.
  * - Closing with words or files keeps them as a draft, with no question (approval "inbox-compose-escape-keeps",
  *   2026-11-09: one Escape always leaves and costs nothing). Escape, Cancel and the backdrop all do it; the toast's
  *   Reopen brings it back as it was. An empty compose keeps nothing.
  * - A reopened draft keeps the session it was for, struck through when that session has ended: never re-addressed.
  * - The Inbox assistant (experimental, assistant/assistantStore.ts): To's "Inbox assistant" sends the words to it.
  * - Files: the paperclip, a drop or a paste (paste.ts), uploaded at once (ComposeFiles.tsx).
- * - Launch on (`inboxLaunch.enabled`, on unless Settings → Agents turned it off; docs/agent-guides/inbox-launch.md): To can
- *   also name a new session ("New Claude Code session ▾ in <project> ▾"); Send
- *   writes the thread, then the Inbox starts the agent in the project's folder.
- *   A folder that is gone turns Send off and says so (UX screen 13).
- * - Trust and start (approval "inbox-launch-trust-compose"): for a folder the agent does not trust that the owner can
- *   trust from here, Send reads "Trust and start" and the press is the consent: there is no confirm step. A question
- *   circle beside it opens the facts, when there are any.
+ * - Launch on (`inboxLaunch.enabled`, on unless Settings → Agents turned it off; docs/agent-guides/inbox-launch.md):
+ *   To can also name a new session ("New Claude Code session ▾ in <project> ▾"); Send writes the thread, then the
+ *   Inbox starts the agent in the project's folder. A folder that is gone turns Send off and says so (UX screen 13).
+ * - Trust and start (approval "inbox-launch-trust-compose"): for a folder the agent does not trust and the owner can trust
+ *   from here, Send reads "Trust and start" and the press is the consent (no confirm step); a question circle opens the facts.
  */
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
@@ -33,7 +26,7 @@ import { tildePath, whenTime } from '../format';
 import { Icon } from '../icons';
 import type { ComposeDialogProps } from './dialogProps';
 export type { ComposeDialogProps, ComposeRequest, ComposeTransport } from './dialogProps';
-import { AttachFilesButton, ComposeFileTiles, attachedAnnouncement, useComposeFiles, useFileDrop } from './ComposeFiles';
+import { AttachFilesButton, ComposeFileTiles, attachedAnnouncement, useComposeFiles, useFileDrop } from './ComposeFiles'; import { ComposeLaterSend, ComposePlus, composeSendLater } from './composeLater';
 import { ToPicker } from './ToPicker';
 import { useSessionNames } from './sessionNames';
 import { ToSessionWords } from './ToSessionWords';
@@ -42,6 +35,7 @@ import { PhoneToSheet } from './PhoneToSheet';
 import { FolderMenu, type FolderGroup } from './FolderMenu';
 import { useLaunchChoice } from './useLaunchChoice';
 import { useStartsIn } from './useStartsIn';
+import { startInWithoutBoat } from './startIn';
 import { unpluggedDrive } from './homeFolders';
 import { THREAD_NAME_ATTACHED_NOTE, ThreadNameChip } from './ThreadNameChip';
 import { StartNameField, startNameField, startNameOf } from './StartName';
@@ -288,7 +282,7 @@ export function ComposeDialog(props: ComposeDialogProps) {
     [model?.launch, startPick?.agent, there.machines, there.reads, selfView?.id, selfView?.name, home, props.launched, pulls, box],
   );
   const grouped = machineGroups.grouped;
-  const launch = useMemo(() => {
+  const offeredLaunch = useMemo(() => {
     const offered = model?.launch;
     if (!grouped) {
       // A link's PR in no project keeps the scratch folder (`linkScratch`).
@@ -304,6 +298,12 @@ export function ComposeDialog(props: ComposeDialogProps) {
     const projects: MachineLaunchProject[] = [...machineGroups.groups.filter((g) => !g.asleep), ...machineGroups.groups.filter((g) => g.asleep)].flatMap((g) => g.projects);
     return { agents, projects, ...(offered?.scratch && !pulls ? { scratch: offered.scratch } : {}) };
   }, [model?.launch, pulls, onlyProjects?.join(), box, linkScratch, grouped, machineGroups, there.reads]);
+  // New coordinator: no agent that only boat runs, since a coordinator never starts there.
+  const boatOnlyHere = co.on ? model?.launch?.start_in?.boat?.only : undefined;
+  const launch = useMemo(
+    () => (offeredLaunch && boatOnlyHere?.length ? { ...offeredLaunch, agents: offeredLaunch.agents.filter((a) => !boatOnlyHere.includes(a.agent as never)) } : offeredLaunch),
+    [offeredLaunch, boatOnlyHere],
+  );
   // A fresh Inbox has no projects yet: its scratch folder is where a first agent starts (the start block names it).
   const startLaunch = useMemo(() => (launch && launch.projects.length === 0 && launch.scratch ? { ...launch, projects: [scratchProject(launch.scratch.root)] } : launch), [launch]);
   const canStart = !!startLaunch && startLaunch.agents.length > 0 && (startLaunch.projects.length > 0 || (grouped && machineGroups.groups.some((g) => !!g.scratch)));
@@ -364,7 +364,9 @@ export function ComposeDialog(props: ComposeDialogProps) {
   const startAgent = start ? blockOf(start.machine)?.agents.find((a) => a.agent === start.agent) : undefined;
   const launchChoice = useLaunchChoice(start ? `${start.machine ?? ''}:${start.agent}` : null, startAgent?.choices, phone, { defaultFor: trustPick?.projectId ?? null, say });
   // Where the new session starts, beside Send (approval "new-message-starts-in"): that computer's setting, or this message's pick.
-  const startsIn = useStartsIn(start ? { agent: start.agent, block: blockOf(start.machine)?.start_in, machineName: startMachineName, project: start.project, home: startHome, machine: start.machine, listable: !start.scratch && !start.folder && start.project.exists } : null, request.draft, phone, chosen !== null);
+  const startBlock = start ? blockOf(start.machine)?.start_in : undefined;
+  const startInBlock = useMemo(() => (co.on ? startInWithoutBoat(startBlock) : startBlock), [co.on, startBlock]);
+  const startsIn = useStartsIn(start ? { agent: start.agent, block: startInBlock, machineName: startMachineName, project: start.project, home: startHome, machine: start.machine, listable: !start.scratch && !start.folder && start.project.exists } : null, request.draft, phone, chosen !== null);
   // Trust and start: the folder To names, when the agent does not trust it and the owner can from here. No entry (a
   // trusted folder, home): plain Send. Its facts follow the pick by a read, so a press can come before them.
   const trust = (start?.project.exists && startsIn.trusts ? startAgent?.untrusted?.[start.project.id] : undefined) ?? null;
@@ -483,9 +485,8 @@ export function ComposeDialog(props: ComposeDialogProps) {
   const [conflict, setConflict] = useState<DraftView | null>(null);
   const [busy, setBusy] = useState<null | 'send' | 'save' | 'delete'>(null);
 
-  // A phone's To sheet takes the row, status and Cancel with it: no microphone stays open behind it. Choosing an agent
-  // is part of writing, so To ends a take and keeps what was said; a take already on its way isn't a recording, and its
-  // words still land.
+  // A phone's To sheet takes the row, status and Cancel with it: no microphone stays open behind it. Choosing an agent is
+  // part of writing, so To ends a take and keeps what was said; a take already on its way isn't recording: its words land.
   const footCovered = picker && phone;
   useEffect(() => {
     if (!footCovered) return;
@@ -644,9 +645,8 @@ export function ComposeDialog(props: ComposeDialogProps) {
       return;
     }
     // Something written that was not saved: keep it as a draft and close, with no question (approval
-    // "inbox-compose-escape-keeps"). A failed save keeps compose open and says why, so the words are never lost.
-    // An empty compose (a draft emptied too) is never kept, so it just closes; a reopened draft emptied this way stays
-    // saved as it was. No drafts (the tour): nothing to keep.
+    // "inbox-compose-escape-keeps"); a failed save keeps compose open and says why, so the words are never lost. An empty
+    // compose (a draft emptied too) just closes; a reopened draft emptied this way stays saved. No drafts (the tour): nothing to keep.
     if (keepsDrafts && (dirty || autosave.saved()) && !empty) {
       void keepDraft();
       return;
@@ -775,6 +775,7 @@ export function ComposeDialog(props: ComposeDialogProps) {
         ...(transport ? {} : swarm.send),
       };
       // Another machine's project (remote launch) or running agent: through the forward, so that machine's Inbox takes it.
+      if (!transport && (await composeSendLater(input, machine))) return void (draft && void inboxApi.deleteDraft(draft.id).catch(() => {}), props.onClose()); // Send later: it starts at its time.
       const result = transport ? await transport.startThread(input) : await inboxApi.startThread(input, machine);
       // Drafts stay on this computer (the forward drops `draft_id`): the one this was sent from is done here.
       if (machine && draft) void inboxApi.deleteDraft(draft.id).catch(() => {});
@@ -839,9 +840,8 @@ export function ComposeDialog(props: ComposeDialogProps) {
   };
 
   /**
-   * "Send to that thread": the message, with its files, goes into the open thread that has the typed name, as a reply
-   * typed in that thread would (`wordsMessage`, `POST …/reply`), so to that thread's agent, whatever To says. Nothing
-   * is started and no thread is made. A failure leaves compose as it was.
+   * "Send to that thread": the message, with its files, goes into the open thread with the typed name, as a reply typed
+   * there would (`wordsMessage`, `POST …/reply`), so to its agent whatever To says. Nothing is started or made; a failure leaves compose as it was.
    */
   const sendToHolder = async () => {
     const holder = nameHolder;
@@ -1405,7 +1405,8 @@ export function ComposeDialog(props: ComposeDialogProps) {
         {trust && trustInfoOpen && <TrustDetails folder={tildePath(trust.folder, startHome)} facts={trustFacts} said={errorInDetails ? error : null} />}
         {takesFiles ? (
           // On a phone what the picker hands over is named as a paste is (`image.jpg` -> `pasted-image-<stamp>.jpg`).
-          <AttachFilesButton className="ib-cp-clip" iconSize={17} phone={phone} inputData="data-compose-attach" onFiles={(list) => (phone ? files.attach : files.add)(list)} />
+          // The + (Attach a file, Send later) where a start can wait; a review or the assistant keeps the paperclip.
+          box || viaAssistant ? <AttachFilesButton className="ib-cp-clip" iconSize={17} phone={phone} inputData="data-compose-attach" onFiles={(list) => (phone ? files.attach : files.add)(list)} /> : <ComposePlus phone={phone} onFiles={(list) => (phone ? files.attach : files.add)(list)} />
         ) : (
           <Tip content="Files: not in the tour">
             <span className="ib-cp-clip" role="img" aria-label="Files: not in the tour" aria-disabled="true" data-compose-attach-off="">
@@ -1474,17 +1475,14 @@ export function ComposeDialog(props: ComposeDialogProps) {
             <Icon name="question" size={18} />
           </button>
         )}
-        <button
+        <ComposeLaterSend phone={phone} send={<button
           type="button"
           className={`ib-btn ib-pri${phone ? ' ib-cp-send' : ''}${sendable ? '' : ' ib-dis'}`}
           // A phone: the round arrow while it says only "Send"; a Send that says more (Trust and start) keeps its words.
           data-send-words={phone && sendLabel !== 'Send' ? '' : undefined}
           aria-disabled={!sendable || undefined}
           aria-keyshortcuts={sendKeys}
-          onClick={() => void send()}
-          disabled={busy !== null || voice.busy}
-          data-compose-send=""
-        >
+          onClick={() => void send()} disabled={busy !== null || voice.busy} data-compose-send="">
           {phone ? (
             <>
               <Icon name="arrowUp" size={20} className="ib-cp-sendi" />
@@ -1496,7 +1494,7 @@ export function ComposeDialog(props: ComposeDialogProps) {
               {sendLabel}
             </>
           )}
-        </button>
+        </button>} />
       </div>
     </>
   );

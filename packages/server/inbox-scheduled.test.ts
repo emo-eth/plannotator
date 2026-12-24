@@ -26,6 +26,8 @@ import { inboxMessageImageRefs, inboxMessageImageRefsInOrder } from "@plannotato
 import { firstWords } from "@plannotator/core/inbox-folding";
 import { inboxRowPreviewWords } from "../core/inbox-row-preview";
 import { InboxError } from "@plannotator/shared/inbox/schema";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 const NY = "America/New_York";
 const restore: (() => void)[] = [];
@@ -821,11 +823,14 @@ describe("a routine's name in a change line", () => {
     const line = w.store.message(told!)!;
     expect(firstWords(line.body)).toContain(`${w.home}/my-app_v2`);
     expect(line.body).toContain(`${w.home}/my-app_v2`);
-    // A plain path is written as it is, as on main (a temp folder holds no `.`); one a renderer could open as a file is code.
-    expect(line.body).toMatch(/It now works in \/\S*\/home\/my-app_v2 \(was \//);
+    // Paths stay intact. routineLineText adds code marks when the test runner's temp path contains Markdown punctuation.
+    const myApp = routineLineText(`${w.home}/my-app_v2`, "path");
+    const project = routineLineText(w.project.root, "path");
+    expect(line.body).toContain(`It now works in ${myApp} (was ${project}).`);
     mkdirSync(join(w.home, "next.js"), { recursive: true });
     const { told: dotted } = await w.scheduled.update(record.id, { folder: { path: w.home + "/next.js" } }, { kind: "agent", host: FAKE, session: "s-maya", name: "Fake Agent", thread_id: null });
-    expect(w.store.message(dotted!)!.body).toMatch(/It now works in `\/\S*\/home\/next\.js` \(was \/\S*\/home\/my-app_v2\)\./);
+    const next = routineLineText(`${w.home}/next.js`, "path");
+    expect(w.store.message(dotted!)!.body).toContain(`It now works in ${next} (was ${myApp}).`);
     expect(routineLineText("a `b` c")).toBe("``a `b` c``");
     expect(routineLineText("`x`")).toBe("`` `x` ``");
   });

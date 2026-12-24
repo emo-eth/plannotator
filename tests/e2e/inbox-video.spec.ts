@@ -23,6 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './in
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { videoLocationLine } from '../../packages/inbox/attachments';
 import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
 import { NO_BROWSER } from '../helpers/no-browser';
 import { inboxScratch, removeInboxScratch } from './inbox-scratch';
@@ -52,6 +53,7 @@ interface World {
   ranges: { range: string | null; status: number }[];
   threadId: string;
   filmId: string;
+  commentTimes: { first: number | null; second: number | null };
 }
 
 let world: World;
@@ -143,6 +145,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     ranges,
     threadId: '',
     filmId: '',
+    commentTimes: { first: null, second: null },
   };
 });
 
@@ -192,8 +195,11 @@ test('the film plays in the pane by HTTP Range; typing pauses it and pins the mo
   await seekTo(page, 2.2);
   const box = pane.getByRole('textbox', { name: /^Comment on launch-cut-v3\.webm at / });
   await box.fill('The title holds too long here. Cut it to about a second.');
-  // Typing paused the film, and the moment is pinned.
+  // Typing paused the film, and the moment is pinned. Read the decoded time after the pause, not before the fill can advance a frame.
   expect(await page.evaluate(() => document.querySelector<HTMLVideoElement>('video[data-video-player]')!.paused)).toBe(true);
+  world.commentTimes.first = await currentTime(page);
+  expect(world.commentTimes.first).toBeGreaterThanOrEqual(2.1);
+  expect(world.commentTimes.first).toBeLessThan(2.4);
   const chip = pane.locator('[data-video-composer] [data-video-time]');
   await expect(chip).toHaveAttribute('data-pinned', '');
   await expect(chip).toHaveText('0:02');
@@ -244,6 +250,9 @@ test('C starts comment mode; a drag draws on the frame; the mark shows at its mo
   await expect(pane.locator('[data-video-composer] [data-video-time]')).toHaveText('0:03');
   await shot('6-drawn-on-the-frame');
   await pane.getByRole('textbox', { name: 'Comment on launch-cut-v3.webm at 0:03' }).fill('The counter jumps here; hold the colour change.');
+  world.commentTimes.second = await currentTime(page);
+  expect(world.commentTimes.second).toBeGreaterThanOrEqual(3.3);
+  expect(world.commentTimes.second).toBeLessThan(3.6);
   await pane.locator('[data-video-comment-save]').click();
   await expect(surface).toHaveCount(0);
   await expect(pane.locator('.ib-apanel [data-video-card-time]')).toHaveText(['0:02', '0:03']);
@@ -266,14 +275,16 @@ test('Send carries the moment and the frame; the agent reads both', async () => 
   const reply = await world.claude.nextReply(world.threadId, 40);
   const body = reply.body as string;
   expect(body).toContain('## film/launch-cut-v3.webm');
-  expect(body).toMatch(/Feedback on: "launch-cut-v3\.webm at 0:02"\nAt 0:02 \(2\.2 s\)\n> The title holds too long here/);
+  const firstLocation = videoLocationLine(world.commentTimes.first!);
+  expect(body).toContain(`Feedback on: "launch-cut-v3.webm at 0:02"\n${firstLocation}\n> The title holds too long here`);
   const frame = /- \[launch-cut-v3 at 0:02\] `([^`]+)`/.exec(body);
   expect(frame).not.toBeNull();
   // The agent can Read the frame: a real JPEG in the Inbox's markups.
   expect(frame![1]!.startsWith(join(world.dataDir, 'inbox', 'markups'))).toBe(true);
   expect([...readFileSync(frame![1]!).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-  // The second comment, after the first by time: where the line is, and the frame with it drawn on.
-  expect(body).toMatch(/### 2\. Feedback on: "launch-cut-v3\.webm at 0:03"\nAt 0:03 \(3\.4 s\), a line drawn 30% to 70% from the left, 30% to 60% from the top\n> The counter jumps here/);
+  // The second comment, after the first by time: match the decoded frame after the field pins it.
+  const secondLocation = videoLocationLine(world.commentTimes.second!);
+  expect(body).toContain(`### 2. Feedback on: "launch-cut-v3.webm at 0:03"\n${secondLocation}, a line drawn 30% to 70% from the left, 30% to 60% from the top\n> The counter jumps here`);
   const marked = /- \[launch-cut-v3 at 0:03, marked up\] `([^`]+)`/.exec(body);
   expect(marked).not.toBeNull();
   expect([...readFileSync(marked![1]!).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
@@ -318,6 +329,32 @@ test('on a phone: the film on top, the comments under the rail, and the comment 
     await pane.locator('[data-fcomp] [data-video-comment-save]').tap();
     await expect(pane.locator('[data-video-meta]')).toContainText('1 comment');
     await expect(pane.locator('.ib-apanel [data-video-card-time]').first()).toHaveText('0:03');
+  } finally {
+    await context.close();
+  }
+});
+
+test('a computer, 1900 wide: a long comment gets the box\'s full width (at most 3 lines) and Tab still reaches Comment', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1900, height: 1000 }, colorScheme: 'dark' });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${world.url}#thread=${world.threadId}&file=${world.filmId}`);
+    const pane = page.locator(`[data-attachment-pane="${world.filmId}"]`);
+    await videoReady(page);
+    const field = pane.getByRole('textbox', { name: /^Comment on launch-cut-v3\.webm at / });
+    const words = 'Yeah, maybe you need to talk to the product team, but when you finish or decide, the card needs to animate away';
+    expect(words.split(' ')).toHaveLength(22);
+    await field.fill(words);
+    const lines = await field.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return Math.round((el.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight));
+    });
+    expect(lines).toBeLessThanOrEqual(3);
+    const save = pane.locator('[data-video-comment-save]');
+    await expect(save).toBeEnabled();
+    expect((await save.boundingBox())!.y).toBeGreaterThan((await field.boundingBox())!.y);
+    for (let i = 0; i < 6 && !(await save.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(save).toBeFocused();
   } finally {
     await context.close();
   }

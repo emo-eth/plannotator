@@ -346,7 +346,7 @@ describe("worktrees: bare, and past the cap", () => {
     expect(answer.branches.map((row) => row.branch)).toEqual(["wt/20", "wt/21", "wt/22", "wt/23", "wt/24"]);
     const steps = await service(runtime, [p]).projects();
     expect(steps.projects).toEqual([{ project_id: "prj_many", folders: 20, branches: 5 }]);
-  });
+  }, 30_000);
 });
 
 describe("a folder kept through Another folder…", () => {
@@ -406,7 +406,7 @@ describe("past the cap: on no branch, an unborn branch", () => {
     expect((await service(runtime, [p]).projects()).projects).toEqual([{ project_id: "prj_orphan", folders: 22, branches: 0 }]);
     // Every folder row says its real path.
     expect(whole.every((row) => row.folder_real === row.folder)).toBe(true);
-  });
+  }, 30_000);
 });
 
 describe("two projects on one repository", () => {

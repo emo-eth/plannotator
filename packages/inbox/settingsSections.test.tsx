@@ -19,14 +19,15 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { expectFocusOn } from '../../tests/helpers/focus';
+import { SERVER_SCRIPT } from '../../tests/helpers/inbox-dom-server-script';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
@@ -35,9 +36,7 @@ const { PHONE_QUERY } = (hasDom ? await import('./phone') : {}) as typeof import
 
 // Pairing a phone walks every step against a real Inbox: most of bun's 5 s on a quiet machine, over it on a loaded one.
 // A test that times out also makes bun end the Inbox servers this file started, so every later test fails with it.
-setDefaultTimeout(30_000);
 
-const SERVER_SCRIPT = resolve(import.meta.dir, '../../tests/helpers/inbox-dom-server.ts');
 const SIDEBAR_COOKIE = 'plannotator-inbox-sidebar-open';
 
 interface Server {
@@ -211,13 +210,14 @@ test.skipIf(!hasDom)('#settings opens General; the nav moves between sections by
   await until(() => navLink(el, 'machines') !== null, 'the Machines row');
   const links = [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a')];
   // Capabilities right under Appearance, a core setting (the owner, 2026-12-05); Machines right after Devices; Experimental is a group inside Capabilities, not a row of its own.
-  expect(links.map((a) => a.textContent?.trim())).toEqual(['General', 'Appearance', 'Capabilities', 'Rows', 'Agents', 'Prompts', 'Remote devices', 'Machines', 'Accounts', 'Voice', 'Activity', 'Archived', 'Storage', 'About']);
+  expect(links.map((a) => a.textContent?.trim())).toEqual(['General', 'Appearance', 'Capabilities', 'Rows', 'Agents', 'Cloud agents', 'Prompts', 'Remote devices', 'Machines', 'Accounts', 'Voice', 'Activity', 'Archived', 'Storage', 'About']);
   expect(links.map((a) => a.getAttribute('href'))).toEqual([
     '#settings/general',
     '#settings/appearance',
     '#settings/capabilities',
     '#settings/rows',
     '#settings/agents',
+    '#settings/cloud-agents',
     '#settings/prompts',
     '#settings/devices',
     '#settings/machines',
@@ -880,7 +880,7 @@ test.skipIf(!hasDom)('a code another window replaced reads as replaced, not as t
   expect(el.querySelector('[data-pair-trouble]')).toBeNull();
 });
 
-test.skipIf(!hasDom)('phones off (the released default): Devices is Over your tailnet, Cloud agents stay hidden while the relay never answered, and #settings/devices/pair opens no flow', async () => {
+test.skipIf(!hasDom)('phones off (the released default): Devices is Over your tailnet, pairing an agent stays hidden while the relay never answered, and #settings/devices/pair opens no flow', async () => {
   current = plainServer;
   const el = await renderApp('#settings/devices/pair');
   await until(() => el.querySelector('[data-settings-tailscale]') !== null, 'Over your tailnet');
@@ -899,11 +899,11 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
   await until(() => el.querySelector('[data-settings-list] [data-settings-link="capabilities"]') !== null, 'the Capabilities row');
   await until(() => el.querySelector('[data-settings-list] [data-settings-link="machines"]') !== null, 'the Machines row');
   const links = [...el.querySelectorAll<HTMLAnchorElement>('[data-settings-list] a')];
-  expect(links.map((a) => a.getAttribute('data-settings-link'))).toEqual(['general', 'appearance', 'capabilities', 'rows', 'agents', 'prompts', 'devices', 'machines', 'accounts', 'voice', 'activity', 'archived', 'storage', 'about']);
+  expect(links.map((a) => a.getAttribute('data-settings-link'))).toEqual(['general', 'appearance', 'capabilities', 'rows', 'agents', 'cloud-agents', 'prompts', 'devices', 'machines', 'accounts', 'voice', 'activity', 'archived', 'storage', 'about']);
   // Capabilities sits under Appearance in the first group, which keeps every settings row down to Voice; Activity, Archived, Storage and About below; no Experimental row or group.
   const groups = [...el.querySelectorAll<HTMLUListElement>('[data-settings-list] ul')];
   expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Settings', 'Your data and Plannotator']);
-  expect([...groups[0]!.querySelectorAll('a')].map((a) => a.getAttribute('data-settings-link'))).toEqual(['general', 'appearance', 'capabilities', 'rows', 'agents', 'prompts', 'devices', 'machines', 'accounts', 'voice']);
+  expect([...groups[0]!.querySelectorAll('a')].map((a) => a.getAttribute('data-settings-link'))).toEqual(['general', 'appearance', 'capabilities', 'rows', 'agents', 'cloud-agents', 'prompts', 'devices', 'machines', 'accounts', 'voice']);
   // Appearance's row names the theme, as General's did before it had a page of its own.
   expect(groups[0]!.querySelector('[data-settings-link="appearance"] .ib-v')?.textContent).toMatch(/^(Light|Dark|Match system)( · .+)?$/);
   expect(groups[0]!.querySelector('[data-settings-link="general"] .ib-v')?.textContent).toBe('');
@@ -929,4 +929,71 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
   await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
   // Focus returns to the row of the section just left.
   await until(() => document.activeElement === el.querySelector('[data-settings-list] [data-settings-link="devices"]'), 'focus on the Devices row');
+});
+
+// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
+const SECTIONS = 15;
+const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
+const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
+const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';
+const typeSearch = (el: ParentNode, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(searchbox(el), text);
+    searchbox(el).dispatchEvent(new Event('input', { bubbles: true }));
+  });
+async function searched(hash: string, text: string, section: string) {
+  const el = await renderApp(hash);
+  await until(() => shown(el).length === SECTIONS, 'every section');
+  typeSearch(el, text);
+  await until(() => shown(el).includes(section) && shown(el).length < SECTIONS, `"${text}" filtering to ${section}`);
+  return el;
+}
+
+test.skipIf(!hasDom)('search finds a setting by its description or label in any section, whatever the case; the match follows the section name', async () => {
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  expect(rowText(el, 'capabilities')).toContain('Decision mode');
+  for (const [query, label] of [['TEXT SIZE', 'Text size'], ['dark', 'Theme']]) {
+    typeSearch(el, query);
+    await until(() => rowText(el, 'appearance').includes(label) && !shown(el).includes('about'), `${label} in Appearance`);
+  }
+});
+
+test.skipIf(!hasDom)('a found section opens at its own address, the search stays, and its control saves: Decision mode, both ways', async () => {
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  act(() => navLink(el, 'capabilities').click());
+  await until(() => heading(el) === 'Capabilities' && switchNamed(el, 'Decision mode') !== null, 'Capabilities with its switch');
+  expect([window.location.hash, navLink(el, 'capabilities').getAttribute('aria-current')]).toEqual(['#settings/capabilities', 'page']);
+  try {
+    for (const on of [false, true]) {
+      act(() => switchNamed(el, 'Decision mode')!.click());
+      await until(() => readConfig(current!).inboxDecisionMode === on && switchNamed(el, 'Decision mode')!.getAttribute('aria-checked') === String(on), `Decision mode ${on}, saved`);
+    }
+  } finally {
+    await call(current!.port, '/api/inbox/settings', 'POST', JSON.stringify({ decision_mode: { on: true } }));
+  }
+  expect(searchbox(el).value).toBe('focused window');
+});
+
+test.skipIf(!hasDom)('Clear search and Escape in the field empty it and keep the person in Settings; nothing found says so and offers no section', async () => {
+  const el = await searched('#settings/appearance', 'text size', 'appearance');
+  act(() => (el.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement).click());
+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Clear search');
+  typeSearch(el, 'dark');
+  act(() => void searchbox(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  await until(() => shown(el).length === SECTIONS && searchbox(el).value === '', 'every section after Escape');
+  expect(window.location.hash).toBe('#settings/appearance');
+  typeSearch(el, 'zzqx no such setting');
+  await until(() => [...el.querySelectorAll('[role="status"]')].some((n) => n.textContent === 'No settings found'), 'No settings found');
+  expect(shown(el)).toEqual([]);
+});
+
+test.skipIf(!hasDom)('on a phone: the list has the search; a found section opens, and ‹ Settings returns to the list still filtered', async () => {
+  phone = true;
+  const el = await searched('#settings', 'focused window', 'capabilities');
+  expect(el.querySelector('[data-settings-list]')!.contains(searchbox(el))).toBe(true);
+  act(() => el.querySelector<HTMLAnchorElement>('[data-settings-list] a[data-settings-link="capabilities"]')!.click());
+  await until(() => switchNamed(el, 'Decision mode') !== null, 'Capabilities on a phone');
+  act(() => (el.querySelector('.ib-sphead .ib-pback') as HTMLAnchorElement).click());
+  await until(() => el.querySelector('[data-settings-list]') !== null, 'the list again');
+  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
 });
