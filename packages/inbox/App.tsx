@@ -45,6 +45,7 @@ import { decideAway, decideSent, tuckDecide } from './app/decideTuck';
 import { useSnoozeBack } from './app/useSnoozeBack';
 import { useActivityClock } from './app/useActivityClock';
 import { usePageReload } from './app/usePageReload';
+import { createEventListRefresh } from './app/eventListRefresh';
 import { takeBoardChanged } from './board/boardChanged';
 import { WarmWindowParts } from './lazyParts';
 import { useAskAgain } from './askAgain';
@@ -1352,15 +1353,7 @@ function Inbox() {
       emitFloaterEvent('reconnect', null);
     };
     // Pins, deliveries and legacy draft frames share a trailing read. A record's later read covers it.
-    let eventListTimer: ReturnType<typeof setTimeout> | null = null;
-    const listAfterEvents = (delay: number, failed = 0) => {
-      if (eventListTimer) clearTimeout(eventListTimer);
-      eventListTimer = setTimeout(() => {
-        eventListTimer = null;
-        // The stream stayed up, so nothing else would read again.
-        void refreshList(false).then((next) => next === null && !eventListTimer && listAfterEvents(Math.min(30_000, 2_000 * 2 ** failed), failed + 1));
-      }, delay);
-    };
+    const eventList = createEventListRefresh(() => refreshList(false), (next) => shownReads.afterDeletion(next));
     let snoozesTimer: ReturnType<typeof setTimeout> | null = null;
     let priorityTimer: ReturnType<typeof setTimeout> | null = null;
     let cardsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1399,8 +1392,7 @@ function Inbox() {
         const records = batch;
         batch = newRecordBatch();
         // This read starts after every event that asked for one meanwhile: it is theirs too.
-        if (eventListTimer) clearTimeout(eventListTimer);
-        eventListTimer = null;
+        eventList.cancel();
         const listRead = refreshList(false);
         void listRead.then((next) => next && flushNotifications(next));
         if (decisionsTouched(records)) void refreshDecisions();
@@ -1530,7 +1522,7 @@ function Inbox() {
           // read them again, and the list (its rows' marks).
           if (event?.kind === 'thread_pull') {
             threadPullsBus.emit(event.thread_id);
-            listAfterEvents(120);
+            eventList.schedule(120);
             return;
           }
           // Into the held threads, in place (data/apply/stream.ts): the open thread is read again only for what a record
@@ -1577,19 +1569,19 @@ function Inbox() {
           // Compose drafts and old servers without a row still need a reconciliation.
           if (draftsTimer) clearTimeout(draftsTimer);
           draftsTimer = setTimeout(() => void refreshDrafts(), 80);
-          if (threadId !== null) listAfterEvents(80);
+          if (threadId !== null) eventList.schedule(80);
         },
         // An Ask AI chat changed; the window reads it, and nothing else on the page depends on it.
         onAsk: emitAskChange,
         // The sidebar's pins changed (here, in another window, or a deleted thread left them): read `pins` again.
-        onPins: () => listAfterEvents(60),
+        onPins: () => eventList.pinsChanged(),
         // Hidden PRs changed (here, another window, or a read saw one merged): the list, Reviews and the board read again.
         onPullsHidden: () => {
-          listAfterEvents(60);
+          eventList.schedule(60);
           hiddenChangedElsewhere();
         },
         // A thread's tags changed (here, in another window): read the list's `tags` again (approval "inbox-thread-tags").
-        onTags: () => listAfterEvents(60),
+        onTags: () => eventList.schedule(60),
         onSteps: (threadId) => stepsBus.emit(threadId),
         // A linked machine's cards changed (its Board was read again here): the merged Board is read, as for a card record.
         onCards: () => {
@@ -1633,7 +1625,7 @@ function Inbox() {
         // An agent icon's face was saved (here, another window, a phone): every icon of that agent redraws at once.
         // A linked machine's agent's face or name changed there: its list brings it.
         onAgentFaces: (data) => {
-          if (!hearAgentFacesEvent(data)) listAfterEvents(60);
+          if (!hearAgentFacesEvent(data)) eventList.schedule(60);
         },
         onReactions: (reactions, rev) => hearReactionsEvent(reactions, rev),
         onCapabilities: capabilityListener(setSettings, refreshSettings),
@@ -1656,8 +1648,8 @@ function Inbox() {
           // again only where a list shows.
           stepsBus.emit('presence');
           // A session's label changed (issue #2450), or one ended or came back: the list carries both, so it is read again.
-          if (!deliveriesReadList(change, latestSectionsRef.current, inboxAgentsWatched(change?.agents === true, () => listAfterEvents(80)))) return;
-          listAfterEvents(80);
+          if (!deliveriesReadList(change, latestSectionsRef.current, inboxAgentsWatched(change?.agents === true, () => eventList.schedule(80)))) return;
+          eventList.schedule(80);
         },
         // Every (re)connect: the permission now, since a reconnect's URL may be stale.
         // "Over your tailnet" published by itself once Tailscale came back: Settings' row shows the address at once.
@@ -1669,7 +1661,7 @@ function Inbox() {
           void (hello ? adoptAfterRestart(hello) : Promise.resolve()).finally(inboxReconnected);
           if (connected) draftsAfterGap();
           connected = true;
-          listAfterEvents(80);
+          eventList.schedule(80);
           reportWindow();
           emitAskChange(null);
           stepsBus.emit('*');
@@ -1757,7 +1749,7 @@ function Inbox() {
       if (firstListTimer) clearTimeout(firstListTimer);
       discardPreparedInboxEvents();
       unsubscribe();
-      if (eventListTimer) clearTimeout(eventListTimer);
+      eventList.cancel();
       if (draftsTimer) clearTimeout(draftsTimer);
       if (cardsTimer) clearTimeout(cardsTimer);
       if (snoozesTimer) clearTimeout(snoozesTimer);

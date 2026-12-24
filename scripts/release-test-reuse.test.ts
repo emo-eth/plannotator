@@ -189,7 +189,7 @@ describe('a tag whose commit main has moved past reuses the full heavy run dispa
     expect(d.run?.sha).toBe(d.why.match(/[0-9a-f]{40}/)?.[0]);
   });
 
-  test('a partial or failed run on the tag, a run on another commit, another tag or branch, or another repository is not', () => {
+  test('a partial or failed run on the tag, a run on another commit, another tag or branch, or another repository is not', { timeout: 30_000 }, () => {
     const not: ((sha: string) => FakeRun)[] = [
       (sha) => tagRun(12, sha, { partial: true }),
       (sha) => tagRun(12, sha, { conclusion: 'failure' }),

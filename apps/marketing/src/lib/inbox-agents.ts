@@ -428,7 +428,6 @@ export const AGENTS: Agent[] = [
         text: 'In `claude -p` and other SDK runs nothing wakes the session: Claude reads your reply when it checks the thread. The chat panel of Claude Code’s VS Code extension and Claude threads in T3 Code get the tool and the wake.',
         src: 'docs/agent-guides/claude-code-mod.md (the session kinds: headless gets the tool with no wake; panel and t3 get both)',
       },
-      { text: 'Starting Claude Code from the Inbox is off on Windows by default.', src: 'LCH:5' },
       { text: 'Claude’s own `AskUserQuestion` stays in Claude Code. Questions reach the Inbox when Claude sends them there.', src: 'LCH:84' },
     ],
     examples: [
@@ -457,7 +456,7 @@ export const AGENTS: Agent[] = [
       start: {
         level: 'yes',
         label: 'Yes',
-        detail: 'Pick New Pi session in a new message. Pi 0.79.1 or newer with the extension. The Inbox runs that session, so it pauses when the Inbox stops and your next reply continues it.',
+        detail: 'Pick New Pi session on macOS, Linux, or native Windows. Use Pi 0.79.1 or newer on PATH with a configured provider and the Plannotator extension. A reply continues the session after the Inbox stops.',
         src: 'LCH:183-200',
       },
       permissions: { level: 'no', label: 'No', detail: 'Pi has no permission prompts of its own.', src: 'LCH:201' },
@@ -519,7 +518,7 @@ export const AGENTS: Agent[] = [
     ],
     limits: [
       { text: 'Ask this session doesn’t work in remote mode.', src: 'apps/pi-extension/README.md:268' },
-      { text: 'Starting Pi from the Inbox is macOS and Linux for now.', src: 'LCH:271' },
+      { text: 'On Windows, use Copy attach command to open the session in PowerShell; Open in Terminal is unavailable.', src: 'docs/agent-guides/inbox-launch.md#windows' },
     ],
     examples: [
       'Start Pi with `--plan` and review its plan in Plannotator.',
@@ -912,7 +911,7 @@ export const AGENTS: Agent[] = [
         detail: 'With Codex 0.149 or newer your reply arrives in the thread that asked as its next turn, never in the middle of one. An older Codex sees it when it reads the thread.',
         src: 'IB:338; WAKE; packages/server/inbox-codex-wake.ts',
       },
-      start: { level: 'yes', label: 'Yes', detail: 'Pick New Codex session in a new message. Codex 0.149 or newer and signed in.', src: 'LCH:214-216 (CODEX_LAUNCH_MIN_VERSION 0.149.0)' },
+      start: { level: 'yes', label: 'Yes', detail: 'Pick New Codex session on macOS, Linux, or native Windows. Use Codex 0.149 or newer on PATH, signed in and connected to Inbox through MCP.', src: 'LCH:214-216 (CODEX_LAUNCH_MIN_VERSION 0.149.0)' },
       permissions: launchedOnly(
         'In a session the Inbox started, Codex’s approvals for commands and file changes come to the Inbox as cards.',
         'LCH:220 (inbox-launch-codex-permission.ts)',
@@ -988,7 +987,7 @@ export const AGENTS: Agent[] = [
     ],
     limits: [
       { text: 'Plan review doesn’t work on Windows, because Codex hooks are off there.', src: 'scripts/install.ps1:1314-1322; INST:431' },
-      { text: 'Starting Codex from the Inbox is macOS and Linux for now.', src: 'LCH:271' },
+      { text: 'On Windows, use Copy attach command to open the session in PowerShell; Open in Terminal is unavailable.', src: 'docs/agent-guides/inbox-launch.md#windows' },
       { text: 'In a session the Inbox started, a question Codex asks on its own is answered Cancel for now. Questions it sends to the Inbox work.', src: 'LCH:221' },
     ],
     examples: [
@@ -1987,10 +1986,10 @@ export const AGENTS: Agent[] = [
       {
         do: 'Open the Inbox. In Settings → Cloud agents press Pair a cloud agent, pick Claude Code and give it a name.',
         code: 'plannotator inbox',
-        see: 'Three things to add to the routine, under the name you gave it. The environment variable is shown only this once.',
+        see: 'Four things to add to the routine, under the name you gave it. The environment variable is shown only this once.',
       },
       {
-        do: 'In the routine: Edit → Advanced settings → Cloud environment → its settings icon. Paste the variable under Environment variables, set Network access to Limited and paste the allowed domains. Then Save changes. Add the last line to the routine’s instructions.',
+        do: 'In the routine press Edit and find Cloud environment, below Trigger or under Advanced settings → General. Press it, point at the environment and press its settings icon. Paste the variable under Environment variables, set Network access to Limited and paste the allowed domains, and paste the script under Setup script (if it has one already, add these lines to it). Save changes. Then add the last line to the routine’s instructions and save the routine.',
       },
       {
         do: 'In the routine on claude.ai/code: Edit → add an API trigger → Generate token. In Settings → Cloud agents press Done, then Add wake address and paste the Fire URL and the token.',
@@ -2019,6 +2018,11 @@ export const AGENTS: Agent[] = [
         symptom: 'The routine says `relay_unreachable`',
         fix: 'Its cloud environment blocks the relay. Add the hosts Settings showed under Network access, Allowed domains, and Save changes. Or press New pairing to see them again, and paste its new `PLANNOTATOR_PAIRING` line too: the old one stops working.',
         src: 'CA:48; CL:237-242',
+      },
+      {
+        symptom: 'The routine says `plannotator` is not installed, or its install was refused',
+        fix: 'Claude’s auto mode refuses to run the installer during a run, so the cloud environment’s Setup script installs it before the run. Paste the script and the allowed domains from Settings into the environment, Save changes and run the routine again. If you no longer have them press New pairing, and paste its new `PLANNOTATOR_PAIRING` line too: the old one stops working.',
+        src: 'packages/core/inbox-cloud.ts inboxCloudSetup; code.claude.com/docs/en/cloud-environments (Setup scripts)',
       },
       {
         symptom: 'The routine says `PLANNOTATOR_PAIRING` is not set',
@@ -2594,7 +2598,7 @@ export const AGENTS: Agent[] = [
           {
             do: 'Send a test posts `"test": true` and no message. The agent has nothing to do.',
             file: 'Body',
-            code: '{ "text": "Plannotator Inbox: a test from Settings, to check that Nightly fixer can be woken. There is no message and nothing to do. End the run.", "source": "plannotator-inbox", "agent": "Nightly fixer", "test": true }',
+            code: '{ "text": "Plannotator Inbox: a test from Settings, to check that Nightly fixer can be woken. There is no message. Run plannotator inbox call whoami once, so Settings shows you connected, then end the run.", "source": "plannotator-inbox", "agent": "Nightly fixer", "test": true }',
           },
           {
             do: 'Any 2xx answer counts as woken. A 429 waits for its `Retry-After`. A 5xx or no connection is tried again later. A 401 or 403 means the key was refused. No answer in 15 seconds, or a connection that breaks mid-request, is never sent again, because a run may have started. Any other answer is not tried again.',

@@ -32,7 +32,7 @@ index 1452e0bd5c..4d48f28f08 100644
            "maxItems": 12,
            "type": "array",
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 4616765fa6..b77c5891af 100644
+index 2205551e79..855a30d8ea 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -36,7 +36,7 @@ import { INBOX_CONTRACT_EXAMPLE, INBOX_MCP_TOOLS, INBOX_TRADEOFFS_EXAMPLE, inbox
@@ -62,10 +62,10 @@ index 4616765fa6..b77c5891af 100644
        `- ${INBOX_SHOWING_RULE}`,
        `- Pictures: ${INBOX_PICTURES_RULE}`,
 diff --git a/apps/marketing/src/lib/inbox-cloud-agent.md b/apps/marketing/src/lib/inbox-cloud-agent.md
-index 7e315f1f66..71054c5ab5 100644
+index c548eb0d70..99b2c75ffc 100644
 --- a/apps/marketing/src/lib/inbox-cloud-agent.md
 +++ b/apps/marketing/src/lib/inbox-cloud-agent.md
-@@ -93,6 +93,8 @@ Do what the person asked, with your own tools and repositories. Then answer in t
+@@ -106,6 +106,8 @@ Do what the person asked, with your own tools and repositories. Then answer in t
        :::
  
  - If read_thread says `name_this_thread: true`, add `"thread": "<a few words>"` to that reply: it names the thread.
@@ -149,7 +149,7 @@ index cbc7a2be06..ecee693b49 100644
    if (!asked || !isAgentAuthor(asked.author)) return name;
    const sameHost = asked.author.host !== null && addressedHostName(asked.author.host, asked.author.session, [asked, ...messages]) === name;
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 744994a59a..b79dc154e0 100644
+index 289c9dd267..36f2aac54b 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -22,7 +22,7 @@ import { noteReviews } from '../contextNotes/model';
@@ -228,10 +228,10 @@ index dd0782316d..b4a64197e2 100644
  
  // ─────────────────────────────── Chips ───────────────────────────────
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 4223685787..f00ccdb1ef 100644
+index 6670f694d5..9d3c0932bb 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -5750,6 +5750,8 @@ dialog.ib-cp:not([data-phone]) .ib-state.ib-cp-trustask { left: auto; right: 12p
+@@ -5751,6 +5751,8 @@ dialog.ib-cp:not([data-phone]) .ib-state.ib-cp-trustask { left: auto; right: 12p
  .ib-cp-board-box { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; }
  .ib-cp-board[aria-pressed="true"] .ib-cp-board-box { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
  @media (pointer: coarse) { .pn-inbox .ib-cp-board::after { content: ''; position: absolute; inset: -9px -4px; } .ib-cp-chips { row-gap: 18px; } }
@@ -883,10 +883,10 @@ index f6dfcba2d1..547414e482 100644
          let branchLine = "";
          if (branchPlan && context.branches && !sent.replayed) {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 060956166b..32b6188a45 100644
+index c73d652bea..19d98b4adb 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2640,6 +2640,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2644,6 +2644,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        conductorWake.wakes(host, session),
      // An agy CLI conversation not handed over yet is told how, by the same rule as the person's line (`linkCommandOf`).
      antigravityLinkNeeded: (conversation, meta) => antigravityWake.linkNeeded(conversation, meta),
@@ -914,7 +914,7 @@ index 75ed9d2f84..c1d5a22c19 100644
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
  
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index 351452ed2b..9d791edf83 100644
+index 7038b04aec..ae87660148 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -78,6 +78,9 @@ import {
@@ -936,7 +936,7 @@ index 351452ed2b..9d791edf83 100644
  }
  
  export interface InboxSendResult {
-@@ -4415,6 +4420,8 @@ export class InboxStore {
+@@ -4417,6 +4422,8 @@ export class InboxStore {
     */
    redirectedFrom(reply: InboxMessage) {
      const asked = reply.to && reply.reply_to ? this.messages.get(reply.reply_to) : null;
@@ -945,7 +945,7 @@ index 351452ed2b..9d791edf83 100644
      return asked && asked.author.kind === "agent" && asked.author.session !== reply.to!.session ? asked.author : null;
    }
  
-@@ -5501,7 +5508,7 @@ export class InboxStore {
+@@ -5504,7 +5511,7 @@ export class InboxStore {
        for (const { message, question } of waiting) {
          const author = message.author;
          const session = {
@@ -954,7 +954,7 @@ index 351452ed2b..9d791edf83 100644
            host: author.host,
            session: author.session,
            name: author.name,
-@@ -8032,6 +8039,7 @@ export class InboxStore {
+@@ -8035,6 +8042,7 @@ export class InboxStore {
      const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
      if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
      const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
@@ -962,7 +962,7 @@ index 351452ed2b..9d791edf83 100644
      const doneIds = this.planDone(threadId, done, superseding, input.author);
      const answering = planInboxAnsweredInReply(this.answeredView(), threadId, answered, input.author, new Set(superseding.keys()), id, at, replyTo);
      const agentSubject = subjectCheck.subject;
-@@ -8054,6 +8062,7 @@ export class InboxStore {
+@@ -8057,6 +8065,7 @@ export class InboxStore {
        ...(supersedes.length > 0 ? { supersedes } : {}),
        ...(done.length > 0 ? { done } : {}),
        ...(answered.length > 0 ? { answered_in_reply: answered } : {}),
@@ -970,7 +970,7 @@ index 351452ed2b..9d791edf83 100644
        body,
        created_at: at,
        resolved_at: null,
-@@ -8405,6 +8414,22 @@ export class InboxStore {
+@@ -8408,6 +8417,22 @@ export class InboxStore {
      return out;
    }
  
@@ -993,7 +993,7 @@ index 351452ed2b..9d791edf83 100644
    /** send_message's `supersedes` as the store keeps it: trimmed, each once, in order. */
    private normalizeSupersedes(value: unknown): string[] {
      if (value === undefined || value === null) return [];
-@@ -9201,8 +9226,10 @@ export class InboxStore {
+@@ -9204,8 +9229,10 @@ export class InboxStore {
      // on a message of the person's own (a thread they started, before the agent
      // answered), the session that message is addressed to now. Stamped on the
      // line, so only that session is handed it and only its delivery settles it.
@@ -1005,7 +1005,7 @@ index 351452ed2b..9d791edf83 100644
      const to = handoff ? handoff.to : input.to ? addressed : (this.switchedAgentFor(message, addressed?.session ?? null) ?? (plan.length > 0 ? this.handedAgentFor(message, addressed) : null) ?? addressed);
      const recipient = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
      const typed = normalizeInboxTags(input.tags, recipient);
-@@ -9329,7 +9356,7 @@ export class InboxStore {
+@@ -9332,7 +9359,7 @@ export class InboxStore {
        throw new InboxError("validation_error", `quote.words: the words selected, at most ${INBOX_MESSAGE_COMMENT_QUOTE_MAX} characters.`, { field: "quote.words" });
      }
      if (words.trim() === "") return null;

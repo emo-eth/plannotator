@@ -8,10 +8,12 @@ export interface InboxLaunchDefault {
 export interface InboxLaunchSettings {
   /** Inbox defaults by agent id (`pi`, `oh-my-pi`, `conductor`, …); `{}` with none set. Absent from an older Inbox. */
   defaults?: Record<string, InboxLaunchDefault>;
-  /** "Start agents from New message": on unless config.json `inboxLaunch.enabled` is false (off by default on Windows). */
+  /** "Start agents from New message": on unless config.json `inboxLaunch.enabled` is false. */
   enabled: boolean;
-  /** Windows: launch has no support there, so Settings → Agents shows no switch (config.json only). */
+  /** Older Windows servers hid the switch; keep reading their answer. */
   unsupported?: boolean;
+  /** When present, this machine supports only these new launch agents. */
+  supported_agents?: string[];
   /**
    * "Start new sessions with full permissions", one switch for every agent New message starts that can run without
    * asking: Claude Code in bypass mode (otherwise its own default mode or auto mode), Codex with approvals never and no
