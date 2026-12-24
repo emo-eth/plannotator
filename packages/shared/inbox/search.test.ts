@@ -1,7 +1,7 @@
 /**
  * Inbox search's index on a real store in a temp dir: what is indexed and
- * where it groups, ranking (phrase, whole word, prefix; title before body;
- * open before archived; the current project wins ties only; newest first),
+ * where it groups, ranking (open before archived; phrase, whole word, prefix;
+ * title before body; the current project wins ties only; newest first),
  * filters (project, status, from), archived labels, non-Latin text, the
  * index following the store's lines (a send, a pick, an archive, a replaced
  * question's subject, a deletion), and a build in slices that
@@ -324,6 +324,16 @@ describe("ranking", () => {
     expect(search(index, "rate limit").groups!.threads!.map((t) => t.title)).toEqual(["Rate limit decided"]);
   });
 
+  test("an open prefix match beats an archived whole word even on the first page", async () => {
+    const store = open();
+    const project = store.ensureProject({ name: "api", root: "/w/api" });
+    const active = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deployments", thread: "a", body: "Deployments today." }).message;
+    const archived = store.sendMessage({ project_id: project.id, author: CLAUDE, subject: "Deploy", thread: "b", body: "Deploy today." }).message;
+    store.resolveThread(archived.id, true);
+    const index = await built(store);
+    expect(threadIds(search(index, "deploy", { limit: 1 }))).toEqual([active.id]);
+    expect(threadIds(search(index, "deploy"))).toEqual([active.id, archived.id]);
+  });
   test("open before archived of the same quality; archived rows carry the label", async () => {
     const store = open();
     const project = store.ensureProject({ name: "api", root: "/w/api" });

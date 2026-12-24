@@ -26,9 +26,9 @@
  * quotes must stand together, in order, in one field (`parseInboxSearchQuery`):
  * the terms are intersected first, then each candidate's token sequence is
  * checked for the phrase. Ranking inside a
- * group: the match tier (the terms as a phrase, then every term as a whole
- * word, then the last as a prefix; inside a tier a match in title fields
- * first), then open before archived, then the project the person searches
+ * group: open before archived, then the match tier (the terms as a phrase,
+ * then every term as a whole word, then the last as a prefix; inside a tier
+ * a match in title fields first), then the project the person searches
  * from (ties only, never a filter), then the newest.
  */
 
@@ -1271,8 +1271,9 @@ export class InboxSearchIndex {
       if (tagged && !(doc.threadId && tagged.has(doc.threadId))) return null;
       return { group, facts };
     };
+    // The match tier uses two bits. Put open matches above all archived tiers.
     const score = (tier: number, title: boolean, archived: boolean, current: boolean, at: number): number =>
-      ((((tier * 2 + (title ? 1 : 0)) * 2 + (archived ? 0 : 1)) * 2 + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
+      ((((archived ? 0 : 4) + tier) * 4 + (title ? 2 : 0) + (current ? 1 : 0)) * 1e13) + Math.max(0, Math.min(at, 9.99e12));
 
     if (terms.length === 0) {
       // Filters with no words: the matching threads, newest first.
