@@ -1,8 +1,8 @@
 import { useId } from 'react';
 import { formatCount } from '../format';
-import { Tooltip } from '@plannotator/ui/components/Tooltip';
 import { Icon } from '../icons';
 import type { OpenQuestion } from '../openQuestions';
+import { Tip } from './Tip';
 
 /** The questions the dock lists: open and not yet picked. A pick (saved or still saving) answers it, so it leaves. */
 export function dockQuestions(questions: readonly OpenQuestion[]): OpenQuestion[] {
@@ -32,9 +32,9 @@ export function ActionItemsDock({ questions, onJump }: ActionItemsDockProps) {
       <ul className="ib-aidock-list" data-action-items-list="">
         {open.map((q) => (
           <li key={q.id} className="ib-aidock-row" data-action-item={q.id}>
-            <Tooltip content={q.prompt} wide>
+            <Tip content={q.prompt} cut>
               <span className="ib-aidock-p">{q.prompt}</span>
-            </Tooltip>
+            </Tip>
             <button type="button" className="ib-btn ib-ghost ib-aidock-jump" onClick={() => onJump(q)} aria-label={`Jump to: ${q.prompt}`} data-action-item-jump="">
               Jump
               <Icon name="arrowUp" size={13} />

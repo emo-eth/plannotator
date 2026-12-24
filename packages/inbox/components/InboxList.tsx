@@ -685,7 +685,7 @@ export function InboxList(props: InboxListProps) {
   // Another project on a phone starts at its top. Resizing keeps the scroll and Quiet fold.
   const bodyRef = useRef<HTMLDivElement>(null);
   useCoveredMarks(bodyRef, !!props.covered);
-  useReturnHold(props.phone ? null : bodyRef, props.scope ?? null);
+  useReturnHold(bodyRef, props.scope ?? null, props.covered === true, props.phone === true);
   useBesideHold(bodyRef, props.selectedThreadId, props.narrow === true, !asAgents && !props.phone && !props.covered); // Open and Back keep the row in place.
   // Filter by typing (TitleFilter.tsx): the rows narrowed by the typed words, the menu's picks already applied (App).
   // Typing redraws this list, never the window; the field sits under the header, "No threads match" in the body.

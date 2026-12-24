@@ -51,7 +51,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const claude = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
   for (let i = 0; i < 6; i++) await claude.send({ project_path: project, subject: `Other ${i}`, body: `Another thread ${i}.` });
   const first = (await claude.send({ project_path: project, subject: 'Superseded soon', thread: 'super', body: ASK }, { wakes: true })) as { thread_id: string; message_id: string };
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  // 1000 px tall: the open action items dock (GRO-508) takes about 70 px above Reply, and at 800 the new message's first
+  // lines never stay in view for the dwell, so no look is sent.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'light' });
   const page = await context.newPage();
   await page.goto(started.stdout.trim());
   world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };

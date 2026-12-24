@@ -1,15 +1,16 @@
 diff --git a/packages/inbox/actionItemsDock.test.tsx b/packages/inbox/actionItemsDock.test.tsx
 new file mode 100644
-index 0000000000..a31c8a4e04
+index 0000000000..b6edd0ee8d
 --- /dev/null
 +++ b/packages/inbox/actionItemsDock.test.tsx
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,154 @@
 +import { afterEach, beforeEach, expect, test } from 'bun:test';
 +import { act } from 'react';
 +import { createRoot, type Root } from 'react-dom/client';
 +import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
 +import type { InboxMessageWire, InboxProject, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
 +import { expectFocusOn } from '../../tests/helpers/focus';
++import { sized, tooltipOf, unhover } from './testing/tooltip';
 +
 +const hasDom = typeof document !== 'undefined';
 +const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
@@ -117,6 +118,11 @@ index 0000000000..a31c8a4e04
 +  await render(data);
 +  expect(dockRows().map((r) => r.textContent?.replace('Jump', '').trim())).toEqual(['Keep the old Jenkins job for a week?', 'Ship the docs today?', 'Tag a release after?']);
 +  expect(host!.querySelector('[data-action-items-dock] h3')?.textContent).toContain('3');
++  expect(host!.querySelectorAll('[data-action-items-dock] [title]')).toHaveLength(0);
++  const prompt = host!.querySelector<HTMLElement>('.ib-aidock-p')!;
++  sized(prompt, 120, 100);
++  expect(await tooltipOf(prompt)).toBe('Keep the old Jenkins job for a week?');
++  unhover(prompt);
 +
 +  // Answer the first question on its card: its row leaves at once.
 +  const key = data.messages[0]!.questions![0]!.key;
@@ -154,15 +160,15 @@ index 0000000000..a31c8a4e04
 +}
 diff --git a/packages/inbox/components/ActionItemsDock.tsx b/packages/inbox/components/ActionItemsDock.tsx
 new file mode 100644
-index 0000000000..f3580df5c3
+index 0000000000..52f57c5495
 --- /dev/null
 +++ b/packages/inbox/components/ActionItemsDock.tsx
 @@ -0,0 +1,47 @@
 +import { useId } from 'react';
 +import { formatCount } from '../format';
-+import { Tooltip } from '@plannotator/ui/components/Tooltip';
 +import { Icon } from '../icons';
 +import type { OpenQuestion } from '../openQuestions';
++import { Tip } from './Tip';
 +
 +/** The questions the dock lists: open and not yet picked. A pick (saved or still saving) answers it, so it leaves. */
 +export function dockQuestions(questions: readonly OpenQuestion[]): OpenQuestion[] {
@@ -192,9 +198,9 @@ index 0000000000..f3580df5c3
 +      <ul className="ib-aidock-list" data-action-items-list="">
 +        {open.map((q) => (
 +          <li key={q.id} className="ib-aidock-row" data-action-item={q.id}>
-+            <Tooltip content={q.prompt} wide>
++            <Tip content={q.prompt} cut>
 +              <span className="ib-aidock-p">{q.prompt}</span>
-+            </Tooltip>
++            </Tip>
 +            <button type="button" className="ib-btn ib-ghost ib-aidock-jump" onClick={() => onJump(q)} aria-label={`Jump to: ${q.prompt}`} data-action-item-jump="">
 +              Jump
 +              <Icon name="arrowUp" size={13} />
@@ -403,7 +409,7 @@ index 36f2aac54b..fcc6a57f6d 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 9d3c0932bb..508711b897 100644
+index 9d3c0932bb..cc7fbd97ab 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -14284,6 +14284,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
@@ -421,7 +427,7 @@ index 9d3c0932bb..508711b897 100644
 +.pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
 +.pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
 +@media (pointer: coarse) {
-+  .pn-inbox .ib-aidock-row { min-height: 44px; }
++  .pn-inbox .ib-aidock-row { min-height: 44px; padding-block: 0; }
 +  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 44px; min-height: 44px; }
 +}
 +
@@ -442,10 +448,10 @@ index f64cbf00d4..acecb51cb2 100644
  packages/inbox/simpleIntroKeys.test.tsx
 diff --git a/tests/e2e/inbox-action-items-dock.spec.ts b/tests/e2e/inbox-action-items-dock.spec.ts
 new file mode 100644
-index 0000000000..439e9d7b48
+index 0000000000..bc2a7ab8c7
 --- /dev/null
 +++ b/tests/e2e/inbox-action-items-dock.spec.ts
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,177 @@
 +/**
 + * The thread's Open action items dock (GRO-508), in a real browser against the compiled binary. Threads with 0, 1,
 + * 5 and 15 open `:::question` cards spread over several messages. Each test checks the dock's geometry with
@@ -568,6 +574,14 @@ index 0000000000..439e9d7b48
 +        await expect(dock.locator('[data-action-item]')).toHaveCount(count);
 +        await expect(dock.locator('h3')).toContainText(String(count));
 +        await page.screenshot({ path: join(proofDir, `dock-${count}-${size.name}.png`) });
++        if (size.name === 'desktop' && count === 5) {
++          const cutPrompt = dock.locator('.ib-aidock-p', { hasText: 'Question 3:' });
++          await cutPrompt.hover();
++          const tip = page.locator('[data-side].bg-popover');
++          await expect(tip).toHaveText(prompt(3), { timeout: 1_000 });
++          await page.screenshot({ path: join(proofDir, 'dock-prompt-tooltip-desktop.png') });
++          await page.mouse.move(700, 780);
++        }
 +        const layout = { rows: '[data-action-item]', scroller: '[data-action-items-list]', minRowHeight: size.minRowHeight, mustShow: ['h3'], minRows: count };
 +        await expectSoundLayout(dock, layout, `Action items dock (${count}, ${size.name}, top)`);
 +        await expectAboveComposer(page);
@@ -615,6 +629,21 @@ index 0000000000..439e9d7b48
 +    }
 +  });
 +}
+diff --git a/tests/e2e/inbox-supersede-read-webkit.spec.ts b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+index 85b70da589..b9108e16bb 100644
+--- a/tests/e2e/inbox-supersede-read-webkit.spec.ts
++++ b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+@@ -51,7 +51,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
+   const claude = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
+   for (let i = 0; i < 6; i++) await claude.send({ project_path: project, subject: `Other ${i}`, body: `Another thread ${i}.` });
+   const first = (await claude.send({ project_path: project, subject: 'Superseded soon', thread: 'super', body: ASK }, { wakes: true })) as { thread_id: string; message_id: string };
+-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
++  // 1000 px tall: the open action items dock (GRO-508) takes about 70 px above Reply, and at 800 the new message's first
++  // lines never stay in view for the dwell, so no look is sent.
++  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'light' });
+   const page = await context.newPage();
+   await page.goto(started.stdout.trim());
+   world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
 index 56c84510ee..6a4b084c16 100644
 --- a/tests/e2e/shard-times.json

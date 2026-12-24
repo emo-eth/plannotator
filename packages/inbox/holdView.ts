@@ -110,38 +110,50 @@ export function useShowHold(body: RefObject<HTMLElement | null>): () => void {
 }
 
 /**
- * ListReturn's Activity disconnects layout effects while Settings or Usage covers the list.
- * WebKit can change the heights of skipped rows as the list reappears. Keep one visible
- * desktop row in place without measuring all the rows. A phone already keeps its own
- * position as it mounts rows (phoneRowMount).
+ * ListReturn's Activity disconnects layout effects while another page covers the list. WebKit can change the heights
+ * of skipped rows as the list returns. A phone's thread also covers the list while phoneRowMount draws around its row;
+ * that can change the list's height enough for the browser to reset its scroll. Keep one visible row in place without
+ * measuring every row. Hold it until the list is visible again.
  */
-export function useReturnHold(body: RefObject<HTMLElement | null> | null, scope: string | null): void {
+export function useReturnHold(body: RefObject<HTMLElement | null> | null, scope: string | null, covered = false, watchScroll = false): void {
   const held = useRef<{ row: HTMLElement; top: number; scope: string | null } | null>(null);
   useLayoutEffect(() => {
     const el = body?.current;
     const before = held.current;
-    held.current = null;
-    if (!el) return;
-    const mark = inputMark();
-    const frame = before && before.scope === scope ? requestAnimationFrame(() => {
-      if (actedSince(mark) || !el.contains(before.row) || !before.row.getClientRects().length) return;
-      const shift = before.row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.top;
-      if (shift) el.scrollTop += shift;
-    }) : null;
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (!el.scrollTop) return;
+    if (!el) {
+      held.current = null;
+      return;
+    }
+    if (!covered) held.current = null;
+    const remember = (scroll = false) => {
+      if (!scroll && !el.scrollTop) return;
       const box = el.getBoundingClientRect();
       for (const fraction of [0.5, 0.25, 0.75]) {
         const hit = document.elementFromPoint?.(box.left + box.width / 2, box.top + box.height * fraction);
         const row = hit?.closest<HTMLElement>(ROWS);
         if (row && el.contains(row)) {
           held.current = { row, top: row.getBoundingClientRect().top - box.top, scope };
-          break;
+          return;
         }
       }
+      if (scroll) held.current = null;
     };
-  }, [body, scope]);
+    const onScroll = () => remember(true);
+    if (watchScroll && !covered) el.addEventListener('scroll', onScroll, { passive: true });
+    const mark = inputMark();
+    const frame = !covered && before && before.scope === scope ? requestAnimationFrame(() => {
+      if (actedSince(mark) || !el.contains(before.row) || !before.row.getClientRects().length) return;
+      const shift = before.row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.top;
+      if (shift) el.scrollTop += shift;
+    }) : null;
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (watchScroll && !covered) el.removeEventListener('scroll', onScroll);
+      // Keep the first place through the covered screen. The row cannot be found by elementFromPoint while it is hidden.
+      if (covered) return;
+      remember();
+    };
+  }, [body, scope, covered, watchScroll]);
 }
 
 /**
