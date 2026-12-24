@@ -618,7 +618,7 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 55fac6b92c..c91e9d369b 100644
+index 8574a9017f..f64cbf00d4 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -429,6 +429,7 @@ packages/inbox/skipNote.test.tsx
@@ -881,7 +881,7 @@ index dc0bda9e0e..2e11dc2af5 100644
    await page.screenshot({ path: join(proofDir, '05-phone-menu.png') });
    await page.locator('[data-project-action="rename"]').tap();
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index b1835a9429..9dab6819ef 100644
+index f7014c225f..79891bfe16 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
 @@ -256,6 +256,7 @@

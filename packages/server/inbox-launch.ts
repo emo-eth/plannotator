@@ -97,12 +97,12 @@ import type { InboxPlace } from "@plannotator/shared/inbox/connection";
 import type { InboxRex, InboxRexStatus } from "./inbox-rex";
 import { INBOX_REX_RESUME_AFTER_BOOT_MS, inboxListingSessionAgents, inboxProcessListing, inboxRexResumeHeld, type InboxRexHeld } from "./inbox-rex-resume";
 import { INBOX_ANTIGRAVITY_HOST, inboxHandoffOwner, inboxHostName, inboxId, isInboxAssistantRelay, isInboxNote, inboxLaunchInRex, inboxLaunchInOrca, inboxLaunchInT3, inboxLaunchRexUnstoppable, inboxSavedResume, type InboxComposeLaunch, type InboxLaunchInner, type InboxLaunchAgent, type InboxLaunchFrom, type InboxLaunchRecord, type InboxLaunchTrust, type InboxLaunchUntrusted, type InboxListRow, type InboxMessage, type InboxProject, type InboxRun, type InboxWaitingOn, isAgentAuthor, isPersonAuthor } from "@plannotator/core/inbox-types";
-import { inboxLaunchedSession, inboxRunOf, INBOX_REX_MAY_RUN, INBOX_REX_NOT_HERE_AGAIN, INBOX_REX_REFUSED_AGAIN, INBOX_REX_SERVER_AWAY_AGAIN, INBOX_REX_SHARED_AGAIN, INBOX_REX_STILL_RUNS, INBOX_RUN_IN_REX_COULDNT, INBOX_RUN_IN_REX_ELSEWHERE, INBOX_RUN_IN_REX_NO_ANSWER, INBOX_RUN_IN_REX_NO_TAB, INBOX_RUN_IN_REX_OPEN, INBOX_RUN_IN_REX_STOP, INBOX_RUN_IN_T3_AGAIN, INBOX_RUN_IN_T3_OPEN, INBOX_RUN_IN_T3_STOP, INBOX_RUN_START_GRACE_MS, type InboxRunHostState } from "@plannotator/core/inbox-run-line";
+import { inboxLaunchedSession, inboxRunOf, INBOX_REX_MAY_RUN, INBOX_REX_NOT_HERE_AGAIN, INBOX_REX_REFUSED_AGAIN, INBOX_REX_SERVER_AWAY_AGAIN, INBOX_REX_SHARED_AGAIN, INBOX_REX_STILL_RUNS, INBOX_RUN_IN_REX_COULDNT, INBOX_RUN_IN_REX_ELSEWHERE, INBOX_RUN_IN_REX_NO_ANSWER, INBOX_RUN_IN_REX_NO_TAB, INBOX_RUN_IN_REX_OPEN, INBOX_RUN_IN_REX_STOP, INBOX_RUN_IN_T3_AGAIN, INBOX_RUN_IN_T3_OPEN, INBOX_RUN_IN_T3_STOP, INBOX_RUN_SILENT_AFTER_MS, INBOX_RUN_START_GRACE_MS, type InboxRunHostState } from "@plannotator/core/inbox-run-line";
 import { INBOX_T3_DRIVERS } from "@plannotator/core/inbox-launch-choice";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
 import { derivePersonThreadSubject } from "@plannotator/core/inbox-questions";
 import { INBOX_SCRATCH_PICK, inboxScratchCandidate, inboxScratchSlug } from "@plannotator/core/inbox-scratch";
-import { loadConfig, resolveInboxLaunch, saveConfig, type ResolvedInboxLaunch } from "@plannotator/shared/config";
+import { inboxLaunchSetOn, loadConfig, resolveInboxLaunch, saveConfig, type ResolvedInboxLaunch } from "@plannotator/shared/config";
 import { getPlannotatorDataDir } from "@plannotator/shared/data-dir";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
@@ -519,8 +519,8 @@ export function createInboxLaunch(options: {
   const bootAt = now();
   const log = options.log ?? (() => {});
   // config.json, parsed again only when the file changed: the list, the sweep and every route ask, flag off included.
-  let configCache: { key: string; value: ResolvedInboxLaunch & { defaults: AgentLaunchDefaults } } | null = null;
-  const config = () => {
+  let configCache: { key: string; value: ResolvedInboxLaunch & { defaults: AgentLaunchDefaults }; setOn: boolean } | null = null;
+  const readConfig = () => {
     let key = "absent";
     try {
       const stat = statSync(join(getPlannotatorDataDir(), "config.json"));
@@ -531,10 +531,11 @@ export function createInboxLaunch(options: {
     if (configCache?.key !== key) {
       const raw = loadConfig();
       const defaults = launchDefaultsOf(raw.inboxLaunch?.defaults, hostList);
-      configCache = { key, value: { ...resolveInboxLaunch(raw, options.platform), defaults } };
+      configCache = { key, value: { ...resolveInboxLaunch(raw), defaults }, setOn: inboxLaunchSetOn(raw) };
     }
-    return configCache.value;
+    return configCache;
   };
+  const config = () => readConfig().value;
   /** "Start new agents in" as it counts now: boat only while its switch is on. */
   const startInSet = () => (config().startIn === "boat" && options.boatOn?.() === false ? "inbox" : config().startIn);
   const enabled = () => config().enabled;
@@ -736,7 +737,7 @@ export function createInboxLaunch(options: {
     createAgentEnvironmentFor({
       platform: options.platform,
       homeDir: options.homeDir,
-      env: launchPlainEnv(options.ownEnv(), [...loginPath, ...options.installDirs]),
+      env: launchPlainEnv(options.ownEnv(), [...loginPath, ...options.installDirs], options.platform),
     });
 
   const launchDir = (id: string) => join(store.dir, "launch", id);
@@ -842,8 +843,12 @@ export function createInboxLaunch(options: {
    * refusals that list the agents) goes through these. `hosts`, `hostList` and `hostOf` stay whole, for the sessions
    * already started (wake, resume, Stop, their line).
    */
-  const offeredHosts = (): AgentHost[] => hostList.filter((host) => host.offered?.() !== false);
-  const offeredHost = (agent: string): AgentHost | null => (Object.hasOwn(hosts, agent) && hosts[agent]!.offered?.() !== false ? hosts[agent]! : null);
+  const windowsLaunchAgents = () => (options.platform === "win32" && !readConfig().setOn ? ["claude-code", "pi", "codex"] : null);
+  const supportedHere = (host: AgentHost): boolean => windowsLaunchAgents()?.includes(host.agent) ?? true;
+  const settingsHosts = (): AgentHost[] => hostList.filter(supportedHere);
+  const offeredHere = (host: AgentHost): boolean => supportedHere(host) && host.offered?.() !== false;
+  const offeredHosts = (): AgentHost[] => hostList.filter(offeredHere);
+  const offeredHost = (agent: string): AgentHost | null => (Object.hasOwn(hosts, agent) && offeredHere(hosts[agent]!) ? hosts[agent]! : null);
   /** Whose trust a folder needs: the launch's own agent's, also when T3 Code runs it (the same agent runs in that folder). */
   const trustHostOf = (launch: InboxLaunchRecord, host: LaunchHost): LaunchHost => (isAppHost(host) && Object.hasOwn(hosts, launch.agent) ? hosts[launch.agent]! : host);
   /** The host of a launch's agent; null for an agent with no host here. One that asked for T3 Code and didn't fall back: T3 Code's. */
@@ -855,6 +860,8 @@ export function createInboxLaunch(options: {
   /** Every launch: each launched root and reply that started a new session, and each scheduled run's divider (one launch per run, many in that one thread). */
   // Read again only once a launched message changed: a delivery, a list read and a sweep each ask, per agent.
   let rootsRead: { at: number; all: readonly InboxMessage[] } | null = null;
+  /** Every session a launched message is addressed to. */
+  let rootSessionsRead: { at: number; sessions: ReadonlySet<string> } | null = null;
   let sessionIndexRead: {
     at: number;
     sessions: Map<string, InboxLaunchedSession>;
@@ -866,6 +873,28 @@ export function createInboxLaunch(options: {
     const at = store.launchesVersion();
     if (rootsRead?.at !== at) rootsRead = { at, all: [...store.launchedRoots(), ...store.scheduledRunLaunches()] };
     return rootsRead.all;
+  };
+  const rootSessions = (): ReadonlySet<string> => {
+    const at = store.launchesVersion();
+    if (rootSessionsRead?.at !== at) rootSessionsRead = { at, sessions: new Set(roots().flatMap((root) => (root.to ? [root.to.session] : []))) };
+    return rootSessionsRead.sessions;
+  };
+  /** The launches not deleted with a host here, whole and by that host, as of the same change. */
+  let hostedRead: { at: number; all: InboxMessage[]; byHost: Map<LaunchHost, InboxMessage[]> } | null = null;
+  const hosted = () => {
+    const at = store.launchesVersion();
+    if (hostedRead?.at === at) return hostedRead;
+    const all: InboxMessage[] = [];
+    const byHost = new Map<LaunchHost, InboxMessage[]>();
+    for (const root of roots()) {
+      const host = root.launch!.deleted_at ? null : hostOf(root.launch!);
+      if (!host) continue;
+      all.push(root);
+      const mine = byHost.get(host);
+      if (mine) mine.push(root);
+      else byHost.set(host, [root]);
+    }
+    return (hostedRead = { at, all, byHost });
   };
   const sessionIndex = () => {
     const at = store.launchesVersion();
@@ -1005,7 +1034,7 @@ export function createInboxLaunch(options: {
         store,
         launchDir,
         rootOf: (launchId) => sessionIndex().byLaunch.get(launchId)?.find(mine) ?? null,
-        roots: () => roots().filter(mine),
+        roots: () => hosted().byHost.get(host) ?? [],
         displayFolder: options.displayFolder,
         host: { stateOf: (ref) => sessionIn(host, ref), readAt: () => stateOf(host).view?.at ?? 0 },
         sessionIdle: (launchId) => {
@@ -1156,9 +1185,9 @@ export function createInboxLaunch(options: {
   };
 
   /** A busy session's last output and open call from the host's `output` (Claude Code's transcript), when its `live` can't tell them; none found: still can't tell. */
-  const withOutput = (host: LaunchHost, launch: InboxLaunchRecord, session: string, state: LaunchLive | null): LaunchLive | null => {
+  const withOutput = (host: LaunchHost, root: InboxMessage, state: LaunchLive | null, at: number): LaunchLive | null => {
     if (state?.busy !== true || state.lastOutputAt !== undefined || !host.output) return state;
-    const out = host.output(launch, session);
+    const out = host.output(root.launch!, root.to!.session, at - INBOX_RUN_SILENT_AFTER_MS);
     return out === null ? state : { ...state, lastOutputAt: out.at, callOpen: out.callOpen };
   };
 
@@ -1166,7 +1195,7 @@ export function createInboxLaunch(options: {
   const liveOf = (host: LaunchHost, root: InboxMessage, memo: Memo) => {
     const session = root.to?.session;
     if (!session || session.startsWith("launch:")) return null;
-    const state = withOutput(host, root.launch!, session, host.live(session, root.launch!));
+    const state = host.live(session, root.launch!);
     if (state && memo.quietPolls !== null) {
       if (state.polls <= memo.quietPolls) return null;
       // It polled since: started again (a respawn, or by hand in a terminal).
@@ -1196,10 +1225,10 @@ export function createInboxLaunch(options: {
   type Pending = (session: string) => InboxMessage[];
   const pendingEach: Pending = (session) => store.pendingReplies(session, { tags: true });
   const pendingOnePass = (): Pending => {
-    let found: { sessions: Set<string>; bySession: Map<string, InboxMessage[]> } | null = null;
+    let found: { sessions: ReadonlySet<string>; bySession: Map<string, InboxMessage[]> } | null = null;
     return (session) => {
       if (!found) {
-        const sessions = new Set(roots().flatMap((root) => (root.to ? [root.to.session] : [])));
+        const sessions = rootSessions();
         found = { sessions, bySession: store.pendingRepliesFor(sessions, { tags: true }) };
       }
       return found.sessions.has(session) ? (found.bySession.get(session) ?? []) : pendingEach(session);
@@ -1398,15 +1427,16 @@ export function createInboxLaunch(options: {
         if (current?.launch?.id === launch.id && !current.launch.session_ref && !current.launch.error && !current.launch.deleted_at && !starting.has(launch.id)) void run(current, host, true);
       });
     }
+    const at = now();
     return inboxRunOf({
       launch: cut ? { ...launch, error: cut } : launch,
       project,
-      now: now(),
+      now: at,
       startedAt: startedFor(launch, memo),
       again: memo.again,
       // On boat the agent's CLI is the machine's: whether it is installed here says nothing of it.
       cliAvailable: launch.boat || last === null ? null : !(last.ok === false && last.missing),
-      live,
+      live: withOutput(host, root, live, at),
       turnWaiting: memo.respawn?.manual && !memo.respawn.connected ? true : turnWaitingOf(root, memo),
       seenLive: heard ?? !!root.delivery,
       host: hostState,
@@ -1596,7 +1626,7 @@ export function createInboxLaunch(options: {
     // A window watches: New message's checks start ahead, once.
     if (watched) warmOffers();
     // The switch off governs new starts only: an agent already started keeps its line, its questions and its respawn.
-    const all = roots().filter((root) => !root.launch!.deleted_at && hostOf(root.launch!));
+    const { all, byHost } = hosted();
     if (all.length === 0) return;
     inOnePass(() => {
       for (const root of all) maybeRespawn(root);
@@ -1606,8 +1636,8 @@ export function createInboxLaunch(options: {
     for (const host of hostList) stateOf(host).permissions.sweep();
     if (!watched) return;
     for (const host of hostList) {
-      const mine = all.filter((root) => hostOf(root.launch!) === host);
-      if (mine.length === 0) continue;
+      const mine = byHost.get(host);
+      if (!mine) continue;
       const state = stateOf(host);
       if (state.lastAvailable === null || (state.availability && now() - state.availability.at > AVAILABLE_TTL_MS)) refreshAvailable(host);
       if (hostStale(host) && mine.some((root) => needsHost(host, root))) void refreshHost(host);
@@ -2243,15 +2273,19 @@ ${result.text}`);
    */
   const ownPaneOf = (launch: InboxLaunchRecord): InboxPlace | null =>
     launch.rex?.session && launch.rex.block ? { kind: "rex", session: launch.rex.session, block: launch.rex.block } : null;
+  let rexPanesRead: { at: number; panes: ReadonlyMap<string, InboxPlace | null> } | null = null;
   /** Each session the Inbox started in Rex, with its own pane (`ownPaneOf`); null with launch off. */
-  const rexPanesNow = (): Map<string, InboxPlace | null> | null => {
+  const rexPanesNow = (): ReadonlyMap<string, InboxPlace | null> | null => {
     if (!enabled()) return null;
+    const at = store.launchesVersion();
+    if (rexPanesRead?.at === at) return rexPanesRead.panes;
     const out = new Map<string, InboxPlace | null>();
     for (const root of roots()) {
       const launch = root.launch!;
       const session = inboxLaunchedSession(root);
       if (!launch.deleted_at && session && inboxLaunchInRex(launch)) out.set(session, ownPaneOf(launch));
     }
+    rexPanesRead = { at, panes: out };
     return out;
   };
   /**
@@ -2644,8 +2678,7 @@ ${result.text}`);
    * read (no Claude settings, no login shell).
    */
   const settingsState = (rexHere?: boolean, rexShared?: boolean, t3Here?: { installed: boolean; open: boolean }, orcaHere?: { installed: boolean; open: boolean | null; old?: true }): { enabled: boolean; full_permissions: boolean } & Record<string, unknown> => ({
-    // Windows: launch has no support there (off unless config.json says true), so Settings shows no switch.
-    ...(options.platform === "win32" ? { unsupported: true } : {}),
+    ...((agents) => (agents ? { supported_agents: agents } : {}))(windowsLaunchAgents()),
     ...(enabled()
       ? {
           enabled: true,
@@ -2664,19 +2697,19 @@ ${result.text}`);
           ...(options.rex?.headless ? { rex_headless: true as const } : {}),
           // Not here because the Rex server that answered is another account's (a shared server): the row says that, not "isn't running".
           ...(rexShared ? { rex_shared: true as const } : {}),
-          rex_agents: hostList.filter((host) => host.rexCommand).map((host) => host.agent),
+          rex_agents: settingsHosts().filter((host) => host.rexCommand).map((host) => host.agent),
           // T3 Code: offered while it is on this computer (`t3_here`, its `t3` is there) or while it is the choice;
           // `t3_open` whether it runs now (the row says new agents start in the background until it does). Read for
           // Settings → Agents' own read from any window of this Inbox, as Rex is (files only: nothing is run or contacted).
           ...(t3Here ? { t3_here: t3Here.installed, t3_open: t3Here.open } : {}),
-          t3_agents: hostList.filter((host) => Object.hasOwn(INBOX_T3_DRIVERS, host.agent)).map((host) => host.agent),
+          t3_agents: settingsHosts().filter((host) => Object.hasOwn(INBOX_T3_DRIVERS, host.agent)).map((host) => host.agent),
           // Orca, the same way: `orca_here` its command is on this computer, `orca_open` Orca answers `orca status` now.
           // `orca_open` only when known: a slow first `orca status`, or no command, says nothing of whether Orca is open.
           // `orca_old`: its Orca is too old for the commands a reply to its chat needs (the row says to update it).
           ...(orcaHere ? { orca_here: orcaHere.installed, ...(orcaHere.open !== null ? { orca_open: orcaHere.open } : {}), ...(orcaHere.old ? { orca_old: true as const } : {}) } : {}),
-          orca_agents: hostList.filter((host) => Object.hasOwn(INBOX_ORCA_AGENTS, host.agent)).map((host) => host.agent),
+          orca_agents: settingsHosts().filter((host) => Object.hasOwn(INBOX_ORCA_AGENTS, host.agent)).map((host) => host.agent),
           // boat: offered while this computer has it linked (`boat_here`, a file read, never boat) or while it is the choice.
-          ...((here) => (here || startInSet() === "boat" ? { boat_here: here, boat_agents: hostList.filter((host) => startInTakes("boat", host)).map((host) => host.agent) } : {}))(!!options.boat && options.boatLinked?.() === true),
+          ...((here) => (here || startInSet() === "boat" ? { boat_here: here, boat_agents: settingsHosts().filter((host) => startInTakes("boat", host)).map((host) => host.agent) } : {}))(!!options.boat && options.boatLinked?.() === true),
         }
       : { enabled: false, full_permissions: false }),
   });
@@ -2921,7 +2954,7 @@ ${result.text}`);
         // of default), and read live, so New message offers or drops its New session rows without a restart.
         if (typeof body.enabled !== "boolean") throw new InboxError("validation_error", "enabled: a boolean.", { field: "enabled" });
         // Only this key: saveConfig merges `inboxLaunch` key by key under its lock, so a change made at once elsewhere stays.
-        saveConfig({ inboxLaunch: { enabled: body.enabled } });
+        saveConfig({ inboxLaunch: { enabled: body.enabled && options.platform === "win32" ? undefined : body.enabled } });
         if (config().enabled !== body.enabled) throw new InboxError("config_not_saved", "config.json could not be saved; nothing changed.");
         return json({ launch: settingsState() });
       }
