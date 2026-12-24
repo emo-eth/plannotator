@@ -14,6 +14,7 @@ import { focusFirst } from '../focusLanding';
 import { readRoute, type Route } from './route';
 import { hashOf, writeRoute } from './writeRoute';
 import { closeToWall } from './wallReturn';
+import { placeFocusAfterTraverse } from './traverseFocus';
 
 /**
  * Leave the screen on top for the one under it (a thread for the list, a
@@ -27,10 +28,18 @@ export function closeTo(route: Route): void {
   if (from.thread && from.thread === route.thread && (from.file || from.ref) && isCoordinatorChat(from.thread)) {
     // Closing the file tab leaves Threads (or the selected worker) in front.
     // On a phone it takes the file's entry, so Forward cannot reopen it.
+    // Full screen over the chat was an entry of its own: closing it is Back to the chat, on a phone too.
+    if ((!isPhone() || from.file?.view === 'full') && backTo(backHashOf(route), window.history, sameScreen)) return;
     if (isPhone() && !phoneTabs(from.thread)) showPhoneTabs(from.thread, null, true);
     return writeRoute(route, { replace: true, fullMark: null });
   }
   if (!backOnClose(route, isPhone(), window.history)) writeRoute(route);
+}
+
+/** A review's own Back by key: where the browser's Back would put focus, not on the page (its button is gone). */
+export function closeLayer(from: Route, route: Route): void {
+  closeTo(route);
+  placeFocusAfterTraverse(from);
 }
 
 export function closeByPerson(route: Route): void {
@@ -100,6 +109,13 @@ export function leavesCoveringPane(route: Route): boolean {
 /** The thread covers the list (a phone, a stacked window): the list is out of sight while a thread is open. */
 export function listCovered(): boolean {
   return isPhone() || covering.thread;
+}
+
+/** A pointer close must not leave focus on a grouped row that stayed mounted; a key closes to the next row. */
+export function returnFocusAfterThreadClose(active: Element | null, closed: string, input: 'keyboard' | 'pointer' | null): boolean {
+  if (input === 'keyboard') return !(active && active !== document.body && active.isConnected && active.getClientRects().length > 0);
+  if (active instanceof HTMLElement && active.closest(`[data-thread-id="${CSS.escape(closed)}"]`)) active.blur();
+  return false;
 }
 
 /** A row of the list on screen, by its thread (one element per row: the wide, three-line or phone row). */

@@ -22,7 +22,7 @@ afterEach(() => {
 const A_ROOT = "/code/alpha";
 const B_ROOT = "/code/bravo";
 const PERSON = { kind: "person" as const };
-const FILES = ["messages.jsonl", "questions.jsonl", "annotations.jsonl", "cards.jsonl", "steps.jsonl", "pulls.jsonl", "swarm.jsonl"];
+const FILES = ["messages.jsonl", "questions.jsonl", "annotations.jsonl", "cards.jsonl", "steps.jsonl", "pulls.jsonl", "swarm.jsonl", "artifact-marks.jsonl"];
 
 function open() {
   const dataDir = mkdtempSync(join(tmpdir(), "plannotator-inbox-store-move-"));
@@ -159,6 +159,18 @@ describe("InboxStore.moveThread", () => {
     expect(again.listRows({ projectId: b.id }).map((row) => row.thread_id)).toContain(moved.root.thread_id);
     expect(again.listRows({ projectId: a.id }).map((row) => row.thread_id)).not.toContain(moved.root.thread_id);
     expect(again.messageCursor(moved.root.thread_id)).toBe(rootCursor);
+  });
+
+  test("a thread's artifact marks move with it: they outlive the project it left, and go when the thread is deleted", () => {
+    const { dataDir, store, a, b } = open();
+    const { root } = movingThread(store, a);
+    store.writeArtifactMark({ id: `${root.thread_id}:att_x`, project_id: a.id, thread_id: root.thread_id, key: "att_x", key_set: { by: "person", at: "2026-12-22T00:00:00.000Z" } });
+    store.moveThread(root.thread_id, b.id);
+    store.deleteProject(a.id);
+    const again = InboxStore.open(dataDir);
+    expect([...again.artifactMarkLines()].map((line) => [line.record.project_id, line.record.key])).toEqual([[b.id, "att_x"]]);
+    again.deleteThreads([root.thread_id]);
+    expect([...InboxStore.open(dataDir).artifactMarkLines()]).toEqual([]);
   });
 
   test("an Undo moves it back and gives back every record as it was, base_paths and all", () => {

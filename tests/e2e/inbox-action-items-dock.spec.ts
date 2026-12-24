@@ -120,6 +120,14 @@ for (const size of SIZES) {
         await expect(dock.locator('[data-action-item]')).toHaveCount(count);
         await expect(dock.locator('h3')).toContainText(String(count));
         await page.screenshot({ path: join(proofDir, `dock-${count}-${size.name}.png`) });
+        if (size.name === 'desktop' && count === 5) {
+          const cutPrompt = dock.locator('.ib-aidock-p', { hasText: 'Question 3:' });
+          await cutPrompt.hover();
+          const tip = page.locator('[data-side].bg-popover');
+          await expect(tip).toHaveText(prompt(3), { timeout: 1_000 });
+          await page.screenshot({ path: join(proofDir, 'dock-prompt-tooltip-desktop.png') });
+          await page.mouse.move(700, 780);
+        }
         const layout = { rows: '[data-action-item]', scroller: '[data-action-items-list]', minRowHeight: size.minRowHeight, mustShow: ['h3'], minRows: count };
         await expectSoundLayout(dock, layout, `Action items dock (${count}, ${size.name}, top)`);
         await expectAboveComposer(page);

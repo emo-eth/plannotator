@@ -31,6 +31,7 @@ import { annotationOwnsHighlight } from '../utils/annotationOwnsHighlight';
 import { transformPlainText } from '../utils/inlineTransforms';
 import { quoteVariantsAsRendered } from '../utils/footnotes';
 import { richCopySourceFromRange, type RichCopySource } from '../utils/richClipboard';
+import { marksCopy, useSelectionCopy } from '../utils/selectionCopy';
 import { useHighlightCopy } from '../utils/highlightCopy';
 import { TOUCH_PRIMARY_QUERY, TOUCH_SELECTION_OFFER_SELECTOR, TOUCH_SELECTION_SETTLE_MS } from '../utils/touchSelection';
 import { onCommentDraftsReset } from '../utils/commentDraftStore';
@@ -1043,7 +1044,13 @@ export function useAnnotationHighlighterTouchOffer({
   useHighlightCopy(
     toolbarState?.selectionText
       || (commentPopover && onHostDraft === undefined ? commentPopover.selectedText : null),
+    undefined,
+    () => {
+      const id = (toolbarState?.source ?? commentPopover?.source)?.id;
+      return id ? marksCopy(highlighterRef.current?.getDoms(id) as Element[] | undefined) : null;
+    },
   );
+  useSelectionCopy(containerRef);
 
   // Keep refs in sync
   useEffect(() => { modeRef.current = mode; }, [mode]);

@@ -18,10 +18,10 @@ index 36d719bb18..442bcaa544 100644
 -- [thread-13] The More menu is the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
 +- [thread-13] The More menu is the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
 diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
-index 71054f60a1..287f40040e 100644
+index c2c219a81e..07d328ec1b 100644
 --- a/packages/inbox/components/CopyMenus.tsx
 +++ b/packages/inbox/components/CopyMenus.tsx
-@@ -300,15 +300,19 @@ export interface ThreadSnoozeProps {
+@@ -301,15 +301,19 @@ export interface ThreadSnoozeProps {
  }
  
  /**
@@ -44,7 +44,7 @@ index 71054f60a1..287f40040e 100644
  }
  
  /**
-@@ -640,8 +644,20 @@ export function ThreadMore(
+@@ -642,8 +646,20 @@ export function ThreadMore(
                <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
                  <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
                  {ship.items}
@@ -67,7 +67,7 @@ index 71054f60a1..287f40040e 100644
                        <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                          <Icon name="copy" size={15} />
 diff --git a/packages/inbox/components/LaunchSession.tsx b/packages/inbox/components/LaunchSession.tsx
-index ea7865686e..83386bfb91 100644
+index ea7865686e..8442fc99bd 100644
 --- a/packages/inbox/components/LaunchSession.tsx
 +++ b/packages/inbox/components/LaunchSession.tsx
 @@ -25,9 +25,11 @@ interface SessionProps {
@@ -83,17 +83,21 @@ index ea7865686e..83386bfb91 100644
    const [status, setStatus] = useState<SessionState | null>(null);
    const [open, setOpen] = useState(false);
    const [choices, setChoices] = useState<InboxLaunchChoices | null>(null);
-@@ -41,6 +43,9 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+@@ -41,6 +43,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
    const path = `/launch/${encodeURIComponent(launch.id)}`;
    const steps = useRunSteps(open ? launch.id : null, owner);
    useSecondClock(open && !!steps && steps.ended_at === undefined);
++  // Only a new press opens it: a remount (another session on the thread) keeps the count and stays closed.
++  const openedFor = useRef(openSignal);
 +  useEffect(() => {
-+    if (openSignal > 0) setOpen(true);
++    if (openSignal === openedFor.current) return;
++    openedFor.current = openSignal;
++    setOpen(true);
 +  }, [openSignal]);
    useEffect(() => {
      if (!served || busy) return;
      const controller = new AbortController();
-@@ -102,7 +107,11 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+@@ -102,7 +111,11 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
          <button className="ib-run-btn" type="button" data-view-session="" aria-haspopup="dialog" onClick={() => setOpen(true)}>
            <Icon name="terminal" size={15} /> View session
          </button>
@@ -106,7 +110,7 @@ index ea7865686e..83386bfb91 100644
          {!open && restart}
        </div>
        {!open && error && <p className="ib-error" role="alert">{error}</p>}
-@@ -126,6 +135,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
+@@ -126,6 +139,13 @@ export function LaunchSession({ launch, machine, run, onChanged }: SessionProps)
                {busy === 'models' ? 'Reading models…' : busy === 'model' ? 'Switching…' : 'Switch model'} <Icon name="chevD" size={13} />
              </button>}
            </div>
@@ -121,10 +125,10 @@ index ea7865686e..83386bfb91 100644
            {error && <p className="ib-error" role="alert">{error}</p>}
            <h3>Recent activity</h3>
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 9cdb4e095b..2264a72724 100644
+index cf6d4cdc3c..b3f3ce12aa 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -314,6 +314,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -313,6 +313,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
    const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
    const [confirmDelete, setConfirmDelete] = useState(false);
@@ -132,7 +136,7 @@ index 9cdb4e095b..2264a72724 100644
    const [launchError, setLaunchError] = useState<string | null>(null);
    const htmlArmed = useThreadArmed(thread.thread_id);
    const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
-@@ -335,8 +336,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -334,8 +335,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      : undefined;
    // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
    const attach = runLine?.attach_command ?? attachCommand;
@@ -142,7 +146,7 @@ index 9cdb4e095b..2264a72724 100644
    const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
    const launchMenu: ThreadMoreLaunch | null =
      launched && runLine !== undefined && !launched.deleted_at
-@@ -347,15 +347,15 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -346,14 +346,15 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
              : null,
            // A resting agent (no line) still runs in the background: Stop is offered then too.
            stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
@@ -155,29 +159,28 @@ index 9cdb4e095b..2264a72724 100644
 +          changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
          }
        : null;
--  // Archived (resolved). What an agent wrote after the archive line behaves as
--  // an open thread's: its questions are live, Reply goes to it, its files take
--  // comments; the thread stays archived. `resolved` is the thread with nothing
--  // after the archive: read only, as before.
+-  // Archived (resolved). What an agent wrote after the archive line behaves as an open thread's: its questions are live,
+-  // Reply goes to it, its files take comments; the thread stays archived. `resolved` is the thread with nothing after
+-  // the archive: read only, as before.
 +  // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
 +  // `resolved` with nothing after the archive is read only, as before.
    const archived = thread.resolved_at !== null;
    const archiveSeq = thread.archive_seq ?? null;
    const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
-@@ -5148,7 +5148,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5156,7 +5157,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
-       <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
+       {gone && <GoneWords words={boxWords()} />}<div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn || gone} data-under={textUnder ? '' : undefined}>
 -        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} />}
 +        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} openSignal={sessionOpen} />}
+         {/* Open action items (GRO-508): the thread's unanswered questions above the composer, each a jump to its card. */}
          {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
          {footNote}
-         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 329e372b45..5b845d33a5 100644
+index 7b7aefb691..bdf666365f 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14205,6 +14205,8 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14185,6 +14185,8 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-session-line { margin: 0 0 8px; font-size: var(--ib-fs-12-5, 12.5px); color: var(--muted-foreground); }
  .pn-inbox .ib-session-line .ib-run-btn { display: inline-flex; align-items: center; flex: none; gap: 5px; padding: 3px 0; font-weight: 550; }
  .ib-session-line .ib-session-model { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

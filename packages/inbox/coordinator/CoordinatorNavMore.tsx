@@ -1,6 +1,7 @@
 /**
  * A coordinator's sidebar entry's "…" (docs/agent-guides/inbox-coordinator.md, Sidebar): a project row's ⋯
  * (ProjectRow.tsx, inbox.css `.ib-pmore`), beside the entry and never inside it, named "<name> options". Its items:
+ * Rename… (the entry turns into the name field, CoordinatorParts.tsx `NavEntry`; absent where its computer takes no rename),
  * Change Tot (the Tot picker on the entry's face, totPick.ts) and Stop coordinator (stopCoordinator.ts), the page's own action. On a phone the menu is the bottom sheet titled by
  * the coordinator's name, as a project's. In the coordinator's chunk (CoordinatorParts.tsx).
  */
@@ -12,9 +13,11 @@ import { usePhone } from '../phone';
 import { STOP_COORDINATOR, stopCoordinator } from './stopCoordinator';
 import { CHANGE_TOT, openTotPicker, pressedByFinger } from './totPick';
 
-export function CoordinatorNavMore({ coordinator, name, open, onOpenChange }: { coordinator: InboxCoordinator; name: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CoordinatorNavMore({ coordinator, name, open, onOpenChange, onRename }: { coordinator: InboxCoordinator; name: string; open: boolean; onOpenChange: (open: boolean) => void; onRename?: () => void }) {
   const phone = usePhone();
   const more = useRef<HTMLButtonElement>(null);
+  // Rename… picked: the closing menu leaves focus to the field.
+  const toField = useRef(false);
   // The menu is drawn inside the window's root, so the window's styles (and theme) reach it.
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setPortal(more.current?.closest<HTMLElement>('.pn-inbox') ?? null), []);
@@ -26,11 +29,25 @@ export function CoordinatorNavMore({ coordinator, name, open, onOpenChange }: { 
       <Menu.Portal container={portal ?? undefined}>
         {phone && <Menu.Backdrop className="ib-pm-scrim" />}
         <Menu.Positioner className="ib-pm-pos" side="bottom" align="start" sideOffset={4} data-phone={phone ? '' : undefined}>
-          <Menu.Popup className="ib-pm" aria-label={name} data-coordinator-menu={coordinator.id}>
+          <Menu.Popup className="ib-pm" aria-label={name} data-coordinator-menu={coordinator.id} finalFocus={() => !toField.current}>
             {/* The popup is named by the coordinator already (aria-label): the title is for the eye only, on a phone. */}
             <div className="ib-pm-title" dir="auto" aria-hidden="true">
               {name}
             </div>
+            {onRename && (
+              <Menu.Item
+                className="ib-pmi"
+                label="Rename…"
+                onClick={() => {
+                  toField.current = true;
+                  onRename();
+                }}
+                data-coordinator-rename=""
+              >
+                <Icon name="pen" size={15} />
+                Rename…
+              </Menu.Item>
+            )}
             <Menu.Item className="ib-pmi" label={CHANGE_TOT} onClick={(event) => openTotPicker(coordinator.thread_id, 'nav', more.current, pressedByFinger(event))} data-coordinator-tot="">
               <Icon name="user" size={15} />
               {CHANGE_TOT}

@@ -1,3 +1,4 @@
+import { isAgentAuthor, isPersonAuthor } from '@plannotator/core/inbox-types';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { InboxMessageWire } from '@plannotator/core/inbox-types';
 import { inboxApi, type LiveSession, type LiveSessionsModel } from '../api';
@@ -405,13 +406,13 @@ export function redirectedName(to: { host: string; session: string }, asked: Inb
   // A reply to the agent the asked message named for its replies (`for_agent`, fork GRO-527): that agent's name.
   if (asked?.for_agent?.session === to.session) return asked.for_agent.name;
   const name = addressedHostName(to.host, to.session, messages);
-  if (!asked || asked.author.kind !== 'agent') return name;
+  if (!asked || !isAgentAuthor(asked.author)) return name;
   const sameHost = asked.author.host !== null && addressedHostName(asked.author.host, asked.author.session, [asked, ...messages]) === name;
   return sameHost && asked.author.session !== to.session ? `${name} (another session)` : name;
 }
 
 /** Whether the person's reply went to another session than the one that asked. */
-export const isRedirected = (message: InboxMessageWire): boolean => message.author.kind === 'person' && !!message.to && !!message.reply_to;
+export const isRedirected = (message: InboxMessageWire): boolean => isPersonAuthor(message.author) && !!message.to && !!message.reply_to;
 
 
 /** "Esc goes back": guidance, not a button's keycap, so it shows with Show keys on buttons off (not on a phone). */

@@ -1,15 +1,16 @@
 diff --git a/packages/inbox/actionItemsDock.test.tsx b/packages/inbox/actionItemsDock.test.tsx
 new file mode 100644
-index 0000000000..a31c8a4e04
+index 0000000000..b6edd0ee8d
 --- /dev/null
 +++ b/packages/inbox/actionItemsDock.test.tsx
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,154 @@
 +import { afterEach, beforeEach, expect, test } from 'bun:test';
 +import { act } from 'react';
 +import { createRoot, type Root } from 'react-dom/client';
 +import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
 +import type { InboxMessageWire, InboxProject, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
 +import { expectFocusOn } from '../../tests/helpers/focus';
++import { sized, tooltipOf, unhover } from './testing/tooltip';
 +
 +const hasDom = typeof document !== 'undefined';
 +const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
@@ -117,6 +118,11 @@ index 0000000000..a31c8a4e04
 +  await render(data);
 +  expect(dockRows().map((r) => r.textContent?.replace('Jump', '').trim())).toEqual(['Keep the old Jenkins job for a week?', 'Ship the docs today?', 'Tag a release after?']);
 +  expect(host!.querySelector('[data-action-items-dock] h3')?.textContent).toContain('3');
++  expect(host!.querySelectorAll('[data-action-items-dock] [title]')).toHaveLength(0);
++  const prompt = host!.querySelector<HTMLElement>('.ib-aidock-p')!;
++  sized(prompt, 120, 100);
++  expect(await tooltipOf(prompt)).toBe('Keep the old Jenkins job for a week?');
++  unhover(prompt);
 +
 +  // Answer the first question on its card: its row leaves at once.
 +  const key = data.messages[0]!.questions![0]!.key;
@@ -154,14 +160,15 @@ index 0000000000..a31c8a4e04
 +}
 diff --git a/packages/inbox/components/ActionItemsDock.tsx b/packages/inbox/components/ActionItemsDock.tsx
 new file mode 100644
-index 0000000000..d8f0a0c608
+index 0000000000..52f57c5495
 --- /dev/null
 +++ b/packages/inbox/components/ActionItemsDock.tsx
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,47 @@
 +import { useId } from 'react';
 +import { formatCount } from '../format';
 +import { Icon } from '../icons';
 +import type { OpenQuestion } from '../openQuestions';
++import { Tip } from './Tip';
 +
 +/** The questions the dock lists: open and not yet picked. A pick (saved or still saving) answers it, so it leaves. */
 +export function dockQuestions(questions: readonly OpenQuestion[]): OpenQuestion[] {
@@ -191,9 +198,9 @@ index 0000000000..d8f0a0c608
 +      <ul className="ib-aidock-list" data-action-items-list="">
 +        {open.map((q) => (
 +          <li key={q.id} className="ib-aidock-row" data-action-item={q.id}>
-+            <span className="ib-aidock-p" title={q.prompt}>
-+              {q.prompt}
-+            </span>
++            <Tip content={q.prompt} cut>
++              <span className="ib-aidock-p">{q.prompt}</span>
++            </Tip>
 +            <button type="button" className="ib-btn ib-ghost ib-aidock-jump" onClick={() => onJump(q)} aria-label={`Jump to: ${q.prompt}`} data-action-item-jump="">
 +              Jump
 +              <Icon name="arrowUp" size={13} />
@@ -205,10 +212,10 @@ index 0000000000..d8f0a0c608
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index ec5c9f8882..62feb85a24 100644
+index 36f2aac54b..fcc6a57f6d 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -231,6 +231,7 @@ import { footAck } from '../thread/footAck';
+@@ -230,6 +230,7 @@ import { newestAgentMessage } from '../thread/footAck';
  import { ClosedReplyButtons } from '../thread/ClosedReplyButtons';
  import { threadChipName } from '../threadChip';
  import { OpenQuestionsButton } from './OpenQuestions';
@@ -216,23 +223,199 @@ index ec5c9f8882..62feb85a24 100644
  import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
  import { useTextUnderFoot } from '../footLine';
  import { usePhoneFootFit } from '../thread/phoneFootFit';
-@@ -5147,6 +5148,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -350,10 +351,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
+         }
+       : null;
+-  // Archived (resolved). What an agent wrote after the archive line behaves as
+-  // an open thread's: its questions are live, Reply goes to it, its files take
+-  // comments; the thread stays archived. `resolved` is the thread with nothing
+-  // after the archive: read only, as before.
++  // Archived (resolved). What an agent wrote after the archive line behaves as an open thread's: its questions are live,
++  // Reply goes to it, its files take comments; the thread stays archived. `resolved` is the thread with nothing after
++  // the archive: read only, as before.
+   const archived = thread.resolved_at !== null;
+   const archiveSeq = thread.archive_seq ?? null;
+   const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
+@@ -412,11 +412,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   );
+   /** Each question's answer as the person last left it here (saved or not): what the next change is compared with. */
+   const lastAnswers = useRef(new Map<string, QuestionAnswer | null>());
+-  /**
+-   * The newest revision each question's saves (or a refusal) said the Inbox holds. Never cleared as the pane moves to
+-   * another thread, unlike `revisions`: words saved as a thread closes run after the move. Ids are unique, and a
+-   * revision only grows.
+-   */
++  // Keep the latest server revision across threads: saves can land after a switch and IDs are unique.
+   const landedRevisions = useRef(new Map<string, number>());
+   /** Questions replaced under an answer being saved, until the person has read that (`acknowledgeStale`). */
+   const replacedSaves = useRef(new Set<string>());
+@@ -424,11 +420,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   const threadRef = useRef(thread);
+   threadRef.current = thread;
+ 
+-  /**
+-   * The reply box: open or not here, its words in `replyText` (replyText.ts), so a key typed re-renders the
+-   * field alone, never this pane and its messages. Read the words with `replyText.get()` (or `boxRef`) where
+-   * they are acted on. The stamp and writing indicators follow the field separately.
+-   */
++  // Keep only open state here. Typing updates the field and indicators, not the whole pane.
++  // Read the words from replyText.get() or boxRef when needed.
+   const [replyOpen, setBoxOpen] = useState(false);
+   const boxOpen = coordinatorChat || replyOpen, chatEnter = enterSendsIn(coordinatorChat);
+   /** A save of this window's landed: the box takes the draft's files (set below, once the tiles exist). */
+@@ -450,9 +443,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+         onWords: (threadId, draft, was) => takeTheirWords.current(threadId, draft, was),
+         ownedBox: (threadId) => ownedBox.current(threadId),
+         onOffer: (threadId) => threadId === threadRef.current.thread_id && boxRef.current.open && takeOffered(offerHost(), true) },
+-      // A paste is said in the thread's polite live region ("Attached pasted-image-….png").
+-      // A paste of 32 KB or more becomes a pasted text tile (approval "inbox-paste-attachment"), anchored in the box's
+-      // words; Put back, Undo and the browser's undo return it there. Full screen's card writes the same words.
++      // A paste is said in the thread's polite live region ("Attached pasted-image-….png"). A paste of 32 KB or more
++      // becomes a pasted text tile (approval "inbox-paste-attachment"), anchored in the box's words; Put back, Undo and
++      // the browser's undo return it there. Full screen's card writes the same words.
+       files: {
+         onPasted: (names) => announce(attachedAnnouncement(names)),
+         onAlready: (name) => announce(`${name} is already in your reply`),
+@@ -494,11 +487,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   const restoredFor = useRef<string | null>(null);
+   const replyFiles = replyComposer.handle.wired!.files;
+   const replyUploads = replyFiles.uploaded.map((upload) => upload.upload_id);
+-  /**
+-   * The files the draft was last given: a reply draft keeps them beside the words, so a reload, another window or
+-   * the phone brings the tiles back (Put back still works for a long paste). A tile that finishes uploading or is
+-   * removed saves the draft; one a draft brought back does not save it again.
+-   */
++  // Remember the draft's last file set so uploads and removals save it, but restoring tiles on reload
++  // or from another window or phone does not save it again.
+   const filesSaved = useRef('');
+   const takeDraftFiles = (files: readonly InboxDraftFile[], words: string, mode: 'replace' | 'add' = 'replace', alsoKeep: readonly string[] = []) => {
+     replyFiles.restoreDraft(files, words, mode, alsoKeep, lostDraftFilesOf(threadRef.current.thread_id));
+@@ -568,11 +558,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+     replyBoxSetAside(thread.thread_id);
+   };
+   /**
+-   * The questions the person chose to skip with this Send ("Skip them" on the
+-   * chip), as `<message id>/<key>`: the ones the chip counted when it was
+-   * pressed, so a question that lands later is never skipped. Null, the
+-   * default: a Send skips nothing (approval "inbox-explicit-skip",
+-   * 2026-10-21). It holds for one Send.
++   * The questions the person chose to skip with this Send ("Skip them" on the chip), as `<message id>/<key>`: the ones
++   * the chip counted when pressed, so a question that lands later is never skipped. Null, the default: a Send skips
++   * nothing (approval "inbox-explicit-skip", 2026-10-21). It holds for one Send.
+    */
+   const [skipArmed, setSkipArmed] = useState<ReadonlySet<string> | null>(null);
+   const threadSends = useThreadSends();
+@@ -617,12 +605,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   const sendRef = replyComposer.handle.sendRef;
+   const guardRef = useRef<HTMLDivElement>(null);
+ 
+-  // Replaced questions. A pick the person saved can be superseded while this
+-  // thread is open; the stale guard then says so before Send, once per
+-  // replacement. `seenReplaced` is every superseded question this pane has
+-  // shown (a replacement already on screen when the thread opened is read on
+-  // its card, so it never raises the guard); `stale` the ones that dropped a
+-  // pick since, until the person acts on the panel.
++  // Replaced questions. A pick the person saved can be superseded while this thread is open; the stale guard then says
++  // so before Send, once per replacement. `seenReplaced` is every superseded question this pane has shown (a replacement
++  // already on screen when the thread opened is read on its card, so it never raises the guard); `stale` the ones that
++  // dropped a pick since, until the person acts on the panel.
+   const seenReplaced = useRef<{ threadId: string; ids: Set<string> } | null>(null);
+   const [stale, setStale] = useState<string[]>([]);
+   const [guard, setGuard] = useState(false);
+@@ -644,10 +630,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   }, [thread]);
+ 
+   // ── Folding (design record "Land", not in this repo) ──────────────────────
+-  // Read messages fold to one line; the thread opens at "New since you
+-  // looked". What is new is decided against the boundary from BEFORE this
+-  // look (the window's `lookSeq`, else the first thread this pane was given),
+-  // so the "New" marks last until the person leaves the thread.
++  // Read messages fold to one line; the thread opens at "New since you looked". What is new is decided against the
++  // boundary from BEFORE this look (the window's `lookSeq`, else the first thread this pane was given), so the "New"
++  // marks last until the person leaves the thread.
+   const one = thread.messages.length + sendsDrawn.length < 2;
+   // The thread's name as the list shows it: nothing when unnamed or when the subject already starts with it.
+   const nameChip = threadChipName(thread.thread_name, thread.subject ?? '(no subject)');
+@@ -1042,10 +1027,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   // Each review's outcome: the person's latest verdict reply on it.
+   const reviewOutcomes = useMemo(() => reviewOutcomesOf(thread.messages), [thread.messages]);
+ 
+-  // The session that asked, and whether it is still there (only hosts whose
+-  // sessions poll the Inbox can be known to have ended). It is the session
+-  // the Send actually reaches: the latest agent message's when words or
+-  // annotations ride on it, else the last message a pick or a skip answers.
++  // The session that asked, and whether it is still there (only hosts whose sessions poll the Inbox can be known to have
++  // ended). It is the session the Send actually reaches: the latest agent message's when words or annotations ride on
++  // it, else the last message a pick or a skip answers.
+   // Only finished uploads count: a tile still uploading or refused is not what Send carries.
+   // What a Send leaves unanswered: every question still open with no pick (one being saved counts as picked).
+   const unanswered = thread.messages.flatMap((m) =>
+@@ -1369,13 +1353,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+     else onOpenFile({ ...current, view }, { move: next ? 'switch-full' : how === 'exit' ? 'exit-full' : 'show-side' });
+   };
+   /**
+-   * The person picked a view with a button: it applies now and to every
+-   * file opened next. A phone or a stacked window has no such button and
+-   * saves nothing. `next` is the view on screen when the person pressed the
+-   * switch's pressed half (it saves the choice, the frame stays). When the
+-   * remembered choice changes, the window's toast says so once, with Undo:
+-   * the old choice back and, if the press moved this file and it is still
+-   * the one open, its old view; another file open by then keeps its frame.
++   * The person picked a view with a button: it applies now and to every file opened next. A phone or a stacked window
++   * has no such button and saves nothing. `next` is the view on screen when the person pressed the switch's pressed half
++   * (it saves the choice, the frame stays). When the remembered choice changes, the window's toast says so once, with
++   * Undo: the old choice back and, if the press moved this file and it is still the one open, its old view; another
++   * file open by then keeps its frame.
+    */
+   const pickView = (next: FileView) => {
+     const pickedOn = fileRef.current?.id ?? null;
+@@ -3721,13 +3703,11 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+     }),
+   };
+   /**
+-   * Skipping from the list (approval "oq-skip-select", variant A): the select
+-   * mode's button sets each question skipped or not, exactly as the card's own
+-   * Skip / Unskip does. The same starting answer (the saved or pending pick,
+-   * else the question's empty answer as the card builds it from the message),
+-   * the same toggle (skipToggledAnswer, ui's toggleSkip), and the same save
+-   * (`pick`, serialized per thread): a pick marked skipped that goes with the
+-   * next Send. Nothing is sent now. A question already as asked is left alone.
++   * Skipping from the list (approval "oq-skip-select", variant A): the select mode's button sets each question skipped
++   * or not, exactly as the card's own Skip / Unskip does. The same starting answer (the saved or pending pick, else the
++   * question's empty answer as the card builds it from the message), the same toggle (skipToggledAnswer, ui's
++   * toggleSkip), and the same save (`pick`, serialized per thread): a pick marked skipped that goes with the next Send.
++   * Nothing is sent now. A question already as asked is left alone.
+    */
+   const setSkippedFromList = (questions: readonly OpenQuestion[], skipped: boolean) => {
+     for (const q of questions) {
+@@ -4573,8 +4553,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+                 tap opens it whole (thread/ThreadBarTitle.tsx). The pane's h2, the focus target when focus has nowhere else to go. */}
+             {!worker && <ThreadBarTitle key={thread.thread_id} thread={thread} name={barName} heading={heading} face={titleFace} />}{!artifactsOn && swarmUi.button}
+             {!artifactsOn && browser.button}{!artifactsOn && sidePane.button}{sketchHeader}
+-            {/* The thread's PRs (approval "inbox-pr-binding"): Artifacts' sibling (the owner, 2026-12-09), at its icon's size;
+-                none, no button (the ⋯ menu's Add a pull request shows it with its card open on the Add field). */}
++            {/* PRs, Questions, Artifacts. With no PRs, Add a pull request opens the card on its Add field. */}
+             {!artifactsOn && pullsOffered && (
+               <ThreadPullsButton
+                 threadId={thread.thread_id}
+@@ -5177,6 +5156,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
-       <div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn} data-under={textUnder ? '' : undefined}>
+       {gone && <GoneWords words={boxWords()} />}<div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn || gone} data-under={textUnder ? '' : undefined}>
 +        {/* Open action items (GRO-508): the thread's unanswered questions above the composer, each a jump to its card. */}
 +        {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
          {footNote}
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index a1334a8013..1e5615ca50 100644
+index 9d3c0932bb..cc7fbd97ab 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14337,6 +14337,20 @@ html[data-desktop] .ib-brand .ib-brand-desk {
-   min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-   font-size: clamp(12px, calc((100cqi - 31px) / 9.85), var(--ib-fs-15, 15px));
- }
+@@ -14284,6 +14284,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+ .ib-sub-sent i { flex: none; font-style: normal; opacity: .75; }
+ .pn-inbox :is(.ib-sub-sum, .ib-sub-receipt, .ib-sub-close, .ib-sub-asked, .ib-sub-sent):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+ 
 +/* Open action items (GRO-508): the thread's unanswered questions above the composer. A bounded list that scrolls;
 +   rows never shrink (`flex: none`, see GRO-498), a long prompt ends in an ellipsis. */
 +.pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklch, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
@@ -244,17 +427,18 @@ index a1334a8013..1e5615ca50 100644
 +.pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
 +.pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
 +@media (pointer: coarse) {
-+  .pn-inbox .ib-aidock-row { min-height: 44px; }
-+  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 36px; }
++  .pn-inbox .ib-aidock-row { min-height: 44px; padding-block: 0; }
++  .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { height: 44px; min-height: 44px; }
 +}
- 
++
  /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
+    mark: 10 s, the status first, each fading in 200 ms (2%); opacity only, paused off screen (data-place-off). */
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 81da4f428e..ef304e1793 100644
+index f64cbf00d4..acecb51cb2 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1348,6 +1348,7 @@ packages/inbox/subagents.test.tsx
+@@ -1359,6 +1359,7 @@ packages/inbox/subagents.test.tsx
  packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
@@ -264,10 +448,10 @@ index 81da4f428e..ef304e1793 100644
  packages/inbox/simpleIntroKeys.test.tsx
 diff --git a/tests/e2e/inbox-action-items-dock.spec.ts b/tests/e2e/inbox-action-items-dock.spec.ts
 new file mode 100644
-index 0000000000..439e9d7b48
+index 0000000000..bc2a7ab8c7
 --- /dev/null
 +++ b/tests/e2e/inbox-action-items-dock.spec.ts
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,177 @@
 +/**
 + * The thread's Open action items dock (GRO-508), in a real browser against the compiled binary. Threads with 0, 1,
 + * 5 and 15 open `:::question` cards spread over several messages. Each test checks the dock's geometry with
@@ -390,6 +574,14 @@ index 0000000000..439e9d7b48
 +        await expect(dock.locator('[data-action-item]')).toHaveCount(count);
 +        await expect(dock.locator('h3')).toContainText(String(count));
 +        await page.screenshot({ path: join(proofDir, `dock-${count}-${size.name}.png`) });
++        if (size.name === 'desktop' && count === 5) {
++          const cutPrompt = dock.locator('.ib-aidock-p', { hasText: 'Question 3:' });
++          await cutPrompt.hover();
++          const tip = page.locator('[data-side].bg-popover');
++          await expect(tip).toHaveText(prompt(3), { timeout: 1_000 });
++          await page.screenshot({ path: join(proofDir, 'dock-prompt-tooltip-desktop.png') });
++          await page.mouse.move(700, 780);
++        }
 +        const layout = { rows: '[data-action-item]', scroller: '[data-action-items-list]', minRowHeight: size.minRowHeight, mustShow: ['h3'], minRows: count };
 +        await expectSoundLayout(dock, layout, `Action items dock (${count}, ${size.name}, top)`);
 +        await expectAboveComposer(page);
@@ -437,23 +629,38 @@ index 0000000000..439e9d7b48
 +    }
 +  });
 +}
+diff --git a/tests/e2e/inbox-supersede-read-webkit.spec.ts b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+index 85b70da589..b9108e16bb 100644
+--- a/tests/e2e/inbox-supersede-read-webkit.spec.ts
++++ b/tests/e2e/inbox-supersede-read-webkit.spec.ts
+@@ -51,7 +51,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
+   const claude = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
+   for (let i = 0; i < 6; i++) await claude.send({ project_path: project, subject: `Other ${i}`, body: `Another thread ${i}.` });
+   const first = (await claude.send({ project_path: project, subject: 'Superseded soon', thread: 'super', body: ASK }, { wakes: true })) as { thread_id: string; message_id: string };
+-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
++  // 1000 px tall: the open action items dock (GRO-508) takes about 70 px above Reply, and at 800 the new message's first
++  // lines never stay in view for the dwell, so no look is sent.
++  const context = await browser.newContext({ viewport: { width: 1280, height: 1000 }, colorScheme: 'light' });
+   const page = await context.newPage();
+   await page.goto(started.stdout.trim());
+   world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4c04b0650e..2bd0bdfa4f 100644
+index 56c84510ee..6a4b084c16 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -124,6 +124,7 @@
-   "inbox-first-run.spec.ts": 27,
-   "inbox-fit-counts.spec.ts": 81,
+@@ -148,6 +148,7 @@
+   "inbox-first-run.spec.ts": 25,
+   "inbox-fit-counts.spec.ts": 48,
    "inbox-fork-layout.spec.ts": 20,
 +  "inbox-action-items-dock.spec.ts": 25,
-   "inbox-floating-comments.spec.ts": 22,
-   "inbox-full-view.spec.ts": 57,
-   "inbox-fullscreen-close.spec.ts": 13,
+   "inbox-floating-comments.spec.ts": 23,
+   "inbox-full-view.spec.ts": 68,
+   "inbox-fullscreen-close.spec.ts": 8,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index 4ea9f42f1a..05436e48d9 100644
+index 5f5d3d0b7b..f95846440e 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
-@@ -300,7 +300,7 @@ export const SLICE_RULES: SliceRule[] = [
+@@ -306,7 +306,7 @@ export const SLICE_RULES: SliceRule[] = [
      // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
      name: 'Inbox: fork layout (dialogs, menus, CSS)',
      paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],

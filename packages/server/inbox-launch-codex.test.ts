@@ -24,6 +24,8 @@ import { createInboxLaunch } from "./inbox-launch";
 import { CODEX_SIGNED_OUT, codexAlsoFolders, codexLoginStatusSignedOut, codexSpawnEnv, codexTrustOverride, codexTurnErrorNote, codexWritesTrust } from "./inbox-launch-codex";
 import { agentFailed, agentStopped } from "./inbox-coordinator-stop";
 import { launchNoteText } from "./inbox-launch-host";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -100,7 +102,7 @@ function setup(options: { state?: FakeCodexLaunchState; config?: string | null; 
     store,
     environment: createAgentEnvironmentFor({ platform: process.platform, homeDir: home, env: { HOME: home, PATH: path } }),
     commandOf: (item) => ({ type: item.reply_to ? "reply" : "message", id: item.id, thread_id: item.thread_id, reply_to: item.reply_to ?? null, subject: item.subject ?? null, body: item.body, url: `http://127.0.0.1/#${item.thread_id}` }),
-    deliver: (session, text, item) => launch.deliver("codex", session, text, item),
+    deliver: (session, text, item, how) => launch.deliver("codex", session, text, item, how),
     launched: (session) => launch.launched("codex", session),
     extraClis: [],
     log: () => {},
@@ -241,10 +243,11 @@ describe("Codex through the launch engine, against the fake codex", () => {
     const thread = await until("the thread", () => t.store.message(root.id)!.launch!.session_ref);
     await until("working", async () => (await t.launch.runOf(root.id))?.state === "working");
 
-    // While the slow turn runs, a reply goes in too (Codex runs it after the running one).
+    // While the slow turn runs, a reply goes in too: Codex holds it until the running one ends, so it is not delivered yet.
     const one = t.store.sendReply(root.id, { words: "Also check the tests.", idempotency_key: "reply-1" }).reply!;
     await until("the reply went in as a turn", () => t.fake.turnTexts().some((text) => text.includes("Also check the tests.")));
-    await until("the reply marked delivered", () => t.store.message(one.id)!.delivery);
+    await Bun.sleep(300);
+    expect(t.store.message(one.id)!.delivery ?? null).toBeNull();
     expect(t.fake.starts()).toHaveLength(1);
 
     const stopped = await t.stopRoute(t.store.message(root.id)!.launch!.id);
@@ -260,6 +263,10 @@ describe("Codex through the launch engine, against the fake codex", () => {
     await until("it resumed the thread", () => t.fake.rpc("thread/resume").some((call) => call.pid === again.pid && call.params.threadId === thread));
     await until("the new reply went in on it", () => t.fake.rpc("turn/start").some((call) => call.pid === again.pid && JSON.stringify(call.params.input).includes("Please go on.")));
     expect(t.fake.rpc("thread/start")).toHaveLength(1);
+    // The Stop's interrupt dropped the held reply before it ran: it goes in on the new app-server too, once.
+    await until("the held reply went in on it", () => t.fake.rpc("turn/start").some((call) => call.pid === again.pid && JSON.stringify(call.params.input).includes("Also check the tests.")));
+    await until("the held reply delivered", () => t.store.message(one.id)!.delivery);
+    expect(t.fake.began().filter((turn) => turn.text.includes("Also check the tests."))).toHaveLength(1);
   }, 30_000);
 
   test("liveness: its own items move last_output_at, the person's echoed words do not; a turn that says nothing keeps it old while its start moves", async () => {
@@ -334,9 +341,8 @@ describe("Codex through the launch engine, against the fake codex", () => {
     }), `${path}/model`, "local");
     expect(await (await switchTo("gpt-5.5"))!.json()).toMatchObject({ session, model: "openai/gpt-6.1-sol", next_model: "openai/gpt-5.5" });
     expect(t.fake.rpc("turn/start")).toHaveLength(1);
-    const reply = t.store.sendReply(root.id, { words: "Check the tests.", idempotency_key: "next" }).reply!;
-    await until("the queued turn accepted", () => t.store.message(reply.id)!.delivery);
-    const next = t.fake.rpc("turn/start")[1];
+    t.store.sendReply(root.id, { words: "Check the tests.", idempotency_key: "next" });
+    const next = await until("the queued turn accepted", () => t.fake.rpc("turn/start")[1]);
     expect(next).toMatchObject({ pid: t.fake.starts()[0]!.pid, params: { threadId: session, model: "gpt-5.5" } });
     const accepted = await t.launch.route(new Request(`http://127.0.0.1${path}/session`), `${path}/session`, "local");
     expect(await accepted!.json()).toMatchObject({ model: "openai/gpt-5.5" });

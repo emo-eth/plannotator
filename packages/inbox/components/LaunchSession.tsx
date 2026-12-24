@@ -43,8 +43,12 @@ export function LaunchSession({ launch, machine, run, onChanged, openSignal = 0 
   const path = `/launch/${encodeURIComponent(launch.id)}`;
   const steps = useRunSteps(open ? launch.id : null, owner);
   useSecondClock(open && !!steps && steps.ended_at === undefined);
+  // Only a new press opens it: a remount (another session on the thread) keeps the count and stays closed.
+  const openedFor = useRef(openSignal);
   useEffect(() => {
-    if (openSignal > 0) setOpen(true);
+    if (openSignal === openedFor.current) return;
+    openedFor.current = openSignal;
+    setOpen(true);
   }, [openSignal]);
   useEffect(() => {
     if (!served || busy) return;

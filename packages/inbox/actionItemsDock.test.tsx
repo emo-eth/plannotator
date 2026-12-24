@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
 import type { InboxMessageWire, InboxProject, InboxQuestion, InboxThread } from '@plannotator/core/inbox-types';
 import { expectFocusOn } from '../../tests/helpers/focus';
+import { sized, tooltipOf, unhover } from './testing/tooltip';
 
 const hasDom = typeof document !== 'undefined';
 const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
@@ -111,6 +112,11 @@ test.skipIf(!hasDom)('lists every open question across messages, oldest first, a
   await render(data);
   expect(dockRows().map((r) => r.textContent?.replace('Jump', '').trim())).toEqual(['Keep the old Jenkins job for a week?', 'Ship the docs today?', 'Tag a release after?']);
   expect(host!.querySelector('[data-action-items-dock] h3')?.textContent).toContain('3');
+  expect(host!.querySelectorAll('[data-action-items-dock] [title]')).toHaveLength(0);
+  const prompt = host!.querySelector<HTMLElement>('.ib-aidock-p')!;
+  sized(prompt, 120, 100);
+  expect(await tooltipOf(prompt)).toBe('Keep the old Jenkins job for a week?');
+  unhover(prompt);
 
   // Answer the first question on its card: its row leaves at once.
   const key = data.messages[0]!.questions![0]!.key;

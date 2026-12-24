@@ -12,7 +12,7 @@ const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
 const run = (env: Record<string, string>, ...args: string[]) =>
-  Bun.spawnSync(["bun", script, ...args], { env: { PATH: process.env.PATH ?? "", HOME: env.HOME ?? process.env.HOME ?? "", ...env }, stdout: "pipe", stderr: "pipe" });
+  Bun.spawnSync(["bun", script, ...args], { env: { PATH: process.env.PATH ?? "", HOME: env.HOME ?? process.env.HOME ?? "", TMPDIR: process.env.TMPDIR ?? tmpdir(), ...env }, stdout: "pipe", stderr: "pipe" });
 
 test("25 threads spread over the states, with 100 asks", () => {
   const dir = mkdtempSync(join(tmpdir(), "coordinator-fixture-"));

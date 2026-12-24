@@ -1,0 +1,254 @@
+diff --git a/packages/inbox/components/InboxList.tsx b/packages/inbox/components/InboxList.tsx
+index 1e64e0a6ad..6b583b75ed 100644
+--- a/packages/inbox/components/InboxList.tsx
++++ b/packages/inbox/components/InboxList.tsx
+@@ -685,7 +685,7 @@ export function InboxList(props: InboxListProps) {
+   // Another project on a phone starts at its top. Resizing keeps the scroll and Quiet fold.
+   const bodyRef = useRef<HTMLDivElement>(null);
+   useCoveredMarks(bodyRef, !!props.covered);
+-  useReturnHold(props.phone ? null : bodyRef, props.scope ?? null);
++  useReturnHold(bodyRef, props.scope ?? null, props.covered === true, props.phone === true);
+   useBesideHold(bodyRef, props.selectedThreadId, props.narrow === true, !asAgents && !props.phone && !props.covered); // Open and Back keep the row in place.
+   // Filter by typing (TitleFilter.tsx): the rows narrowed by the typed words, the menu's picks already applied (App).
+   // Typing redraws this list, never the window; the field sits under the header, "No threads match" in the body.
+diff --git a/packages/inbox/holdView.test.tsx b/packages/inbox/holdView.test.tsx
+index 2f53f33294..61098f0cda 100644
+--- a/packages/inbox/holdView.test.tsx
++++ b/packages/inbox/holdView.test.tsx
+@@ -13,7 +13,7 @@ import { act, useLayoutEffect, useState, type RefObject } from 'react';
+ import { createRoot } from 'react-dom/client';
+ 
+ const hasDom = typeof document !== 'undefined';
+-const { holdView, restoreView, useShowHold } = await import('./holdView');
++const { holdView, restoreView, useReturnHold, useShowHold } = await import('./holdView');
+ 
+ const BOX_TOP = 100;
+ const VIEW = 600;
+@@ -153,6 +153,51 @@ function Parent({ box }: { box: RefObject<HTMLElement | null> }) {
+   return <List box={box} onShow={() => setShown((n) => n + 1)} />;
+ }
+ 
++function ReturnHold({ box, covered }: { box: RefObject<HTMLElement | null>; covered: boolean }) {
++  useReturnHold(box, null, covered, true);
++  return null;
++}
++
++test.skipIf(!hasDom)('a phone thread keeps the visible row in place when the covered list reflows', () => {
++  draw(rows(40));
++  scrollTop = 700;
++  const before = onScreen('r20');
++  const host = document.createElement('div');
++  document.body.appendChild(host);
++  const root = createRoot(host);
++  const box = { current: body } as RefObject<HTMLElement | null>;
++  const savedFrame = globalThis.requestAnimationFrame;
++  const savedCancelFrame = globalThis.cancelAnimationFrame;
++  const savedElementFromPoint = document.elementFromPoint;
++  let frame: FrameRequestCallback | null = null;
++  globalThis.requestAnimationFrame = (callback) => {
++    frame = callback;
++    return 1;
++  };
++  globalThis.cancelAnimationFrame = () => {
++    frame = null;
++  };
++  document.elementFromPoint = () => body.querySelector<HTMLElement>('[data-thread-id="r20"]');
++  try {
++    act(() => root.render(<ReturnHold box={box} covered={false} />));
++    act(() => body.dispatchEvent(new Event('scroll')));
++    // phoneRowMount draws around the open thread before the cover effect can run; shortened estimates clamp the list to its top.
++    for (const id of Object.keys(at)) at[id] -= 300;
++    scrollTop = 0;
++    act(() => root.render(<ReturnHold box={box} covered />));
++    act(() => root.render(<ReturnHold box={box} covered={false} />));
++    expect(frame).not.toBeNull();
++    act(() => frame!(0));
++    expect(onScreen('r20')).toBe(before);
++  } finally {
++    act(() => root.unmount());
++    host.remove();
++    globalThis.requestAnimationFrame = savedFrame;
++    globalThis.cancelAnimationFrame = savedCancelFrame;
++    document.elementFromPoint = savedElementFromPoint;
++  }
++});
++
+ test.skipIf(!hasDom)('Show through the list\'s hook: the rows are back in place in the same commit, before the parent\'s layout effect', () => {
+   draw(rows(40), 50);
+   scrollTop = 700;
+diff --git a/packages/inbox/holdView.ts b/packages/inbox/holdView.ts
+index 6e79537b8b..2687b50a7d 100644
+--- a/packages/inbox/holdView.ts
++++ b/packages/inbox/holdView.ts
+@@ -110,38 +110,50 @@ export function useShowHold(body: RefObject<HTMLElement | null>): () => void {
+ }
+ 
+ /**
+- * ListReturn's Activity disconnects layout effects while Settings or Usage covers the list.
+- * WebKit can change the heights of skipped rows as the list reappears. Keep one visible
+- * desktop row in place without measuring all the rows. A phone already keeps its own
+- * position as it mounts rows (phoneRowMount).
++ * ListReturn's Activity disconnects layout effects while another page covers the list. WebKit can change the heights
++ * of skipped rows as the list returns. A phone's thread also covers the list while phoneRowMount draws around its row;
++ * that can change the list's height enough for the browser to reset its scroll. Keep one visible row in place without
++ * measuring every row. Hold it until the list is visible again.
+  */
+-export function useReturnHold(body: RefObject<HTMLElement | null> | null, scope: string | null): void {
++export function useReturnHold(body: RefObject<HTMLElement | null> | null, scope: string | null, covered = false, watchScroll = false): void {
+   const held = useRef<{ row: HTMLElement; top: number; scope: string | null } | null>(null);
+   useLayoutEffect(() => {
+     const el = body?.current;
+     const before = held.current;
+-    held.current = null;
+-    if (!el) return;
+-    const mark = inputMark();
+-    const frame = before && before.scope === scope ? requestAnimationFrame(() => {
+-      if (actedSince(mark) || !el.contains(before.row) || !before.row.getClientRects().length) return;
+-      const shift = before.row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.top;
+-      if (shift) el.scrollTop += shift;
+-    }) : null;
+-    return () => {
+-      if (frame !== null) cancelAnimationFrame(frame);
+-      if (!el.scrollTop) return;
++    if (!el) {
++      held.current = null;
++      return;
++    }
++    if (!covered) held.current = null;
++    const remember = (scroll = false) => {
++      if (!scroll && !el.scrollTop) return;
+       const box = el.getBoundingClientRect();
+       for (const fraction of [0.5, 0.25, 0.75]) {
+         const hit = document.elementFromPoint?.(box.left + box.width / 2, box.top + box.height * fraction);
+         const row = hit?.closest<HTMLElement>(ROWS);
+         if (row && el.contains(row)) {
+           held.current = { row, top: row.getBoundingClientRect().top - box.top, scope };
+-          break;
++          return;
+         }
+       }
++      if (scroll) held.current = null;
++    };
++    const onScroll = () => remember(true);
++    if (watchScroll && !covered) el.addEventListener('scroll', onScroll, { passive: true });
++    const mark = inputMark();
++    const frame = !covered && before && before.scope === scope ? requestAnimationFrame(() => {
++      if (actedSince(mark) || !el.contains(before.row) || !before.row.getClientRects().length) return;
++      const shift = before.row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.top;
++      if (shift) el.scrollTop += shift;
++    }) : null;
++    return () => {
++      if (frame !== null) cancelAnimationFrame(frame);
++      if (watchScroll && !covered) el.removeEventListener('scroll', onScroll);
++      // Keep the first place through the covered screen. The row cannot be found by elementFromPoint while it is hidden.
++      if (covered) return;
++      remember();
+     };
+-  }, [body, scope]);
++  }, [body, scope, covered, watchScroll]);
+ }
+ 
+ /**
+diff --git a/tests/e2e/inbox-mobile.spec.ts b/tests/e2e/inbox-mobile.spec.ts
+index 8611236f44..39063d8e06 100644
+--- a/tests/e2e/inbox-mobile.spec.ts
++++ b/tests/e2e/inbox-mobile.spec.ts
+@@ -362,13 +362,26 @@ for (const phone of [
+         el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 48;
+       });
+       const scrolled = await list.evaluate((el) => el.scrollTop);
++      const anchorId = await list.evaluate((el) => {
++        const box = el.getBoundingClientRect();
++        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest<HTMLElement>('[data-thread-id]')?.dataset.threadId ?? null;
++      });
+       expect(scrolled).toBeGreaterThan(0);
++      expect(anchorId).not.toBeNull();
++      const anchorRow = page.locator(`.ib-mrow[data-thread-id="${anchorId}"]`);
++      const [listBox, rowBox] = await Promise.all([list.boundingBox(), anchorRow.boundingBox()]);
++      const heldTop = rowBox!.y - listBox!.y;
++      await shot(page, '3a-list-position-before-thread');
+       await holdingRow.click();
+       await expect(pane).toBeVisible();
+       await expect(page.locator('.ib-listcol')).toBeHidden();
+       await page.locator('[data-phone-back]').click();
+       await expect(page.locator('.ib-listcol')).toBeVisible();
+-      expect(await list.evaluate((el) => el.scrollTop)).toBe(scrolled);
++      await expect.poll(async () => {
++        const [listNow, rowNow] = await Promise.all([list.boundingBox(), anchorRow.boundingBox()]);
++        return Math.abs(rowNow!.y - listNow!.y - heldTop);
++      }).toBeLessThan(2);
++      await shot(page, '3b-list-position-after-thread');
+       expect(await page.evaluate(() => window.location.hash)).toBe('');
+ 
+       await list.evaluate((el) => el.scrollTo({ top: 0 }));
+diff --git a/tests/e2e/inbox-video.spec.ts b/tests/e2e/inbox-video.spec.ts
+index b034c2bfd0..ed0a64a87d 100644
+--- a/tests/e2e/inbox-video.spec.ts
++++ b/tests/e2e/inbox-video.spec.ts
+@@ -23,6 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './in
+ import { spawnSync } from 'node:child_process';
+ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
++import { videoLocationLine } from '../../packages/inbox/attachments';
+ import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
+ import { NO_BROWSER } from '../helpers/no-browser';
+ import { inboxScratch, removeInboxScratch } from './inbox-scratch';
+@@ -52,6 +53,7 @@ interface World {
+   ranges: { range: string | null; status: number }[];
+   threadId: string;
+   filmId: string;
++  commentTimes: { first: number | null; second: number | null };
+ }
+ 
+ let world: World;
+@@ -143,6 +145,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
+     ranges,
+     threadId: '',
+     filmId: '',
++    commentTimes: { first: null, second: null },
+   };
+ });
+ 
+@@ -192,8 +195,11 @@ test('the film plays in the pane by HTTP Range; typing pauses it and pins the mo
+   await seekTo(page, 2.2);
+   const box = pane.getByRole('textbox', { name: /^Comment on launch-cut-v3\.webm at / });
+   await box.fill('The title holds too long here. Cut it to about a second.');
+-  // Typing paused the film, and the moment is pinned.
++  // Typing paused the film, and the moment is pinned. Read the decoded time after the pause, not before the fill can advance a frame.
+   expect(await page.evaluate(() => document.querySelector<HTMLVideoElement>('video[data-video-player]')!.paused)).toBe(true);
++  world.commentTimes.first = await currentTime(page);
++  expect(world.commentTimes.first).toBeGreaterThanOrEqual(2.1);
++  expect(world.commentTimes.first).toBeLessThan(2.4);
+   const chip = pane.locator('[data-video-composer] [data-video-time]');
+   await expect(chip).toHaveAttribute('data-pinned', '');
+   await expect(chip).toHaveText('0:02');
+@@ -244,6 +250,9 @@ test('C starts comment mode; a drag draws on the frame; the mark shows at its mo
+   await expect(pane.locator('[data-video-composer] [data-video-time]')).toHaveText('0:03');
+   await shot('6-drawn-on-the-frame');
+   await pane.getByRole('textbox', { name: 'Comment on launch-cut-v3.webm at 0:03' }).fill('The counter jumps here; hold the colour change.');
++  world.commentTimes.second = await currentTime(page);
++  expect(world.commentTimes.second).toBeGreaterThanOrEqual(3.3);
++  expect(world.commentTimes.second).toBeLessThan(3.6);
+   await pane.locator('[data-video-comment-save]').click();
+   await expect(surface).toHaveCount(0);
+   await expect(pane.locator('.ib-apanel [data-video-card-time]')).toHaveText(['0:02', '0:03']);
+@@ -266,14 +275,16 @@ test('Send carries the moment and the frame; the agent reads both', async () =>
+   const reply = await world.claude.nextReply(world.threadId, 40);
+   const body = reply.body as string;
+   expect(body).toContain('## film/launch-cut-v3.webm');
+-  expect(body).toMatch(/Feedback on: "launch-cut-v3\.webm at 0:02"\nAt 0:02 \(2\.2 s\)\n> The title holds too long here/);
++  const firstLocation = videoLocationLine(world.commentTimes.first!);
++  expect(body).toContain(`Feedback on: "launch-cut-v3.webm at 0:02"\n${firstLocation}\n> The title holds too long here`);
+   const frame = /- \[launch-cut-v3 at 0:02\] `([^`]+)`/.exec(body);
+   expect(frame).not.toBeNull();
+   // The agent can Read the frame: a real JPEG in the Inbox's markups.
+   expect(frame![1]!.startsWith(join(world.dataDir, 'inbox', 'markups'))).toBe(true);
+   expect([...readFileSync(frame![1]!).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+-  // The second comment, after the first by time: where the line is, and the frame with it drawn on.
+-  expect(body).toMatch(/### 2\. Feedback on: "launch-cut-v3\.webm at 0:03"\nAt 0:03 \(3\.4 s\), a line drawn 30% to 70% from the left, 30% to 60% from the top\n> The counter jumps here/);
++  // The second comment, after the first by time: match the decoded frame after the field pins it.
++  const secondLocation = videoLocationLine(world.commentTimes.second!);
++  expect(body).toContain(`### 2. Feedback on: "launch-cut-v3.webm at 0:03"\n${secondLocation}, a line drawn 30% to 70% from the left, 30% to 60% from the top\n> The counter jumps here`);
+   const marked = /- \[launch-cut-v3 at 0:03, marked up\] `([^`]+)`/.exec(body);
+   expect(marked).not.toBeNull();
+   expect([...readFileSync(marked![1]!).subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
