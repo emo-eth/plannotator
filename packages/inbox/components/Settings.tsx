@@ -1013,7 +1013,7 @@ export function SettingsPage(props: SettingsPageProps) {
   // Filter only the navigation. Opening a result uses the ordinary route and its live controls;
   // typing must not mount every page (Storage walks the disk, Accounts reads each machine).
   const [query, setQuery] = useState('');
-  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props)) : null;
+  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props, cloud.shown === true)) : null;
   const sections = matches ? [...matches.keys()] : available;
   const sectionName = (id: SettingsSection) => {
     const labels = matches?.get(id);

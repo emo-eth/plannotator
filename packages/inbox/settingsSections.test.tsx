@@ -932,7 +932,7 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
 });
 
 // Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
-const SECTIONS = 14;
+const SECTIONS = 15;
 const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
 const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
 const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';

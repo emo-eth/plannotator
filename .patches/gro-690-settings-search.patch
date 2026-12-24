@@ -11,7 +11,7 @@ index 6b807b423f..6921621349 100644
    - Appearance (`#settings/appearance`, `brush` icon, right after General; `components/AppearanceSettings.tsx`; its own page since 2026-12-04, when General had grown too long): how the Inbox looks, lede "How the Inbox looks.", one card with the rows General held under its old "Appearance" heading, in the same order and row look: Theme, Text size, Font, Sidebar (Customize…), Threads side by side (not on a phone), Show agent status, Annotation minimap (not on a phone), Colors. (Favicon was a row here until 2026-12-16, when the owner made Tater sitting the one favicon for everybody.) The card is `data-settings-theme` and has no `h2` of its own (the page's `h1` names it). Every way in that landed on those rows on General lands here: the theme chooser's "Choose your own" (`openThemeSettings`, focus on the Colors half in use), the tour's "N more in Settings" link (step 10), the Feedback dialog's known answer for themes ("Open Settings → Appearance"), and Rows' note ("Text size is in Appearance"). `#settings/general` still opens General. Rows and Reviews keep their own pages: each is a whole page of choices about one surface. Test: `packages/inbox/settingsAppearance.test.tsx` (DOM).
    - **Text size** (owner, 2026-10-18: "it's default 14, but I could also go to 13 or 15 or even 12 ... I have to be able to test it"; `packages/inbox/textSize.ts`): a segmented 12 / 13 / 14 / 15 control in Appearance, the Theme control's style, applied at once with no reload. It sets `--inbox-text-size` on the document element (removed at 14), which `inbox.css` reads as the window's one type knob, `--ib-type: var(--inbox-text-size, 14)`: every size `inbox.css` sets is `font-size: var(--ib-fs-N, Npx)` with `--ib-fs-N = max(min(N, 11) px, N px × --ib-type / 14)`, so the whole ramp (rows, subjects, the sidebar, message bodies, question cards, Settings, timestamps, chips, badges) keeps its relative steps, nothing goes under 11 px (a size already under 11 never under its own), and at 14 each size is exactly today's (a screenshot at 14 is byte-identical to the window before the setting); the file trees on the PR page and in a thread's guided review (the review window's tree) keep their own fixed 13 px rows. Phone controls' 16 px take `--ib-fs-16-in = max(16px, …)`, so iOS never zooms. ui's drawing inside the window follows through Tailwind's `--text-xs` (never under 11 px) … `--text-5xl` scaled on `.pn-inbox`, ui's fixed `text-[12.5px]` … `text-[15px]` in the `ib-type` layer after Tailwind's utilities, and the code blocks (`pre code.pn-code`); ui's other fixed sizes under 12 px are left as they are. Row and control heights keep today's pitch, so phones keep 44 px targets. Kept in config.json `inboxTextSize` through `POST /api/inbox/settings` `{ text_size }`, and adopted from the first settings read like the theme (never over a pick made on the page first); the `plannotator-inbox-text-size` cookie keeps the last size this browser showed, so a reload paints at it before the read answers. Not on the phone's door. `packages/inbox/softType.test.ts` fails on a bare `font-size` or a token without its floor; `packages/inbox/textSize.test.tsx` (DOM) proves a pick moves a row's subject and a message body and 14 is today's.
 diff --git a/packages/inbox/components/Settings.tsx b/packages/inbox/components/Settings.tsx
-index f8a4936beb..975dd6f8ea 100644
+index f8a4936beb..82ba5cc349 100644
 --- a/packages/inbox/components/Settings.tsx
 +++ b/packages/inbox/components/Settings.tsx
 @@ -59,6 +59,9 @@ import { useFullInboxRow } from './FullInboxRow';
@@ -62,7 +62,7 @@ index f8a4936beb..975dd6f8ea 100644
 +  // Filter only the navigation. Opening a result uses the ordinary route and its live controls;
 +  // typing must not mount every page (Storage walks the disk, Accounts reads each machine).
 +  const [query, setQuery] = useState('');
-+  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props)) : null;
++  const matches = query.trim() ? matchSettings(query, available, settingsSearchIndex(props, cloud.shown === true)) : null;
 +  const sections = matches ? [...matches.keys()] : available;
 +  const sectionName = (id: SettingsSection) => {
 +    const labels = matches?.get(id);
@@ -217,10 +217,10 @@ index bdf666365f..d4259dc347 100644
    .ib-spg > h1 { font-size: var(--ib-fs-24, 24px); margin-top: 4px; }
 diff --git a/packages/inbox/settingsSearch.test.ts b/packages/inbox/settingsSearch.test.ts
 new file mode 100644
-index 0000000000..81d5eec439
+index 0000000000..66858e5868
 --- /dev/null
 +++ b/packages/inbox/settingsSearch.test.ts
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,53 @@
 +import { expect, test } from 'bun:test';
 +import { matchSettings } from './settingsSearch';
 +import { settingsSearchIndex } from './settingsSearchIndex';
@@ -233,7 +233,7 @@ index 0000000000..81d5eec439
 +  onToggleTool() {}, onToggleTailscale() {}, onToggleNotifications() {},
 +  async onDeleteThread() {}, async onDeleteProject() {},
 +};
-+const index = settingsSearchIndex(base);
++const index = settingsSearchIndex(base, true);
 +const find = (query: string, visible: readonly SettingsSection[] = SETTINGS_SECTIONS) => matchSettings(query, visible, index);
 +
 +test('setting terms combine with section names, regardless of spacing, case or order', () => {
@@ -253,6 +253,11 @@ index 0000000000..81d5eec439
 +  expect(find('wrap long lines', ['general', 'appearance', 'reviews']).get('reviews')).toContain('Wrap long lines');
 +});
 +
++test('pairing a cloud agent is found only while the Inbox offers it', () => {
++  expect(find('pair cloud agent').get('cloud-agents')).toContain('Pair a cloud agent');
++  expect(matchSettings('openclaw', ['cloud-agents'], settingsSearchIndex(base, false)).size).toBe(0);
++});
++
 +test('an exact section name opens that section first, ahead of mentions in other sections', () => {
 +  expect([...find('agents').keys()][0]).toBe('agents');
 +  expect([...find('remote devices').keys()][0]).toBe('devices');
@@ -261,10 +266,10 @@ index 0000000000..81d5eec439
 +test('an exact control wins over a mention; review-only and phone layouts omit unavailable switches', () => {
 +  const settings = { notifications: { enabled: false, dismissed: false, allowed_origin: null }, code_review: { on: true }, board: { on: true } } as SettingsModel;
 +  const props = { ...base, settings, onToggleCodeReview() {}, onToggleBoard() {} };
-+  const results = matchSettings('code review', SETTINGS_SECTIONS, settingsSearchIndex(props));
++  const results = matchSettings('code review', SETTINGS_SECTIONS, settingsSearchIndex(props, true));
 +  expect([...results.keys()][0]).toBe('capabilities');
 +  expect(results.has('appearance')).toBe(true);
-+  const limited = settingsSearchIndex({ ...props, phone: true, settings: { ...settings, full_inbox: { on: false } } });
++  const limited = settingsSearchIndex({ ...props, phone: true, settings: { ...settings, full_inbox: { on: false } } }, true);
 +  expect(matchSettings('kanban', SETTINGS_SECTIONS, limited).size).toBe(0);
 +  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, limited).size).toBe(0);
 +  expect(matchSettings('annotation minimap', SETTINGS_SECTIONS, index).has('appearance')).toBe(true);
@@ -333,7 +338,7 @@ index 0000000000..19efc47995
 +}
 diff --git a/packages/inbox/settingsSearchIndex.ts b/packages/inbox/settingsSearchIndex.ts
 new file mode 100644
-index 0000000000..f265012bc2
+index 0000000000..b5bbb7ee8c
 --- /dev/null
 +++ b/packages/inbox/settingsSearchIndex.ts
 @@ -0,0 +1,185 @@
@@ -377,8 +382,9 @@ index 0000000000..f265012bc2
 + * rows; this is their searchable form). Built from the page's props, so a row that the page leaves out (an older
 + * Inbox, a phone, Code review only, a switch without its handler) is left out here too. Reuse the words, never
 + * load the lazy Reviews page or search personal values like prompts, messages and account details.
++ * `cloudPairing`: the Inbox offers to pair a cloud agent (useCloudAgentsGate.ts); its section can show without it.
 + */
-+export function settingsSearchIndex(props: SettingsPageProps): Record<SettingsSection, SettingEntry[]> {
++export function settingsSearchIndex(props: SettingsPageProps, cloudPairing: boolean): Record<SettingsSection, SettingEntry[]> {
 +  const { settings, phone = false } = props;
 +  const reviewOnly = settings?.full_inbox?.on === false;
 +  const experimental = settings?.experimental && props.onToggleExperimental ? settings.experimental : null;
@@ -470,8 +476,7 @@ index 0000000000..f265012bc2
 +          ['Connect an agent', `Copy prompt harness picker ${HARNESSES.map((harness) => harness.label).join(' ')}`],
 +        ],
 +    'cloud-agents': [
-+      ['Paired agents', 'Cloud agent Claude Code routine Grok Bot Muse Hermes Agent OpenClaw remote server'],
-+      ['Pair a cloud agent', 'Pair another cloud agent link'],
++      ...when(cloudPairing, ['Paired agents', 'Cloud agent Claude Code routine Grok Bot Muse Hermes Agent OpenClaw remote server'], ['Pair a cloud agent', 'Pair another cloud agent link']),
 +      ...when(cloudAgentsOnOf(settings), ['Start agents in the cloud', 'Link your own boat or Conductor account key Keychain Make a key']),
 +    ],
 +    prompts: [
@@ -523,7 +528,7 @@ index 0000000000..f265012bc2
 +  };
 +}
 diff --git a/packages/inbox/settingsSections.test.tsx b/packages/inbox/settingsSections.test.tsx
-index 5a4037f6bc..70f934520c 100644
+index 5a4037f6bc..dd08eecbd5 100644
 --- a/packages/inbox/settingsSections.test.tsx
 +++ b/packages/inbox/settingsSections.test.tsx
 @@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
@@ -532,7 +537,7 @@ index 5a4037f6bc..70f934520c 100644
  });
 +
 +// Search settings (GRO-690): the searchbox filters the nav (the phone's list) to the sections holding a match.
-+const SECTIONS = 14;
++const SECTIONS = 15;
 +const searchbox = (el: ParentNode) => el.querySelector<HTMLInputElement>('input[type="search"][aria-label="Search settings"]')!;
 +const shown = (el: ParentNode) => [...el.querySelectorAll<HTMLAnchorElement>('.ib-snav a[data-settings-link], [data-settings-list] a[data-settings-link]')].map((a) => a.dataset.settingsLink!);
 +const rowText = (el: ParentNode, section: string) => el.querySelector(`a[data-settings-link="${section}"]`)?.textContent ?? '';

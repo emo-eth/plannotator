@@ -38,8 +38,9 @@ const when = (shown: unknown, ...entries: SettingEntry[]): SettingEntry[] => (sh
  * rows; this is their searchable form). Built from the page's props, so a row that the page leaves out (an older
  * Inbox, a phone, Code review only, a switch without its handler) is left out here too. Reuse the words, never
  * load the lazy Reviews page or search personal values like prompts, messages and account details.
+ * `cloudPairing`: the Inbox offers to pair a cloud agent (useCloudAgentsGate.ts); its section can show without it.
  */
-export function settingsSearchIndex(props: SettingsPageProps): Record<SettingsSection, SettingEntry[]> {
+export function settingsSearchIndex(props: SettingsPageProps, cloudPairing: boolean): Record<SettingsSection, SettingEntry[]> {
   const { settings, phone = false } = props;
   const reviewOnly = settings?.full_inbox?.on === false;
   const experimental = settings?.experimental && props.onToggleExperimental ? settings.experimental : null;
@@ -131,8 +132,7 @@ export function settingsSearchIndex(props: SettingsPageProps): Record<SettingsSe
           ['Connect an agent', `Copy prompt harness picker ${HARNESSES.map((harness) => harness.label).join(' ')}`],
         ],
     'cloud-agents': [
-      ['Paired agents', 'Cloud agent Claude Code routine Grok Bot Muse Hermes Agent OpenClaw remote server'],
-      ['Pair a cloud agent', 'Pair another cloud agent link'],
+      ...when(cloudPairing, ['Paired agents', 'Cloud agent Claude Code routine Grok Bot Muse Hermes Agent OpenClaw remote server'], ['Pair a cloud agent', 'Pair another cloud agent link']),
       ...when(cloudAgentsOnOf(settings), ['Start agents in the cloud', 'Link your own boat or Conductor account key Keychain Make a key']),
     ],
     prompts: [
