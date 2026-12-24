@@ -125,7 +125,7 @@ index ea7865686e..8442fc99bd 100644
            {error && <p className="ib-error" role="alert">{error}</p>}
            <h3>Recent activity</h3>
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index cf6d4cdc3c..b3f3ce12aa 100644
+index cf6d4cdc3c..3214948b15 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -313,6 +313,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
@@ -146,7 +146,7 @@ index cf6d4cdc3c..b3f3ce12aa 100644
    const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
    const launchMenu: ThreadMoreLaunch | null =
      launched && runLine !== undefined && !launched.deleted_at
-@@ -346,14 +346,15 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -346,14 +346,14 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
              : null,
            // A resting agent (no line) still runs in the background: Stop is offered then too.
            stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
@@ -154,7 +154,6 @@ index cf6d4cdc3c..b3f3ce12aa 100644
 -          // None for a session it only resumed (`adopted_session`): the Inbox did not start it.
 +          // On a phone too (owner ruling 2026-11-11); none for an adopted session the Inbox did not start.
            remove: launched.adopted_session ? null : () => setConfirmDelete(true),
-+          // The model the run is on now; Change model… opens the session dialog, whose Model section switches it (GRO-698).
 +          model: runLine?.session_model ?? launched.model ?? null,
 +          changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
          }
@@ -167,7 +166,7 @@ index cf6d4cdc3c..b3f3ce12aa 100644
    const archived = thread.resolved_at !== null;
    const archiveSeq = thread.archive_seq ?? null;
    const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
-@@ -5156,7 +5157,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5156,7 +5156,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        {gone && <GoneWords words={boxWords()} />}<div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn || gone} data-under={textUnder ? '' : undefined}>
