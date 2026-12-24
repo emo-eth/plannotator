@@ -1,8 +1,8 @@
 diff --git a/docs/agent-guides/inbox-window.md b/docs/agent-guides/inbox-window.md
-index 4a0cd8b2c1..00637a5859 100644
+index 6b807b423f..6921621349 100644
 --- a/docs/agent-guides/inbox-window.md
 +++ b/docs/agent-guides/inbox-window.md
-@@ -361,6 +361,7 @@
+@@ -382,6 +382,7 @@
    - Every command names this CLI's absolute path (`mcp_command` from `GET /api/inbox/settings`).
    - Proofs: `packages/inbox/connectSteps.test.ts`, the DOM test `packages/inbox/connectNextStep.test.tsx` (each of the mock's computers, `connectSteps.fixtures.ts`), and `tests/e2e/inbox-first-run.spec.ts` (compiled binary, scratch HOME and stub PATH per computer; Turn on, the auto-advance after an install, shots desktop and phone, light and dark, into `PLANNOTATOR_FIRST_RUN_SHOTS`).
  - Settings, in sections (design of record `.product/approved/inbox-settings-tabs/`, approved 2026-10-12; `components/Settings.tsx`): Workspaces' SettingsFrame in the Inbox's scale. A focused page: "← Inbox" on top (`data-settings-back`, back to the last hash that was not a Settings page, so moving between sections never changes where it goes), then a 184 px section nav (eyebrow "Settings"; a `nav` of links with `aria-current="page"` on the section shown; a count on Archived, a dot on About while an update is available, ready or failed, and a warning dot on Devices while a way a phone reaches this computer, or Over your tailnet, is switched on and not working) beside one section's page: an `h1` that takes focus on each section change (not on the first load), a one-line lede, and grouped cards of rows. The Inbox sidebar slides away while Settings is open and comes back on leaving, without writing its cookie (`settingsSidebar` in `App.tsx`; ⌘B there opens it for that visit only). A section change is a new history entry, so Back and Forward walk the sections. On a phone `#settings` is a list of the sections with a value on each (Appearance's the theme, and the palette once one is picked; General has none; the agents with the tool on, phones paired, archived count, store size, version; Capabilities' value, the last row of the first group, names what is on: "Board", "Decision mode", "2 on" or "Off") and a section opens with "‹ Settings", the browser's Back when it was opened from the list (`history.ts`); back on the list, focus is on the row of the section just left. A failed settings read shows "Settings did not load" with Try again. The sections:
@@ -11,10 +11,10 @@ index 4a0cd8b2c1..00637a5859 100644
    - Appearance (`#settings/appearance`, `brush` icon, right after General; `components/AppearanceSettings.tsx`; its own page since 2026-12-04, when General had grown too long): how the Inbox looks, lede "How the Inbox looks.", one card with the rows General held under its old "Appearance" heading, in the same order and row look: Theme, Text size, Font, Sidebar (Customize…), Threads side by side (not on a phone), Show agent status, Annotation minimap (not on a phone), Colors. (Favicon was a row here until 2026-12-16, when the owner made Tater sitting the one favicon for everybody.) The card is `data-settings-theme` and has no `h2` of its own (the page's `h1` names it). Every way in that landed on those rows on General lands here: the theme chooser's "Choose your own" (`openThemeSettings`, focus on the Colors half in use), the tour's "N more in Settings" link (step 10), the Feedback dialog's known answer for themes ("Open Settings → Appearance"), and Rows' note ("Text size is in Appearance"). `#settings/general` still opens General. Rows and Reviews keep their own pages: each is a whole page of choices about one surface. Test: `packages/inbox/settingsAppearance.test.tsx` (DOM).
    - **Text size** (owner, 2026-10-18: "it's default 14, but I could also go to 13 or 15 or even 12 ... I have to be able to test it"; `packages/inbox/textSize.ts`): a segmented 12 / 13 / 14 / 15 control in Appearance, the Theme control's style, applied at once with no reload. It sets `--inbox-text-size` on the document element (removed at 14), which `inbox.css` reads as the window's one type knob, `--ib-type: var(--inbox-text-size, 14)`: every size `inbox.css` sets is `font-size: var(--ib-fs-N, Npx)` with `--ib-fs-N = max(min(N, 11) px, N px × --ib-type / 14)`, so the whole ramp (rows, subjects, the sidebar, message bodies, question cards, Settings, timestamps, chips, badges) keeps its relative steps, nothing goes under 11 px (a size already under 11 never under its own), and at 14 each size is exactly today's (a screenshot at 14 is byte-identical to the window before the setting); the file trees on the PR page and in a thread's guided review (the review window's tree) keep their own fixed 13 px rows. Phone controls' 16 px take `--ib-fs-16-in = max(16px, …)`, so iOS never zooms. ui's drawing inside the window follows through Tailwind's `--text-xs` (never under 11 px) … `--text-5xl` scaled on `.pn-inbox`, ui's fixed `text-[12.5px]` … `text-[15px]` in the `ib-type` layer after Tailwind's utilities, and the code blocks (`pre code.pn-code`); ui's other fixed sizes under 12 px are left as they are. Row and control heights keep today's pitch, so phones keep 44 px targets. Kept in config.json `inboxTextSize` through `POST /api/inbox/settings` `{ text_size }`, and adopted from the first settings read like the theme (never over a pick made on the page first); the `plannotator-inbox-text-size` cookie keeps the last size this browser showed, so a reload paints at it before the read answers. Not on the phone's door. `packages/inbox/softType.test.ts` fails on a bare `font-size` or a token without its floor; `packages/inbox/textSize.test.tsx` (DOM) proves a pick moves a row's subject and a message body and 14 is today's.
 diff --git a/packages/inbox/components/Settings.tsx b/packages/inbox/components/Settings.tsx
-index b247428b89..5be6f5366e 100644
+index f8a4936beb..975dd6f8ea 100644
 --- a/packages/inbox/components/Settings.tsx
 +++ b/packages/inbox/components/Settings.tsx
-@@ -57,6 +57,9 @@ import { useFullInboxRow } from './FullInboxRow';
+@@ -59,6 +59,9 @@ import { useFullInboxRow } from './FullInboxRow';
  import { LoadError } from './SettingsLoadError';
  import { ReviewsSection, useReviewsShown } from '../reviewSettings/ReviewsSection';
  import { OldArchivedDelete } from './OldArchivedDelete';
@@ -24,7 +24,7 @@ index b247428b89..5be6f5366e 100644
  
  const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
    { host: 'claude-code', name: 'Claude Code' },
-@@ -873,26 +876,6 @@ function StoreTable({
+@@ -876,26 +879,6 @@ function StoreTable({
    );
  }
  
@@ -51,7 +51,7 @@ index b247428b89..5be6f5366e 100644
  /**
   * Settings (design of record `.product/approved/inbox-settings-tabs/`,
   * Workspaces' SettingsFrame in the Inbox's scale): a focused page with
-@@ -1021,15 +1004,34 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1024,15 +1007,34 @@ export function SettingsPage(props: SettingsPageProps) {
    const voice = useVoiceSettings();
    const [look] = useListLook();
    const reviewsShown = useReviewsShown(settings);
@@ -89,7 +89,7 @@ index b247428b89..5be6f5366e 100644
  
    const devicesDot = devicesNeedAttention(phonesOn ? phones : null, settings?.tailscale);
    const loadFailed = !settings && error !== null;
-@@ -1304,7 +1306,8 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1302,7 +1304,8 @@ export function SettingsPage(props: SettingsPageProps) {
            <SidebarTrigger />
            <h1>Settings</h1>
          </div>
@@ -99,7 +99,7 @@ index b247428b89..5be6f5366e 100644
            <ul className="ib-card" key={group.label} aria-label={group.label}>
              {group.ids.map((id) => (
                <li key={id}>
-@@ -1312,8 +1315,8 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1310,8 +1313,8 @@ export function SettingsPage(props: SettingsPageProps) {
                    <span className="ib-tile">
                      <Icon name={SECTION_ICON[id]} />
                    </span>
@@ -110,7 +110,7 @@ index b247428b89..5be6f5366e 100644
                    {/* The archived count is the row's value here; only the dots add to it. */}
                    {id !== 'archived' && badge(id)}
                    <Icon name="chevR" size={15} className="ib-chev" />
-@@ -1404,12 +1407,13 @@ export function SettingsPage(props: SettingsPageProps) {
+@@ -1402,12 +1405,13 @@ export function SettingsPage(props: SettingsPageProps) {
                <div className="ib-eyebrow" aria-hidden="true">
                  Settings
                </div>
@@ -185,10 +185,10 @@ index 0000000000..9ce2e75142
 +  );
 +}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 4fd9d83231..73dbb90213 100644
+index bdf666365f..d4259dc347 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -2007,6 +2007,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-band-hover-s, var(
+@@ -2016,6 +2016,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }
  .ib-scols { display: flex; gap: 44px; align-items: flex-start; }
  .ib-snav { width: 184px; flex: none; position: sticky; top: 0; }
  .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -204,7 +204,7 @@ index 4fd9d83231..73dbb90213 100644
  .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
  .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
  .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
-@@ -4503,6 +4512,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
+@@ -4517,6 +4526,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
    .pn-inbox .ib-del-l { min-height: 44px; }
    /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
    .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
@@ -523,7 +523,7 @@ index 0000000000..f265012bc2
 +  };
 +}
 diff --git a/packages/inbox/settingsSections.test.tsx b/packages/inbox/settingsSections.test.tsx
-index 1e21a3edb3..63fce9ecdb 100644
+index 5a4037f6bc..70f934520c 100644
 --- a/packages/inbox/settingsSections.test.tsx
 +++ b/packages/inbox/settingsSections.test.tsx
 @@ -930,3 +930,70 @@ test.skipIf(!hasDom)('on a phone: #settings is the list of sections; a section o
@@ -598,7 +598,7 @@ index 1e21a3edb3..63fce9ecdb 100644
 +  expect([searchbox(el).value, shown(el).length < SECTIONS, rowText(el, 'capabilities').includes('Decision mode')]).toEqual(['focused window', true, true]);
 +});
 diff --git a/tests/e2e/inbox-settings.spec.ts b/tests/e2e/inbox-settings.spec.ts
-index a0a5464611..45a0c1ecf8 100644
+index 69eb7d469b..4765f70417 100644
 --- a/tests/e2e/inbox-settings.spec.ts
 +++ b/tests/e2e/inbox-settings.spec.ts
 @@ -204,6 +204,29 @@ test('desktop: a focused page with a section nav; addresses, keyboard, focus, Ba

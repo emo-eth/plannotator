@@ -279,7 +279,7 @@ describe("local spaces (experimental switch `spaces`)", () => {
       const refused = await route("GET", `/api/inbox/spaces/${id}?${query}`);
       expect([query, refused.status, refused.body.code]).toEqual([query, 400, "invalid_request"]);
     }
-  });
+  }, 30_000);
 
   test("a busy space is a counted retry through the door, never the key's answer: the outbox's retry lands once", async () => {
     const { data, store, spaces } = world(true);

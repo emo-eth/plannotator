@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InboxStore } from "@plannotator/shared/inbox/store";
 import { createInboxLaunch } from "./inbox-launch";
+import { folderPlacesFor } from "./inbox-home-folders";
 import { FAKE, fakeLaunchHost } from "../../tests/helpers/fake-launch-host";
+import { realProcessTimeout } from "../../tests/helpers/real-process-timeout";
+realProcessTimeout();
 
 const restore: (() => void)[] = [];
 afterEach(() => {
@@ -32,6 +35,7 @@ function setup() {
   restore.push(() => rmSync(root, { recursive: true, force: true }));
   const dataDir = join(root, "data");
   const home = join(root, "home");
+  const places = folderPlacesFor("darwin");
   for (const dir of [".ssh", ".claude", "x", "code/billing-api"]) mkdirSync(join(home, dir), { recursive: true });
   symlinkSync(join(home, ".ssh"), join(home, "code", "sshlink"));
   mkdirSync(join(root, "elsewhere"), { recursive: true });
@@ -49,6 +53,7 @@ function setup() {
     serverSession: "srv",
     homeDir: home,
     platform: "darwin",
+    folderPlaces: { ...places, system: [...places.system, join(root, "elsewhere")] },
     loginEnv: async () => ({ HOME: home, PATH: "" }),
     ownEnv: () => ({ HOME: home }),
     installDirs: [],
@@ -100,7 +105,7 @@ describe("to.launch.folder: never somewhere the listing doesn't offer", () => {
   test("a folder that isn't there under a hidden folder or a system one answers as that folder, not as missing", async () => {
     const { send, resolvedCount } = setup();
     expect(await send("~/code/sshlink/nope")).toEqual({ code: "validation_error", message: "Hidden folders can't be picked. Nothing was sent." });
-    // The temp folder is a system folder (macOS's /private, Linux's /tmp): a link there is one too.
+    // This fixture marks the link target as a system folder, independent of the test runner's TMPDIR.
     expect(await send("~/outlink/nope")).toEqual({ code: "validation_error", message: "System folders can't be picked. Nothing was sent." });
     // Under a plain folder: just missing.
     expect((await send("~/code/nope")).code).toBe("folder_missing");

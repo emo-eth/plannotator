@@ -192,8 +192,8 @@ for (const [from, of] of [['Studio', 'Studio'], ['Laptop', 'Laptop'], ['Studio',
     await phone.screenshot({ path: join(shotsDir, `${shots}-1-working-phone.png`) });
     await desk.locator('[data-run-steps-reel]').click();
     const list = desk.locator('[data-run-steps-pop] [data-run-steps-list] li');
-    await expect(list).toHaveCount(3);
-    await expect(list.nth(2)).toContainText('Ran bun test berths');
+    await expect(list).toHaveCount(2);
+    await expect(desk.locator('[data-run-steps-pop] [data-work-now]')).toContainText('bun test berths');
     await shoot(desk, `${shots}-2-steps.png`);
     await desk.locator('[data-run-steps-reel]').click();
 
@@ -224,11 +224,11 @@ test('the list, while a session opened by hand works', async ({ browser }) => {
   await state(studio, true);
   const desk = await open(browser);
   await desk.goto(studio.url);
-  // Both threads tell, ask nothing: they wait folded under Quiet.
-  const band = desk.locator('.ib-lbody [data-section-id="quiet"] button.ib-band');
+  // The session is working, so its thread is in Working.
+  const band = desk.locator('.ib-lbody [data-section-id="working"] button.ib-band');
   await expect(band).toBeVisible({ timeout: 15_000 });
   if ((await band.getAttribute('aria-expanded')) !== 'true') await band.click();
-  await expect(desk.locator(`.ib-lbody [data-section-id="quiet"] [data-row="${studio.thread}"]`)).toBeVisible();
+  await expect(desk.locator(`.ib-lbody [data-section-id="working"] [data-row="${studio.thread}"]`)).toBeVisible();
   await desk.waitForTimeout(1_500);
   await shoot(desk, 'list.png');
   await desk.context().close();

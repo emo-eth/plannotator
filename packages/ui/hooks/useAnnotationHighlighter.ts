@@ -24,6 +24,7 @@ import { annotationOwnsHighlight } from '../utils/annotationOwnsHighlight';
 import { transformPlainText } from '../utils/inlineTransforms';
 import { quoteVariantsAsRendered } from '../utils/footnotes';
 import { richCopySourceFromRange, type RichCopySource } from '../utils/richClipboard';
+import { marksCopy, useSelectionCopy } from '../utils/selectionCopy';
 import { useHighlightCopy } from '../utils/highlightCopy';
 import { TOUCH_PRIMARY_QUERY, touchHighlightDueAt } from '../utils/touchSelection';
 import { restoreSelection, sameSelection, saveSelection, type SavedSelection } from '../utils/selectionTextOffsets';
@@ -1127,20 +1128,23 @@ export function useAnnotationHighlighter({
   // Ctrl+C / Cmd+C while the highlight stands in for the selection: the
   // toolbar is up (web-highlighter cleared the selection on mouseup), or that
   // selection's composer is open (its textarea has the focus). The words go
-  // into the copy event as plain text (`utils/highlightCopy`); the person's
+  // into the copy event (`utils/highlightCopy`); the person's
   // own selection, in a field or in the page, copies natively. Every host of
   // this hook gets it (the Viewer, code review's markdown preview, PR
   // description and PR artifacts). A host that composes elsewhere
   // (`onHostDraft`) owns its composer, so only the toolbar stage copies there.
+  const pendingMarks = () => {
+    const id = (toolbarState?.source ?? commentPopover?.source)?.id;
+    return id ? (highlighterRef.current?.getDoms(id) as Element[] | undefined) : null;
+  };
   useHighlightCopy(
     toolbarState?.selectionText
       || (commentPopover && onHostDraft === undefined ? commentPopover.selectedText : null),
     // The pending highlight's marks: the copy shimmer plays over them.
-    () => {
-      const id = (toolbarState?.source ?? commentPopover?.source)?.id;
-      return id ? (highlighterRef.current?.getDoms(id) as Element[] | undefined) : null;
-    },
+    pendingMarks,
+    () => marksCopy(pendingMarks()),
   );
+  useSelectionCopy(containerRef);
 
   // Keep refs in sync
   useEffect(() => { modeRef.current = mode; }, [mode]);

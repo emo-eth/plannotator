@@ -27,6 +27,7 @@ import { WorkerMenuItems, type WorkerSteps } from '../coordinator/WorkerMenuItem
 import { QuestionsOnlyMenuItem } from '../thread/QuestionsOnlyMenuItem';
 import { TickRailMenuItem } from '../parts/TickRailMenu';
 import { CoordinatorMenuItem } from '../coordinator/CoordinatorMenuItem';
+import { ThreadDetailsItem, type ThreadDetailsProps } from '../parts/ThreadDetails';
 import { useIsCoordinatorChat } from '../coordinator/coordinatorStore';
 import { askNewThreadFromMessage, NEW_THREAD_FROM_MESSAGE_LABEL, newThreadFromMessageOffered, newThreadFromMessageSending } from '../thread/newThreadFromMessage';
 import { useThreadShipMenu } from '../pulls/ThreadShip';
@@ -300,15 +301,19 @@ export interface ThreadSnoozeProps {
 }
 
 /**
- * A launched thread's items on top of ⋯ (UX screen 07): Copy attach command, Stop <agent>, and Delete session
- * (it asks first, in the thread). Each is absent where it cannot work. Open in Terminal is not here: it shows
- * on the run line, only when a session waits on Terminal or can't start.
+ * A launched thread's items on top of ⋯ (UX screen 07): the model row, Change model…, Copy attach command,
+ * Stop <agent>, and Delete session (it asks first, in the thread). Each is absent where it cannot work. Open in
+ * Terminal is not here: it shows on the run line, only when a session waits on Terminal or can't start.
  */
 export interface ThreadMoreLaunch {
   name: string;
   copyAttach: (() => void) | null;
   stop: (() => void) | null;
   remove: (() => void) | null;
+  /** The model the session runs on now, as the group's first row; absent when the window does not know one. */
+  model?: string | null;
+  /** "Change model…" (GRO-698) opens the thread's session dialog, whose Model section switches it. */
+  changeModel?: (() => void) | null;
 }
 
 /**
@@ -352,11 +357,12 @@ export function ThreadMore(
      */
     postDecisions?: { post: (ref: string) => void; addPullThenPost: () => void };
     launch?: ThreadMoreLaunch | null;
+    /** Details (parts/ThreadDetails.tsx): what the thread's top no longer says, one press away above Archive. */
+    details?: ThreadDetailsProps;
     /** The coordinator keeps space for the active tab and its neighbors. */
     chatActions?: {
       steps?: WorkerSteps;
       artifacts: { label: string; open: () => void } | null;
-      fold: { allOpen: boolean; toggle: () => void } | null;
     };
   },
 ) {
@@ -640,8 +646,20 @@ export function ThreadMore(
               <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
                 <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
                 {ship.items}
-                {launch && (launch.copyAttach || launch.stop || launch.remove) && (
+                {launch && (launch.model || launch.changeModel || launch.copyAttach || launch.stop || launch.remove) && (
                   <>
+                    {launch.model && (
+                      <div className="ib-pmi" role="none" data-launch-item="model">
+                        <Icon name="chip" size={15} />
+                        Model: <bdi>{launch.model}</bdi>
+                      </div>
+                    )}
+                    {launch.changeModel && (
+                      <Menu.Item className="ib-pmi" label="Change model…" onClick={launch.changeModel} data-launch-item="change-model">
+                        <Icon name="swap" size={15} />
+                        Change model…
+                      </Menu.Item>
+                    )}
                     {launch.copyAttach && (
                       <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                         <Icon name="copy" size={15} />
@@ -667,12 +685,6 @@ export function ThreadMore(
                 {props.chatActions?.artifacts && (
                   <Menu.Item className="ib-pmi" label={props.chatActions.artifacts.label} onClick={props.chatActions.artifacts.open}>
                     <Icon name="artifacts" size={15} />{props.chatActions.artifacts.label}
-                  </Menu.Item>
-                )}
-                {props.chatActions?.fold && (
-                  <Menu.Item className="ib-pmi" label={props.chatActions.fold.allOpen ? 'Fold the earlier messages' : 'Expand all messages'} onClick={props.chatActions.fold.toggle}>
-                    <Icon name={props.chatActions.fold.allOpen ? 'fold' : 'unfold'} size={15} />
-                    {props.chatActions.fold.allOpen ? 'Fold the earlier messages' : 'Expand all messages'}
                   </Menu.Item>
                 )}
                 {phone && <PaneMenuItem trigger={ref} />}
@@ -722,6 +734,7 @@ export function ThreadMore(
                 )}
                 {!phone && <TickRailMenuItem threadId={thread.thread_id} />}
                 <CoordinatorMenuItem thread={thread} />
+                {props.details && <ThreadDetailsItem {...props.details} />}
                 {archive && (
                   <>
                     <Menu.Separator className="ib-pm-sep" />

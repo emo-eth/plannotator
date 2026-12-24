@@ -1,5 +1,5 @@
 /**
- * A coordinator's name, given by the person from its chat's "…" menu (the person, 2026-12-14: "I also need the ability
+ * A coordinator's name, given by the person from its chat's "…" menu or its sidebar entry's (the person, 2026-12-14: "I also need the ability
  * to rename coordinators … the placeholder for the box should say Message <whatever the coordinator name is>").
  * RENAME_SHOTS=<dir> also writes pictures.
  */
@@ -104,15 +104,66 @@ test('the person renames a coordinator from its chat: the header, the sidebar an
   await expect(navRow).toContainText('Release desk');
   await expect(box).toHaveAttribute('placeholder', 'Message Release desk');
 
-  if (shots) {
-    const { defaultBrowserType: _b, ...iphone } = devices['iPhone 15'];
-    const phoneCtx = await browser.newContext({ ...iphone, colorScheme: 'light' });
-    const phone = await phoneCtx.newPage();
-    await phone.goto(page.url());
-    await expect(phone.locator('section.ib-pane[data-co-chat] [data-co-head]').first()).toContainText('Release desk', { timeout: 30_000 });
-    await shoot(phone, 'phone-chat');
-    await phoneCtx.close();
-  }
+  // The sidebar entry's "…": its Rename… turns the entry into the field, and nothing under it moves.
+  const navMore = page.locator('[data-coordinator-more]').first();
+  const navField = page.getByRole('textbox', { name: 'Coordinator name' });
+  const height = (await navRow.boundingBox())!.height;
+  const openField = async () => {
+    await navRow.hover();
+    await navMore.click();
+    await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
+    await expect(navField).toBeFocused();
+  };
+  await navRow.hover();
+  await navMore.click();
+  await shoot(page, 'desktop-sidebar-menu');
+  await page.keyboard.press('Escape');
+  await openField();
+  await expect(navField).toHaveValue('Release desk');
+  expect((await page.locator('.ib-co-navrow[data-renaming]').boundingBox())!.height).toBeCloseTo(height, 0);
+  await shoot(page, 'desktop-sidebar-field');
+  await navField.fill('');
+  await navField.press('Enter');
+  await expect(navField).toHaveAttribute('aria-invalid', 'true');
+  await navField.press('Escape');
+  await expect(navMore).toBeFocused();
+  await expect(navRow).toContainText('Release desk');
+  await openField();
+  await navField.fill('Harbor desk');
+  await navField.press('Enter');
+  await expect(navRow).toContainText('Harbor desk');
+  await expect(navMore).toBeFocused();
+  await expect(head).toContainText('Harbor desk');
+  await expect(box).toHaveAttribute('placeholder', 'Message Harbor desk');
+  await shoot(page, 'desktop-sidebar-after');
+  await page.reload();
+  await expect(navRow).toContainText('Harbor desk', { timeout: 30_000 });
+  await expect(head).toContainText('Harbor desk');
+
+  // A phone: the same, from the sidebar's sheet and the menu's own sheet.
+  const { defaultBrowserType: _b, ...iphone } = devices['iPhone 15'];
+  const phoneCtx = await browser.newContext({ ...iphone, colorScheme: 'light' });
+  const phone = await phoneCtx.newPage();
+  phone.on('pageerror', (error) => errors.push(error.message));
+  await phone.goto(page.url());
+  const phoneHead = phone.locator('section.ib-pane[data-co-chat] [data-co-head]').first();
+  await expect(phoneHead).toContainText('Harbor desk', { timeout: 30_000 });
+  await shoot(phone, 'phone-chat');
+  await phone.goto(page.url().replace(/#.*$/, ''));
+  await phone.getByRole('button', { name: /sidebar|menu/i }).first().tap();
+  await phone.locator('[data-coordinator-more]').first().tap();
+  await shoot(phone, 'phone-sidebar-menu');
+  await phone.getByRole('menuitem', { name: 'Rename…', exact: true }).tap();
+  const phoneField = phone.getByRole('textbox', { name: 'Coordinator name' });
+  await expect(phoneField).toBeFocused();
+  await shoot(phone, 'phone-sidebar-field');
+  await phoneField.fill('Night desk');
+  await phoneField.press('Enter');
+  await expect(phone.locator('[data-coordinator-nav]').first()).toContainText('Night desk');
+  await shoot(phone, 'phone-sidebar-after');
+  // The computer's window hears it by itself.
+  await expect(navRow).toContainText('Night desk', { timeout: 20_000 });
+  await phoneCtx.close();
   expect(errors).toEqual([]);
   await desk.close();
 });

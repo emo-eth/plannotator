@@ -4,9 +4,9 @@ import type { InboxListRow } from '@plannotator/core/inbox-types';
 import { useUsageSetup } from '../useUsageSetup';
 import { UsageSetup } from './UsageSetup';
 import { useOverview } from '../useOverview';
-import { ageText, overviewNearLimit, resetText, type OverviewMeter } from '../accountsOverview';
+import { ageText, resetText, type OverviewMeter } from '../accountsOverview';
 import { usageAccounts, type UsageAccount, type UsageLimit } from '../usageAvailability';
-import { SidebarTrigger } from '../shell/sidebar';
+import { PhoneSidebarTrigger } from '../shell/sidebar';
 import { addedAccounts, type AccountTool } from '../data/addedAccounts';
 import { useAccounts } from '../useAccounts';
 import { AccountAdd, toolOfHeldSignIn } from './AccountAdd';
@@ -177,7 +177,7 @@ export function AccountsPage({ phone, threads }: {
     <section className="ib-dpage ib-u-shell" aria-label="Usage" data-accounts-page="" data-phone={phone ? '' : undefined}>
       <div className="ib-u-wrap">
         <div className="ib-dh ib-u-header">
-          <SidebarTrigger />
+          <PhoneSidebarTrigger />
           <h1 tabIndex={-1}>Usage</h1>
           <button type="button" className="ib-u-tool" title={read} aria-label="Refresh" disabled={busy} onClick={readAgain} data-ov-refresh="">
             <Icon name="refresh" size={15} />
@@ -223,31 +223,5 @@ export function AccountsPage({ phone, threads }: {
         <UsageSetup setup={setup} />
       </div>
     </section>
-  );
-}
-
-export function AccountsRow({ on, onOpen, threads }: { on: boolean; onOpen: () => void; threads?: readonly InboxListRow[] }) {
-  const { groups } = useOverview();
-  const near = overviewNearLimit(groups);
-  const { first, later } = useUsageSetup(groups, threads);
-  return (
-    <button
-      type="button"
-      className={`ib-nav${on ? ' ib-on' : ''}`}
-      aria-current={on ? 'page' : undefined}
-      aria-label={near ? `Usage, ${groups.find((group) => group.tool === near.tool)?.name}, ${near.pct} percent used` : undefined}
-      data-accounts-nav=""
-      onClick={onOpen}
-    >
-      <Icon name="gauge" />
-      Usage
-      {first && !later && !near && <span className="ib-u-fig ib-uo-nav">Set up</span>}
-      {near && (
-        <span className="ib-u-fig" data-accounts-figure="">
-          <HostMark host={near.tool} />
-          <strong>{near.pct}%</strong> used
-        </span>
-      )}
-    </button>
   );
 }

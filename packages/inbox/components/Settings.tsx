@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { KeyboardSettings } from './KeyboardSettings';
 import { INBOX_SYSTEM_SWITCH_SHOWN } from '@plannotator/core/inbox-types';
 import type { InboxSound } from '../sound';
@@ -41,6 +41,8 @@ import { useVoiceSettings, voiceWhere } from '../voice';
 import { RowsSection, rowsSummary, type RowsSectionProps } from './RowsSettings';
 import { useListLook } from '../listLook';
 import { DecisionData } from './DecisionData';
+import { ActivityChart } from '../appParts';
+import { usePartReady } from '../lazyParts';
 import type { SystemProjectRow } from '@plannotator/core/inbox-system';
 import { openSystemSetup } from '../system/opener';
 import { systemStateWords } from '../system/projects';
@@ -69,6 +71,7 @@ const TOOL_HOSTS: { host: AgentToolHost; name: string }[] = [
   { host: 'cline', name: 'Cline' },
   { host: 'openclaw', name: 'OpenClaw' },
   { host: 'hermes', name: 'Hermes Agent' },
+  { host: 'amp', name: 'Amp' },
 ];
 
 const SECTION_ICON: Record<SettingsSection, IconName> = {
@@ -1230,12 +1233,7 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'activity':
         // The chart on top, the decision numbers under it (approval "settings-storage-activity"). DecisionData asks
         // the server to count when it mounts, so only this section, while shown, ever asks.
-        body = (
-          <>
-            {props.activity}
-            <DecisionData />
-          </>
-        );
+        body = <ActivityBody chart={props.activity} />;
         break;
       case 'about':
         body = about;
@@ -1425,5 +1423,21 @@ export function SettingsPage(props: SettingsPageProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Activity: the chart, and the decision numbers under it, drawn together once the chart's own chunk is in (a first open
+ * before the window has warmed it), so the numbers never draw first and jump down when the chart arrives.
+ */
+function ActivityBody({ chart }: { chart: ReactNode }) {
+  const lazy = isValidElement(chart) && chart.type === ActivityChart;
+  const ready = usePartReady(ActivityChart.part, lazy);
+  if (lazy && !ready) return null;
+  return (
+    <>
+      {chart}
+      <DecisionData />
+    </>
   );
 }
