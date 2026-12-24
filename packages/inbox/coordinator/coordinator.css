@@ -345,6 +345,8 @@
 .ib-co-down { margin: 2px 0 14px; color: var(--foreground); }
 /* A row's menu takes the count's place on hover. On touch it has its own space. */
 .ib-co-navrow { position: relative; }
+/* Rename…: the project rename field (30 px) in the entry's own height, so no row under it moves. */
+.ib-co-navrow[data-renaming] { padding: 1px 0; }
 .pn-inbox .ib-pmore.ib-co-more { right: 4px; }
 .ib-co-navrow:is(:hover, :has(:focus-visible), [data-menu]) .ib-co-more { opacity: 1; }
 .ib-co-navrow[data-menu] > .ib-co-nav:not(.ib-on) { background: var(--ib-side-menu); }
@@ -359,6 +361,7 @@
 @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
   .pn-inbox .ib-pmore.ib-co-more { right: 0; opacity: 1; }
   .ib-co-navrow > .ib-co-nav { padding-right: 48px; }
+  .ib-co-navrow[data-renaming] { padding: 0; }
 }
 
 /* A narrow dock replaces only its own chat. Keep the chat mounted with its draft and reading position. */
