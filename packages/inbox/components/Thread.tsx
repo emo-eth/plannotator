@@ -344,7 +344,6 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
           // On a phone too (owner ruling 2026-11-11); none for an adopted session the Inbox did not start.
           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
-          // The model the run is on now; Change model… opens the session dialog, whose Model section switches it (GRO-698).
           model: runLine?.session_model ?? launched.model ?? null,
           changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
         }
