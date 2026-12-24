@@ -224,7 +224,7 @@ test('the list, while a session opened by hand works', async ({ browser }) => {
   await state(studio, true);
   const desk = await open(browser);
   await desk.goto(studio.url);
-  // Both threads tell, ask nothing. The fork's list has no Quiet band (GRO-666): they sit in Working, which starts open, and a session at work never stalls.
+  // The session is working, so its thread is in Working.
   const band = desk.locator('.ib-lbody [data-section-id="working"] button.ib-band');
   await expect(band).toBeVisible({ timeout: 15_000 });
   if ((await band.getAttribute('aria-expanded')) !== 'true') await band.click();

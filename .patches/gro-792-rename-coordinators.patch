@@ -1,0 +1,625 @@
+diff --git a/docs/agent-guides/inbox-coordinator.md b/docs/agent-guides/inbox-coordinator.md
+index f4d3b135b9..01692f64a2 100644
+--- a/docs/agent-guides/inbox-coordinator.md
++++ b/docs/agent-guides/inbox-coordinator.md
+@@ -211,7 +211,7 @@ Decided once, on the coordinator's own computer, from the reading its commands u
+ **Event.** A window's stream (`/api/inbox/events?window=…`) gets `event: coordinators` (`data: {}`) after each change to the record, only while the switch is on, and only for a stream this computer serves directly: a stream through a device door (a phone, a linked computer) never gets it, whatever its query. The window reads the record again on it, on each `hello` (a change while the stream was away or not yet open), and on a `capabilities` frame that names `experimental` (a switch turned).
+ 
+ **The window** (`packages/inbox/coordinator/`). While the switch is off the window requests nothing: it reads `GET /api/inbox/coordinators` only while its settings carry `experimental.coordinator` (the settings answer, or a `capabilities` frame), and off it starts no read, no timer and no subscription beyond the store's own; a thread pane is drawn as it is, with no coordinator hook. The screen, list, page, sidebar entries and their stylesheet are one lazy chunk (`CoordinatorParts.tsx` through `coordinatorLazy.tsx`, `lazyParts.tsx` `lazyPart`; the CSS goes in the page as `?inline` when the chunk arrives), asked for only when a coordinator draws; the main bundle keeps only the store, the sidebar slot, the menu item (with `stopCoordinator.ts`) and `withCoordinator`. If the route still answers 404 (the server off) or 403 (a device door), nothing draws:
+-- **Sidebar** (`CoordinatorNav.tsx`). With the switch on, Folders sits with the other places. One divider separates them from this feature's Coordinators section and Agents. Each text heading folds independently, with the chevron after the label and the choice kept in this browser. Even a single coordinator appears under it. Its row shows its Tot (22 px, 26 px on a phone; "Its Tot" below), its name and how many of its threads need the person. The same Tot shows in the row and the header across renames and agent switches: the person's pick, else the one the chat's id chooses, and then a face the person picked for the agent takes precedence. Opening the chat marks only its row current. **New coordinator** (`coordinatorCompose.tsx`, `makeSentCoordinator.ts`). The empty section offers it. With any coordinators or when folded, the heading's "+" opens the same composer. **Its "…"** (`CoordinatorNavMore.tsx`): every coordinator's entry has a project row's ⋯ (`.ib-pmore`, beside the entry, never inside it; named "<name> options", no Tip, as a project row's; its menu titled by its name on a phone's sheet) with two items, "Change Tot" (below, "Its Tot") and "Stop coordinator" (above, "The person stops it"). It shows on the same rules as the "+": while the row is pointed at, focused or its menu is open (the row then takes a project row's open-menu fill), in the count's place with the count hidden for the eye keeping its width; always on a screen that cannot hover and on a phone (44 px), after the count. A press of the "+" opens New message (`openComposer` `{ to: "new", coordinator: true }`): To reads "New <agent> session" of the agent the person started last, as Add agent's, in a project on this computer while the chip is pressed (`localStartsOf`: the one shown when it is here, else this computer's first; never a linked machine's, which could not be a coordinator's chat); the title is "New coordinator" while the chip is pressed; a "Coordinator" chip, pressed, stands where the Board chip goes (its Tip and name "Make this a coordinator"). Turned off, compose is a plain New message: its title, the Board chip beside it, and the chip stays to press again. Turned off, To starts as New message's would (the project shown, a linked machine's included) unless the person chose one. Its words are kept as a draft as New message's are (Escape keeps them, chip pressed or not), the pressed chip with them (`InboxDraft.coordinator?: true`, saved only as `true`): reopened while the switch is on, the draft is New coordinator again (the chip pressed, its title) and its Send makes the coordinator (`useCoordinatorCompose`'s `onSent`, the window's toast through `composerToast`); with the switch off it is a plain draft that keeps the field. A build that does not know the field reads and lists the draft as ever (`parseDraft` keeps unknown fields; the phone's `InboxDraft` keeps them in `unknownFields`); its own save drops it, and the draft is then a plain one. While the chip is pressed a taken thread name is said but "Send to that thread" is not offered (it would reply into the old thread and make nothing). Send, with the chip pressed: a To on another computer (a new session or a running one there) is refused before anything is sent, in `chatRefusal`'s words ("That thread isn't on this computer."); a session already running here is taken (the thread goes to it and is made a coordinator); otherwise the first Send creates the coordinator before launch (see Welcome card above) and opens its chat, with focus on it as a link's open puts it (`focusAfterOpen`: the entry that opened compose is gone). A make refused or failed after the Send leaves the thread an ordinary one: it opens, and the window's error toast says the route's words (an Inbox that did not answer: "The Inbox did not answer. Try again in a moment."; else "That did not work; try again."). A person who went elsewhere while the make was out stays there (the toast still says a failure). The make's note to the chat's agent waits while that agent is still starting (above, "When it is made"): a first wake read after the make carries the recap instead, else the note goes once the agent is live. A coordinator is also made from a thread's "…" menu. The ordinary thread list carries no coordinator mark. Beside the coordinator's list the Inbox list steps aside (drawn and hidden, as full screen keeps it); the sidebar stays. The chat opens on its summary.
++- **Sidebar** (`CoordinatorNav.tsx`). With the switch on, Folders sits with the other places. One divider separates them from this feature's Coordinators section and Agents. Each text heading folds independently, with the chevron after the label and the choice kept in this browser. Even a single coordinator appears under it. Its row shows its Tot (22 px, 26 px on a phone; "Its Tot" below), its name and how many of its threads need the person. The same Tot shows in the row and the header across renames and agent switches: the person's pick, else the one the chat's id chooses, and then a face the person picked for the agent takes precedence. Opening the chat marks only its row current. **New coordinator** (`coordinatorCompose.tsx`, `makeSentCoordinator.ts`). The empty section offers it. With any coordinators or when folded, the heading's "+" opens the same composer. **Its "…"** (`CoordinatorNavMore.tsx`): every coordinator's entry has a project row's ⋯ (`.ib-pmore`, beside the entry, never inside it; named "<name> options", no Tip, as a project row's; its menu titled by its name on a phone's sheet) with three items, "Rename…" (below, "Its name"), "Change Tot" (below, "Its Tot") and "Stop coordinator" (above, "The person stops it"). It shows on the same rules as the "+": while the row is pointed at, focused or its menu is open (the row then takes a project row's open-menu fill), in the count's place with the count hidden for the eye keeping its width; always on a screen that cannot hover and on a phone (44 px), after the count. A press of the "+" opens New message (`openComposer` `{ to: "new", coordinator: true }`): To reads "New <agent> session" of the agent the person started last, as Add agent's, in a project on this computer while the chip is pressed (`localStartsOf`: the one shown when it is here, else this computer's first; never a linked machine's, which could not be a coordinator's chat); the title is "New coordinator" while the chip is pressed; a "Coordinator" chip, pressed, stands where the Board chip goes (its Tip and name "Make this a coordinator"). Turned off, compose is a plain New message: its title, the Board chip beside it, and the chip stays to press again. Turned off, To starts as New message's would (the project shown, a linked machine's included) unless the person chose one. Its words are kept as a draft as New message's are (Escape keeps them, chip pressed or not), the pressed chip with them (`InboxDraft.coordinator?: true`, saved only as `true`): reopened while the switch is on, the draft is New coordinator again (the chip pressed, its title) and its Send makes the coordinator (`useCoordinatorCompose`'s `onSent`, the window's toast through `composerToast`); with the switch off it is a plain draft that keeps the field. A build that does not know the field reads and lists the draft as ever (`parseDraft` keeps unknown fields; the phone's `InboxDraft` keeps them in `unknownFields`); its own save drops it, and the draft is then a plain one. While the chip is pressed a taken thread name is said but "Send to that thread" is not offered (it would reply into the old thread and make nothing). Send, with the chip pressed: a To on another computer (a new session or a running one there) is refused before anything is sent, in `chatRefusal`'s words ("That thread isn't on this computer."); a session already running here is taken (the thread goes to it and is made a coordinator); otherwise the first Send creates the coordinator before launch (see Welcome card above) and opens its chat, with focus on it as a link's open puts it (`focusAfterOpen`: the entry that opened compose is gone). A make refused or failed after the Send leaves the thread an ordinary one: it opens, and the window's error toast says the route's words (an Inbox that did not answer: "The Inbox did not answer. Try again in a moment."; else "That did not work; try again."). A person who went elsewhere while the make was out stays there (the toast still says a failure). The make's note to the chat's agent waits while that agent is still starting (above, "When it is made"): a first wake read after the make carries the recap instead, else the note goes once the agent is live. A coordinator is also made from a thread's "…" menu. The ordinary thread list carries no coordinator mark. Beside the coordinator's list the Inbox list steps aside (drawn and hidden, as full screen keeps it); the sidebar stays. The chat opens on its summary.
+ - **Sidebar agents** (`agents/sidebarAgents.ts`). On desktop and phone, agent icons and names align with the rows under Projects, with or without machine captions. The coordinator's own agent and workers with only held threads leave Agents, including its machine counts and waiting badge. One ordinary thread keeps a worker listed. The window indexes each thread's author, addressee and participants by computer and session before list filters, including snoozes. A launch counts even before the agent writes. Resumed sessions include earlier sessions unless those are still listed separately. Release or stop restores the row. New message, an open thread, the agent filter and the coordinator's panel keep their original data.
+ - **"…" menu** (`CoordinatorMenuItem.tsx`, in `CopyMenus.tsx` `ThreadMore`): "Make this a coordinator" on a thread that can be one (`chatRefusal`, `makeRefusal`: a launched agent's, one to a session already running, an agent's own thread; hidden, not refused, on the rest); "Instructions and setup" and then "Stop coordinator" (the `stop` icon) on a live coordinator's chat, the phone's sheet included.
+ - **Browser Back and Forward** (`coordinator/paneHistory.ts`, `app/writeRoute.ts`, `thread/openFile.ts`). On desktop the right pane belongs to the coordinator's entry. Chat files and paths update its address in place for links and reload. Switching or closing tabs and entering or leaving full screen add no stops. One exception: an agent's file opened full screen over the chat (a passed-up card's Based on) gets its own stop on the chat's address (`coordinator/fullFileBack.ts`), so Back closes it as Escape does, Forward opens it again, and from that stop Escape and × are the browser's Back. Coming back to that stop with Back from another thread or page opens the file again over the chat; one more Back returns to the card. Escape and the viewer's own exit still return to the file underneath. A visit to another page or thread adds a stop and leaves the previous chat without its dismissed tabs. On a phone the entire tab pane gets one entry. Back returns to the chat, Forward revisits the screen, and closing a tab replaces that screen with the remaining selection. Only a chat file goes in the address. Worker tabs stay local to this window and start fresh on reload. Linked coordinators follow the same rules.
+@@ -240,7 +240,7 @@ Decided once, on the coordinator's own computer, from the reading its commands u
+   - **Art.** The still SVGs are the Totman Crew v8 small drawings (`draw(i, 22)`, ready pose, stable `tot_<i>_` ids, originals first in the source). Omit the three hats with only the generic code symbol (Goose, JetBrains and Other MCP). Keep the source indices of the others. The coordinator's lazy chunk holds their URLs. The window build in `apps/inbox/vite.config.ts` keeps even the smallest SVGs in `assets/totman/` as separate packed files. The window requests only faces it draws until the picker opens.
+   - **Motion.** All picker entries share the small Crew v8 rig (`TotRig.tsx`) in the lazy coordinator chunk. The Projects row (22 px, 26 on a phone) and chat header (32 px) glance and blink on arrival or renewed attention, settle completely between visits, read during work and tilt toward a live question or permission prompt. While its agent works the face stays at rest, and an open card in the chat makes it ask only once the agent stops (the person, 2026-12-21: "it's always in the squinched spot"; `open` in `totMood.ts`). Only a running turn seen to succeed gets a brief smile. A saved reply never replays it when the chat opens. The picker previews one Tot under a pointer, touch or keyboard focus. Message marks and reduced motion keep the still SVG. The footer has no Tot. `totMood.ts` reads the existing chat, launch and agent signals on either computer. The rig uses transform and opacity, the marks' shared on-screen observer and coverage flag, and one visibility listener for the window.
+   - **Saving.** The pick appears at once everywhere in the window. Writes to `POST …/coordinators/:id/tot` go in order to the owner, through the forward for a linked computer (`machineOnly`, `now`). The owner's record keeps `tot`. A refusal, including an older owner rejecting a new key, restores the saved choice. An unfamiliar key from a newer owner falls back to automatic on the reading computer. If a read lands during a save, the window reads again before dropping its provisional choice so a newer pick on another device wins. Other coordinators' thread lines stay untouched.
+-- **Its name** (the person, 2026-12-14: "I also need the ability to rename coordinators … the placeholder for the box should say Message <whatever the coordinator name is>"). Its own name (`name` on its record), else its chat's thread name. The chat's Rename… reads "Rename coordinator…" on a live coordinator's chat (`CopyMenus.tsx`, `useIsCoordinatorChat`) and is the thread's own rename, its field holding the coordinator's name (`ThreadBarTitle`, `ThreadNameField`; a linked computer's chat through its door). On the computer that has the coordinator, the person's rename (`POST /api/inbox/threads/:id/name` without `agent`) is also kept as the coordinator's own name (`setName`), even when the thread had that title already: so it wins over a name it was made with, what it sends its agents is signed with it (`coordinatorNoteName`), and no agent's rename or other write of the thread changes it. The record's change makes every window, a linked computer's too, read it again, so the header, sidebar row and Threads panel use the new name at once. With no name of its own, a new thread name does the same (`inbox.ts`, `coordinatorChatNames`). Every thread write asks whether it is a coordinator's chat through `chat(threadId)`, which copies no record. The agent behind it stays identifiable in the agent chooser and menus. The reply box says "Message <name>", and the field's name and a Send's announcement say the same (`useCoordinatorReplyNames` in `coordinatorReplyNames.ts`): the coordinator's name for its own agent, another agent's name when the person picks one or hands off.
++- **Its name** (the person, 2026-12-14: "I also need the ability to rename coordinators … the placeholder for the box should say Message <whatever the coordinator name is>"). Its own name (`name` on its record), else its chat's thread name. The chat's Rename… reads "Rename coordinator…" on a live coordinator's chat (`CopyMenus.tsx`, `useIsCoordinatorChat`) and is the thread's own rename, its field holding the coordinator's name (`ThreadBarTitle`, `ThreadNameField`; a linked computer's chat through its door). Its sidebar entry's "…" has Rename… too, first: the entry turns into the same field and saves through the same route, whatever thread is open (`CoordinatorParts.tsx` `NavEntry`, `renameCoordinator.ts`; absent for a linked computer without the mark `thread-name`). On the computer that has the coordinator, the person's rename (`POST /api/inbox/threads/:id/name` without `agent`) is also kept as the coordinator's own name (`setName`), even when the thread had that title already: so it wins over a name it was made with, what it sends its agents is signed with it (`coordinatorNoteName`), and no agent's rename or other write of the thread changes it. The record's change makes every window, a linked computer's too, read it again, so the header, sidebar row and Threads panel use the new name at once. With no name of its own, a new thread name does the same (`inbox.ts`, `coordinatorChatNames`). Every thread write asks whether it is a coordinator's chat through `chat(threadId)`, which copies no record. The agent behind it stays identifiable in the agent chooser and menus. The reply box says "Message <name>", and the field's name and a Send's announcement say the same (`useCoordinatorReplyNames` in `coordinatorReplyNames.ts`): the coordinator's name for its own agent, another agent's name when the person picks one or hands off.
+ - **Context** (`context/CoordinatorContext.tsx`, `context/index.ts`, which the bar reads: the tab shows while it exports the component; the owner, 2026-12-18: "upload files that regardless of where the coordinator project is, the coordinator uses those files", and on 2026-12-19, of the instructions drawn inline: "Don't we have a settings panel? … Have it be a button … that opens it"). The tab beside Threads; the panel agent's bar draws the tab, this folder what is in it. Its panel scrolls inside itself and is drawn on its first open. Two parts: **Instructions**, one card in the owner's reference look (a soft tray with a lighter sheet tucked into it, the instructions' first line under the title, else an invite; no arrow; the sheet lifts a little on hover) that opens the coordinator's own page, the one source for its instructions, agents and cloud choices (`openCoordinatorPage(chat, 'context')`); Back to chat finds Context again (`onContextChats` in `CoordinatorTabs.tsx`) with focus on the card (`focusChatMore`). Then **Files**. Files come from Add files or a drop anywhere on the panel: each uploads to the computer the coordinator lives on (`POST /uploads` there, through the door for a linked one), then one `POST …/files { add }` per drop keeps them in that Inbox's data (`coordinator-files/<coordinator>/<att>/<name>`, `packages/server/inbox-coordinator-files.ts`), apart from `uploads/` so no message's deletion or sweep takes them. A row opens the file (`GET …/files/:att`, sandboxed) and its × (after the size, on hover) removes it and its folder. The agent gets each file by name and path under its setup (`coordinatorFilesLines` in `coordinator-setup-words.ts`): in the made note, the recap, and always in `plannotator inbox coordinator instructions` (`files` in its JSON). An add or remove, from a window on any linked computer, tells it which (the owner, 2026-12-20: "whenever somebody adds a file, the agent should get notified"): `onFiles` → `filesChanged` in `inbox-coordinator-made.ts` writes a note naming each added file with its path and each removed one (`coordinatorFilesChangedLines`), to the chat's agent as the setup notes go: at once while its session is live (a wake when idle, its next notice when busy), else held; held changes merge, and a file added and removed meanwhile is never named. Under the Files heading, one quiet line (`ib-wc-hint`): "Files your coordinator uses as context in every project." (the owner, 2026-12-21, of an earlier line: "Coordinator reads these in every project and hears it changes. Sounds fucking weird"; before that: "We probably need a tooltip question mark thing next to it that explains exactly how the files are used, or a label saying additional files to be used for this coordinator's context"; on 2026-12-20 they had refused an earlier line under Add files: "This label makes no sense to me"). The paths are that computer's, so they hold whatever project or folder it works in. Tests: the Context case of `inbox-coordinator-linked.test.ts` (both ways: added from the other computer's window, kept outside `uploads/`, read through the door, refused to another site and to an agent, named to the agent, removed).
+ - **Threads** (`CoordinatorTabs.tsx`, `CoordinatorList.tsx`, `CoordinatorWorker.tsx`). Beside the chat the panel has the Inbox sidebar's resize edge (`CoordinatorDockEdge.tsx`: the shared `useResizablePanel`, `CollapsibleEdge` with `side="right"` and `ResizeHandle`; the person, 2026-12-14: "the dragable plannotator sidebar. no click to collapse though"): a drag or the arrow keys resize it (ArrowLeft widens), 480 px by default, never under 360 px nor leaving the chat under 480 px, remembered in Plannotator's storage (`plannotator-inbox-coordinator-threads-width`). A click, Enter or Space does nothing; Hide panel and Full screen are the ways out. Threads, worker threads and both kinds of file tab share that edge and width. Only a full-width panel (narrow window, phone, full screen) has no edge. The edge captures the pointer so a page in an iframe cannot interrupt a drag. The chat renders its viewer through a portal into the dock's tab panel to preserve the thread's providers, drafts and keys. Worker viewers already live in their tab panels. Done and Quiet fold under the other groups with no line above them: their heading reads as Working's and In review's (size, weight, color, left edge), starts folded and opens on a press, with a small chevron after the count while pointed at or focused (on a touch screen, while open). **No special treatment in the list** (the owner, 2026-12-14: "It just shows as a thread when it's updated ... like every other thread in the thread list. That's the authoritative rule"). A coordinator's chat, this computer's or a linked one's, is an ordinary row of the plain Inbox on every screen: the same look, placed by its own latest message, unread when the coordinator writes, counted as any thread. Nothing is drawn for it above the list, and its row has no count of threads, no "need you" and no mark. A note no window draws (`isInboxUndrawnNote`: the one that wakes the coordinator, or a switch to another agent that has not happened or was cancelled) neither moves the row nor ends a Mark read. Only its workers stay out of the plain list and its counts (`coordinatorListIds`, `withoutCoordinators`): they live in its Threads panel, and their questions reach the person through its chat. The underlying rows stay available to scoped lists, direct links and the coordinator. Its chat and worker tabs hide Work and decisions. The first tab is the compact list. Open thread inside an expanded row or a chat reference opens or selects one worker tab per held thread. Switching tabs preserves the list, disclosures and mounted workers. Closing a tab leaves the worker managed. Leaving the coordinator closes its tabs. A worker uses a separate focus scope and the ordinary Inbox thread cache. A worker tab has the thread header's Artifacts button: its grid (or links) draws inside the tab with the chat still beside it, a tile opens as a file tab, and the ⋯ entry does the same; the address never leaves the coordinator, and the Threads list shows no counts (the owner picked this, 2026-12-17). A file a worker's message names opens as that worker's file tab too, so the chat stays. Guides open in the full Inbox. Opening a disclosure alone does not mark the worker seen.
+ - **Similar names.** The Threads list and sidebar Agents reserve room for the first differing words of names sharing a long opening (`similarNames.tsx`). If the projects differ and the name omits its project, its row includes the project. Comparison includes linked computers and threads outside the visible window. A crowded worker tab can use a unique project or the differing task within a project. The picker, hover, screen reader and close button still use the full name.
+@@ -265,7 +265,7 @@ Decided once, on the coordinator's own computer, from the reading its commands u
+ - **The page** (`CoordinatorPage.tsx`, from the "…" menu; it takes the chat's place, the chat's pane stays drawn and hidden): one header (name › Instructions and setup, the chat's agent, since when, Back to chat); "Your instructions" with Edit in place (Save, Cancel; focus goes to the text, then back to Edit); "How it runs" (Starts new threads with: the chat's agent or one of `COORDINATOR_START_AGENTS`, the list `start --agent` takes, with Antigravity after them only while the chat's `@` read it among New message's offered kinds (`useCoordinatorOffered`, no read of its own), each one kept by the settings route; Bypass agent permissions: the first card's tick, drawn on or off (`FullPermissions always`, one read of the computers with Worker agents), the same Settings → Agents setting; Looks after: the same project picker as New coordinator); "Stop coordinator" at the foot, its hint "The chat and its threads stay." beside it (ends it at once: the chat and its threads stay); "Recent activity", newest first. On a phone (phone.ts's query) its header is a thread's phone header: Back first, named by the chat, then "Instructions and setup"; agent menus open as bottom sheets, projects open in the full-screen folder picker and every control takes a 44 px touch (a thread's name in an activity line is a link in its 44 px line). Opening it focuses Back without scrolling to it: a Back past the edge once pushed the whole page off the screen. Reminders are not drawn: nothing sets one yet.
+ - **Narrow layouts**. On phones, including short touch screens in landscape, tabs are 44 px tall and each worker tab’s close button is 44 × 44 px. The window temporarily folds the sidebar when the split would crowd the chat. It preserves the saved sidebar preference. With less than 840 px available, or on a phone, the header’s Threads button (its name and tooltip carry the count needing attention, no number drawn) opens the same tabs at full width. Chat returns to the mounted conversation. There the header is one row of icon buttons (the person, 2026-12-14), each with its name for a screen reader: Threads, the open questions and More, 44 px each on a phone, where nothing wraps from 360 px. On a phone, Back leads the header, the face and name are not a button, and the More sheet holds Artifacts or Links and Expand or Fold. The setup page stacks its two columns.
+ 
+-**Tests.** Its name: `tests/e2e/inbox-coordinator-rename.spec.ts` (Rename coordinator… shown at once in the header, sidebar and reply box, and after a reload), `packages/server/inbox-coordinator-off.test.ts` (a rename heard by every window, over a name it was made with and one its thread had; kept through a subject edit and an agent's rename; on the next note to a worker), `packages/inbox/threadRename.test.tsx` (the field), `packages/inbox/replyRecipient.test.tsx` (the box, another agent picked and back), `packages/inbox/coordinator/coordinatorOff.test.tsx` (an ordinary pane is not drawn again). The floating box's measuring: `packages/inbox/coordinator/floatingFoot.test.tsx`; arrivals over it: `packages/inbox/seenOnSight.test.tsx`. The reply box: `tests/e2e/inbox-coordinator-reply-webkit.spec.ts` (a phone and a computer: the field takes one tap, restores a draft, and sends files and picks; at the feed's end the last message stays clear of a growing reply, the decision pill and the keyboard, and one "↓ N new" does too; a failed pick's words are on a solid plate; from Send on, no frame draws a line in the feed or a line or shadow over the box, also while the agent works and the reply is still on its way, light and dark), `tests/e2e/inbox-coordinator-linked.spec.ts` steps 3 and 5 (a reply and a Tot on the linked computer, the Tot on its notes, a pick from a phone in the reverse direction and a change back on the owner). The Tot picker: `tests/e2e/inbox-coordinator-tot-webkit.spec.ts` (a finger held on the header and Change Tot in either "…" open the picker, keys move and choose, a pick shows on every face and survives a reload), `packages/inbox/coordinator/coordinatorTot.test.tsx` (the automatic Tot chosen over the agent's face, the mark on its messages, refused picks, a late answer against another device's pick, a chat left with the picker open, a cancelled hold, keys in a narrow window, no thread row read for a pick), `packages/server/inbox-coordinator-routes.test.ts` (`tot`: checked, kept, null back to automatic, through a linked computer's door). Switching: `packages/server/inbox-coordinator-switch.test.ts`, `packages/inbox/thread/switchNotes.test.ts`, `packages/inbox/coordinator/switchChoices.test.ts`, `tests/e2e/inbox-coordinator-switch.spec.ts`. The page on a phone: `tests/e2e/inbox-coordinator-page-phone-webkit.spec.ts`. `packages/shared/inbox/coordinator.test.ts` (the rules), `packages/server/inbox-coordinators.test.ts` (the file: 0600, kept across a new store, a corrupt file read as empty; the coordinator's parts, cut at their caps; an older build's flags read as passed-up questions), `packages/server/inbox-coordinator-routes.test.ts` (off and the door: 404; window only; make, list, end; no flags route; a make tells the chat's owner once, never while off, through a door, on a refused or repeated make, or while the chat's agent is not live; a note that cannot be written leaves the make answered), `packages/server/inbox-coordinator-run.test.ts` (start, tell, adopt, release, done: each refusal, the caps, adopted not counted, the wake's words for its messages), `packages/server/inbox-coordinator-stop.test.ts` (stop and restart: only its own started threads, the same session by its note, Try again for a failed start, each refusal, a thread the person took over, the person's Stop kept by restart and tell, the cap), `packages/server/inbox-launch-coordinator.test.ts` (the engine: a coordinator's stop not read as the person's, its note resuming the same session, the person's own Stop still theirs; restart and stop refused once the person took the thread over, nothing resumed; a kept Stop cleared by a poll of the session started again, after an Inbox restart too; a coordinator's Stop kept over a restart), `packages/shared/inbox/coordinator-watch.test.ts` (what a held thread is now; each state news once, a new question or turn again; three quiet hours on a given clock; a tell not movement; the note and the recap bounded), `packages/server/inbox-coordinator-watch.test.ts` (the watch over a real record with a given clock and timers: changes together one note, the pace of each kind of news (a minute, 5, 15), a crash told again after a restart and never twice for one, a report and a silence told once each however they alternate, a session that ended by itself told as stopped or finished and the coordinator's own stop not, a finish not told again after a later turn on the same reason, a long key told once, nothing while the coordinator's agent is stopped or for a thread let go of, an adopted thread read silently, a restart neither repeating nor losing news nor waking inside the gap, a `told` that could not be saved not told again, the recap only in its chat, the note's wake a notice; reminders, and `wait`: held events first, nothing lost between waits or returned twice or told again in a note, an aborted wait dropped, every open wait of a loop given its event, one return a minute for all waits, back-to-back waits building the list once; an ended coordinator: woken once for a question, a failure, a stop by itself or a due reminder, never twice on the same news, a finish, a report and a silence waking it too, the cap spent only by wakes its session did nothing after, never past the person's Stop, inside a `wait` or while off; not running said with its why and count; Restart; an agent the Inbox did not launch: told by the normal note while live, never woken once gone, `agent_ended` with urgent news only, and its news told once the same session is back), `packages/server/inbox-launch-coordinator.test.ts` also (the wake's note resumes the same session; past the person's Stop nothing until their Restart), `packages/inbox/coordinator/coordinatorNotRunning.test.tsx` (DOM: the sidebar's "Not running", the chat's line with its count and Restart, its answer taking it away, Try again with a cause, nothing to press with its CLI gone), `packages/shared/inbox/coordinator-watch.test.ts` (the watch's words: the plan's recap line, the digest head, the made note's whole wake, state changes in words, a dropped reminder's line), `packages/inbox/thread/drawnMessages.test.ts` (the watch note not drawn), `packages/server/inbox-coordinator-pass.test.ts` (pass: the threads held live, done only while one runs, a late done refused and read as the last look, who and the cap), `packages/inbox/coordinator/coordinatorTags.test.ts` (the kinds in `@`, each in its group; not its own session), `packages/inbox/coordinator/coordinatorStartedThread.test.tsx` (a started thread's top line and its messages' face), `packages/inbox/coordinator/coordinatorSentThread.test.tsx` (DOM: a sent thread's top line by the agent's name, never "You started this thread"; no " in <project>" when the project is unknown or the cloud agent's own place, kept for a project the person chose for it), `packages/server/inbox-coordinator-run.test.ts` also (`agents` and `send`: the list inside "Looks after" with a paired cloud agent always in it, a local session with a cloud-shaped id and host not paired still refused; each refusal; no cap; a retry answering its thread, after a release and a second send too, and when its session ended or left "Looks after" since; two identical sends at once one thread and one started line; a `to` of the wrong shape or length refused unechoed), `packages/server/inbox-coordinator-agent.test.ts` (the commands' route: off, a device door and the cloud agents' door; only the chat's owner now; each verb; writes only to its own live threads and waiting questions; no count or rate limit), `packages/shared/inbox/coordinator-view.test.ts` (merged never read as shipped; each `would_wonder` rule firing and staying quiet), `packages/server/inbox-coordinator-pass-up.test.ts` (pass-up of a question and a plan, the same item twice, no cap past 10, each refusal; take-back; answer closing the question as the person's Send, picked by the coordinator, delivered to the worker with the notice first, by label for single, multi and text, refused for an agent the person stopped; plan start reading started with its steps as the checklist, send-back with comments; `person` never reading the coordinator's answer as the person's), `apps/hook/server/inbox-coordinator-command.test.ts` (arguments, exit codes, `--json`, hidden while off, a pairing refused), `packages/server/inbox-coordinator-off.test.ts` (a running Inbox: off adds no route or file and the settings say `{ on: false }`, the commands' route a plain 404; the row's save turns the routes on and off with no restart; the environment variable's lock refuses a save; on, instructions save from the window only, and the commands answer only the chat's session; a tag in the chat is kept by no reply, in an ordinary thread it is resolved as ever), `packages/shared/inbox/coordinator-groups.test.ts` (the groups), `packages/inbox/coordinator/coordinatorPassedUp.test.tsx` (DOM: a passed-up question as the worker's card, Send carrying only it, its fold and focus; answered elsewhere; a plan's Start; the chat's "Only the questions" and Asks showing it, Send there, the answered part), `packages/server/inbox-coordinator-brought.test.ts` (only what was brought up; waiting until answered, and the windows told; a pick's revision; words that move nothing tell no one; a permission prompt, its place and its fold), `packages/inbox/coordinator/coordinatorPassedUpAnswers.test.tsx` (DOM, over a real store: the chat's Send delivering every pick; a pick outliving a reload; one that did not go; the count after a reload and after an answer elsewhere; a permission prompt's card), `tests/e2e/inbox-coordinator-questions.spec.ts` (two linked Inboxes and a phone-sized window: count, answer from each, clear everywhere, a real permission prompt), `packages/inbox/coordinator/coordinatorScreen.test.tsx` (DOM: the list's groups, the hover link, the page's edit, a fresh and a stale point), `packages/inbox/coordinator/coordinatorPeek.test.tsx` (DOM: the peek opens and closes from the count, one at a time, Escape; its name with the title; only steps to do and open questions, never an answered or replaced one, what happened or a proposed next step; steps read only on open, aborted on close and unmount, given up on a timer; no empty strip; focus when the control goes; the hover kept on the count; Done's heading as the others', folded, a press opens it) and `coordinatorPeekModel.test.ts` (its steps), `packages/inbox/coordinator/coordinatorDockEdge.test.tsx` (DOM: the edge beside the chat, its default, floor and room, keys and a drag resize and persist, a click, Enter or Space closes nothing, none at full width), `tests/e2e/inbox-coordinator-threads-panel.spec.ts` (two linked Inboxes: the edge, the drop-down and Done in the owner's window and the linked one, and on a phone), `packages/inbox/coordinator/presenceWords.test.ts` (the greeting from its counts, the pass's state), `packages/inbox/coordinator/coordinatorPresence.test.tsx` (DOM: the face is the chat agent's or its own mark, the arc only while a pass runs, its messages under its name, several coordinators in one group with the open one current; its agent's status mark on the presence's and the header's face, said once, and on none of its messages' marks, an ordinary thread's messages keeping theirs), `packages/inbox/capabilities.test.ts` (the switch rides in a frame's `experimental`; the record's own frame reads it again), `packages/inbox/coordinator/presenceClear.test.tsx` (DOM: the × and "Clear", a line gone before the route answers and back with a toast when refused, the empty block, the same words staying cleared, focus after a press), `packages/inbox/coordinator/coordinatorSettings.test.tsx` (DOM: the row after Work and decisions, a press turns it alone, the environment variable's lock, no row from an older Inbox, the phone's Capabilities row names it), `packages/inbox/coordinator/coordinatorNewEntry.test.tsx` (DOM: New coordinator nowhere while off; under Inbox with none; the "+" on the one entry and on the group's heading, the heading never a sticky `.ib-secrow`; the composer's pressed chip and new session; Send makes the thread through the make route and opens it, focus on the chat; a running session refused in the rules' words before anything is sent; a refused, unreached or garbled make leaves the thread open with plain words; a person who went elsewhere not pulled back; Escape keeps the words, chip pressed or off; the chip off a plain New message with its Board chip, making nothing; no "Send to that thread" while pressed; To never a linked machine's project while pressed, Send then asking for an agent, and To filled once the chip is off; a kept draft remembering the chip, New coordinator again with the switch on and making one, a plain draft keeping the field with it off), `packages/shared/inbox/drafts-coordinator.test.ts` (the field saved only as `true`; a record with an unknown field read and listed), `packages/server/inbox-coordinator-made.test.ts` (the made note held while the agent starts: written once when it is live, never after a recap in that chat, while the person's message still waits, once ended or the switch off; a failed write not tried again; a look that throws for one held note logged from the timer with the others written; a failed start building no list; one list per look for two held notes), `packages/inbox/coordinator/coordinatorOff.test.tsx` (DOM: off, no request to the route and no pane re-render on the minute; on, one read; the page's focus and its own pane), `packages/inbox/coordinator/coordinatorStopMenus.test.tsx` (DOM: Stop coordinator in the chat's "…" only on a live coordinator's chat with the switch on, after Instructions and setup; the end route once, the chat kept, focus on its "…", Make offered again; the sidebar's "…" beside the entry after the "+", named for it, none while off, by keyboard, the end route once, the thread on screen kept, focus on New coordinator; two: a "…" each, one stopped, the other under Inbox; three: focus on the next entry, else the one before; focus the person moved meanwhile left alone, from the sidebar and the chat; two presses, one request; a refused or failed end leaves the entry, its menu and focus on its "…").
++**Tests.** Its name: `tests/e2e/inbox-coordinator-rename.spec.ts` (Rename coordinator… and the sidebar entry's Rename… shown at once in the header, sidebar and reply box, and after a reload), `packages/inbox/coordinator/coordinatorRename.test.tsx` (the sidebar entry's field), `packages/server/inbox-coordinator-off.test.ts` (a rename heard by every window, over a name it was made with and one its thread had; kept through a subject edit and an agent's rename; on the next note to a worker), `packages/inbox/threadRename.test.tsx` (the field), `packages/inbox/replyRecipient.test.tsx` (the box, another agent picked and back), `packages/inbox/coordinator/coordinatorOff.test.tsx` (an ordinary pane is not drawn again). The floating box's measuring: `packages/inbox/coordinator/floatingFoot.test.tsx`; arrivals over it: `packages/inbox/seenOnSight.test.tsx`. The reply box: `tests/e2e/inbox-coordinator-reply-webkit.spec.ts` (a phone and a computer: the field takes one tap, restores a draft, and sends files and picks; at the feed's end the last message stays clear of a growing reply, the decision pill and the keyboard, and one "↓ N new" does too; a failed pick's words are on a solid plate; from Send on, no frame draws a line in the feed or a line or shadow over the box, also while the agent works and the reply is still on its way, light and dark), `tests/e2e/inbox-coordinator-linked.spec.ts` steps 3 and 5 (a reply and a Tot on the linked computer, the Tot on its notes, a pick from a phone in the reverse direction and a change back on the owner). The Tot picker: `tests/e2e/inbox-coordinator-tot-webkit.spec.ts` (a finger held on the header and Change Tot in either "…" open the picker, keys move and choose, a pick shows on every face and survives a reload), `packages/inbox/coordinator/coordinatorTot.test.tsx` (the automatic Tot chosen over the agent's face, the mark on its messages, refused picks, a late answer against another device's pick, a chat left with the picker open, a cancelled hold, keys in a narrow window, no thread row read for a pick), `packages/server/inbox-coordinator-routes.test.ts` (`tot`: checked, kept, null back to automatic, through a linked computer's door). Switching: `packages/server/inbox-coordinator-switch.test.ts`, `packages/inbox/thread/switchNotes.test.ts`, `packages/inbox/coordinator/switchChoices.test.ts`, `tests/e2e/inbox-coordinator-switch.spec.ts`. The page on a phone: `tests/e2e/inbox-coordinator-page-phone-webkit.spec.ts`. `packages/shared/inbox/coordinator.test.ts` (the rules), `packages/server/inbox-coordinators.test.ts` (the file: 0600, kept across a new store, a corrupt file read as empty; the coordinator's parts, cut at their caps; an older build's flags read as passed-up questions), `packages/server/inbox-coordinator-routes.test.ts` (off and the door: 404; window only; make, list, end; no flags route; a make tells the chat's owner once, never while off, through a door, on a refused or repeated make, or while the chat's agent is not live; a note that cannot be written leaves the make answered), `packages/server/inbox-coordinator-run.test.ts` (start, tell, adopt, release, done: each refusal, the caps, adopted not counted, the wake's words for its messages), `packages/server/inbox-coordinator-stop.test.ts` (stop and restart: only its own started threads, the same session by its note, Try again for a failed start, each refusal, a thread the person took over, the person's Stop kept by restart and tell, the cap), `packages/server/inbox-launch-coordinator.test.ts` (the engine: a coordinator's stop not read as the person's, its note resuming the same session, the person's own Stop still theirs; restart and stop refused once the person took the thread over, nothing resumed; a kept Stop cleared by a poll of the session started again, after an Inbox restart too; a coordinator's Stop kept over a restart), `packages/shared/inbox/coordinator-watch.test.ts` (what a held thread is now; each state news once, a new question or turn again; three quiet hours on a given clock; a tell not movement; the note and the recap bounded), `packages/server/inbox-coordinator-watch.test.ts` (the watch over a real record with a given clock and timers: changes together one note, the pace of each kind of news (a minute, 5, 15), a crash told again after a restart and never twice for one, a report and a silence told once each however they alternate, a session that ended by itself told as stopped or finished and the coordinator's own stop not, a finish not told again after a later turn on the same reason, a long key told once, nothing while the coordinator's agent is stopped or for a thread let go of, an adopted thread read silently, a restart neither repeating nor losing news nor waking inside the gap, a `told` that could not be saved not told again, the recap only in its chat, the note's wake a notice; reminders, and `wait`: held events first, nothing lost between waits or returned twice or told again in a note, an aborted wait dropped, every open wait of a loop given its event, one return a minute for all waits, back-to-back waits building the list once; an ended coordinator: woken once for a question, a failure, a stop by itself or a due reminder, never twice on the same news, a finish, a report and a silence waking it too, the cap spent only by wakes its session did nothing after, never past the person's Stop, inside a `wait` or while off; not running said with its why and count; Restart; an agent the Inbox did not launch: told by the normal note while live, never woken once gone, `agent_ended` with urgent news only, and its news told once the same session is back), `packages/server/inbox-launch-coordinator.test.ts` also (the wake's note resumes the same session; past the person's Stop nothing until their Restart), `packages/inbox/coordinator/coordinatorNotRunning.test.tsx` (DOM: the sidebar's "Not running", the chat's line with its count and Restart, its answer taking it away, Try again with a cause, nothing to press with its CLI gone), `packages/shared/inbox/coordinator-watch.test.ts` (the watch's words: the plan's recap line, the digest head, the made note's whole wake, state changes in words, a dropped reminder's line), `packages/inbox/thread/drawnMessages.test.ts` (the watch note not drawn), `packages/server/inbox-coordinator-pass.test.ts` (pass: the threads held live, done only while one runs, a late done refused and read as the last look, who and the cap), `packages/inbox/coordinator/coordinatorTags.test.ts` (the kinds in `@`, each in its group; not its own session), `packages/inbox/coordinator/coordinatorStartedThread.test.tsx` (a started thread's top line and its messages' face), `packages/inbox/coordinator/coordinatorSentThread.test.tsx` (DOM: a sent thread's top line by the agent's name, never "You started this thread"; no " in <project>" when the project is unknown or the cloud agent's own place, kept for a project the person chose for it), `packages/server/inbox-coordinator-run.test.ts` also (`agents` and `send`: the list inside "Looks after" with a paired cloud agent always in it, a local session with a cloud-shaped id and host not paired still refused; each refusal; no cap; a retry answering its thread, after a release and a second send too, and when its session ended or left "Looks after" since; two identical sends at once one thread and one started line; a `to` of the wrong shape or length refused unechoed), `packages/server/inbox-coordinator-agent.test.ts` (the commands' route: off, a device door and the cloud agents' door; only the chat's owner now; each verb; writes only to its own live threads and waiting questions; no count or rate limit), `packages/shared/inbox/coordinator-view.test.ts` (merged never read as shipped; each `would_wonder` rule firing and staying quiet), `packages/server/inbox-coordinator-pass-up.test.ts` (pass-up of a question and a plan, the same item twice, no cap past 10, each refusal; take-back; answer closing the question as the person's Send, picked by the coordinator, delivered to the worker with the notice first, by label for single, multi and text, refused for an agent the person stopped; plan start reading started with its steps as the checklist, send-back with comments; `person` never reading the coordinator's answer as the person's), `apps/hook/server/inbox-coordinator-command.test.ts` (arguments, exit codes, `--json`, hidden while off, a pairing refused), `packages/server/inbox-coordinator-off.test.ts` (a running Inbox: off adds no route or file and the settings say `{ on: false }`, the commands' route a plain 404; the row's save turns the routes on and off with no restart; the environment variable's lock refuses a save; on, instructions save from the window only, and the commands answer only the chat's session; a tag in the chat is kept by no reply, in an ordinary thread it is resolved as ever), `packages/shared/inbox/coordinator-groups.test.ts` (the groups), `packages/inbox/coordinator/coordinatorPassedUp.test.tsx` (DOM: a passed-up question as the worker's card, Send carrying only it, its fold and focus; answered elsewhere; a plan's Start; the chat's "Only the questions" and Asks showing it, Send there, the answered part), `packages/server/inbox-coordinator-brought.test.ts` (only what was brought up; waiting until answered, and the windows told; a pick's revision; words that move nothing tell no one; a permission prompt, its place and its fold), `packages/inbox/coordinator/coordinatorPassedUpAnswers.test.tsx` (DOM, over a real store: the chat's Send delivering every pick; a pick outliving a reload; one that did not go; the count after a reload and after an answer elsewhere; a permission prompt's card), `tests/e2e/inbox-coordinator-questions.spec.ts` (two linked Inboxes and a phone-sized window: count, answer from each, clear everywhere, a real permission prompt), `packages/inbox/coordinator/coordinatorScreen.test.tsx` (DOM: the list's groups, the hover link, the page's edit, a fresh and a stale point), `packages/inbox/coordinator/coordinatorPeek.test.tsx` (DOM: the peek opens and closes from the count, one at a time, Escape; its name with the title; only steps to do and open questions, never an answered or replaced one, what happened or a proposed next step; steps read only on open, aborted on close and unmount, given up on a timer; no empty strip; focus when the control goes; the hover kept on the count; Done's heading as the others', folded, a press opens it) and `coordinatorPeekModel.test.ts` (its steps), `packages/inbox/coordinator/coordinatorDockEdge.test.tsx` (DOM: the edge beside the chat, its default, floor and room, keys and a drag resize and persist, a click, Enter or Space closes nothing, none at full width), `tests/e2e/inbox-coordinator-threads-panel.spec.ts` (two linked Inboxes: the edge, the drop-down and Done in the owner's window and the linked one, and on a phone), `packages/inbox/coordinator/presenceWords.test.ts` (the greeting from its counts, the pass's state), `packages/inbox/coordinator/coordinatorPresence.test.tsx` (DOM: the face is the chat agent's or its own mark, the arc only while a pass runs, its messages under its name, several coordinators in one group with the open one current; its agent's status mark on the presence's and the header's face, said once, and on none of its messages' marks, an ordinary thread's messages keeping theirs), `packages/inbox/capabilities.test.ts` (the switch rides in a frame's `experimental`; the record's own frame reads it again), `packages/inbox/coordinator/presenceClear.test.tsx` (DOM: the × and "Clear", a line gone before the route answers and back with a toast when refused, the empty block, the same words staying cleared, focus after a press), `packages/inbox/coordinator/coordinatorSettings.test.tsx` (DOM: the row after Work and decisions, a press turns it alone, the environment variable's lock, no row from an older Inbox, the phone's Capabilities row names it), `packages/inbox/coordinator/coordinatorNewEntry.test.tsx` (DOM: New coordinator nowhere while off; under Inbox with none; the "+" on the one entry and on the group's heading, the heading never a sticky `.ib-secrow`; the composer's pressed chip and new session; Send makes the thread through the make route and opens it, focus on the chat; a running session refused in the rules' words before anything is sent; a refused, unreached or garbled make leaves the thread open with plain words; a person who went elsewhere not pulled back; Escape keeps the words, chip pressed or off; the chip off a plain New message with its Board chip, making nothing; no "Send to that thread" while pressed; To never a linked machine's project while pressed, Send then asking for an agent, and To filled once the chip is off; a kept draft remembering the chip, New coordinator again with the switch on and making one, a plain draft keeping the field with it off), `packages/shared/inbox/drafts-coordinator.test.ts` (the field saved only as `true`; a record with an unknown field read and listed), `packages/server/inbox-coordinator-made.test.ts` (the made note held while the agent starts: written once when it is live, never after a recap in that chat, while the person's message still waits, once ended or the switch off; a failed write not tried again; a look that throws for one held note logged from the timer with the others written; a failed start building no list; one list per look for two held notes), `packages/inbox/coordinator/coordinatorOff.test.tsx` (DOM: off, no request to the route and no pane re-render on the minute; on, one read; the page's focus and its own pane), `packages/inbox/coordinator/coordinatorStopMenus.test.tsx` (DOM: Stop coordinator in the chat's "…" only on a live coordinator's chat with the switch on, after Instructions and setup; the end route once, the chat kept, focus on its "…", Make offered again; the sidebar's "…" beside the entry after the "+", named for it, none while off, by keyboard, the end route once, the thread on screen kept, focus on New coordinator; two: a "…" each, one stopped, the other under Inbox; three: focus on the next entry, else the one before; focus the person moved meanwhile left alone, from the sidebar and the chat; two presses, one request; a refused or failed end leaves the entry, its menu and focus on its "…").
+ 
+ ## Review in a coordinator’s chat
+ 
+diff --git a/packages/inbox/coordinator/CoordinatorNavMore.tsx b/packages/inbox/coordinator/CoordinatorNavMore.tsx
+index 59e7193728..82fbb6434e 100644
+--- a/packages/inbox/coordinator/CoordinatorNavMore.tsx
++++ b/packages/inbox/coordinator/CoordinatorNavMore.tsx
+@@ -1,6 +1,7 @@
+ /**
+  * A coordinator's sidebar entry's "…" (docs/agent-guides/inbox-coordinator.md, Sidebar): a project row's ⋯
+  * (ProjectRow.tsx, inbox.css `.ib-pmore`), beside the entry and never inside it, named "<name> options". Its items:
++ * Rename… (the entry turns into the name field, CoordinatorParts.tsx `NavEntry`; absent where its computer takes no rename),
+  * Change Tot (the Tot picker on the entry's face, totPick.ts) and Stop coordinator (stopCoordinator.ts), the page's own action. On a phone the menu is the bottom sheet titled by
+  * the coordinator's name, as a project's. In the coordinator's chunk (CoordinatorParts.tsx).
+  */
+@@ -12,9 +13,11 @@ import { usePhone } from '../phone';
+ import { STOP_COORDINATOR, stopCoordinator } from './stopCoordinator';
+ import { CHANGE_TOT, openTotPicker, pressedByFinger } from './totPick';
+ 
+-export function CoordinatorNavMore({ coordinator, name, open, onOpenChange }: { coordinator: InboxCoordinator; name: string; open: boolean; onOpenChange: (open: boolean) => void }) {
++export function CoordinatorNavMore({ coordinator, name, open, onOpenChange, onRename }: { coordinator: InboxCoordinator; name: string; open: boolean; onOpenChange: (open: boolean) => void; onRename?: () => void }) {
+   const phone = usePhone();
+   const more = useRef<HTMLButtonElement>(null);
++  // Rename… picked: the closing menu leaves focus to the field.
++  const toField = useRef(false);
+   // The menu is drawn inside the window's root, so the window's styles (and theme) reach it.
+   const [portal, setPortal] = useState<HTMLElement | null>(null);
+   useLayoutEffect(() => setPortal(more.current?.closest<HTMLElement>('.pn-inbox') ?? null), []);
+@@ -26,11 +29,25 @@ export function CoordinatorNavMore({ coordinator, name, open, onOpenChange }: {
+       <Menu.Portal container={portal ?? undefined}>
+         {phone && <Menu.Backdrop className="ib-pm-scrim" />}
+         <Menu.Positioner className="ib-pm-pos" side="bottom" align="start" sideOffset={4} data-phone={phone ? '' : undefined}>
+-          <Menu.Popup className="ib-pm" aria-label={name} data-coordinator-menu={coordinator.id}>
++          <Menu.Popup className="ib-pm" aria-label={name} data-coordinator-menu={coordinator.id} finalFocus={() => !toField.current}>
+             {/* The popup is named by the coordinator already (aria-label): the title is for the eye only, on a phone. */}
+             <div className="ib-pm-title" dir="auto" aria-hidden="true">
+               {name}
+             </div>
++            {onRename && (
++              <Menu.Item
++                className="ib-pmi"
++                label="Rename…"
++                onClick={() => {
++                  toField.current = true;
++                  onRename();
++                }}
++                data-coordinator-rename=""
++              >
++                <Icon name="pen" size={15} />
++                Rename…
++              </Menu.Item>
++            )}
+             <Menu.Item className="ib-pmi" label={CHANGE_TOT} onClick={(event) => openTotPicker(coordinator.thread_id, 'nav', more.current, pressedByFinger(event))} data-coordinator-tot="">
+               <Icon name="user" size={15} />
+               {CHANGE_TOT}
+diff --git a/packages/inbox/coordinator/CoordinatorParts.tsx b/packages/inbox/coordinator/CoordinatorParts.tsx
+index 2c2c52e9ca..9d36dac9bd 100644
+--- a/packages/inbox/coordinator/CoordinatorParts.tsx
++++ b/packages/inbox/coordinator/CoordinatorParts.tsx
+@@ -9,9 +9,9 @@
+  * - `CoordinatorSide`: worker tabs and the list, or the coordinator setup page.
+  * - `CoordinatorNavEntries`: the sidebar's entries, one per coordinator chat.
+  */
+-import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
++import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+-import type { InboxListRow, InboxRun, InboxThread } from '@plannotator/core/inbox-types';
++import { INBOX_THREAD_NAME_MAX, type InboxListRow, type InboxRun, type InboxThread } from '@plannotator/core/inbox-types';
+ import type { InboxCoordinator } from '../../shared/inbox/coordinator-types';
+ import { writeRoute } from '../app/writeRoute';
+ import { Icon } from '../icons';
+@@ -35,6 +35,10 @@ import { formerAgents } from '../thread/switchNotes';
+ import { COORDINATOR_NOT_RUNNING_NAV } from './notRunningWords';
+ import { Tip } from '../components/Tip';
+ import { CoordinatorNavMore } from './CoordinatorNavMore';
++import { ProjectNameField } from '../components/ProjectRow';
++import { hasMachineMark } from '../inboxUrl';
++import { moveWindowHost } from '../thread/threadMove';
++import { renameCoordinator } from './renameCoordinator';
+ import { useHoldPress } from '../holdPress';
+ import { closeTotPickerOn, openTotPicker } from './totPick';
+ import type { InboxToastModel } from '../components/Toast';
+@@ -184,11 +188,44 @@ export function CoordinatorSide({ coordinator, thread, phone, open, ...tabs }: C
+ 
+ function NavEntry({ coordinator, chatRow, current, wrap }: { chatRow?: InboxListRow; coordinator: InboxCoordinator; current: string | null; wrap: (fn: () => void) => () => void }) {
+   const [menu, setMenu] = useState(false);
++  const [renaming, setRenaming] = useState(false);
++  const row = useRef<HTMLDivElement>(null);
++  // The field closed with Enter or Escape: the entry's "…" takes focus once it is drawn again, never the page.
++  const backToMore = useRef(false);
++  useEffect(() => {
++    if (renaming || !backToMore.current) return;
++    backToMore.current = false;
++    row.current?.querySelector<HTMLElement>('[data-coordinator-more]')?.focus();
++  }, [renaming]);
+   // A finger held on the entry opens the Tot picker on its face (the agents' face picker's long press); focus comes back to its "…".
+   const hold = useHoldPress(true, () => openTotPicker(coordinator.thread_id, 'nav', document.querySelector<HTMLElement>(`[data-coordinator-more="${CSS.escape(coordinator.id)}"]`), true));
+   // Its name as its presence says it (`coordinatorName`). None yet (the list not read): no entry, never an empty button.
+   const label = coordinatorName(coordinator, chatRow);
+   if (!label) return null;
++  if (renaming) {
++    const close = (refocus: boolean) => {
++      backToMore.current = refocus;
++      setRenaming(false);
++    };
++    return (
++      <div ref={row} className="ib-co-navrow" data-renaming="">
++        <ProjectNameField
++          name={label}
++          folder={label}
++          label="Coordinator name"
++          max={INBOX_THREAD_NAME_MAX}
++          others={[]}
++          announce={(text) => moveWindowHost()?.say(text)}
++          onCancel={close}
++          onSave={async (name) => {
++            const saved = await renameCoordinator(coordinator, name);
++            if (saved) close(true);
++            return saved;
++          }}
++        />
++      </div>
++    );
++  }
+   const on = current === coordinator.thread_id;
+   const go = () => writeRoute({ page: 'inbox', project: null, thread: coordinator.thread_id });
+   const entry = (
+@@ -217,9 +254,22 @@ function NavEntry({ coordinator, chatRow, current, wrap }: { chatRow?: InboxList
+     </button>
+   );
+   return (
+-    <div className="ib-co-navrow" data-menu={menu ? '' : undefined}>
++    <div ref={row} className="ib-co-navrow" data-menu={menu ? '' : undefined}>
+       {entry}
+-      <CoordinatorNavMore coordinator={coordinator} name={label} open={menu} onOpenChange={setMenu} />
++      <CoordinatorNavMore
++        coordinator={coordinator}
++        name={label}
++        open={menu}
++        onOpenChange={setMenu}
++        onRename={
++          hasMachineMark(coordinator.machine, 'thread-name')
++            ? () => {
++                setMenu(false);
++                setRenaming(true);
++              }
++            : undefined
++        }
++      />
+     </div>
+   );
+ }
+diff --git a/packages/inbox/coordinator/coordinator.css b/packages/inbox/coordinator/coordinator.css
+index b217e395d4..1f2c98d3ae 100644
+--- a/packages/inbox/coordinator/coordinator.css
++++ b/packages/inbox/coordinator/coordinator.css
+@@ -345,6 +345,8 @@
+ .ib-co-down { margin: 2px 0 14px; color: var(--foreground); }
+ /* A row's menu takes the count's place on hover. On touch it has its own space. */
+ .ib-co-navrow { position: relative; }
++/* Rename…: the project rename field (30 px) in the entry's own height, so no row under it moves. */
++.ib-co-navrow[data-renaming] { padding: 1px 0; }
+ .pn-inbox .ib-pmore.ib-co-more { right: 4px; }
+ .ib-co-navrow:is(:hover, :has(:focus-visible), [data-menu]) .ib-co-more { opacity: 1; }
+ .ib-co-navrow[data-menu] > .ib-co-nav:not(.ib-on) { background: var(--ib-side-menu); }
+@@ -359,6 +361,7 @@
+ @media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
+   .pn-inbox .ib-pmore.ib-co-more { right: 0; opacity: 1; }
+   .ib-co-navrow > .ib-co-nav { padding-right: 48px; }
++  .ib-co-navrow[data-renaming] { padding: 0; }
+ }
+ 
+ /* A narrow dock replaces only its own chat. Keep the chat mounted with its draft and reading position. */
+diff --git a/packages/inbox/coordinator/coordinatorRename.test.tsx b/packages/inbox/coordinator/coordinatorRename.test.tsx
+new file mode 100644
+index 0000000000..ffb90c817d
+--- /dev/null
++++ b/packages/inbox/coordinator/coordinatorRename.test.tsx
+@@ -0,0 +1,208 @@
++/**
++ * Rename… on a coordinator's sidebar entry (CoordinatorNavMore.tsx, CoordinatorParts.tsx `NavEntry`,
++ * renameCoordinator.ts), on the real Sidebar, the Inbox's routes behind a fetch stand-in; no Inbox is started.
++ *
++ * What this catches: a name saved elsewhere than its chat's rename, or to this Inbox when the coordinator lives on a
++ * linked computer; the old name left on the entry after a save; an empty or too long name sent; Escape or leaving the
++ * field saving; a refused save closing the field or saying nothing; focus left on the page, or pulled from where the
++ * person moved it; Rename… offered for a linked computer that takes no thread names.
++ *
++ * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
++ */
++import { afterEach, beforeEach, expect, test } from 'bun:test';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import type { InboxCoordinator } from '../../shared/inbox/coordinator-types';
++import { expectFocusOn } from '../../../tests/helpers/focus';
++
++const hasDom = typeof document !== 'undefined';
++if (hasDom) (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL('http://127.0.0.1:4000/');
++const { Sidebar } = (hasDom ? await import('../components/Sidebar') : {}) as typeof import('../components/Sidebar');
++const { SidebarProvider } = (hasDom ? await import('../shell/sidebar') : {}) as typeof import('../shell/sidebar');
++const { setCoordinatorsForTest, resetCoordinatorsForTest } = await import('./coordinatorStore');
++const { resetMachineRoutes, setLinkedMachines } = await import('../inboxUrl');
++const { setMoveWindowHost } = await import('../thread/threadMove');
++const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
++
++const STUDIO = 'ibx_01JZSTVD10000000000000000S';
++const ID = 'coo_01KBZ0000000000000000000AB';
++const CHAT = 'msg_01M62DTT05NJ59ZR4AJCDJ70XK';
++const record = (over: Partial<InboxCoordinator> = {}): InboxCoordinator => ({ id: ID, thread_id: CHAT, name: 'Release week', created_at: new Date().toISOString(), managed: [], ...over });
++
++let root: Root | null = null;
++const realFetch = globalThis.fetch;
++let kept: InboxCoordinator;
++let posts: { path: string; name: unknown }[] = [];
++let refuse = false;
++let said: string[] = [];
++let toasts: string[] = [];
++
++beforeEach(() => {
++  if (!hasDom) return;
++  posts = [];
++  said = [];
++  toasts = [];
++  refuse = false;
++  setMoveWindowHost({ showToast: (toast) => void toasts.push(String(toast.lead)), dismissToast: () => {}, refreshList: async () => {}, say: (text) => void said.push(text), latestRef: { current: null } });
++  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
++    const { pathname } = new URL(String(input), 'http://127.0.0.1:4000');
++    if (init?.method === 'POST' && pathname.endsWith('/name')) {
++      const { name } = JSON.parse(String(init.body)) as { name: string };
++      posts.push({ path: pathname, name });
++      if (refuse) return Response.json({ error: 'Another open thread in this project is already named "Night desk".', code: 'thread_name_taken' }, { status: 409 });
++      kept = { ...kept, name };
++      return Response.json({ thread_id: CHAT, thread_name: name });
++    }
++    if (pathname === '/api/inbox/coordinators') return Response.json({ serverSession: 's', coordinators: [kept] });
++    return Response.json({ error: 'not here' }, { status: 404 });
++  }) as typeof fetch;
++});
++
++afterEach(() => {
++  if (!hasDom) return;
++  act(() => root?.unmount());
++  root = null;
++  document.body.innerHTML = '';
++  globalThis.fetch = realFetch;
++  resetCoordinatorsForTest();
++});
++
++const wait = (ms = 30) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
++async function until(done: () => boolean, what: string) {
++  const end = Date.now() + 2_000;
++  while (!done() && Date.now() < end) await wait(10);
++  if (!done()) throw new Error(`never: ${what}`);
++}
++
++const more = () => document.querySelector<HTMLButtonElement>(`[data-coordinator-more="${ID}"]`);
++const entry = () => document.querySelector<HTMLElement>(`[data-coordinator-nav="${ID}"]`);
++const field = () => document.querySelector<HTMLInputElement>('.ib-co-navrow input[aria-label="Coordinator name"]');
++
++async function sidebar(coordinator: InboxCoordinator) {
++  kept = coordinator;
++  setCoordinatorsForTest(true, [coordinator]);
++  const host = document.createElement('div');
++  host.className = 'pn-inbox';
++  document.body.appendChild(host);
++  const noop = () => {};
++  root = createRoot(host);
++  act(() =>
++    root!.render(
++      <QueryClientProvider client={new QueryClient()}>
++        <SidebarProvider>
++          <Sidebar page="inbox" projectId={null} openThreadId={null} inboxCount={0} projects={[]} projectCounts={new Map()} update={null} restarting={false} updated={null} onInbox={noop} onProject={noop} onSettings={noop} onUpdate={noop} onWhatsNew={noop} />
++        </SidebarProvider>
++      </QueryClientProvider>,
++    ),
++  );
++  await until(() => more() !== null, 'its "…"');
++}
++
++/** Enter on a focused control, as a browser does it. */
++async function enter(target: HTMLElement) {
++  await act(async () => {
++    target.focus();
++    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
++    if (target.tagName === 'BUTTON') target.click();
++    target.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
++  });
++}
++async function openMenu() {
++  await enter(more()!);
++  await until(() => !!document.querySelector(`[data-coordinator-menu="${ID}"]`), 'its menu');
++  return document.querySelector<HTMLElement>(`[data-coordinator-menu="${ID}"]`)!;
++}
++async function startRename() {
++  await enter((await openMenu()).querySelector<HTMLElement>('[data-coordinator-rename]')!);
++  await until(() => field() !== null, 'the field');
++  await wait();
++  return field()!;
++}
++async function type(value: string) {
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), value);
++    field()!.dispatchEvent(new Event('input', { bubbles: true }));
++  });
++}
++async function key(name: string) {
++  await act(async () => void field()!.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })));
++  await wait();
++}
++
++test.skipIf(!hasDom)('Rename… turns the entry into a field holding its name; Enter saves it as its chat\'s rename, the entry says it, and focus is on its "…"', async () => {
++  await sidebar(record());
++  const input = await startRename();
++  expect(input.value).toBe('Release week');
++  expectFocusOn(input, 'the name field, after the menu closed');
++  await type('  Night   desk ');
++  await key('Enter');
++  expect(posts).toEqual([{ path: `/api/inbox/threads/${CHAT}/name`, name: 'Night desk' }]);
++  expect(field()).toBeNull();
++  expect(entry()!.textContent).toContain('Night desk');
++  expect(more()!.getAttribute('aria-label')).toBe('Night desk options');
++  expect(said).toEqual(['Renamed to Night desk.']);
++  expectFocusOn(more(), 'its "…", after Enter');
++});
++
++test.skipIf(!hasDom)('an empty or too long name is refused and said, with nothing sent; Escape keeps the old name, focus on its "…"', async () => {
++  await sidebar(record());
++  await startRename();
++  for (const bad of ['   ', 'x'.repeat(121)]) {
++    await type(bad);
++    await key('Enter');
++    expect(field()!.getAttribute('aria-invalid')).toBe('true');
++  }
++  expect(said).toHaveLength(2);
++  await type('Night desk');
++  await key('Escape');
++  expect(field()).toBeNull();
++  expect(entry()!.textContent).toContain('Release week');
++  expect(posts).toEqual([]);
++  expectFocusOn(more(), 'its "…", after Escape');
++});
++
++test.skipIf(!hasDom)('leaving the field cancels, and focus stays where the person went', async () => {
++  await sidebar(record());
++  await startRename();
++  await type('Night desk');
++  const reply = document.body.appendChild(document.createElement('textarea'));
++  await act(async () => reply.focus());
++  await wait();
++  expect(field()).toBeNull();
++  expect(posts).toEqual([]);
++  expectFocusOn(reply, 'the box the person moved to');
++});
++
++test.skipIf(!hasDom)('a refused save says why and keeps the field with the typed name; the entry keeps its old name', async () => {
++  refuse = true;
++  await sidebar(record());
++  await startRename();
++  await type('Night desk');
++  await key('Enter');
++  expect(posts).toHaveLength(1);
++  expect(toasts).toEqual(['Another open thread in this project is already named "Night desk".']);
++  expect(field()!.value).toBe('Night desk');
++  expectFocusOn(field(), 'the field, after a refusal');
++  await key('Escape');
++  expect(entry()!.textContent).toContain('Release week');
++});
++
++test.skipIf(!hasDom)("a linked computer's coordinator is renamed on that computer; one that takes no thread names offers no Rename…", async () => {
++  const linked = (marks: string[]) => setLinkedMachines([{ id: STUDIO, name: 'Studio', state: 'online', marks }]);
++  try {
++    linked(['coordinators']);
++    await sidebar(record({ machine: STUDIO }));
++    expect((await openMenu()).querySelector('[data-coordinator-rename]')).toBeNull();
++    act(() => root!.unmount());
++    document.body.innerHTML = '';
++    linked(['coordinators', 'thread-name']);
++    await sidebar(record({ machine: STUDIO }));
++    await startRename();
++    await type('Night desk');
++    await key('Enter');
++    expect(posts).toEqual([{ path: `/api/inbox/m/${STUDIO}/threads/${CHAT}/name`, name: 'Night desk' }]);
++    expect(entry()!.textContent).toContain('Night desk');
++  } finally {
++    resetMachineRoutes();
++  }
++});
+diff --git a/packages/inbox/coordinator/coordinatorStopMenus.test.tsx b/packages/inbox/coordinator/coordinatorStopMenus.test.tsx
+index a4f9acd197..e6da4f677d 100644
+--- a/packages/inbox/coordinator/coordinatorStopMenus.test.tsx
++++ b/packages/inbox/coordinator/coordinatorStopMenus.test.tsx
+@@ -286,8 +286,8 @@ test.skipIf(!hasDom)('one coordinator: its entry\'s "…" under the "+", named f
+   // The row reads as a project row with its menu open.
+   expect(entry.parentElement!.hasAttribute('data-menu')).toBe(true);
+   const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+-  expect(items.map((i) => i.textContent)).toEqual(['Change Tot', 'Stop coordinator']);
+-  await enter(items[1]!);
++  expect(items.map((i) => i.textContent)).toEqual(['Rename…', 'Change Tot', 'Stop coordinator']);
++  await enter(items[2]!);
+   await until(() => posts.length > 0, 'the end route');
+   await wait(30);
+   expect(posts).toEqual([`/api/inbox/coordinators/${c.id}/end`]);
+@@ -412,7 +412,7 @@ test.skipIf(!hasDom)('a refused or failed end (a 409, a request that never reach
+     await enter(more(c)!);
+     await until(() => !!document.querySelector(`[data-coordinator-menu="${c.id}"]`), 'its menu again');
+     const items = [...document.querySelectorAll<HTMLElement>(`[data-coordinator-menu="${c.id}"] [role="menuitem"]`)];
+-    expect(items.map((i) => i.textContent)).toEqual(['Change Tot', 'Stop coordinator']);
++    expect(items.map((i) => i.textContent)).toEqual(['Rename…', 'Change Tot', 'Stop coordinator']);
+     unmount();
+     document.body.innerHTML = '';
+   }
+diff --git a/packages/inbox/coordinator/coordinatorStore.ts b/packages/inbox/coordinator/coordinatorStore.ts
+index 5ae60e2093..ed4e0e6caf 100644
+--- a/packages/inbox/coordinator/coordinatorStore.ts
++++ b/packages/inbox/coordinator/coordinatorStore.ts
+@@ -243,6 +243,8 @@ export const coordinatorWrites = {
+     }),
+   make: (threadId: string, scope?: 'all' | 'ticked', linked?: readonly CoordinatorLinkedProject[]) => write('/coordinators', { thread_id: threadId, ...(scope ? { looks_after: scope } : {}), ...(linked?.length ? { linked } : {}) }),
+   end: (id: string) => write(`/coordinators/${id}/end`, {}),
++  /** The person's name for it: its chat's own rename, which its computer keeps as the coordinator's name too. */
++  rename: (coordinator: InboxCoordinator, name: string) => rename(coordinator, name),
+   files: (id: string, change: { add?: string[]; remove?: string[] }) => write(`/coordinators/${id}/files`, change),
+   instructions: (id: string, text: string | null) => write(`/coordinators/${id}/instructions`, { instructions: text }),
+   settings: (id: string, patch: Partial<InboxCoordinatorSettings>) => write(`/coordinators/${id}/settings`, { settings: patch }),
+@@ -258,6 +260,15 @@ export const coordinatorWrites = {
+   switchAgent: (id: string, to: CoordinatorSwitchTo) => write(`/coordinators/${id}/switch`, { ...to }),
+ };
+ 
++/** Saved, the name shows at once wherever the record is read; the read after it says what its computer keeps. */
++async function rename({ id, thread_id, machine }: InboxCoordinator, name: string): Promise<void> {
++  // By the record's computer, not the thread's: the list may not have its chat yet.
++  await post(inboxUrl(`/threads/${encodeURIComponent(thread_id)}/name`, undefined, machine ?? null), { name });
++  if (!switchOn) return;
++  publish(true, all.map((c) => (c.id === id ? { ...c, name } : c)));
++  void readCoordinators();
++}
++
+ /**
+  * The face changes at once, on every face of it. Picks for one coordinator are saved in the order they were made, and
+  * only the newest is drawn until it is answered: then, or refused, the face is the one its owner last said it kept.
+diff --git a/packages/inbox/coordinator/renameCoordinator.ts b/packages/inbox/coordinator/renameCoordinator.ts
+new file mode 100644
+index 0000000000..e241134dcd
+--- /dev/null
++++ b/packages/inbox/coordinator/renameCoordinator.ts
+@@ -0,0 +1,25 @@
++/**
++ * Rename… on a coordinator's sidebar entry (CoordinatorParts.tsx `NavEntry`): the chat's own "Rename coordinator…"
++ * (thread/ThreadNameField.tsx), saved through the same route, with the window's toast and spoken line, since the chat
++ * may not be open.
++ *
++ * True when the field may close: kept, or held for a linked computer that is away (the toast says so). A refusal shows
++ * its words in the toast and leaves the field open.
++ */
++import type { InboxCoordinator } from '../../shared/inbox/coordinator-types';
++import { InboxHeldError } from '../api';
++import { moveWindowHost } from '../thread/threadMove';
++import { errorToast } from '../toastError';
++import { coordinatorWrites } from './coordinatorStore';
++
++export async function renameCoordinator(coordinator: InboxCoordinator, name: string): Promise<boolean> {
++  const host = moveWindowHost();
++  try {
++    await coordinatorWrites.rename(coordinator, name);
++  } catch (cause) {
++    host?.showToast(errorToast(cause, 'The name did not change.'));
++    return cause instanceof InboxHeldError;
++  }
++  host?.say(`Renamed to ${name}.`);
++  return true;
++}
+diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
+index a26a0fe00c..911317f8a1 100644
+--- a/tests/dom-test-list.txt
++++ b/tests/dom-test-list.txt
+@@ -136,6 +136,7 @@ packages/inbox/coordinator/coordinatorPassedUp.test.tsx
+ packages/inbox/coordinator/coordinatorPassedUpAnswers.test.tsx
+ packages/inbox/coordinator/coordinatorPeek.test.tsx
+ packages/inbox/coordinator/coordinatorPresence.test.tsx
++packages/inbox/coordinator/coordinatorRename.test.tsx
+ packages/inbox/coordinator/coordinatorScreen.test.tsx
+ packages/inbox/coordinator/coordinatorSentThread.test.tsx
+ packages/inbox/coordinator/coordinatorSettings.test.tsx
+diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
+index c7c51498ea..f553541812 100644
+--- a/tests/e2e/inbox-coordinator-linked.spec.ts
++++ b/tests/e2e/inbox-coordinator-linked.spec.ts
+@@ -455,6 +455,22 @@ test("3. From Studio's window, Laptop's chat sends from the right, and its Tot i
+   await page.getByRole('menuitem', { name: 'Change Tot' }).click();
+   await picker.locator('[data-tot="codex"]').click();
+   await expect.poll(kept, { timeout: 20_000 }).toBe('codex');
++  // Renamed from its sidebar entry in Studio's window: kept on Laptop's record.
++  await page.locator(`[data-coordinator-nav="${coordinator}"]`).hover();
++  await more.click();
++  await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
++  const navField = page.getByRole('textbox', { name: 'Coordinator name' });
++  await expect(navField).toBeFocused();
++  await navField.fill('Sidebar desk');
++  await navField.press('Enter');
++  await expect(page.locator(`[data-coordinator-nav="${coordinator}"]`)).toContainText('Sidebar desk');
++  await expect(chatPane.locator('[data-co-head]')).toContainText('Sidebar desk');
++  await expect
++    .poll(async () => {
++      const res = await fetch(`${base(laptop)}/api/inbox/coordinators`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
++      return ((await res.json()) as { coordinators: { id: string; name: string | null }[] }).coordinators.find((c) => c.id === coordinator)?.name;
++    }, { timeout: 20_000 })
++    .toBe('Sidebar desk');
+   // Renamed from Studio's window (its chat's "…"): the thread's rename goes to Laptop, and its new name shows here at once,
+   // over the name it was made with; the reply box says it too.
+   await chatPane.locator('[data-thread-more]').first().click();
+diff --git a/tests/e2e/inbox-coordinator-rename.spec.ts b/tests/e2e/inbox-coordinator-rename.spec.ts
+index bb3bef31d9..da4916328c 100644
+--- a/tests/e2e/inbox-coordinator-rename.spec.ts
++++ b/tests/e2e/inbox-coordinator-rename.spec.ts
+@@ -1,5 +1,5 @@
+ /**
+- * A coordinator's name, given by the person from its chat's "…" menu (the person, 2026-12-14: "I also need the ability
++ * A coordinator's name, given by the person from its chat's "…" menu or its sidebar entry's (the person, 2026-12-14: "I also need the ability
+  * to rename coordinators … the placeholder for the box should say Message <whatever the coordinator name is>").
+  * RENAME_SHOTS=<dir> also writes pictures.
+  */
+@@ -104,15 +104,66 @@ test('the person renames a coordinator from its chat: the header, the sidebar an
+   await expect(navRow).toContainText('Release desk');
+   await expect(box).toHaveAttribute('placeholder', 'Message Release desk');
+ 
+-  if (shots) {
+-    const { defaultBrowserType: _b, ...iphone } = devices['iPhone 15'];
+-    const phoneCtx = await browser.newContext({ ...iphone, colorScheme: 'light' });
+-    const phone = await phoneCtx.newPage();
+-    await phone.goto(page.url());
+-    await expect(phone.locator('section.ib-pane[data-co-chat] [data-co-head]').first()).toContainText('Release desk', { timeout: 30_000 });
+-    await shoot(phone, 'phone-chat');
+-    await phoneCtx.close();
+-  }
++  // The sidebar entry's "…": its Rename… turns the entry into the field, and nothing under it moves.
++  const navMore = page.locator('[data-coordinator-more]').first();
++  const navField = page.getByRole('textbox', { name: 'Coordinator name' });
++  const height = (await navRow.boundingBox())!.height;
++  const openField = async () => {
++    await navRow.hover();
++    await navMore.click();
++    await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
++    await expect(navField).toBeFocused();
++  };
++  await navRow.hover();
++  await navMore.click();
++  await shoot(page, 'desktop-sidebar-menu');
++  await page.keyboard.press('Escape');
++  await openField();
++  await expect(navField).toHaveValue('Release desk');
++  expect((await page.locator('.ib-co-navrow[data-renaming]').boundingBox())!.height).toBeCloseTo(height, 0);
++  await shoot(page, 'desktop-sidebar-field');
++  await navField.fill('');
++  await navField.press('Enter');
++  await expect(navField).toHaveAttribute('aria-invalid', 'true');
++  await navField.press('Escape');
++  await expect(navMore).toBeFocused();
++  await expect(navRow).toContainText('Release desk');
++  await openField();
++  await navField.fill('Harbor desk');
++  await navField.press('Enter');
++  await expect(navRow).toContainText('Harbor desk');
++  await expect(navMore).toBeFocused();
++  await expect(head).toContainText('Harbor desk');
++  await expect(box).toHaveAttribute('placeholder', 'Message Harbor desk');
++  await shoot(page, 'desktop-sidebar-after');
++  await page.reload();
++  await expect(navRow).toContainText('Harbor desk', { timeout: 30_000 });
++  await expect(head).toContainText('Harbor desk');
++
++  // A phone: the same, from the sidebar's sheet and the menu's own sheet.
++  const { defaultBrowserType: _b, ...iphone } = devices['iPhone 15'];
++  const phoneCtx = await browser.newContext({ ...iphone, colorScheme: 'light' });
++  const phone = await phoneCtx.newPage();
++  phone.on('pageerror', (error) => errors.push(error.message));
++  await phone.goto(page.url());
++  const phoneHead = phone.locator('section.ib-pane[data-co-chat] [data-co-head]').first();
++  await expect(phoneHead).toContainText('Harbor desk', { timeout: 30_000 });
++  await shoot(phone, 'phone-chat');
++  await phone.goto(page.url().replace(/#.*$/, ''));
++  await phone.getByRole('button', { name: /sidebar|menu/i }).first().tap();
++  await phone.locator('[data-coordinator-more]').first().tap();
++  await shoot(phone, 'phone-sidebar-menu');
++  await phone.getByRole('menuitem', { name: 'Rename…', exact: true }).tap();
++  const phoneField = phone.getByRole('textbox', { name: 'Coordinator name' });
++  await expect(phoneField).toBeFocused();
++  await shoot(phone, 'phone-sidebar-field');
++  await phoneField.fill('Night desk');
++  await phoneField.press('Enter');
++  await expect(phone.locator('[data-coordinator-nav]').first()).toContainText('Night desk');
++  await shoot(phone, 'phone-sidebar-after');
++  // The computer's window hears it by itself.
++  await expect(navRow).toContainText('Night desk', { timeout: 20_000 });
++  await phoneCtx.close();
+   expect(errors).toEqual([]);
+   await desk.close();
+ });

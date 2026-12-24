@@ -380,8 +380,9 @@ test('Tidy: one wake per agent, no banner, the rows stay put, the pick is not se
   const [claude, pi] = world.connections as [Connection, Connection];
   await page.goto(world.url);
   await expect(page.locator(`.ib-lbody [data-thread-id="${world.t.deploy.thread}"]`).first()).toBeVisible();
-  // The hover thread (the person wrote last, 45 minutes ago) sits in Working, which starts open: the fork's list has no Quiet band (GRO-666).
-  await expect(page.locator(`.ib-lbody [data-section-id="working"] [data-thread-id="${world.t.hover.thread}"]`).first()).toBeVisible();
+  // The person wrote last in this thread, so New hides it. Recent shows it as a row, without group bands.
+  await page.getByRole('button', { name: /^Recent/ }).click();
+  await expect(page.locator(`.ib-lbody [data-thread-id="${world.t.hover.thread}"]`).first()).toBeVisible();
   const before = await rows(page);
   const releaseBefore = (await threadMessages(world.t.release.thread))[0]!.questions!;
   expect(releaseBefore[0]!.state).toBe('picked');

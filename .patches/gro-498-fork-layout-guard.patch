@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 27128b0c2a..9d9bf20b1a 100644
+index 00b43b628a..607361c0e2 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@
@@ -24,10 +24,10 @@ index 7aa4d47dc4..d2274b35a2 100644
                  <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
                    <Icon name="folder" size={15} />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 83b76cfee7..ef74193bec 100644
+index 7569111a98..6670f694d5 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14110,7 +14110,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
+@@ -14124,7 +14124,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
  dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
  dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
  .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
@@ -38,7 +38,7 @@ index 83b76cfee7..ef74193bec 100644
  .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
  :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
  .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
-@@ -14121,6 +14123,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14135,6 +14137,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
    .ib-tmv-opt { min-height: 44px; }
    .ib-tmv-acts .ib-btn { min-height: 44px; }
  }
@@ -340,17 +340,17 @@ index 0000000000..80e6089d6c
 +  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 3e0a9a91c7..4c04b0650e 100644
+index 79891bfe16..56c84510ee 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -123,6 +123,7 @@
-   "inbox-filter-section-fields.spec.ts": 12,
-   "inbox-first-run.spec.ts": 27,
-   "inbox-fit-counts.spec.ts": 81,
+@@ -147,6 +147,7 @@
+   "inbox-filter-section-fields.spec.ts": 8,
+   "inbox-first-run.spec.ts": 25,
+   "inbox-fit-counts.spec.ts": 48,
 +  "inbox-fork-layout.spec.ts": 20,
-   "inbox-floating-comments.spec.ts": 22,
-   "inbox-full-view.spec.ts": 57,
-   "inbox-fullscreen-close.spec.ts": 13,
+   "inbox-floating-comments.spec.ts": 23,
+   "inbox-full-view.spec.ts": 68,
+   "inbox-fullscreen-close.spec.ts": 8,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
 index d3f587a006..5f5d3d0b7b 100644
 --- a/tests/e2e/slice-rules.ts

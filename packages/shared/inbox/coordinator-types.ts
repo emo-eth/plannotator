@@ -111,14 +111,18 @@ export interface InboxCoordinatorBroughtNow {
 }
 
 /**
- * A thread or goal the person hid in the panel: their view only. No agent's command reads it, and the coordinator goes
- * on tracking it.
+ * A thread or goal the person hid in the panel, or a part of the panel they folded: their view only. No agent's command
+ * reads it, and the coordinator goes on tracking it.
  */
 export interface InboxCoordinatorHidden {
-  kind: "thread" | "ask";
-  /** The thread's id, or the goal's key. */
+  kind: "thread" | "ask" | "part";
+  /** The thread's id, the goal's key, or the part (`COORDINATOR_PANEL_PARTS`). */
   id: string;
 }
+
+/** Parts of the panel that fold: the artifacts strip. */
+export const COORDINATOR_PANEL_PARTS = ["artifacts"] as const;
+export const isPanelPart = (value: unknown): value is (typeof COORDINATOR_PANEL_PARTS)[number] => (COORDINATOR_PANEL_PARTS as readonly unknown[]).includes(value);
 
 /** A summary line the person cleared: its cleaned text, and when. */
 export interface InboxCoordinatorCleared {
@@ -415,7 +419,7 @@ export interface InboxCoordinator {
   /** The reminders it set (`remind`), oldest first; one is gone once it fires or is forgotten. */
   reminders?: InboxCoordinatorReminder[];
   /** When the Inbox's watch last woke it with a note or a digest, and when the last digest went (over a restart, the pace holds and a digest says since when); `reports_from`: an agent's words up to then are no report to tell (written before the watch told reports). */
-  watched?: { wake_at?: string; digest_at?: string; reports_from?: string; /** The end of the last asks window a note named messages from: none before it is named again. */ asks_to?: string; /** When the last note went: a slip before it is never told again (`coordinatorSlipLine`). */ slips_to?: string; /** The pace of its batches (coordinator-batch.ts): full ones in a row, and how often the gap was broken lately. */ pace?: { full: number; early: number }; woke?: CoordinatorWoke | null; streak?: CoordinatorWakeStreak | null };
+  watched?: { wake_at?: string; digest_at?: string; reports_from?: string; /** The end of the last asks window a note named messages from: none before it is named again. */ asks_to?: string; /** When the last note went: a slip before it is never told again (`coordinatorSlipLine`). */ slips_to?: string; checklist_at?: string; /** The pace of its batches (coordinator-batch.ts): full ones in a row, and how often the gap was broken lately. */ pace?: { full: number; early: number }; woke?: CoordinatorWoke | null; streak?: CoordinatorWakeStreak | null };
   /**
    * What the person hid in its panel, oldest first. The Inbox's answer to a window always has it, empty included: one
    * without it is from an Inbox too old to hide.

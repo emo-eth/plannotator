@@ -136,6 +136,7 @@ packages/inbox/coordinator/coordinatorPassedUp.test.tsx
 packages/inbox/coordinator/coordinatorPassedUpAnswers.test.tsx
 packages/inbox/coordinator/coordinatorPeek.test.tsx
 packages/inbox/coordinator/coordinatorPresence.test.tsx
+packages/inbox/coordinator/coordinatorRename.test.tsx
 packages/inbox/coordinator/coordinatorScreen.test.tsx
 packages/inbox/coordinator/coordinatorSentThread.test.tsx
 packages/inbox/coordinator/coordinatorSettings.test.tsx
@@ -652,7 +653,6 @@ packages/review-editor/components/AllFilesCodeView.fileCommentAttachments.test.t
 packages/review-editor/components/AllFilesCodeView.retryClearsSelection.test.tsx
 packages/review-editor/components/DiffViewer.fileCommentAttachments.test.tsx
 packages/ui/utils/highlightCopy.test.ts
-packages/ui/utils/selectionMarkdown.test.tsx
 packages/ui/utils/copyShimmer.test.ts
 packages/ui/components/Settings.copyShimmer.test.tsx
 packages/inbox/copyShimmerRow.test.tsx
@@ -1252,7 +1252,6 @@ packages/inbox/titleFilter.test.tsx
 packages/inbox/swarm/swarmCompose.test.tsx
 packages/inbox/swarm/swarmPhoneList.test.tsx
 packages/inbox/swarm/swarmThread.test.tsx
-packages/inbox/swarm/ghostAnyThread.test.tsx
 packages/inbox/swarm/swarmPlanCard.test.tsx
 packages/inbox/plan/planCard.test.tsx
 packages/inbox/plan/planCardFold.test.tsx
@@ -1318,6 +1317,7 @@ packages/inbox/heldCommentDurable.test.tsx
 packages/inbox/heldFileComment.test.tsx
 packages/inbox/threadFootHeld.test.tsx
 packages/inbox/heldWriteStatus.test.tsx
+packages/inbox/threadGoneTyped.test.tsx
 packages/inbox/guideHeldStatus.test.tsx
 packages/inbox/heldControls.test.tsx
 packages/inbox/heldTakeBack.test.tsx

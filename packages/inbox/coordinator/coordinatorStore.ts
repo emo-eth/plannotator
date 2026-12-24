@@ -243,6 +243,8 @@ export const coordinatorWrites = {
     }),
   make: (threadId: string, scope?: 'all' | 'ticked', linked?: readonly CoordinatorLinkedProject[]) => write('/coordinators', { thread_id: threadId, ...(scope ? { looks_after: scope } : {}), ...(linked?.length ? { linked } : {}) }),
   end: (id: string) => write(`/coordinators/${id}/end`, {}),
+  /** The person's name for it: its chat's own rename, which its computer keeps as the coordinator's name too. */
+  rename: (coordinator: InboxCoordinator, name: string) => rename(coordinator, name),
   files: (id: string, change: { add?: string[]; remove?: string[] }) => write(`/coordinators/${id}/files`, change),
   instructions: (id: string, text: string | null) => write(`/coordinators/${id}/instructions`, { instructions: text }),
   settings: (id: string, patch: Partial<InboxCoordinatorSettings>) => write(`/coordinators/${id}/settings`, { settings: patch }),
@@ -257,6 +259,15 @@ export const coordinatorWrites = {
   /** Another agent runs it from here on (a running one at once; a new one once it took the chat, `switching` until then). */
   switchAgent: (id: string, to: CoordinatorSwitchTo) => write(`/coordinators/${id}/switch`, { ...to }),
 };
+
+/** Saved, the name shows at once wherever the record is read; the read after it says what its computer keeps. */
+async function rename({ id, thread_id, machine }: InboxCoordinator, name: string): Promise<void> {
+  // By the record's computer, not the thread's: the list may not have its chat yet.
+  await post(inboxUrl(`/threads/${encodeURIComponent(thread_id)}/name`, undefined, machine ?? null), { name });
+  if (!switchOn) return;
+  publish(true, all.map((c) => (c.id === id ? { ...c, name } : c)));
+  void readCoordinators();
+}
 
 /**
  * The face changes at once, on every face of it. Picks for one coordinator are saved in the order they were made, and
@@ -300,7 +311,7 @@ async function hide(id: string, what: InboxCoordinatorHidden, hidden: boolean): 
   };
   draw();
   try {
-    return await write(`/coordinators/${id}/hide`, what.kind === 'ask' ? { ask: what.id, hidden } : { thread_id: what.id, hidden });
+    return await write(`/coordinators/${id}/hide`, what.kind === 'ask' ? { ask: what.id, hidden } : what.kind === 'part' ? { part: what.id, hidden } : { thread_id: what.id, hidden });
   } finally {
     settle();
   }

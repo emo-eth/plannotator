@@ -1,12 +1,12 @@
 /**
  * A computer's list draws the rows on screen first (packages/inbox/components/phoneRowMount.tsx, `on` false): each
  * group its first rows, then the rest in the next tasks, each group's rest held by one block as tall as its rows until
- * they come. Against the compiled binary, a 1900 x 1000 window, 1,200 threads waiting on the person and 300 new ones,
+ * they come. Against the compiled binary, a 1900 x 1000 window, 1,200 threads waiting on the person and 300 working threads,
  * in Chromium and WebKit (the `webkit` project of playwright.config.ts runs it too), in Smart groups and Simple list:
  *
  *  - from the first frame with rows the list is as tall as it ends (the scroll indicator as long), and its last row,
  *    far down, is there a moment later, with no block left;
- *  - a view scrolled to the middle at once, and Stalled's heading far down brought into view at once, stay where they
+ *  - a view scrolled to the middle at once, and Working's heading far down brought into view at once, stay where they
  *    are while the rows above them come in (Chromium's scroll anchoring, the driver's hold in WebKit);
  *  - a thread link to a row far down draws that row in the first frame, the open row in place;
  *  - End at once goes to the very last row; Select all at once picks every row.
@@ -28,18 +28,19 @@ const repo = resolve(__dirname, '../..');
 const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/plannotator'));
 
 const WAITING = 1200;
-const NEW = 300;
+const WORKING = 300;
 const QUESTION = ':::question\nShip this step now?\n- Yes\n- Next week\n:::';
 
 /** The store, written before the Inbox starts: the waiting threads' ids, newest first (the list's order). */
 function seedWorld(dataDir: string): string[] {
   refuseRealDataDir(dataDir, 'tests/e2e/inbox-computer-list-fill.spec.ts');
-  let clock = Date.parse('2026-11-20T09:00:00Z');
-  const store = InboxStore.open(dataDir, { now: () => new Date((clock += 7_000)) });
+  // Keep these rows recent as the calendar advances; the old fixed date aged them into Stalled and removed Working.
+  let clock = Date.now() - 30 * 60_000;
+  const store = InboxStore.open(dataDir, { now: () => new Date((clock += 1_000)) });
   const projects = ['harbor', 'fern-api', 'quill-docs', 'ledger'].map((name, i) => store.ensureProject({ name, root: `/src/${i}/${name}` }));
   const author = (n: string): Extract<InboxAuthor, { kind: 'agent' }> => ({ kind: 'agent', host: 'claude-code', session: `ses_fill_${n}`, name: null });
-  for (let n = 0; n < NEW; n++) {
-    store.sendMessage({ project_id: projects[n % 4]!.id, author: author(`n${n}`), subject: `New ${String(n).padStart(3, '0')}: tide tables settled`, body: 'Done. Nothing to answer.', reply_to: null, thread: null });
+  for (let n = 0; n < WORKING; n++) {
+    store.sendMessage({ project_id: projects[n % 4]!.id, author: author(`n${n}`), subject: `Working ${String(n).padStart(3, '0')}: tide tables settled`, body: 'Done. Nothing to answer.', reply_to: null, thread: null });
   }
   const waiting: string[] = [];
   for (let w = 0; w < WAITING; w++) {
@@ -132,10 +133,10 @@ for (const each of ['grouped', 'list'] as const) {
       await filled();
       const seen = await frames();
       // Drawn in part at first (with a block for the rest), then whole.
-      expect(seen[0]!.rows).toBeLessThan(WAITING + NEW);
+      expect(seen[0]!.rows).toBeLessThan(WAITING + WORKING);
       expect(seen[0]!.rests).toBeGreaterThan(0);
       const end = seen[seen.length - 1]!;
-      expect(end.rows).toBe(WAITING + NEW);
+      expect(end.rows).toBe(WAITING + WORKING);
       // The indicator: every frame's list height within half a row (25 px) of the end's, out of about 75,000 px.
       for (const f of seen) expect(Math.abs(f.height - end.height)).toBeLessThanOrEqual(25);
       await expect(body().locator(`[data-row="${world.waiting[WAITING - 1]}"]`)).toHaveCount(1);
@@ -170,11 +171,11 @@ for (const each of ['grouped', 'list'] as const) {
       expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
     });
 
-    test("Stalled's heading far down, brought into view at once, stays where it is while the rows above it come in", async () => {
+    test("Working's heading far down, brought into view at once, stays where it is while the rows above it come in", async () => {
       // Simple list has no heading inside the list (its Snoozed and Done bands fold, at its end).
       test.skip(view === 'list', 'Smart groups only');
       await open();
-      const band = page.locator('.ib-lbody [data-section-id="stalled"] button.ib-band');
+      const band = page.locator('.ib-lbody [data-section-id="working"] button.ib-band');
       const at = await band.evaluate((el) => {
         el.scrollIntoView({ block: 'start' });
         (window as unknown as { __watch: Element | null }).__watch = el;
@@ -196,7 +197,7 @@ for (const each of ['grouped', 'list'] as const) {
       await expect(page.locator(`section.ib-pane[data-thread-id="${far}"]`)).toBeVisible({ timeout: 15_000 });
       await filled();
       const seen = await frames();
-      expect(seen[0]!.rows).toBeLessThan(WAITING + NEW);
+      expect(seen[0]!.rows).toBeLessThan(WAITING + WORKING);
       expect(seen[0]!.open).toBe(true);
     });
 
@@ -211,7 +212,7 @@ for (const each of ['grouped', 'list'] as const) {
       await open();
       await firstRow.click({ modifiers: ['ControlOrMeta'] });
       await page.locator('[data-pick-bar] [aria-label="Select all"]').click();
-      await expect(page.locator('[data-pick-bar] [data-pick-count]')).toHaveAttribute('data-pick-count', String(WAITING + NEW));
+      await expect(page.locator('[data-pick-bar] [data-pick-count]')).toHaveAttribute('data-pick-count', String(WAITING + WORKING));
     });
   });
 }

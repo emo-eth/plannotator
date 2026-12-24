@@ -22,7 +22,7 @@ import type { QuestionAnswer, QuestionKind } from "./question-block";
 import type { InboxAnnotationRecord, InboxAttachment, InboxAttachmentKind, InboxInlineImage, InboxLiveSiteRef } from "./inbox-attachments";
 import type { InboxDeliverNowBy, InboxRowDelivery } from "./inbox-delivery";
 import type { InboxAgentMove, InboxAgentMoved, InboxCloudProvider } from "./inbox-cloud-accounts";
-import type { InboxSwarmRecord, InboxThreadGhost, InboxThreadSwarm } from "./inbox-swarm-types";
+import type { InboxSwarmRecord, InboxThreadSwarm } from "./inbox-swarm-types";
 import type { InboxCard } from "./inbox-cards";
 import type { InboxCloudWake } from "./inbox-cloud";
 import { isInboxStartInOwn, type InboxOwnRunLink, type InboxStartInOwn } from "./inbox-own-start";
@@ -464,27 +464,36 @@ export function isInboxNote(message: {
  * waits on the person") reads it, on the server (the row's `steps_waiting`) and in the window (the foot's button),
  * so the two agree. `messages` may be the store's or the wire's (a 👍 rides its agent message on both).
  */
-export function inboxPersonAnsweredSince(
-  messages: readonly {
-    author: { kind: string };
-    created_at: string;
-    ack?: { at: string } | null;
-    set_aside?: readonly string[] | null;
-    reopened?: readonly string[] | null;
-    not_marked?: readonly string[] | null;
-    ack_of?: string | null;
-    tidy?: InboxTidyMark | null;
-    coordinator_note?: { kind: string } | null;
-  }[],
-  since: string,
-): boolean {
-  const after = Date.parse(since) || 0;
-  return messages.some(
-    (message) =>
-      // A coordinator's answer to the thread's question counts: what the agent waited for has come. Its plan press does not.
-      (message.author.kind === "person" && !isInboxNote(message) && message.coordinator_note?.kind !== "plan" && Date.parse(message.created_at) >= after) ||
-      (message.author.kind === "agent" && message.ack != null && Date.parse(message.ack.at) >= after),
-  );
+export function inboxPersonAnsweredSince(messages: readonly InboxAnswerMessage[], since: string): boolean {
+  return (inboxPersonAnsweredAt(messages) ?? Number.NEGATIVE_INFINITY) >= (Date.parse(since) || 0);
+}
+
+type InboxAnswerMessage = {
+  author: { kind: string };
+  created_at: string;
+  ack?: { at: string } | null;
+  set_aside?: readonly string[] | null;
+  reopened?: readonly string[] | null;
+  not_marked?: readonly string[] | null;
+  ack_of?: string | null;
+  tidy?: InboxTidyMark | null;
+  coordinator_note?: { kind: string } | null;
+};
+
+/** The latest time (ms) `inboxPersonAnsweredSince` counts as the person's answer, or null. */
+export function inboxPersonAnsweredAt(messages: readonly InboxAnswerMessage[]): number | null {
+  let latest: number | null = null;
+  for (const message of messages) {
+    // A coordinator's answer to the thread's question counts: what the agent waited for has come. Its plan press does not.
+    const at =
+      message.author.kind === "person" && !isInboxNote(message) && message.coordinator_note?.kind !== "plan"
+        ? Date.parse(message.created_at)
+        : message.author.kind === "agent" && message.ack != null
+          ? Date.parse(message.ack.at)
+          : Number.NaN;
+    if (!Number.isNaN(at) && (latest === null || at > latest)) latest = at;
+  }
+  return latest;
 }
 
 /**
@@ -3382,6 +3391,45 @@ export function inboxPriorityOrder(left: Pick<InboxListRow, "priority" | "last_a
   return level(left) - level(right) || rank(left) - rank(right) || (unranked ? right.last_at.localeCompare(left.last_at) : 0) || left.thread_id.localeCompare(right.thread_id);
 }
 
+export const INBOX_PRIORITY_URGENCIES = ["urgent", "high", "medium", "low"] as const;
+export type InboxPriorityUrgency = (typeof INBOX_PRIORITY_URGENCIES)[number];
+
+/** What an agent says when it puts a thread in the Priority ranking (docs/agent-guides/inbox-messages.md). */
+export interface InboxPriorityItemInput {
+  why?: string;
+  urgency?: InboxPriorityUrgency;
+  /** Threads (`msg_…`), decisions (`<message id>/<key>`), agents or pieces of work, by id or name. */
+  blocks?: string[];
+  blocked_by?: string[];
+}
+
+/** An agent's item in the Priority ranking, one per thread, kept on the thread's own computer. */
+export interface InboxPriorityItem {
+  thread_id: string;
+  at: string;
+  why: string;
+  urgency: InboxPriorityUrgency;
+  blocks: string[];
+  blocked_by: string[];
+  /** What it waits for: open questions (`<message id>/<key>`), or the agent's message when it asked none. */
+  waits: string[];
+  by?: InboxLineBy;
+}
+
+/** One place in the ranked list. `pinned`: the person put it there; the agent's fields are null or empty without an item. */
+export interface InboxRankedThread {
+  thread_id: string;
+  name: string;
+  project: string;
+  pinned: boolean;
+  since: string;
+  why: string | null;
+  urgency: InboxPriorityUrgency | null;
+  blocks: string[];
+  blocked_by: string[];
+  by?: InboxLineBy;
+}
+
 export const INBOX_PRIORITY_GROUP = { id: "priority", label: "Priority" } as const;
 
 /**
@@ -3452,8 +3500,6 @@ export interface InboxThread {
   agent_opens?: true;
   /** The window's read only, with Swarm on (config `experimental.swarm`): the thread's swarm (inbox-swarm-types.ts). */
   swarm?: InboxThreadSwarm;
-  /** The window's read only: a thread that is no swarm, with two or more agents: its agents' ghost thread (inbox-swarm-types.ts). */
-  ghost?: InboxThreadGhost;
   /**
    * The window's read only (`GET /api/inbox/threads/:id`): the seq of the
    * archive line of a resolved thread, null for an open one. A message whose
@@ -3629,6 +3675,8 @@ export interface InboxUpdate {
   action: "script" | "copy";
   releaseUrl: string;
   publishedAt?: string;
+  /** Additive, `available` only: the release is downloaded and checked in the background, so Update now only installs it and restarts. */
+  staged?: true;
 }
 
 export function isInboxHealth(value: unknown): value is InboxHealth {
@@ -4880,6 +4928,14 @@ export interface InboxReplyDraft {
    * with the words so any window or device that opens the draft has them. Absent: none, or an older Inbox's draft.
    */
   mentions?: InboxReplyMention[];
+  /** The agents tagged with `@` in the words (approval "inbox-tag-agents"), each while its `@label` stands in `body`. Absent: none. */
+  tags?: InboxReplyDraftTag[];
+}
+
+/** An agent a reply draft tags: its session, and the label its `@` token shows in the words. */
+export interface InboxReplyDraftTag {
+  session: string;
+  label: string;
 }
 
 /**
@@ -5019,6 +5075,9 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * A window offers Side on a linked machine's thread only with it.
  * `super`: its door answers its super threads while its switch is on (`super…`, server inbox-super-door.ts), for the
  * sidebar group's merged read (inbox-super-machines.ts).
+ * `priority-items`: it keeps agents' items of the Priority ranking for its threads (`threads/:id/priority` with `item`,
+ * an agent's answer with `priority_item`) and lists them (`agent-threads?priority=1`). An older one would take an
+ * agent's item as the person's own Priority, so it is sent none.
  * `subagents`: its door answers a linked machine's window a thread's Claude Code subagents (`threads/:id/subagents`),
  * and its stream says `subagents` when a thread's moved (docs/agent-guides/inbox-subagents.md). While its own switch is
  * off the door answers 404 and nothing is said.
@@ -5037,7 +5096,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
  * so that window offers Move to project… on them.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "thread-project", "session-controls"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items", "thread-project", "session-controls"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";

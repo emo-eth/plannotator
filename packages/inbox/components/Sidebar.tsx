@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { inboxSidebarShown, type InboxSidebarItem } from '@plannotator/core/inbox-sidebar';
 import { useSidebarLayout } from '../sidebarLayout';
 import { drawnSidebarItems } from '../sidebarItems';
@@ -8,6 +8,7 @@ import { inboxRowSnoozed } from '@plannotator/core/inbox-snooze';
 import { restartAgentsDescription, restartAgentsLabel, restartAgentsOf } from '../restartAgents';
 import type { ProjectFolder } from '../api';
 import { ConnectAgentPill } from '../parts/ConnectAgentPill';
+import { SidebarHeading } from '../parts/SidebarHeading';
 import { formatCount } from '../format';
 import { CoordinatorNav } from '../coordinator/CoordinatorNav';
 import { coordinatorOfChat, useCoordinators } from '../coordinator/coordinatorStore';
@@ -38,8 +39,7 @@ import { newSessionTip } from '../compose/model';
 import { PinnedRow, type PinnedAction } from './PinnedRow';
 import { useStarredAbove } from '../starredPills';
 import { useInboxTheme } from '../theme';
-import { TaterMark } from './TaterMark';
-import { IN_DESKTOP } from '../shell/DesktopRail';
+import { IN_DESKTOP } from '../shell/WindowStrip';
 import { ProjectTip } from './ProjectRow';
 import { Tip } from './Tip';
 import { SectionSortToggle } from './SectionSortToggle';
@@ -53,6 +53,7 @@ import { ShortcutHint, useShortcutAria, withShortcut } from '../shortcuts/hint';
 import { inboxAppShortcuts } from '../shortcuts/app.shortcuts';
 import { ScheduledNav } from '../scheduled/ScheduledNav';
 import { SpacesNav } from '../spaces/SpacesNav';
+import { GridNav } from '../grid/GridNav';
 import { useStickyHeadings } from './stickyHeadings';
 
 export interface SidebarProps {
@@ -363,6 +364,27 @@ export function Sidebar(props: SidebarProps) {
       inboxRef.current;
     next?.focus({ preventScroll: true });
   });
+  const pinActs = useRef<{ open: (row: InboxListRow) => void; act: (row: InboxListRow, action: PinnedAction) => void } | null>(null);
+  useLayoutEffect(() => {
+    pinActs.current = {
+      open: (row) => {
+        setOpenMobile(false);
+        props.onOpenPin?.(row);
+      },
+      act: (row, action) => {
+        if (action === 'up' || action === 'down' || action === 'unpin') {
+          const index = pins.findIndex((p) => p.thread_id === row.thread_id);
+          const rest = pins.map((p) => p.thread_id).filter((id) => id !== row.thread_id);
+          pinFocus.current = { id: row.thread_id, index, fallback: [...rest.slice(index), ...rest.slice(0, index).reverse()], until: Date.now() + 5000 };
+        }
+        // On a phone the sheet closes for Unpin and Copy link, so their toast is in view; a move keeps it open.
+        if (phone && (action === 'unpin' || action === 'copy-link')) setOpenMobile(false);
+        props.onPinAction?.(row, action);
+      },
+    };
+  });
+  const openPin = useCallback((row: InboxListRow) => pinActs.current?.open(row), []);
+  const actOnPin = useCallback((row: InboxListRow, action: PinnedAction) => pinActs.current?.act(row, action), []);
   const inboxRef = useRef<HTMLButtonElement>(null);
   // A coordinator's chat open: its own entry is the current one, as another destination would be.
   const coordinators = useCoordinators();
@@ -528,11 +550,14 @@ export function Sidebar(props: SidebarProps) {
       </button>
     </Tip>
   );
+  // A computer's browser draws Search and New message as icons (SidebarHeading), never as rows; Desktop keeps the rows.
+  const headActs = !phone && !IN_DESKTOP;
   const helpShown = shows('help') && Boolean(props.onFeedback);
   const themeShown = shows('theme');
   const usageShown = shows('usage');
   /** One item's row. `list` is its stack as drawn: Search and New message share a row while side by side, as by default. */
   const itemRow = (item: InboxSidebarItem, list: readonly InboxSidebarItem[], at: number): ReactNode => {
+    if (headActs && (item === 'search' || item === 'new-message')) return null;
     switch (item) {
       case 'search':
         return (
@@ -602,12 +627,7 @@ export function Sidebar(props: SidebarProps) {
         </button>
         );
       case 'grid':
-        return (
-        <button type="button" className={`ib-nav${props.page === 'grid' ? ' ib-on' : ''}`} onClick={pick(() => props.onGrid?.())} aria-current={props.page === 'grid' ? 'page' : undefined} data-grid-nav="">
-          <Icon name="grid" />
-          Grid
-        </button>
-        );
+        return <GridNav on={props.page === 'grid'} onClick={pick(() => props.onGrid?.())} />;
       case 'scheduled':
         // Super threads on: their group (super/SuperSection.tsx, the routines in it) takes the Routines row's place.
         if (superOn) return <SuperSection rows={props.agentRows ?? NO_ROWS} pick={pick} phone={phone} toInbox={props.page !== 'inbox' ? props.onInbox : undefined} />;
@@ -731,19 +751,7 @@ export function Sidebar(props: SidebarProps) {
     return rows;
   };
   const bottom = layout.bottom.filter(shows);
-  const brand = shows('logo') && (
-    <div className="ib-brand" data-sidebar-item="logo">
-      <TaterMark />
-      {IN_DESKTOP ? (
-        <b className="ib-brand-desk">Plannotator Desktop</b>
-      ) : (
-        <>
-          <b>Plannotator</b>
-          <span>Inbox</span>
-        </>
-      )}
-    </div>
-  );
+  const brand = <SidebarHeading logo={shows('logo')} acts={headActs} onSearch={shows('search') ? props.onSearch : undefined} onCompose={shows('new-message') ? props.onCompose : undefined} />;
   /** Starred's heading in a row of its own, as the other sections' are, so they all stick alike. */
   const sheetHeading = (heading: ReactNode): ReactNode => <div className="ib-secrow">{heading}</div>;
   // With coordinators enabled the two lists share a divider below the places. Otherwise keep Agents above Tags.
@@ -869,16 +877,8 @@ export function Sidebar(props: SidebarProps) {
                   first={pinEnds(pins, index).first}
                   last={pinEnds(pins, index).last}
                   phone={phone}
-                  onOpen={pick(() => props.onOpenPin?.(row))}
-                  onAction={(action) => {
-                    if (action === 'up' || action === 'down' || action === 'unpin') {
-                      const rest = pins.map((p) => p.thread_id).filter((id) => id !== row.thread_id);
-                      pinFocus.current = { id: row.thread_id, index, fallback: [...rest.slice(index), ...rest.slice(0, index).reverse()], until: Date.now() + 5000 };
-                    }
-                    // On a phone the sheet closes for Unpin and Copy link, so their toast is in view; a move keeps it open.
-                    if (phone && (action === 'unpin' || action === 'copy-link')) setOpenMobile(false);
-                    props.onPinAction?.(row, action);
-                  }}
+                  onOpen={openPin}
+                  onAction={actOnPin}
                 />
               )))}
             </section>

@@ -25,7 +25,6 @@ import { INBOX_CLOUD_HOSTS, inboxCloudPresetRole, INBOX_CLOUD_PRESETS } from "@p
 import { INBOX_HOST_NAMES, type InboxMessage } from "@plannotator/core/inbox-types";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
-import type { AgentPriorityInput } from "./inbox-mcp-priority";
 
 export interface InboxAssistantMcpContext {
   /** The caller is the person's assistant (a pairing with the role `assistant`): its pairing's name. Absent: any other agent. */
@@ -39,8 +38,7 @@ interface RelayInput {
   agent_session?: string;
   agent_host?: string;
   idempotency_key?: string;
-  /** Fork (GRO-244): a level 0 to 3 as well as true/false. Never passed on: only whether it was given is read. */
-  priority?: AgentPriorityInput;
+  priority?: unknown;
   attachments?: readonly unknown[];
   answered_in_reply?: readonly unknown[];
   done?: unknown;

@@ -25,9 +25,7 @@ import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
 import { NO_BROWSER } from '../helpers/no-browser';
 import { E2E_LAUNCH_OFF, inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
 
-const repo = resolve(__dirname, '../..');
-const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(repo, '.local/plannotator'));
-const proofDir = join(resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR ?? join(repo, '.local/proof')), 'open-beside');
+const binary = resolve(process.env.PLANNOTATOR_E2E_BINARY ?? join(resolve(__dirname, '../..'), '.local/plannotator'));
 
 interface Inbox {
   url: string;
@@ -62,7 +60,6 @@ test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
   expect(existsSync(binary), `build the binary first: ${binary}`).toBe(true);
-  mkdirSync(proofDir, { recursive: true });
   on = await start('inbox-open-beside-on-', true);
   off = await start('inbox-open-beside-off-', false);
 });
@@ -249,8 +246,6 @@ test('a row dragged onto a pane opens there; a pane dragged by its header moves;
   await expect.poll(async () => (await pane(page, b).boundingBox())!.y).toBeGreaterThan(aNow.y + 100);
   // The pane's ⋯ menu: Move pane up puts it back over A; the layout comes back after a reload; Close pane closes it.
   await pane(page, b).locator('[data-thread-more]').click();
-  await expect(page.locator('[data-thread-menu]')).toBeVisible();
-  await page.screenshot({ path: join(proofDir, 'pane-menu-scroll.png') });
   await page.locator('[data-pane-move="top"]').click();
   // Both read on every try: A's place read once, before the move lands, is the top B moves to.
   await expect.poll(async () => (await pane(page, b).boundingBox())!.y < (await pane(page, a).boundingBox())!.y).toBe(true);

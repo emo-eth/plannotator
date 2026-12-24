@@ -455,6 +455,22 @@ test("3. From Studio's window, Laptop's chat sends from the right, and its Tot i
   await page.getByRole('menuitem', { name: 'Change Tot' }).click();
   await picker.locator('[data-tot="codex"]').click();
   await expect.poll(kept, { timeout: 20_000 }).toBe('codex');
+  // Renamed from its sidebar entry in Studio's window: kept on Laptop's record.
+  await page.locator(`[data-coordinator-nav="${coordinator}"]`).hover();
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Rename…', exact: true }).click();
+  const navField = page.getByRole('textbox', { name: 'Coordinator name' });
+  await expect(navField).toBeFocused();
+  await navField.fill('Sidebar desk');
+  await navField.press('Enter');
+  await expect(page.locator(`[data-coordinator-nav="${coordinator}"]`)).toContainText('Sidebar desk');
+  await expect(chatPane.locator('[data-co-head]')).toContainText('Sidebar desk');
+  await expect
+    .poll(async () => {
+      const res = await fetch(`${base(laptop)}/api/inbox/coordinators`, { headers: { 'Sec-Fetch-Site': 'same-origin' } });
+      return ((await res.json()) as { coordinators: { id: string; name: string | null }[] }).coordinators.find((c) => c.id === coordinator)?.name;
+    }, { timeout: 20_000 })
+    .toBe('Sidebar desk');
   // Renamed from Studio's window (its chat's "…"): the thread's rename goes to Laptop, and its new name shows here at once,
   // over the name it was made with; the reply box says it too.
   await chatPane.locator('[data-thread-more]').first().click();
@@ -928,7 +944,7 @@ for (const phone of [false, true]) {
       await pick(long);
       if (!phone) {
         await view.goto(reader.url);
-        await view.locator('.ib-lhead .ib-sb-trigger').click();
+        await view.locator('[data-window-strip] .ib-sb-trigger').click();
       }
       await view.goto(`${reader.url}#thread=${thread}`);
       const pane = view.locator(`[data-co-chat][data-thread-id="${thread}"]`);
@@ -1287,6 +1303,10 @@ for (const phone of [false, true]) {
       await expect.poll(saved).toBe('Back to this');
       await toggle.click();
       await expect(review.locator('[data-decision-close]')).toHaveCount(0);
+      // Where the person is and what is done, on either computer; an answered question stays in the count, done.
+      const where = review.locator('[data-review-where]');
+      await expect(where).toHaveAccessibleName(/^1 of \d+, 0 done$/);
+      const total = (await where.getAttribute('aria-label'))!.split(' of ')[1]!.split(',')[0];
       await expect(review.locator('[data-decision-send]')).toHaveText('Accept recommended');
       await expect(review.getByRole('button', { name: 'Accept recommended', exact: true })).toHaveCount(1);
       await expect(review.getByText('Tuesday', { exact: true }).first()).toBeVisible();
@@ -1308,6 +1328,12 @@ for (const phone of [false, true]) {
       }
       await review.locator('[data-decision-send]').click();
       await expect(review.locator('.ib-look-words')).toContainText(words);
+      await expect(where).toHaveAccessibleName(`2 of ${total}, 1 done`);
+      await where.click();
+      await expect(view.locator('[data-review-list] [data-done][aria-disabled="true"]')).toContainText('Which day for release?');
+      await view.keyboard.press('Escape');
+      await expect(view.locator('[data-review-list]')).toHaveCount(0);
+      await expect(review).toBeVisible();
       const answered = await read<{ thread: { messages: { body: string }[] } }>(owner, `/api/inbox/threads/${root}`);
       const answer = answered.thread.messages.at(-1)!.body;
       expect(answer).toContain(phone ? 'Thursday' : 'Tuesday');

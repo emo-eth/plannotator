@@ -3,8 +3,9 @@
  * thread header needs to be better responsive"; his iPhone showed "‹ I…" and a
  * sliver of the scrolled-away subject), with room for the subject (approval
  * "inbox-thread-header", 2026-11-02: the bar is ‹ Inbox, the subject,
- * Artifacts, ⋯; the read button and Snooze moved into ⋯, and their
- * room is the subject's). Its icons carry no number (2026-12-19), so each is 44 px whatever it counts.
+ * Artifacts, Expand, ⋯; the read button and Snooze moved into ⋯, and their
+ * room is the subject's). A counted icon grows for its number; the fit measures the bar's real layout, so a wider
+ * icon is weighed as it is drawn.
  *
  * The header's icons keep their 44 px. When the row is short it gives way in
  * this order, trying each way in turn and keeping the first that fits:
