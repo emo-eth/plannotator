@@ -301,15 +301,19 @@ export interface ThreadSnoozeProps {
 }
 
 /**
- * A launched thread's items on top of ⋯ (UX screen 07): Copy attach command, Stop <agent>, and Delete session
- * (it asks first, in the thread). Each is absent where it cannot work. Open in Terminal is not here: it shows
- * on the run line, only when a session waits on Terminal or can't start.
+ * A launched thread's items on top of ⋯ (UX screen 07): the model row, Change model…, Copy attach command,
+ * Stop <agent>, and Delete session (it asks first, in the thread). Each is absent where it cannot work. Open in
+ * Terminal is not here: it shows on the run line, only when a session waits on Terminal or can't start.
  */
 export interface ThreadMoreLaunch {
   name: string;
   copyAttach: (() => void) | null;
   stop: (() => void) | null;
   remove: (() => void) | null;
+  /** The model the session runs on now, as the group's first row; absent when the window does not know one. */
+  model?: string | null;
+  /** "Change model…" (GRO-698) opens the thread's session dialog, whose Model section switches it. */
+  changeModel?: (() => void) | null;
 }
 
 /**
@@ -642,8 +646,20 @@ export function ThreadMore(
               <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
                 <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
                 {ship.items}
-                {launch && (launch.copyAttach || launch.stop || launch.remove) && (
+                {launch && (launch.model || launch.changeModel || launch.copyAttach || launch.stop || launch.remove) && (
                   <>
+                    {launch.model && (
+                      <div className="ib-pmi" role="none" data-launch-item="model">
+                        <Icon name="chip" size={15} />
+                        Model: <bdi>{launch.model}</bdi>
+                      </div>
+                    )}
+                    {launch.changeModel && (
+                      <Menu.Item className="ib-pmi" label="Change model…" onClick={launch.changeModel} data-launch-item="change-model">
+                        <Icon name="swap" size={15} />
+                        Change model…
+                      </Menu.Item>
+                    )}
                     {launch.copyAttach && (
                       <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                         <Icon name="copy" size={15} />

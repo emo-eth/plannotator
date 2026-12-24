@@ -309,6 +309,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
   const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [sessionOpen, setSessionOpen] = useState(0);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const htmlArmed = useThreadArmed(thread.thread_id);
   const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
@@ -330,8 +331,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     : undefined;
   // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
   const attach = runLine?.attach_command ?? attachCommand;
-  // Terminal is on the Inbox's computer: never from a phone or the tailnet, and only with a session or a refused folder.
-  // Not for another machine's thread either (remote launch): its Terminal is on that machine; Copy attach command is the way in. Nor on boat: no terminal here reaches that session.
+  // Terminal is on the Inbox's computer: never from a phone, the tailnet or a boat (no terminal reaches that session), and only with a session or a refused folder.
   const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
   const launchMenu: ThreadMoreLaunch | null =
     launched && runLine !== undefined && !launched.deleted_at
@@ -342,14 +342,14 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
             : null,
           // A resting agent (no line) still runs in the background: Stop is offered then too.
           stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
-          // On a phone too (owner ruling 2026-11-11: one person, the same app on every device).
-          // None for a session it only resumed (`adopted_session`): the Inbox did not start it.
+          // On a phone too (owner ruling 2026-11-11); none for an adopted session the Inbox did not start.
           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
+          model: runLine?.session_model ?? launched.model ?? null,
+          changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
         }
       : null;
-  // Archived (resolved). What an agent wrote after the archive line behaves as an open thread's: its questions are live,
-  // Reply goes to it, its files take comments; the thread stays archived. `resolved` is the thread with nothing after
-  // the archive: read only, as before.
+  // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
+  // `resolved` with nothing after the archive is read only, as before.
   const archived = thread.resolved_at !== null;
   const archiveSeq = thread.archive_seq ?? null;
   const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
@@ -5019,7 +5019,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         </ThreadArtifactBody>
       )}
       {gone && <GoneWords words={boxWords()} />}<div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn || gone} data-under={textUnder ? '' : undefined}>
-        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} />}
+        {launched?.session_ref && !launched.deleted_at && !launched.adopted_session && !parked && launchOn && <LaunchSession key={`${machine?.id}:${launched.id}:${launched.session_ref}`} launch={launched} machine={machine} run={runLine ?? null} onChanged={onRunChanged} openSignal={sessionOpen} />}
         {!questionsOnly.on && <ActionItemsDock questions={openQ.questions} onJump={(q) => jumpTo({ kind: 'question', messageId: q.messageId, key: q.key })} />}
         {footNote}
         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}

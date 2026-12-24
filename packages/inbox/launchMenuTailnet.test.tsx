@@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED): Promise<string[]> {
 }
 
 test.skipIf(!hasDom)("the owner's ⋯ over the tailnet has Stop and Delete for a launched agent", async () => {
-  expect(await launchItems()).toEqual(['stop', 'delete']);
+  expect(await launchItems()).toEqual(['change-model', 'stop', 'delete']);
 });
 
 test.skipIf(!hasDom)("an agent that runs in Rex: its ⋯ has Delete only (no Stop: Rex owns it)", async () => {
   const [first] = LAUNCHED.messages;
   const inRex = { ...LAUNCHED, messages: [{ ...first!, launch: { ...first!.launch!, rex: { line: 'Rex · app / Claude Code' } } }] };
-  expect(await launchItems(inRex)).toEqual(['delete']);
+  expect(await launchItems(inRex)).toEqual(['change-model', 'delete']);
 });
 
 // The saved line's Resume: the Inbox only resumed a session the person started elsewhere (`adopted_session` on the
@@ -140,6 +140,30 @@ test.skipIf(!hasDom)("a session the Inbox only resumed: its ⋯ has Stop, no Del
   const asked = { ...LAUNCHED.messages[0]!, author: { kind: 'agent', host: 'opencode', session: 'ses_own', name: null } as InboxAuthor, to: undefined, launch: undefined };
   const reply = { ...asked, id: 'msg_R1', reply_to: ROOT, author: PERSON, subject: null, body: 'Go on.', created_at: '2026-10-20T18:20:00.000Z', idempotency_key: 'k-r', to: { host: 'opencode', session: 'ses_own' }, launch: { id: 'lch_r', agent: 'opencode', session_ref: 'ses_own', adopted_session: 'ses_own', folder: '/work/app', scratch: false, started_at: '2026-10-20T18:20:00.000Z' } } as InboxMessageWire;
   expect(await launchItems({ ...LAUNCHED, messages: [asked as InboxMessageWire, reply] })).toEqual(['stop']);
+});
+
+// GRO-698: the coordinator could not see or change the model of the thread's agent. The ⋯ now leads with the model
+// the run is on and Change model…, which opens the session dialog's Model section.
+test.skipIf(!hasDom)("the launched thread's ⋯ leads with its model and Change model…", async () => {
+  const [first] = LAUNCHED.messages;
+  const withModel = { ...LAUNCHED, messages: [{ ...first!, launch: { ...first!.launch!, model: 'cliproxyapi/local/Qwen4-35B-A3B' } }] };
+  await draw(null, withModel);
+  await press(host!.querySelector('[data-thread-more]')!);
+  await until(() => !!document.querySelector('[data-thread-menu]'), 'the ⋯ menu');
+  const items = [...document.querySelectorAll('[data-thread-menu] [data-launch-item]')].map((el) => el.getAttribute('data-launch-item')!);
+  const text = document.querySelector('[data-thread-menu] [data-launch-item="model"]')?.textContent ?? '';
+  undraw();
+  expect(items).toEqual(['model', 'change-model', 'stop', 'delete']);
+  expect(text).toContain('cliproxyapi/local/Qwen4-35B-A3B');
+});
+
+test.skipIf(!hasDom)("Change model… opens the thread's session dialog", async () => {
+  await draw(null);
+  await press(host!.querySelector('[data-thread-more]')!);
+  await until(() => !!document.querySelector('[data-thread-menu]'), 'the ⋯ menu');
+  await press(document.querySelector('[data-launch-item="change-model"]')!);
+  await until(() => !!document.querySelector('[data-session-id]'), 'the session dialog');
+  undraw();
 });
 
 const runOf = (over: Partial<InboxRun>): InboxRun =>
