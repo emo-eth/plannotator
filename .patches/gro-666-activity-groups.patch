@@ -2065,6 +2065,18 @@ index 033cac4c04..84d67087dd 100644
        await drawn(page);
        await expect(row(page, FAR)).toBeFocused();
      });
+diff --git a/tests/e2e/inbox-list-scale.spec.ts b/tests/e2e/inbox-list-scale.spec.ts
+index 91af24b701..0ad3c9ad2c 100644
+--- a/tests/e2e/inbox-list-scale.spec.ts
++++ b/tests/e2e/inbox-list-scale.spec.ts
+@@ -140,6 +140,7 @@ test.beforeAll(async ({ browser }) => {
+   world = { url, env, root, order };
+ 
+   context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
++  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'list', url: url }]);
+   await context.addInitScript({ content: RECORDER });
+   page = await context.newPage();
+   await page.goto(url);
 diff --git a/tests/e2e/inbox-list-view.spec.ts b/tests/e2e/inbox-list-view.spec.ts
 index 673f252782..099e098e62 100644
 --- a/tests/e2e/inbox-list-view.spec.ts
@@ -2111,6 +2123,18 @@ index 673f252782..099e098e62 100644
    await expect(page.locator('[data-tidy-menu-popup] [data-list-view="list"]')).toHaveAttribute('aria-checked', 'true');
    await closeMenu(page);
  });
+diff --git a/tests/e2e/inbox-list-window.spec.ts b/tests/e2e/inbox-list-window.spec.ts
+index 1c92f5e132..297e595f34 100644
+--- a/tests/e2e/inbox-list-window.spec.ts
++++ b/tests/e2e/inbox-list-window.spec.ts
+@@ -97,6 +97,7 @@ test.beforeAll(async ({ browser }) => {
+   rememberInboxOf(scratch.PLANNOTATOR_DATA_DIR);
+   world = { url: started.stdout.trim().replace(/\/+$/, ''), waiting, env, root };
+   context = await browser.newContext({ viewport: { width: 1900, height: 1000 }, reducedMotion: 'reduce' });
++  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'list', url: world.url }]);
+   // Each frame from the first with rows, as it is painted: the rows drawn, the list's height, and whether the view shows a blank.
+   await context.addInitScript(() => {
+     const w = window as unknown as { __frames: unknown[] };
 diff --git a/tests/e2e/inbox-machines.spec.ts b/tests/e2e/inbox-machines.spec.ts
 index 8844917883..1fdbc9d9e2 100644
 --- a/tests/e2e/inbox-machines.spec.ts
@@ -2223,6 +2247,18 @@ index d0e8a1104b..63104162ee 100644
  
    // Nothing was written (the thread was already Quiet), and the close leaves it where it is.
    expect(written).toEqual([]);
+diff --git a/tests/e2e/inbox-phone-list-window-webkit.spec.ts b/tests/e2e/inbox-phone-list-window-webkit.spec.ts
+index b24753f682..e90bbf1e91 100644
+--- a/tests/e2e/inbox-phone-list-window-webkit.spec.ts
++++ b/tests/e2e/inbox-phone-list-window-webkit.spec.ts
+@@ -79,6 +79,7 @@ test.beforeAll(async ({ browser }) => {
+   expect(url).not.toContain(':59812');
+   world = { url, order };
+   context = await browser.newContext({ ...iphone, reducedMotion: 'reduce' });
++  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'list', url: url }]);
+   page = await context.newPage();
+   await page.goto(url);
+   await expect(page.locator('.ib-lbody [data-thread-id]').first()).toBeVisible({ timeout: 30_000 });
 diff --git a/tests/e2e/inbox-thread-drags.spec.ts b/tests/e2e/inbox-thread-drags.spec.ts
 index 3fee1b9d4d..f45edec53f 100644
 --- a/tests/e2e/inbox-thread-drags.spec.ts
