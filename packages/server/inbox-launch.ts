@@ -4807,8 +4807,10 @@ ${result.text}`);
           const run = runOfRoot(root);
           if (!run) return { thread_id: root.thread_id, line: `${id}:-` };
           const { last_output_at: _, clone, ...line } = run;
+          const model = run.state === "working" ? hostOf(root.launch!)?.sessionModel?.(root.launch!) : null;
           const shown = {
             ...line,
+            ...(model ? { session_model: model } : {}),
             ...(clone ? { clone: { ...clone, pct: clone.pct === null ? null : (clonePctSaid.get(id) ?? 0) } } : {}),
             ...(run.state === "waiting_limit" ? { waiting_agents: waits(run.agent) } : {}),
             ...(run.state === "working" && options.quiet?.(root.thread_id) ? { quiet: true } : {}),
