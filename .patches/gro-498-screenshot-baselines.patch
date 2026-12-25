@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 30801fa937..0c92371ff7 100644
+index a01cd10c55..dedeaf4af0 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@

@@ -212,10 +212,10 @@ index 0000000000..52f57c5495
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 6d8aa1f197..95394f0fb3 100644
+index 89739777df..01b31ca922 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -236,6 +236,7 @@ import { newestAgentMessage } from '../thread/footAck';
+@@ -237,6 +237,7 @@ import { newestAgentMessage } from '../thread/footAck';
  import { ClosedReplyButtons } from '../thread/ClosedReplyButtons';
  import { threadChipName } from '../threadChip';
  import { OpenQuestionsButton } from './OpenQuestions';
@@ -223,10 +223,10 @@ index 6d8aa1f197..95394f0fb3 100644
  import { fitWholeFootRowForms, footRowOpenQuestionsForm, footRowTokens, laidOutChildren, markFootClose, markFootWraps, pillHitsButtons, type OpenQuestionsLabelForm } from '../footFit';
  import { useTextUnderFoot } from '../footLine';
  import { usePhoneFootFit } from '../thread/phoneFootFit';
-@@ -286,11 +287,7 @@ import { enterSendsIn, useCoordinatorReplyNames } from '../coordinator/coordinat
+@@ -287,11 +288,7 @@ import { enterSendsIn, useCoordinatorReplyNames } from '../coordinator/coordinat
  export { AckPill, MessageBody, routeSendAnnotations, sendTargetsOf, type SendTarget };
  
- export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, filePress, coordinatorWorker = false, onPaneFocus, inReviews = false, reviewView = null, onInReviews, notice, firstCard, headLine = null, footNote = null, thread: threadRead, threadSteps = null, codeReview = false, pullReview, machine = null, onMachineUpdate, onNewMessageWith, outbox = NO_OUTBOX, outboxAll, onDismissOutbox, sent, onQuestions, onSentRead, onPickSaves, onChanged, onTakenBack, draftChanged = 0, filesChanged = 0, draftSignal = null, filesSignal = null, onClose, file, onOpenFile, onOpenGuide, lookSeq, seenThrough = null, onSeen, covered = false, parked = false, onScreenChange, row, drawn = null, onMarkRead, onMarkUnread, onAck, onAction, onArchive, pinned = false, onPin, priority, onSnooze, onUnsnooze, snoozeBlocked, replyRequest, onReplyOpened, onSide, onSideWords, replyWords = null, onReplyWordsTaken, backLabel = 'Inbox', fileBackLabel, cardChip, phone = false, stacked = false, fileStacked = false, namedFile = null, onOpenNamedFile, remote = false, onBackToList, onToast, linkOf, onInboxLink, fullFromSide = false, fullExitFile = null, landing = null, onLanded, artifacts: artifactsRoute = false, onArtifacts, links: linksRoute = false, onLinks, decide = null, threadAlone = false, paired = false, fullSidebar = true, onFull, run: runLine, attachCommand = null, loadHistory, onRunChanged, openedWith = null, snoozeBack = null, agentContext = null, agentFilter = null, onAgentFilter, replyPart = null, onReplyPartTaken, onReplyPartOutcome, onOpenCanvas = null, sketchHeader = null, sketchHeaderKey = '', speakerNames = null, tagSeam = null, onMessageAgent = null, questionsExtra = null, coordinatorArtifacts = null, gone = false }: ThreadPaneProps) {
+ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, filePress, coordinatorWorker = false, onPaneFocus, inReviews = false, reviewView = null, onInReviews, notice, firstCard, headLine = null, footNote = null, thread: threadRead, threadSteps = null, codeReview = false, pullReview, machine = null, onMachineUpdate, onNewMessageWith, outbox = NO_OUTBOX, outboxAll, onDismissOutbox, sent, onQuestions, onSentRead, onSentThere, onPickSaves, onChanged, onTakenBack, draftChanged = 0, filesChanged = 0, draftSignal = null, filesSignal = null, onClose, file, onOpenFile, onOpenGuide, lookSeq, seenThrough = null, onSeen, covered = false, parked = false, onScreenChange, row, drawn = null, onMarkRead, onMarkUnread, onAck, onAction, onArchive, pinned = false, onPin, priority, onSnooze, onUnsnooze, snoozeBlocked, replyRequest, onReplyOpened, onSide, onSideWords, replyWords = null, onReplyWordsTaken, backLabel = 'Inbox', fileBackLabel, cardChip, phone = false, stacked = false, fileStacked = false, namedFile = null, onOpenNamedFile, remote = false, onBackToList, onToast, linkOf, onInboxLink, fullFromSide = false, fullExitFile = null, landing = null, onLanded, artifacts: artifactsRoute = false, onArtifacts, links: linksRoute = false, onLinks, decide = null, threadAlone = false, paired = false, fullSidebar = true, onFull, run: runLine, attachCommand = null, loadHistory, onRunChanged, openedWith = null, snoozeBack = null, agentContext = null, agentFilter = null, onAgentFilter, replyPart = null, onReplyPartTaken, onReplyPartOutcome, onOpenCanvas = null, sketchHeader = null, sketchHeaderKey = '', speakerNames = null, tagSeam = null, onMessageAgent = null, questionsExtra = null, coordinatorArtifacts = null, gone = false }: ThreadPaneProps) {
 -  /**
 -   * The questions this pane's own saves brought back (by `<message id>/<key>`), and how many saves landed. The thread
 -   * drawn is the one read, its questions never older than these: a read that left before the last keys were saved
@@ -236,7 +236,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const savedQuestions = useRef(new Map<string, InboxQuestion>());
    const savesLanded = useRef(0);
    const places = useAgentPlaces();
-@@ -356,10 +353,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -357,10 +354,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
            remove: launched.adopted_session ? null : () => setConfirmDelete(true),
          }
        : null;
@@ -249,7 +249,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const archived = thread.resolved_at !== null;
    const archiveSeq = thread.archive_seq ?? null;
    const afterArchive = (message: InboxMessageWire) => archived && archiveSeq !== null && (message.seq ?? 0) > archiveSeq;
-@@ -418,11 +413,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -419,11 +414,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    );
    /** Each question's answer as the person last left it here (saved or not): what the next change is compared with. */
    const lastAnswers = useRef(new Map<string, QuestionAnswer | null>());
@@ -262,7 +262,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const landedRevisions = useRef(new Map<string, number>());
    /** Questions replaced under an answer being saved, until the person has read that (`acknowledgeStale`). */
    const replacedSaves = useRef(new Set<string>());
-@@ -430,11 +421,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -431,11 +422,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const threadRef = useRef(thread);
    threadRef.current = thread;
  
@@ -276,7 +276,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const [replyOpen, setBoxOpen] = useState(false);
    const boxOpen = coordinatorChat || replyOpen, chatEnter = enterSendsIn(coordinatorChat);
    /** A save of this window's landed: the box takes the draft's files (set below, once the tiles exist). */
-@@ -456,9 +444,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -457,9 +445,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          onWords: (threadId, draft, was) => takeTheirWords.current(threadId, draft, was),
          ownedBox: (threadId) => ownedBox.current(threadId),
          onOffer: (threadId) => threadId === threadRef.current.thread_id && boxRef.current.open && takeOffered(offerHost(), true) },
@@ -289,7 +289,7 @@ index 6d8aa1f197..95394f0fb3 100644
        files: {
          onPasted: (names) => announce(attachedAnnouncement(names)),
          onAlready: (name) => announce(`${name} is already in your reply`),
-@@ -500,11 +488,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -501,11 +489,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const restoredFor = useRef<string | null>(null);
    const replyFiles = replyComposer.handle.wired!.files;
    const replyUploads = replyFiles.uploaded.map((upload) => upload.upload_id);
@@ -303,7 +303,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const filesSaved = useRef('');
    const takeDraftFiles = (files: readonly InboxDraftFile[], words: string, mode: 'replace' | 'add' = 'replace', alsoKeep: readonly string[] = []) => {
      replyFiles.restoreDraft(files, words, mode, alsoKeep, lostDraftFilesOf(threadRef.current.thread_id));
-@@ -573,13 +558,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -574,13 +559,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      closeBox();
      replyBoxSetAside(thread.thread_id);
    };
@@ -318,7 +318,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const [skipArmed, setSkipArmed] = useState<ReadonlySet<string> | null>(null);
    const threadSends = useThreadSends();
    /** The Sends this pane pressed, by their bubble's key. */
-@@ -606,12 +585,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -607,12 +586,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     */
    const sendingFromComposer = useRef(false);
    const sendKeys = useRef<Map<string, string> | null>(null);
@@ -332,7 +332,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const sendContents = useRef<Map<string, SentContents> | null>(null);
    // The box is read-only while a Send is on its way (approval "inbox-reply-drafts"; the controller holds it): the words
    // it carries are the words in the box, and nothing typed meanwhile can be saved as a draft the Send then clears.
-@@ -623,12 +597,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -624,12 +598,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const sendRef = replyComposer.handle.sendRef;
    const guardRef = useRef<HTMLDivElement>(null);
  
@@ -349,7 +349,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const seenReplaced = useRef<{ threadId: string; ids: Set<string> } | null>(null);
    const [stale, setStale] = useState<string[]>([]);
    const [guard, setGuard] = useState(false);
-@@ -650,10 +622,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -651,10 +623,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    }, [thread]);
  
    // ── Folding (design record "Land", not in this repo) ──────────────────────
@@ -363,7 +363,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const one = thread.messages.length + sendsDrawn.length < 2;
    // The thread's name as the list shows it: nothing when unnamed or when the subject already starts with it.
    const nameChip = threadChipName(thread.thread_name, thread.subject ?? '(no subject)');
-@@ -767,11 +738,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -765,11 +736,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      setHeaderOpen(id, false);
      bodyRef.current?.querySelector<HTMLElement>(`[data-header-files="${CSS.escape(id)}"]`)?.focus();
    };
@@ -376,7 +376,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const [revealedId, setRevealedId] = useState<string | null>(null);
    const keepTop = (jumpedTo: string | null = null) => {
      const id = jumpedTo && inView(bodyRef.current, articleOf(jumpedTo)) ? jumpedTo : topVisibleMessage(bodyRef.current);
-@@ -1026,10 +993,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1024,10 +991,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    // Each review's outcome: the person's latest verdict reply on it.
    const reviewOutcomes = useMemo(() => reviewOutcomesOf(thread.messages), [thread.messages]);
  
@@ -390,7 +390,7 @@ index 6d8aa1f197..95394f0fb3 100644
    // Only finished uploads count: a tile still uploading or refused is not what Send carries.
    // What a Send leaves unanswered: every question still open with no pick (one being saved counts as picked).
    const unanswered = thread.messages.flatMap((m) =>
-@@ -1318,12 +1284,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1316,12 +1282,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    };
    /** Something here takes annotations: an attached file, or a guided review's diffs. */
    const takesAnnotations = allFiles.length > 0 || records.length > 0 || thread.messages.some((m) => m.guide);
@@ -404,7 +404,7 @@ index 6d8aa1f197..95394f0fb3 100644
    // The view rides the address (`view=full|side`; fileView.ts): a link without it opens by the remembered choice, else by kind.
    const fileAttachment = file ? (allFiles.find((a) => a.id === file.id) ?? null) : null;
    const viewOf = (narrow: boolean) =>
-@@ -1349,15 +1310,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1347,15 +1308,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      if (how === 'in-place' || next === fullRef.current) onOpenFile({ ...current, view }, { replace: true });
      else onOpenFile({ ...current, view }, { move: next ? 'switch-full' : how === 'exit' ? 'exit-full' : 'show-side' });
    };
@@ -421,7 +421,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const pickView = (next: FileView) => {
      const pickedOn = fileRef.current?.id ?? null;
      const viewBefore = currentView;
-@@ -1386,11 +1339,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1384,11 +1337,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const paneRef = useRef<AttachmentPaneHandle>(null);
    /** An HTML page opened by a link that named a query or fragment (`mock.html?variant=2`): the page opens with it. */
    const [pageStart, setPageStart] = useState<PageStart | null>(null);
@@ -434,7 +434,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const artifactList = useMemo(() => threadArtifacts(thread.messages, attachments, inlineImages, authors.sharedName), [thread.messages, attachments, inlineImages, authors.sharedName]);
    /** Every file of the thread in thread order: what the pane steps through, and what its pill's sheet lists. */
    const steps = useMemo(() => stepsOf(artifactList), [artifactList]);
-@@ -1927,12 +1876,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1925,12 +1874,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      updateChrome();
    }, [foldState, openAll.opening, thread, file?.id, updateChrome, sighted, paneCovered, shrinkRoom, returnPlace.here]);
  
@@ -448,7 +448,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const jumpNew = useCallback((below = false) => {
      const body = bodyRef.current;
      const first = body?.querySelector<HTMLElement>('[data-message-article][data-new]');
-@@ -2467,12 +2411,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2466,12 +2410,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      pickQueue.put(id, save);
    };
  
@@ -462,7 +462,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const saveTypedOnLeave = () => {
      for (const { id } of typedSaves.take()) {
        const answer = lastAnswers.current.get(id) ?? null;
-@@ -3659,15 +3598,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3654,15 +3593,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
        return { ...q, picked: answer !== null, question: { ...q.question, answer, state: answer ? 'picked' : 'open' } };
      }),
    };
@@ -479,7 +479,7 @@ index 6d8aa1f197..95394f0fb3 100644
    const setSkippedFromList = (questions: readonly OpenQuestion[], skipped: boolean) => {
      for (const q of questions) {
        const message = thread.messages.find((m) => m.id === q.messageId);
-@@ -4499,8 +4430,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4496,8 +4427,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                  tap opens it whole (thread/ThreadBarTitle.tsx). The pane's h2, the focus target when focus has nowhere else to go. */}
              {!worker && <ThreadBarTitle key={thread.thread_id} thread={thread} name={barName} heading={heading} face={titleFace} />}{!artifactsOn && swarmUi.button}
              {!artifactsOn && browser.button}{!artifactsOn && sidePane.button}{sketchHeader}
@@ -489,7 +489,7 @@ index 6d8aa1f197..95394f0fb3 100644
              {!artifactsOn && pullsOffered && (
                <ThreadPullsButton
                  threadId={thread.thread_id}
-@@ -5087,6 +5017,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -5080,6 +5010,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          </ThreadArtifactBody>
        )}
        {gone && <GoneWords words={boxWords()} />}<div className="ib-pfoot" onClickCapture={event => boxAway.onFootClick(event, !!next.send)} data-next-reply={nextChat.field ? '' : undefined} data-sending-reply={sending ? '' : undefined} ref={footRef} hidden={artifactsOn || gone} data-under={textUnder ? '' : undefined}>
@@ -499,10 +499,10 @@ index 6d8aa1f197..95394f0fb3 100644
          {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
          <div role="status" id={noteId} data-asker-note="">
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 9b74c08778..97ce5f6665 100644
+index c35c694c42..b200fb5178 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14175,6 +14175,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14188,6 +14188,21 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-sub-sent i { flex: none; font-style: normal; opacity: .75; }
  .pn-inbox :is(.ib-sub-sum, .ib-sub-receipt, .ib-sub-close, .ib-sub-asked, .ib-sub-sent):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
  
@@ -525,10 +525,10 @@ index 9b74c08778..97ce5f6665 100644
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
     mark: 10 s, the status first, each fading in 200 ms (2%); opacity only, paused off screen (data-place-off). */
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 9469a2a314..7d71d3b1dc 100644
+index bc830dd307..5f6bb309b0 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -1358,6 +1358,7 @@ packages/inbox/listRowFields.test.tsx
+@@ -1363,6 +1363,7 @@ packages/inbox/listRowFields.test.tsx
  packages/ui/components/html-viewer/pageFilesGuard.test.ts
  packages/inbox/liveAgainWins.test.tsx
  packages/inbox/views/pageDrawnFold.test.tsx
