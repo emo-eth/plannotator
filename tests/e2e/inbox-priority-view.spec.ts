@@ -102,13 +102,7 @@ test.afterAll(async () => {
   await removeInboxScratch();
 });
 
-test('nothing in it: its own words', async ({ browser }) => {
-  const page = await open(browser);
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: join(shots, 'priority-empty.png') });
-});
-
-test('the ranked list, a linked computer\'s rows in it, then what no agent ranked', async ({ browser }) => {
+test('the ranked list, a linked computer\'s rows in it; what only waits, here or there, is in the plain list alone', async ({ browser }) => {
   test.setTimeout(180_000);
   const offered = cli(tower, 'link', '--offer');
   expect(offered.status, offered.err).toBe(0);
@@ -137,12 +131,14 @@ test('the ranked list, a linked computer\'s rows in it, then what no agent ranke
 
   const page = await open(browser);
   // The person's own pin, from the row's menu.
-  await listRow(page, ids.pin).locator('[data-thread-id]').click({ button: 'right' });
+  await page.locator('[data-view-switch-new]').click();
+  await page.locator(`.ib-lbody [data-thread-id="${ids.pin}"]`).click({ button: 'right' });
   await page.locator('[data-row-menu] [data-row-action="priority-add"]').click();
+  await page.locator('[data-view-switch-to="priority"]').click();
   await expect.poll(async () => (await drawn(page))[0], { timeout: 15_000 }).toBe(ids.pin);
   await page.reload();
-  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked, ids.palette, ids.waits]);
-  await expect(page.locator('[data-priority-place]')).toHaveText(['', '1', '2', '3', '4']);
+  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked, ids.palette]);
+  await expect(page.locator('[data-priority-place]')).toHaveText(['', '1', '2', '3']);
   await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toContainText('Blocks 2 agents');
   await page.mouse.move(5, 995);
   await page.screenshot({ path: join(shots, 'priority-list.png') });
@@ -167,26 +163,25 @@ test('the ranked list, a linked computer\'s rows in it, then what no agent ranke
   await expect(listRow(page, ids.palette).locator('[data-priority-details]')).toContainText('Preview environments: delete the old ones?');
 });
 
-test('Remove drops a ranked row that still asks at once, and Undo brings it back to its place, on a linked computer too', async ({ browser }) => {
+test('Clear its ranking takes out a row that still asks at once, and Undo brings it back to its place, on a linked computer too', async ({ browser }) => {
   const page = await open(browser);
-  const whole = [ids.pin, ids.stopped, ids.linked, ids.palette, ids.waits];
+  const whole = [ids.pin, ids.stopped, ids.linked, ids.palette];
   await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual(whole);
   for (const id of [ids.stopped, ids.linked]) {
     await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
     const remove = page.locator('[data-row-menu] [data-row-action="priority-remove"]');
     await expect(remove).toHaveText('Clear its ranking');
-    if (id === ids.stopped) await page.screenshot({ path: join(shots, 'stays-menu.png') });
+    if (id === ids.stopped) await page.screenshot({ path: join(shots, 'clear-menu.png') });
     await remove.click();
-    await expect(page.locator('[data-inbox-toast]')).toContainText('Back in its usual place');
-    await expect.poll(async () => (await drawn(page)).slice(0, 3)).toEqual(whole.filter((one) => one !== id).slice(0, 3));
-    await expect(listRow(page, id)).toBeVisible();
-    if (id === ids.stopped) await page.screenshot({ path: join(shots, 'stays-toast.png') });
+    await expect(page.locator('[data-inbox-toast]')).toContainText('Ranking cleared');
+    await expect.poll(() => drawn(page)).toEqual(whole.filter((one) => one !== id));
+    if (id === ids.stopped) await page.screenshot({ path: join(shots, 'clear-toast.png') });
     await page.locator('[data-inbox-toast] [data-toast-undo]').click();
     await expect.poll(() => drawn(page)).toEqual(whole);
   }
 });
 
-test('a ranked thread with nothing to answer, here and on a linked computer: Remove from Priority says so and the row leaves', async ({ browser }) => {
+test('a ranked thread with nothing to answer, here and on a linked computer: Clear its ranking says so and the row leaves', async ({ browser }) => {
   const page = await open(browser);
   const send = async (agent: SimAgent, m: Machine, session: string, subject: string) =>
     String((await agent.send({ project_path: scratchProject(join(m.root, 'code'), 'harbor-plans'), subject, body: 'The plan is in the thread. Please look it over.', agent_session: session, priority: { why: 'the cleanup starts once you have read it', urgency: 'low' } } as Parameters<SimAgent['send']>[0])).thread_id);
@@ -197,10 +192,10 @@ test('a ranked thread with nothing to answer, here and on a linked computer: Rem
     await expect(listRow(page, id)).toBeVisible({ timeout: 15_000 });
     await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
     const remove = page.locator('[data-row-menu] [data-row-action="priority-remove"]');
-    await expect(remove).toHaveText('Remove from Priority');
+    await expect(remove).toHaveText('Clear its ranking');
     if (id === plain[0]) await page.screenshot({ path: join(shots, 'leaves-menu.png') });
     await remove.click();
-    await expect(page.locator('[data-inbox-toast]')).toContainText('Removed from Priority');
+    await expect(page.locator('[data-inbox-toast]')).toContainText('Ranking cleared');
     await expect(listRow(page, id)).toHaveCount(0);
     if (id === plain[0]) await page.screenshot({ path: join(shots, 'leaves-toast.png') });
   }
@@ -210,7 +205,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
   for (const scheme of ['dark', 'light'] as const)
     for (const width of [320, 390, 700, 1024, 1440]) {
       const page = await open(browser, width, 844, scheme, { priority: true }, width < 500);
-      await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(5);
+      await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
       await listRow(page, ids.linked).locator('[data-priority-open]').click();
       await page.waitForTimeout(200);
       await page.screenshot({ path: join(shots, `width-${width}-${scheme}.png`) });
@@ -223,7 +218,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
 test('an answered thread leaves; the linked computer away keeps its rows; the thread it held up says so no more', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await open(browser);
-  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(5);
+  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
   await listRow(page, ids.palette).locator('[data-thread-id]').click();
   const pane = page.locator('section.ib-pane');
   await pane.getByText('Yes', { exact: true }).first().click();
@@ -233,7 +228,7 @@ test('an answered thread leaves; the linked computer away keeps its rows; the th
   expect(cli(tower, 'stop').status).toBe(0);
   await page.waitForTimeout(3000);
   await page.goto(base(desk));
-  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked, ids.waits]);
+  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked]);
   await page.screenshot({ path: join(shots, 'linked-away.png') });
 });
 
@@ -241,22 +236,22 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
   test.setTimeout(120_000);
   await start(tower);
   const page = await open(browser);
-  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(4);
+  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(2);
   await listRow(page, ids.stopped).locator('[data-thread-id]').click({ button: 'right' });
   await page.locator('[data-row-menu] [data-row-action="select"]').click();
   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toBeHidden();
   await page.screenshot({ path: join(shots, 'picking.png') });
   await page.keyboard.press('Escape');
   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
-  for (const id of [ids.stopped, ids.linked, ids.pin, ids.waits]) {
+  for (const id of [ids.stopped, ids.linked]) {
     await expect(async () => {
       await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
       await page.locator('[data-row-menu] [data-row-action="archive"]').click({ timeout: 2000 });
     }).toPass({ timeout: 30_000 });
     await expect.poll(() => drawn(page), { timeout: 15_000 }).not.toContain(id);
   }
-  await expect(page.getByText('Nothing waits on you.')).toBeVisible();
+  await expect(page.getByText('Nothing ranked here.')).toBeVisible();
   await page.goto(base(desk));
-  await expect(page.getByText('Nothing waits on you.')).toBeVisible();
+  await expect(page.getByText('Nothing ranked here.')).toBeVisible();
   await page.screenshot({ path: join(shots, 'priority-empty.png') });
 });

@@ -3,7 +3,7 @@
  * Move up and Move down put it. Pure.
  */
 
-import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, inboxSectionWaitsOnPerson, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
+import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
 import { machineTakes, type MachinesModel } from './machines';
 
 /** What the Priority level menu offers for a thread: its level (null: not in Priority), and whether it can go up or down a place. */
@@ -121,9 +121,5 @@ export function priorityAction(row: Pick<InboxListRow, 'priority' | 'ranked' | '
   return inboxRowArchived(row) ? null : 'priority-add';
 }
 
-/** The row is in Priority with no pin and no rank: it waits on the person. */
-export const waitsInPriority = (row: Pick<InboxListRow, 'section' | 'snoozed' | 'resolved_at' | 'back_from_archive'>): boolean => !row.snoozed && !inboxRowArchived(row) && inboxSectionWaitsOnPerson(row.section);
-
-/** `priority-remove`'s words: a ranked row that waits on the person loses its rank, not its place in the view. */
-export const priorityRemoveLabel = (row: Pick<InboxListRow, 'priority' | 'ranked' | 'section' | 'snoozed' | 'resolved_at' | 'back_from_archive'>): string =>
-  row.ranked && !row.priority && waitsInPriority(row) ? 'Clear its ranking' : 'Remove from Priority';
+/** `priority-remove`'s words: a row an agent ranked and nobody marked loses its ranking. */
+export const priorityRemoveLabel = (row: Pick<InboxListRow, 'priority' | 'ranked'>): string => (row.ranked && !row.priority ? 'Clear its ranking' : 'Remove from Priority');

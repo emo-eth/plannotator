@@ -3,7 +3,6 @@ import { INBOX_PRIORITY_GROUP, INBOX_PRIORITY_LEVELS, type InboxListRow, type In
 import { inboxApi, type ListModel } from './api';
 import { drawnSection, listGroups, putRowBack, replaceHeldRow, settleThread } from './held';
 import type { InboxToastModel } from './components/Toast';
-import { waitsInPriority } from './priority';
 
 interface PriorityHost {
   rowOf: (threadId: string) => InboxListRow | undefined;
@@ -46,13 +45,12 @@ export function priorityWrites({ rowOf, showError, showToast, dismissToast, afte
       });
       return;
     }
-    const now = rowOf(threadId);
-    const stays = now !== undefined && waitsInPriority(now);
+    const ranking = before.at === null;
     showToast({
       icon: 'check',
-      lead: stays ? 'Back in its usual place' : 'Removed from Priority',
+      lead: ranking ? 'Ranking cleared' : 'Removed from Priority',
       detail: `“${subject}”`,
-      speech: stays ? `“${subject}” is back in its usual place.` : `Removed “${subject}” from Priority.`,
+      speech: ranking ? `Ranking of “${subject}” cleared.` : `Removed “${subject}” from Priority.`,
       onUndo: () => void undoPriority(threadId, before, drawnBefore, 'Back in Priority.'),
     });
   };

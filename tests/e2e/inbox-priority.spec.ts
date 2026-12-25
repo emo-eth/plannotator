@@ -63,9 +63,16 @@ const row = (page: Page, id: string) => body(page).locator(`[data-thread-id="${i
 const group = (page: Page, id: string) => body(page).locator(`.ib-group[data-section-id="${id}"]`);
 /** The row's pin in the Priority view. */
 const pin = (page: Page, id: string) => body(page).locator(`[data-priority-list] [data-thread-id="${id}"] [data-priority-place="pin"]`);
+async function plainList(page: Page) {
+  await page.locator('[data-view-switch-new]').click();
+  await expect(page.locator('[data-view-switch-to="priority"]')).toHaveAttribute('aria-pressed', 'false');
+}
 async function priorityView(page: Page) {
-  await page.locator('[data-view-switch-to="priority"]').click();
-  await expect(body(page).locator('[data-priority-list]')).toBeVisible();
+  // The page remembers its view: pressed again, the switch leaves it.
+  const to = page.locator('[data-view-switch-to="priority"]');
+  await expect(to).toBeVisible();
+  if ((await to.getAttribute('aria-pressed')) !== 'true') await to.click();
+  await expect(to).toHaveAttribute('aria-pressed', 'true');
 }
 const menu = (page: Page) => page.locator('[data-row-menu]');
 const toast = (page: Page) => page.locator('[data-inbox-toast]');
@@ -84,12 +91,15 @@ for (const scheme of ['light', 'dark'] as const)
     await page.goto(world.url);
     await expect(row(page, world.ask)).toBeVisible();
     await priorityView(page);
-    await expect(pin(page, world.ask)).toHaveCount(0);
-
+    await expect(page.locator('[data-priority-view-empty]')).toHaveText('Nothing ranked here.');
+    await expect(row(page, world.ask)).toHaveCount(0);
+    await plainList(page);
+    await expect(row(page, world.news[0]!)).toBeVisible();
     await row(page, world.ask).click({ button: 'right' });
     await expect(menu(page).getByRole('menuitem', { name: 'Add to Priority' })).toBeVisible();
     await page.screenshot({ path: join(shots, `desktop-${scheme}-menu.png`) });
     await menu(page).locator('[data-row-action="priority-add"]').click();
+    await priorityView(page);
     await expect(pin(page, world.ask)).toBeVisible();
     await expect(toast(page)).toContainText('Added to Priority');
     await expect(toast(page)).toContainText('“Which search index should the docs use?”');
@@ -97,20 +107,22 @@ for (const scheme of ['light', 'dark'] as const)
 
     await toast(page).locator('[data-toast-undo]').click();
     await expect(pin(page, world.ask)).toHaveCount(0);
-    await expect(row(page, world.ask)).toBeVisible();
+    await expect(row(page, world.ask)).toHaveCount(0);
     expect(await priorityOnServer(page, world.ask)).toBeNull();
 
     // Add again, then Remove: Undo keeps the add's first time.
+    await plainList(page);
     await row(page, world.ask).click({ button: 'right' });
     await menu(page).locator('[data-row-action="priority-add"]').click();
+    await priorityView(page);
     await expect(pin(page, world.ask)).toBeVisible();
     const first = (await priorityOnServer(page, world.ask))!.at;
     await row(page, world.ask).click({ button: 'right' });
     await expect(menu(page).getByRole('menuitem', { name: 'Remove from Priority' })).toBeVisible();
     await menu(page).locator('[data-row-action="priority-remove"]').click();
-    await expect(toast(page)).toContainText('Back in its usual place');
+    await expect(toast(page)).toContainText('Removed from Priority');
     await expect(toast(page)).toContainText('“Which search index should the docs use?”');
-    await expect(row(page, world.ask)).toBeVisible();
+    await expect(row(page, world.ask)).toHaveCount(0);
     await page.screenshot({ path: join(shots, `desktop-${scheme}-removed.png`) });
     await toast(page).locator('[data-toast-undo]').click();
     await expect(pin(page, world.ask)).toBeVisible();
@@ -239,10 +251,6 @@ for (const scheme of ['light', 'dark'] as const)
       await removed(target);
       await expect(toast(page)).toContainText('Removed from Priority');
       await expect(row(page, target)).toHaveCount(0);
-      await removed(world.ask);
-      await expect(toast(page)).toContainText('Back in its usual place');
-      await expect(row(page, world.ask)).toBeVisible();
-      await page.screenshot({ path: join(shots, `iphone-${scheme}-stays.png`) });
       expect(errors).toEqual([]);
       await context.close();
     } finally {

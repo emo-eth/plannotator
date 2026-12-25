@@ -42,7 +42,7 @@ import { withAntigravityLink, type AntigravityLinkNeeded } from "./inbox-mcp-ant
 import { bodyShowsLocalImages, captureInboxInlineImages, INBOX_INLINE_IMAGES_MAX, type InlineImageFailure } from "@plannotator/shared/inbox/inline-images";
 import { inboxMessageImageRefsInOrder, inboxMessageRemoteImageRefsInOrder } from "@plannotator/shared/inbox/message-images";
 import { inboxInlineMediaKind } from "@plannotator/core/inbox-inline-media";
-import { MEDIA_NOT_SHOWN_MAX, mediaNotShown, mediaNotShownText, type MediaNotShown } from "./inbox-media-not-shown";
+import { MEDIA_NOT_SHOWN_MAX, lookAtMedia, mediaNotShownText, type MediaNotShown } from "./inbox-media-not-shown";
 import { LINKS_NOT_FOUND_MAX, linksNotFound, linksNotFoundText, type InboxSendLinkPulls, type LinkNotFound } from "./inbox-links-not-found";
 import { SEND_WARNINGS_MAX, pagesNotShown, pagesNotShownText, questionMediaNotShown, questionMediaNotShownText, unaskedFileQuestionsText, type PageNotShown, type QuestionMediaNotShown } from "./inbox-send-warnings";
 import { questionsWithoutPictureChoices } from "./inbox-picture-choices";
@@ -56,6 +56,7 @@ import { readInboxPictureItPage } from "@plannotator/shared/inbox/picture-it-pag
 import { INBOX_TIDY_WITHDRAWN_HOST, inboxTidyBodyStepsOff, inboxTidyIsStepsOnly } from "@plannotator/shared/inbox/tidy";
 import { QUESTION_OPENERS_WITH_TEXT_MAX, questionOpenersWithText, questionOpenersWithTextText, type QuestionOpenerWithText } from "@plannotator/shared/inbox/question-openers";
 import { InboxError } from "@plannotator/shared/inbox/schema";
+import { inboxFirstSendText } from "@plannotator/shared/inbox/send-same";
 import type { InboxSendResult, InboxStore } from "@plannotator/shared/inbox/store";
 import { inboxSupersedeSkipsText, type InboxSupersedeSkip } from "@plannotator/shared/inbox/supersede-skips";
 import { SWARM_GHOST_SEND_REFUSED } from "@plannotator/shared/inbox/swarm-start";
@@ -1036,7 +1037,8 @@ export async function sendAgentMessage(
   const look = readInboxLook(input.look, input.look_name);
   if (!look.ok) throw new InboxError("validation_error", `${look.field}: ${look.reason}`, { field: look.field });
   // Before anything is copied: a question that says it stands for another's must be able to. A replay was checked when it was sent.
-  const replayed = !!input.idempotency_key && !!store.agentMessageByKey(project.id, input.idempotency_key);
+  const first = input.idempotency_key ? store.agentMessageByKey(project.id, input.idempotency_key) : null;
+  const replayed = !!first;
   // Asked once: a git that doesn't answer is not remembered, so each ask would wait for it again.
   const from = (input.project_path && isAbsolute(input.project_path) && (await context.projectRootOf?.(input.project_path).catch(() => null))) || null;
   // A reply names its thread, so nothing above asked where its sender's repository is: unanswered, its folder would be lost.
@@ -1050,10 +1052,11 @@ export async function sendAgentMessage(
   // The one file the person approves (`approval`): in the list, added at its end when the agent did not name it there.
   const gated = withApprovalPath(input.attachments, input.approval, base);
   // Pictures sent as bytes in this send (a cloud agent's, inbox-cloud-pictures.ts): each shows in the body, not again below it.
-  const uploaded = context.inlineImageFiles?.length ? inboxSendUploadPictures(input.body, context.inlineImageFiles, gated.attachments) : null;
+  const uploaded = !first && context.inlineImageFiles?.length ? inboxSendUploadPictures(input.body, context.inlineImageFiles, gated.attachments) : null;
   const attachmentInput = uploaded ? uploaded.attachments : gated.attachments;
-  let attachments: InboxAttachment[] | undefined;
-  if (attachmentInput && attachmentInput.length > 0) {
+  // A replay keeps the first send's files, and reads none: they may be gone from where they were.
+  let attachments: InboxAttachment[] | undefined = first?.attachments;
+  if (!first && attachmentInput && attachmentInput.length > 0) {
     if (!context.recordAttachments) throw new InboxError("validation_error", "attachments: not taken by this Inbox.");
     try {
       const gateAt = gated.index === null || !uploaded ? gated.index : attachmentInput.indexOf(gated.attachments![gated.index]!);
@@ -1078,7 +1081,7 @@ export async function sendAgentMessage(
     attachments: attachments ?? [],
     bases: [here && isAbsolute(here) ? here : project.root, basePath ?? "", project.root],
     checkApps: cloud ? contentOnlyPrototypeApps(input.body, context.checkPrototypeApps) : context.checkPrototypeApps,
-    probing: !(input.idempotency_key && store.agentMessageByKey(project.id, input.idempotency_key)),
+    probing: !first,
   });
   // The images the body shows, copied now under the message-image route's rules (inline-images.ts):
   // files of the thread, with a sent version. One that cannot be read is captured on a later read.
@@ -1087,7 +1090,8 @@ export async function sendAgentMessage(
   const fromBytes = uploaded && uploaded.pictures.size > 0 ? [...uploaded.pictures.keys()] : null;
   // A session on another computer (inbox-far-send.ts) or a cloud agent (noLocalReads): only the pictures it sent as bytes, never a path on this disk.
   const farAuthor = input.agent_machine ?? context.farAuthor, sealed = !!farAuthor || cloud;
-  const captured = (sealed ? !!fromBytes : bodyShowsLocalImages(input.body))
+  const { notShown: notPlayed, filmSizes } = cloud ? { notShown: [], filmSizes: [] } : await lookAtMedia(input.body, { root: project.root, base: basePath });
+  const captured = !first && (sealed ? !!fromBytes : bodyShowsLocalImages(input.body))
     ? await captureInboxInlineImages(store.dir, {
         body: input.body,
         root: project.root,
@@ -1134,6 +1138,7 @@ export async function sendAgentMessage(
       attachments,
       ...(attachmentQuestions.length > 0 ? { attachment_questions: attachmentQuestions } : {}),
       inline_images: captured?.images,
+      ...(!sealed && filmSizes.length > 0 ? { film_sizes: filmSizes } : {}),
       ...(prototypes.liveSites.length > 0 ? { live_sites: prototypes.liveSites } : {}),
       ...(pictureIt ? { picture_it: pictureIt } : {}),
       guide: guide ?? null,
@@ -1175,7 +1180,6 @@ export async function sendAgentMessage(
   const markedDone = result.done ?? [];
   const markedAnswered = result.answered_in_reply ?? [];
   const notShown = imagesNotShown(input.body, captured?.failures ?? []);
-  const notPlayed = cloud ? [] : await mediaNotShown(input.body, { root: project.root, base: basePath });
   // Links to a file that opens nothing in the window (a session on another computer names its own disk, a cloud agent none here: not checked).
   // The message is already stored: a check that fails is left out, never an error for a sent message.
   const notFound = sealed ? [] : await linksNotFound(store, message, undefined, context.linkPulls).catch(() => []);
@@ -1756,9 +1760,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
             }
           }, 0);
         }
+        const firstSend = sent.replayed ? inboxFirstSendText(input) : "";
         const result = ok(
           // The link ends its line: a terminal links up to the next space, so a `).` after it would be part of the link.
-          `${sent.replayed ? "Already sent" : "Sent"} to the Plannotator Inbox${asked}, thread ${sent.structured.thread_id}: ${sent.structured.url}\n${`${branchLine}${stepsLine}${pullsLine}${sent.priorityText}${namingLine(sent.naming)} ${subagent ? (context.subagentDirect?.(input.agent_session?.trim() ?? "") ? INBOX_SUBAGENT_DIRECT_TEXT : INBOX_SUBAGENT_REPLY_TEXT) : replyNextStepText(wakes, input.agent_host, await t3WokenOnlyWhileRunning(context, wakes, input), antigravityHandsOver(ctx, wakes, input, context.antigravityLinkNeeded), noticeMissed(context, String(sent.structured.message_id)))}${!subagent && input.agent_host?.trim() === "claude-code" ? inboxSubagentThreadText(String(sent.structured.thread_id)) : ""}`.trimStart()}${hints.join("")}`,
+          `${sent.replayed ? "Already sent" : "Sent"} to the Plannotator Inbox${asked}, thread ${sent.structured.thread_id}: ${sent.structured.url}\n${firstSend ? `${firstSend}\n` : ""}${`${branchLine}${stepsLine}${pullsLine}${sent.priorityText}${namingLine(sent.naming)} ${subagent ? (context.subagentDirect?.(input.agent_session?.trim() ?? "") ? INBOX_SUBAGENT_DIRECT_TEXT : INBOX_SUBAGENT_REPLY_TEXT) : replyNextStepText(wakes, input.agent_host, await t3WokenOnlyWhileRunning(context, wakes, input), antigravityHandsOver(ctx, wakes, input, context.antigravityLinkNeeded), noticeMissed(context, String(sent.structured.message_id)))}${!subagent && input.agent_host?.trim() === "claude-code" ? inboxSubagentThreadText(String(sent.structured.thread_id)) : ""}`.trimStart()}${hints.join("")}`,
           stale ? { ...sent.structured, not_read_since: lastContactOf(stale) } : sent.structured,
         );
         if (checklist?.kept) store.acknowledgeStepCorrections(checklist.id, checklist.kept);

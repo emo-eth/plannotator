@@ -77,7 +77,7 @@ function withoutPriority(value: unknown): unknown {
   return out;
 }
 
-const TESTS = 9;
+const TESTS = 10;
 
 /** The server's stdout after its first line: each stdin command's answer, one JSON line. */
 let replies: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -239,7 +239,21 @@ test.skipIf(!hasDom)('Add to Priority moves the row into a Priority group drawn 
   await until(() => live().includes('Removed from Priority again.'), 'the live line');
 });
 
-test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its Undo puts back the first time of the add', async () => {
+test.skipIf(!hasDom)('Clear its ranking is offered on a waiting thread an agent ranked, and takes it out of the ranking; Undo ranks it again', async () => {
+  const { serverSession } = await serverList();
+  expect((await loopback(`/api/inbox/threads/${ids.waiting}/priority`, 'POST', JSON.stringify({ serverSession, item: true, priority: { why: 'Holds up the release' } }))).status).toBe(200);
+  const ranked = async () => ((await serverList()) as unknown as { ranking: { thread_id: string }[] }).ranking.map((entry) => entry.thread_id);
+  await renderApp();
+  await openMenu(ids.waiting);
+  expect(items()).toContain('Clear its ranking');
+  await choose('priority-remove');
+  await until(async () => !(await ranked()).includes(ids.waiting), 'it out of the ranking');
+  await until(() => toast()?.textContent?.includes('Ranking cleared') === true, 'the toast');
+  await undo();
+  await until(async () => (await ranked()).includes(ids.waiting), 'it ranked again');
+});
+
+test.skipIf(!hasDom)('Remove from Priority puts the row back in its section; its Undo puts back the first time of the add', async () => {
   await addOnServer(ids.waiting);
   const first = (await serverRow(ids.waiting))!.priority!.at;
   const subject = (await serverRow(ids.waiting))!.subject;
@@ -250,8 +264,8 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its 
   await choose('priority-remove');
 
   await until(() => drawnIn(ids.waiting) === 'waiting', 'the row back in Waiting');
-  await until(() => toast()?.textContent?.includes('Back in its usual place') === true, 'the toast');
-  await until(() => live().includes(`“${subject}” is back in its usual place.`), 'the live line');
+  await until(() => toast()?.textContent?.includes('Removed from Priority') === true, 'the toast');
+  await until(() => live().includes(`Removed “${subject}” from Priority.`), 'the live line');
   expect((await serverRow(ids.waiting))!.priority).toBeNull();
 
   await undo();
