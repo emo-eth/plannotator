@@ -3067,7 +3067,7 @@ index d2524768af..03cc3940f4 100644
      tookItem,
      pollsNow,
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index fffa69ec58..f16c75c30d 100644
+index 18188a4c63..08a1ee5993 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -1331,6 +1331,9 @@ const ERROR_STATUS: Record<string, number> = {
@@ -3080,7 +3080,7 @@ index fffa69ec58..f16c75c30d 100644
    // Stop of a session that runs in Rex: Rex owns it.
    launch_in_rex: 409,
    // Stop, Open or Try again of an agent that runs in T3 Code: T3 Code owns it.
-@@ -8046,6 +8049,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8047,6 +8050,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // The person's Restart: a start that never ran is Try again (the run line's own); else the watch's note starts it again.
      restart: async (c) => {
        const run = launch.threadRun(c.thread_id)?.run ?? null;

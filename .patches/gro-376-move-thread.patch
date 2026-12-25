@@ -1973,7 +1973,7 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 630d7e27c3..09b48f648b 100644
+index 290ceaa2dc..5479047f49 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -2741,6 +2741,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
@@ -1984,7 +1984,7 @@ index 630d7e27c3..09b48f648b 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -12315,6 +12316,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12316,6 +12317,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renameForPerson(threadId, body.name));
        }
  

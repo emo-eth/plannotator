@@ -585,6 +585,12 @@ test("the start view, stamped once: an Inbox used before stays on Smart groups, 
   expect((await fresh.settings()).reveal.list_start).toBe("list");
 });
 
+test("a fork build writes no start view, and still opens an Inbox used before on Smart groups", async () => {
+  const used = await world({ version: "0.29.54-fork1", threads: 3 });
+  expect((await used.settings()).reveal.list_start).toBe("grouped");
+  expect(used.saved().inboxListStart).toBeUndefined();
+});
+
 describe('"Set the rules" (Rules for your agents): last of the later group', () => {
   const decided = { inboxBoard: false, inboxSteps: false, inboxBro: false, inboxCodeReview: false, inboxReveals: { view_choice: { shownAt: new Date(Date.now() - 3 * DAY).toISOString() } } };
 
