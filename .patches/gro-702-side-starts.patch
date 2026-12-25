@@ -417,7 +417,7 @@ index ee42c56c81..c762bc4a02 100644
      expect(await t.launch.runOf(root.id)).toMatchObject({ state: "failed", cause: "Started, but not connected to the Inbox. Is Plannotator's extension on in that folder?" });
      const pid = t.fake.starts()[0]!.pid;
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index a68f754298..a9cda566c6 100644
+index 2e4ea3e65d..88e04151a5 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -984,6 +984,12 @@ export function createInboxLaunch(options: {

@@ -2497,7 +2497,7 @@ index cea5e91060..fbb0628171 100644
      const t = setup({ state: { signedOut: true } });
      const root = await t.send("Hello");
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index f7ac794ea4..a68f754298 100644
+index f7ac794ea4..2e4ea3e65d 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -56,7 +56,7 @@
@@ -2892,6 +2892,17 @@ index f7ac794ea4..a68f754298 100644
      /** Try again for the launch the thread's run line follows (a coordinator's chat after a switch: its agent now), not its root's. */
      async retryLatest(threadId: string): Promise<InboxRun | null> {
        const message = threadLaunch(threadId);
+@@ -4645,8 +4780,10 @@ ${result.text}`);
+           const run = runOfRoot(root);
+           if (!run) return { thread_id: root.thread_id, line: `${id}:-` };
+           const { last_output_at: _, clone, ...line } = run;
++          const model = run.state === "working" ? hostOf(root.launch!)?.sessionModel?.(root.launch!) : null;
+           const shown = {
+             ...line,
++            ...(model ? { session_model: model } : {}),
+             ...(clone ? { clone: { ...clone, pct: clone.pct === null ? null : (clonePctSaid.get(id) ?? 0) } } : {}),
+             ...(run.state === "waiting_limit" ? { waiting_agents: waits(run.agent) } : {}),
+             ...(run.state === "working" && options.quiet?.(root.thread_id) ? { quiet: true } : {}),
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
 index 5a92257b8c..9bd491090b 100644
 --- a/packages/server/inbox-machines.ts
