@@ -146,7 +146,7 @@ async function open(browser: Browser, opts: { panel?: boolean; hash?: string; wi
 const list = (p: Page) => p.locator('section.ib-listcol');
 const empty = (p: Page) => p.locator('[data-thread-panel-empty]');
 const row = (p: Page, id: string) => p.locator(`.ib-lbody [data-thread-id="${id}"]:visible`);
-const anyRow = (p: Page) => p.locator('.ib-lbody [data-thread-id]:visible, .ib-lbody button.ib-band:visible').first();
+const anyRow = (p: Page) => p.locator('.ib-lbody [data-thread-id]:visible').first();
 const subject = (p: Page) => p.locator('section.ib-pane h2.ib-subject');
 const item = (p: Page) => p.locator('[data-tidy-menu-popup] [data-thread-panel-option]');
 const openMenu = async (p: Page) => {

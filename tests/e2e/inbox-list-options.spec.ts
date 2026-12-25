@@ -238,7 +238,7 @@ test('beside a thread, by mouse: each option changes the rows at once, keeps the
     // A short project and a short name: nothing is cut.
     for (const name of ['token', 'refund', 'release']) expect([compact[name]!.project!.cut, compact[name]!.title.cut], name).toEqual([false, false]);
     // A Sent row keeps its words on line 2; a pinned row its pin.
-    await expect(page.locator(`.ib-lbody [data-section-id="working"] .ib-nrow[data-thread-id="${threads.refund}"] .ib-l1 .ib-title`)).toBeVisible();
+    await expect(page.locator(`.ib-lbody [data-section="sent"].ib-nrow[data-thread-id="${threads.refund}"] .ib-l1 .ib-title`)).toBeVisible();
     await expect(page.locator(`.ib-nrow[data-thread-id="${threads.token}"] [data-pin-mark]`)).toBeVisible();
 
     // Hide agent icons: no tiles, the project starts the row, the height is kept; a screen reader still hears who.
@@ -520,7 +520,7 @@ test('a 320 px phone with the worst rows: compact keeps about ten characters of 
       await page.goto(url);
       await expect(page.locator(`.ib-mrow[data-thread-id="${vendor}"]`)).toBeVisible();
       await expect(page.locator(`.ib-lbody .ib-mrow[data-thread-id="${vendor}"] [data-pin-mark]`)).toBeVisible();
-      await expect(page.locator(`.ib-lbody [data-section-id="working"] .ib-mrow[data-thread-id="${audit}"]`)).toBeVisible();
+      await expect(page.locator(`.ib-lbody [data-section="sent"].ib-mrow[data-thread-id="${audit}"]`)).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       for (const [name, id] of Object.entries(hard)) {
         const g = await geometry(page, 'ib-mrow', id);

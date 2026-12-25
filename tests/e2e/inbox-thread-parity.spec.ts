@@ -379,7 +379,7 @@ test('every seeded thread', async ({ page }, info) => {
 
   await step('list-end', async () => {
     await list(page, info, 'end');
-    await capture(page, info, 'list', 'end-working', '.ib-lbody');
+    // Each delivery tick's tooltip.
     if (hover) {
       const rowActionOff = await page.addStyleTag({ content: ROW_ACTION_OFF });
       await tooltips(page, info, 'list', LIST_TIPS);

@@ -146,11 +146,11 @@ test('Settings says nothing is archived yet', async () => {
   await shot('01-settings-empty');
 });
 
-test('archiving the open thread closes it and its row leaves at once; no section holds it, while a read thread stays in Working', async () => {
+test('archiving the open thread closes it and its row leaves at once; a read thread stays in the list', async () => {
   const { page, threads } = world;
   await page.goto(world.url);
   await expect(page.locator(`.ib-lbody [data-row="${threads.search}"]`)).toBeVisible();
-  // Mark read (stays in Quiet) and archive three others from behind the window, through its own routes.
+  // Mark read (it stays) and archive three others from behind the window, through its own routes.
   await page.evaluate(async (id) => {
     const health = (await (await fetch('/api/inbox/health')).json()) as { serverSession: string };
     await fetch(`/api/inbox/threads/${id}/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serverSession: health.serverSession }) });
@@ -175,7 +175,6 @@ test('archiving the open thread closes it and its row leaves at once; no section
   const rows = await listed(page);
   for (const id of [threads.build, threads.deploy, threads.notes]) expect(rows).not.toContain(id);
   expect(rows).toContain(threads.read);
-  await expect(page.locator(`[data-section-id="working"] [data-row="${threads.read}"]`)).toBeVisible();
   await expect(page.locator(`.ib-lbody [data-row="${threads.read}"] [data-count-words]`)).toHaveCount(0);
   await shot('04-list-after');
 });
@@ -205,7 +204,7 @@ test('Unarchive opens the thread back in the main list', async () => {
   await expect(page).toHaveURL(new RegExp(`#thread=${threads.deploy}$`));
   await expect(page.locator('section.ib-pane').getByRole('heading', { name: 'Preview deploy is up' })).toBeVisible();
   await expect(page.locator('[data-inbox-toast]')).toContainText('Back in your Inbox');
-  // Back in the list, in whatever section its state puts it: opening it was a look, so a news-only thread is Quiet.
+  // Back in the list.
   await expect(page.locator(`.ib-lbody [data-row="${threads.deploy}"]`)).toBeVisible();
   await shot('06-unarchived-open', ['light']);
   await page.goto(new URL('#settings/archived', world.url).href);
@@ -231,7 +230,7 @@ test("an agent's reply into an archived thread brings it back to the list and ou
   await page.locator('[data-settings-back]').click();
   const row = page.locator(`.ib-lbody [data-row="${threads.build}"]`);
   await expect(row).toBeVisible();
-  await expect(page.locator(`[data-section-id="waiting"] [data-row="${threads.build}"]`)).toBeVisible();
+  await expect(page.locator(`.ib-lbody [data-thread-id="${threads.build}"][data-section="waiting"]`)).toBeVisible();
   await shot('07-agent-reply-back');
   await page.locator(`.ib-lbody [data-thread-id="${threads.build}"]`).click();
   const pane = page.locator('section.ib-pane');

@@ -88,6 +88,7 @@ test.afterAll(async () => {
 async function open(browser: Browser, size: (typeof SIZES)[number], hash = `#thread=${world.first}`): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
   const { name: _, minRowHeight: __, ...options } = size;
   const context = await browser.newContext({ ...options, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
+  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'grouped', url: world.url }]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -105,9 +106,10 @@ for (const size of SIZES) {
       await expect(list.locator('.ib-group .ib-band')).toHaveText([/Priority\s*4/, /Stopped on you\s*1/, /Holding up work\s*1/, /Waiting on you\s*1/, /Working\s*20/, /Stalled\s*1/]);
       await expect(page.locator('[data-lifecycle-tabs]')).toHaveCount(0);
       await expect(list.locator('[data-section-id="stalled"] [data-thread-id]')).toContainText('Inactive build');
-      await expect(list.locator('[data-section-id="working"] [data-thread-id]')).toHaveCount(20);
+      // The list draws the rows on screen and a little past them: the headers hold the counts, and no row is in two groups.
       const ids = await list.locator('[data-thread-id]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-thread-id')));
-      expect(new Set(ids).size).toBe(28);
+      expect(ids.length).toBeGreaterThan(8);
+      expect(new Set(ids).size).toBe(ids.length);
       await page.screenshot({ path: join(proofDir, `groups-${size.name}.png`) });
       await list.locator('[data-section-id="working"] .ib-band').click();
       await expect(list.locator('[data-section-id="working"] [data-thread-id]')).toHaveCount(0);

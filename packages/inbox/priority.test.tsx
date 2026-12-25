@@ -28,6 +28,7 @@ import { SERVER_SCRIPT } from '../../tests/helpers/inbox-dom-server-script';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
+const { resetListViewForTests, writeListView } = (hasDom ? await import('./listView') : {}) as typeof import('./listView');
 const { resetListReads } = (hasDom ? await import('./api') : {}) as typeof import('./api');
 
 type World = { project: string; stopped: string; waiting: string };
@@ -149,6 +150,7 @@ beforeEach(() => {
     close() {}
   };
   window.location.hash = '';
+  writeListView('grouped');
 });
 
 afterEach(() => {
@@ -157,6 +159,8 @@ afterEach(() => {
   host?.remove();
   // Which groups are closed is kept for the page (listGroups.ts): each test starts as a first visit.
   resetListGroupsForTests();
+  writeListView('list');
+  resetListViewForTests();
   root = null;
   host = null;
   globalThis.fetch = savedFetch;
@@ -246,9 +250,8 @@ test.skipIf(!hasDom)('Remove from Priority says where the row went back to; its 
   await choose('priority-remove');
 
   await until(() => drawnIn(ids.waiting) === 'waiting', 'the row back in Waiting');
-  await until(() => toast()?.textContent?.includes('Removed from Priority') === true, 'the toast');
-  expect(toast()!.textContent).toContain('Back in Waiting on you');
-  await until(() => live().includes(`Removed “${subject}” from Priority. Back in Waiting on you.`), 'the live line');
+  await until(() => toast()?.textContent?.includes('Back in its usual place') === true, 'the toast');
+  await until(() => live().includes(`“${subject}” is back in its usual place.`), 'the live line');
   expect((await serverRow(ids.waiting))!.priority).toBeNull();
 
   await undo();

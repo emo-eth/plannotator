@@ -70,6 +70,8 @@ const strip = (page: Page) => page.locator('section.ib-pane [data-react-strip] b
 
 /** By keyboard: focus the newest message's face, Enter, then Enter on the 👍 it lands on. */
 async function looksGoodByKeys(page: Page): Promise<void> {
+  // A person gets there by key, and the focus the window places after an address change yields to a key.
+  await page.keyboard.press('Shift');
   await face(page).focus();
   await page.keyboard.press('Enter');
   await expect(strip(page).first()).toBeFocused();
@@ -169,7 +171,7 @@ test('the foot is Reply alone, with no 👍 or New message button; Tab from the 
   await shot(page, '02-open-question');
 });
 
-test('by keyboard: the face, Enter, Enter on 👍: the line and no toast, focus back on the face, nothing sent yet; the row in Working omits Looks good', async () => {
+test('by keyboard: the face, Enter, Enter on 👍: the line and no toast, focus back on the face, nothing sent yet; the row reads as quiet', async () => {
   const { page, threads, claude } = world;
   await page.goto(`${world.url}#thread=${threads.merged}`);
   await looksGoodByKeys(page);
@@ -188,9 +190,10 @@ test('by keyboard: the face, Enter, Enter on 👍: the line and no toast, focus 
   expect((thread.messages as { author: { kind: string } }[]).map((m) => m.author.kind)).toEqual(['agent']);
 
   await page.locator('section.ib-pane [aria-label="Close the thread"]').click();
-  const workingRow = page.locator(`[data-section-id="working"] [data-row="${threads.merged}"]`);
-  await expect(workingRow).toBeVisible();
-  await expect(workingRow).not.toContainText('Looks good');
+  const quietRow = page.locator(`.ib-lbody [data-row="${threads.merged}"]`);
+  await expect(quietRow.locator('[data-thread-id]')).toHaveAttribute('data-section', 'quiet');
+  await expect(quietRow).toBeVisible();
+  await expect(quietRow).not.toContainText('Looks good');
   await shot(page, '04-row-looks-good', ['light']);
 });
 

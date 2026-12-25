@@ -54,9 +54,9 @@ export function createInboxPriority(options: {
     if (checkServerSession(body, serverSession) === "mismatch") return json(serverSessionMismatchBody(INBOX_SERVER_SESSION_MISMATCH_ERROR), 409);
     if (body.item === true) {
       const by = options.byOf?.(req, body);
-      if (body.priority === false) store.unrankPriority(match[1]!);
-      else store.rankPriority(match[1]!, body.priority === true ? {} : checkPriorityItem(body.priority), by);
-      return json({ ranked: body.priority !== false, ...(by ? { by } : {}) });
+      if (body.priority === false) return json({ ranked: false, ...store.unrankPriority(match[1]!, by), ...(by ? { by } : {}) });
+      store.rankPriority(match[1]!, body.priority === true ? {} : checkPriorityItem(body.priority), by);
+      return json({ ranked: true, ...(by ? { by } : {}) });
     }
     const sent = FIELDS.filter((field) => body[field] !== undefined);
     if (sent.length !== 1) throw new InboxError("validation_error", "Send one of priority, level, place or restore.", { field: sent[1] ?? "priority" });

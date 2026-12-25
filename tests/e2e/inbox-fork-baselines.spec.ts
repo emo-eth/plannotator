@@ -127,6 +127,7 @@ async function open(browser: Browser, hash: string): Promise<{ context: BrowserC
   await context.addInitScript(() => {
     if ('Notification' in window) Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
   });
+  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'grouped', url: world.url }]);
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

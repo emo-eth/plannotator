@@ -5,9 +5,9 @@ import { diagramFileReader } from './DiagramFileReader';
 import { commentsEmptyHint } from './commentsEmptyHint';
 import { useFileQuestions } from '../ask/useFileQuestions';
 import {
-  formatInboxVideoTime,
   inboxAttachmentKindLabel,
   inboxVideoMeta,
+  inboxVideoWhen, readInboxVideoEnd,
   readInboxVideoTime,
   type InboxAnnotationRecord,
   type InboxAttachmentState,
@@ -27,7 +27,9 @@ import { ScrollViewportProvider } from '@plannotator/ui/hooks/useScrollViewport'
 import type { Annotation, EditorMode, InputMethod } from '@plannotator/ui/types';
 import { annotationOwnsHighlight } from '@plannotator/ui/utils/annotationOwnsHighlight';
 import { groupAnnotationsByDocument, type AnnotationScope } from '@plannotator/ui/utils/annotationScope';
-import { InboxApiError } from '../api';
+import { InboxApiError, InboxHeldError } from '../api';
+import { unsavedFoot } from '../pictureComments';
+import { editUnsaved, keepNotSaved, removeUnsaved, type ShownComment } from '../unsavedComments';
 import { attachmentDrawReady } from '../threadDrawReady';
 import { useFileStage, useStageNeighbours, viewerImageUrl } from '../fileStage';
 import { pageFrameTooLarge, suggestionFor, useInboxFileSource } from '../fileSource';
@@ -109,7 +111,7 @@ import { CopyFileButton } from './CopyFileButton';
 import { LinkedMarkdown } from './LinkedMarkdown';
 import { PAGE_DESKTOP_WIDTH, desktopFitScale, pageIsWide, readPageSize, shownPageSize, writePageSize, type PageSize } from '../pageSize';
 import { tapNearSizeIcon, useSizeIconFade } from '../sizeIconFade';
-import { useFileQuestionViewerProps, type FileQuestions } from '../fileQuestions';
+import { FileQuestionEnlarge, useFileQuestionViewerProps, type FileQuestions } from '../fileQuestions';
 import { whenStill } from '../whenStill';
 import { unsavedComposer, unsavedComposers } from './unsavedComposers';
 import { openPaneUnsaved, registerOpenFilePane } from '../fileCommentsUnsaved';
@@ -145,23 +147,17 @@ export interface AttachmentPaneProps {
   onOpenLatestDiagram?: () => void;
   latestDiagram?: InboxAttachmentState | null;
   onOpenDiagramFile?: (ref: NativeDiagramFileReference) => void;
-  /**
-   * The file's pin (approval "inbox-artifact-stars"): its thread and its artifact key (the shown image's id for an
-   * image both shown and attached). Pin / Unpin sits in the viewer's bar and the pane's header. Absent (the tour): none.
-   */
+  /** The file's pin (approval "inbox-artifact-stars"), in the viewer's bar and the pane's header: its thread and artifact key. Absent (the tour): none. */
   pin?: { threadId: string; key: string } | null;
   /** The file is in the person's own message (an image their reply shows): the header and the changed line say "You", not the agent. */
   fromPerson?: boolean;
   /** Every attachment of the thread, for the panel's files and the strip. */
   attachments: readonly InboxAttachmentState[];
   /** The thread's annotations waiting for a Send. */
-  records: readonly InboxAnnotationRecord[];
+  records: readonly ShownComment[];
   /** The person's comments on the thread's files that a Send already carried (earlierComments.ts). */
   earlierRecords?: readonly InboxAnnotationRecord[];
-  /**
-   * Tag agents with `@` in a comment (approval "inbox-tag-agents"): markdown, text and HTML files. The
-   * image, video, code and diagram comment boxes take none yet.
-   */
+  /** Tag agents with `@` in a comment (approval "inbox-tag-agents"): markdown, text and HTML files only. */
   mentionSource?: MentionSource;
   agent: string;
   projectName: string;
@@ -171,9 +167,8 @@ export interface AttachmentPaneProps {
   version: 'current' | 'sent';
   onVersion: (version: 'current' | 'sent') => void;
   /**
-   * Full screen (approval "inbox-one-fullscreen"): the file fills the window
-   * and one floating toolbar is left (FullViewBar), with the comments in a
-   * panel floating over the page. Otherwise the file sits beside the thread with
+   * Full screen (approval "inbox-one-fullscreen"): the file fills the window and one floating toolbar is left
+   * (FullViewBar), with the comments in a panel floating over the page. Otherwise the file sits beside the thread with
    * its header.
    */
   full: boolean;
@@ -205,16 +200,14 @@ export interface AttachmentPaneProps {
   /** Full screen's comments foot: what rides the next Send, and the way to the reply. */
   strip: { picks: number; annotations: number; onWriteReply: () => void };
   /**
-   * Full screen's composer (approval "inbox-fullscreen-composer"): the thread's
-   * reply, and the file's comment row, in one card floating at the foot of an
-   * image, a film or an HTML page. Null or absent: none (the thread is
-   * archived, or the file is beside the thread).
+   * Full screen's composer (approval "inbox-fullscreen-composer"): the thread's reply, and the file's comment row, in
+   * one card floating at the foot of an image, a film or an HTML page. Null or absent: none (the thread is archived, or
+   * the file is beside the thread).
    */
   composer?: FullScreenComposerValue | null;
   /**
-   * Bumped each time the person opens a file (its tile, or a link to it in
-   * a message): keyboard focus moves into the pane, so a file opened full
-   * screen is not left behind the control that opened it.
+   * Bumped each time the person opens a file (its tile, or a link to it in a message): keyboard focus moves into the
+   * pane, so a file opened full screen is not left behind the control that opened it.
    */
   focusRequest?: number;
   /**
@@ -223,38 +216,32 @@ export interface AttachmentPaneProps {
    */
   steps?: readonly AttachmentStep[];
   /**
-   * Open another file of the thread in this pane, in the frame it is in now
-   * (full screen stays full screen). The route is replaced, not pushed, so
-   * Back returns to the thread in one press. `at`: the step's place in
-   * `steps` (null for a step from the sheet's `allSteps`), so a host can tell
-   * apart two steps that show the same file (a picture two choices share).
+   * Open another file of the thread in this pane, in the frame it is in now (full screen stays full screen). The route
+   * is replaced, not pushed, so Back returns to the thread in one press. `at`: the step's place in `steps` (null for a
+   * step from the sheet's `allSteps`), so a host can tell apart two steps that show the same file (a picture two
+   * choices share).
    */
   onStep?: (attachmentId: string, version: 'current' | 'sent', at?: number | null) => void;
   /**
-   * Every file of the thread, when `steps` is fewer (a question's picture
-   * choices, `optionSet`): the pill's sheet and the stepper's peek list these,
-   * so the thread's other files are a tap away. Absent: `steps`.
+   * Every file of the thread, when `steps` is fewer (a question's picture choices, `optionSet`): the pill's sheet and
+   * the stepper's peek list these, so the thread's other files are a tap away. Absent: `steps`.
    */
   allSteps?: readonly AttachmentStep[];
   /**
-   * The question's picture choices `steps` are (optionSets.ts, approval
-   * "inbox-image-swipe"): full screen captions the choice on screen, and the
-   * ends say "Last option" / "First option". Absent: the thread's files.
+   * The question's picture choices `steps` are (optionSets.ts, approval "inbox-image-swipe"): full screen captions the
+   * choice on screen, and the ends say "Last option" / "First option". Absent: the thread's files.
    */
   optionSet?: OptionSet | null; optionPick?: OptionPick | null;
   /**
-   * The file's place in `steps` when the host knows it: a picture two choices
-   * share is in an option set twice, and only the host knows which choice was
-   * opened. Ignored unless that step shows this file. Absent: the first step
-   * that shows it.
+   * The file's place in `steps` when the host knows it: a picture two choices share is in an option set twice, and only
+   * the host knows which choice was opened. Ignored unless that step shows this file. Absent: the first step that shows
+   * it.
    */
   stepAt?: number | null;
   /**
-   * A phone (phone.ts): always full screen; the toolbar sits bottom right
-   * with 44 px targets and leads with Back, its `4/9 ⌄` pill
-   * opens every file of the thread, a sideways swipe on the file steps
-   * (fileSwipe.ts; an image too: approval "inbox-image-swipe"), and the comments open as a
-   * bottom sheet instead of a drawer.
+   * A phone (phone.ts): always full screen; the toolbar sits bottom right with 44 px targets and leads with Back, its
+   * `4/9 ⌄` pill opens every file of the thread, a sideways swipe on the file steps (fileSwipe.ts; an image too:
+   * approval "inbox-image-swipe"), and the comments open as a bottom sheet instead of a drawer.
    */
   phone?: boolean;
   /**
@@ -265,17 +252,13 @@ export interface AttachmentPaneProps {
   /** The person chose Annotate (true) or Interact (false) on an HTML file. */
   onArmed?: (armed: boolean) => void;
   /**
-   * A link in an attached HTML page names another file of the thread: open it
-   * in this pane as a new history entry (Back returns to the page), in the
-   * frame it is in now. Absent: `onStep`.
+   * A link in an attached HTML page names another file of the thread: open it in this pane as a new history entry (Back
+   * returns to the page), in the frame it is in now. Absent: `onStep`.
    */
   onOpenLinked?: (attachmentId: string) => void;
   /** The `?…#…` an HTML page opens with, from a message's link (`mock.html?variant=2`): attachment `id` only; a new object applies again. */
   pageStart?: PageStart | null;
-  /**
-   * How a link to this Inbox opens in this window, or null when it does not (App.tsx's `inboxLink`). Absent (the
-   * tour): every link is another site's.
-   */
+  /** How a link to this Inbox opens in this window, or null when it does not (App.tsx's `inboxLink`). Absent: every link is another site's. */
   onInboxLink?: (href: string) => (() => void) | null;
   /**
    * The page the attached HTML page links to that is on screen (the route's
@@ -284,10 +267,7 @@ export interface AttachmentPaneProps {
   linked?: string | null;
   /** Show another linked page (null: the attached page). `back`: the browser's Back when it leads there; `replace`: no new entry. */
   onLinked?: (linked: string | null, options?: { back?: boolean; replace?: boolean }) => void;
-  /**
-   * "Open in" (OpenIn.tsx): the split button on this computer (`apps`), the
-   * new-tab icon through the tailnet or on a phone (`tab`). Absent: neither.
-   */
+  /** "Open in" (OpenIn.tsx): the split button here (`apps`), the new-tab icon elsewhere (`tab`). Absent: neither. */
   openIn?: OpenInSurface;
   /**
    * Ask AI's Side in the file's selection bar (ask/useInboxAsk.tsx `side`): the selected words go to the thread's chat.
@@ -306,10 +286,9 @@ export interface AttachmentPaneProps {
 }
 
 /**
- * What the thread asks of an open pane: leave it (open another file, or close
- * it). It never asks: a comment being written is kept as the file's draft
- * (fileCommentDrafts.ts), back in its comment box when the file opens again,
- * and `go` runs at once. `to` names where it goes (another file), or null.
+ * What the thread asks of an open pane: leave it (open another file, or close it). It never asks: a comment being
+ * written is kept as the file's draft (fileCommentDrafts.ts), back in its comment box when the file opens again, and
+ * `go` runs at once. `to` names where it goes (another file), or null.
  */
 export interface AttachmentPaneHandle {
   leave: (to: string | null, go: () => void) => void;
@@ -568,10 +547,9 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     if (scroller) remember(attachment.id, { scroll: { top: scroller.scrollTop, left: scroller.scrollLeft } });
   };
   /**
-   * Leave the open file for `to` (a name), or close it (null). Never asks: a
-   * comment being written is kept as this file's draft first (`keepDrafts`).
-   * Still on the file once `go` has run (full screen went back beside the
-   * thread): its words come back at once.
+   * Leave the open file for `to` (a name), or close it (null). Never asks: a comment being written is kept as this
+   * file's draft first (`keepDrafts`). Still on the file once `go` has run (full screen went back beside the thread):
+   * its words come back at once.
    */
   const leave = (_to: string | null, go: () => void) => {
     setMenuOpen(false);
@@ -883,9 +861,8 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   };
 
   /**
-   * Close a composer the way its own Escape does (the pane sends the key to
-   * it): a comment popover hands focus back to what opened it; anything that
-   * leaves focus nowhere puts it on the pane.
+   * Close a composer the way its own Escape does (the pane sends the key to it): a comment popover hands focus back to
+   * what opened it; anything that leaves focus nowhere puts it on the pane.
    */
   const dismissComposer = (area: HTMLTextAreaElement) => {
     const event = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, composed: true });
@@ -1083,9 +1060,8 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   }
 
   /**
-   * An Escape from inside the HTML page: Annotate's last rung (the bridge's
-   * annotate-exit), or, in Interact, one the page did not use. In full screen
-   * it climbs the same ladder; returns whether it did.
+   * An Escape from inside the HTML page: Annotate's last rung (the bridge's annotate-exit), or, in Interact, one the
+   * page did not use. In full screen it climbs the same ladder; returns whether it did.
    */
   function escapeFromPage(): boolean {
     const rung = ladderRung(null);
@@ -1096,9 +1072,8 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
 
   // ── Links inside an attached document (htmlLinks.ts) ─────────────────────
   /**
-   * Pages the person followed from the attached page, not attached themselves:
-   * shown read-only over it, newest last. The route holds the page on screen
-   * (`linked=`, one history entry each, so Back and a phone's swipe back step
+   * Pages the person followed from the attached page, not attached themselves: shown read-only over it, newest last.
+   * The route holds the page on screen (`linked=`, one history entry each, so Back and a phone's swipe back step
    * through them); this stack follows it and remembers what came before.
    */
   const [linkedStack, setLinkedStack] = useState<readonly LinkedPage[]>([]);
@@ -1457,6 +1432,12 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     for (const id of listedIds.current) if (!ids.has(id)) viewerRef.current?.removeHighlight(id);
     listedIds.current = ids;
   }, [annotations]);
+  /** This opening of the file at this version: its comment row lives as long. */
+  const boxOpen = useRef({});
+  useEffect(() => {
+    boxOpen.current = {};
+    return () => void (boxOpen.current = {});
+  }, [attachment.id, annotationVersion]);
   const save = useCallback(
     (annotation: Annotation, row?: RowSave): Promise<boolean> => {
       // The file is closing (or Escape set a comment aside): the composer's words become its draft, not a comment.
@@ -1471,6 +1452,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
       if (!nativePin) markSaved();
       // A row's press comes with its write; a text, markdown or code file's (not a diagram part's) is made here (heldFileComment.ts).
       const sent = row || !(isText || isCode) || annotation.diagramAnchor != null ? { annotation, save: row } : fileHeld.write(annotation);
+      const boxed = boxOpen.current;
       const answer = (async () => {
         try {
           const record = await source.saveAnnotation(attachment, annotationVersion, sent.annotation, sent.save?.key, sent.save?.row.on === undefined);
@@ -1480,6 +1462,12 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
         } catch (cause) {
           if (nativePin) throw cause; // Report inside its open editor.
           // A comment held for another computer is remembered, back in its box (a file's), and listed once it lands.
+          const thread = props.pin?.threadId;
+          // Its box closed before this answer: nothing else holds the words.
+          if (thread && row && row.row.on === undefined && boxOpen.current !== boxed && !(cause instanceof InboxHeldError)) {
+            keepNotSaved({ thread, attachment: attachment.id, version: annotationVersion, path: attachment.path, message: attachment.message_id }, sent.annotation, cause);
+            return false;
+          }
           held.say(cause, 'The annotation was not saved.', fileHeld.wrote(sent, cause, props.onSaved));
           return false;
         }
@@ -1624,6 +1612,12 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
 
   const remove = async (id: string) => {
     try {
+      const unsaved = removeUnsaved(id);
+      if (unsaved) {
+        const gone = await unsaved;
+        if (!gone) held.say(null, 'The annotation was not removed.');
+        return gone;
+      }
       await source.removeAnnotation(id);
       viewerRef.current?.removeHighlight(id);
       props.onRemoved(id);
@@ -1640,6 +1634,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     const annotation = annotationOf(record);
     // A drawing's words emptied again: the agent's stand-in comes back.
     const text = updates.text !== undefined && updates.text.trim() === '' && isWordlessMarkup(annotation) ? MARKUP_ONLY_TEXT : updates.text;
+    if (editUnsaved(id, { ...updates, ...(text !== undefined ? { text } : {}) })) return Promise.resolve(true);
     return save({ ...annotation, ...updates, ...(text !== undefined ? { text } : {}) });
   };
 
@@ -2611,7 +2606,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
               ref={setScrollViewport}
             >
               <ScrollViewportProvider viewport={scrollViewport}>{kind === 'markdown' && <AttachmentRefCards key={`${attachment.id}:${view.version}:${view.attachment.current?.sha256 ?? ''}`} root={scrollViewport} />}
-              <ImageResolverContext.Provider value={resolveImage}>
+              <ImageResolverContext.Provider value={resolveImage}><FileQuestionEnlarge>
               <Viewer
                 key={`${attachment.id}:${view.version}:${view.attachment.current?.sha256 ?? ''}`}
                 ref={viewerRef}
@@ -2650,7 +2645,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
                 onRestoreReport={reportUnanchored}
                 suggestComment={suggestion?.phrase ? (selected) => suggestionFor(view.text, suggestion, selected) : undefined}
               />
-              </ImageResolverContext.Provider>
+              </FileQuestionEnlarge></ImageResolverContext.Provider>
               </ScrollViewportProvider>
             </div>
           )}
@@ -2704,6 +2699,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
             reopenEdit={panelReopenEdit}
             emptyHint={commentsEmptyHint(kind, attachment.name, !!linkedTop)}
             isOpen
+            renderCardFooter={(annotation) => unsavedFoot(props.records, annotation.id)}
             hideEmptyMessage={earlierCount > 0}
             timelineFooter={
               earlierCount > 0 ? (
@@ -2726,12 +2722,12 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
             renderCardHeader={
               isVideo
                 ? (annotation) => {
-                    const time = readInboxVideoTime(annotation);
-                    if (time === null) return null;
+                    const when = inboxVideoWhen(annotation);
+                    if (when === null) return null;
                     const frame = markupOf(annotation);
                     return (
-                      <span className="ib-vcardtop">
-                        <Tip content={`Go to ${formatInboxVideoTime(time)}`}>
+                      <span className="ib-vcardtop" data-stretch={readInboxVideoEnd(annotation) === null ? undefined : ''}>
+                        <Tip content={`Go to ${when}`}>
                           <button
                             type="button"
                             className="ib-vtime"
@@ -2739,10 +2735,10 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
                               setSelectedId(annotation.id);
                               videoRef.current?.seekTo(annotation.id);
                             }}
-                            aria-label={`Go to ${formatInboxVideoTime(time)}`}
+                            aria-label={`Go to ${when}`}
                             data-video-card-time={annotation.id}
                           >
-                            {formatInboxVideoTime(time)}
+                            {when}
                           </button>
                         </Tip>
                         {frame && !isWordlessMarkup(annotation) && (

@@ -1,12 +1,9 @@
 /**
- * The list's Priority group, the person's side: which item a row offers, its
- * level and where Move up and Move down put it, and where a row goes back to
- * when it leaves. Pure.
+ * Priority, the person's side: which item a row offers, its level, and where
+ * Move up and Move down put it. Pure.
  */
 
-import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
-import { groupLabel } from './held';
-import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
+import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, inboxSectionWaitsOnPerson, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
 import { machineTakes, type MachinesModel } from './machines';
 
 /** What the Priority level menu offers for a thread: its level (null: not in Priority), and whether it can go up or down a place. */
@@ -22,6 +19,8 @@ export interface PriorityLevelsFor {
  */
 export interface ThreadPriorityItems {
   on: boolean;
+  /** The item's words (`priorityRemoveLabel`). */
+  label: string;
   onToggle: () => void;
   levels?: { shown: PriorityLevelsFor; onLevel: (level: InboxPriorityLevel) => void; onMove: (direction: 'up' | 'down') => void };
 }
@@ -68,7 +67,7 @@ export function threadPriorityItems(
     const place = priorityMovePlace(shown, row.thread_id, direction);
     if (place) write.move(place);
   };
-  return { on: action === 'priority-remove', onToggle: () => write.set(action === 'priority-add'), ...(levels ? { levels: { shown: levels, onLevel: write.level, onMove } } : {}) };
+  return { on: action === 'priority-remove', label: action === 'priority-remove' ? priorityRemoveLabel(row) : 'Add to Priority', onToggle: () => write.set(action === 'priority-add'), ...(levels ? { levels: { shown: levels, onLevel: write.level, onMove } } : {}) };
 }
 
 /** The list's Priority order as the row menu and a drag read it (RowMenu.tsx, listDrops.tsx). */
@@ -113,20 +112,18 @@ export function priorityOrder(shown: readonly InboxListSection[], machines: Mach
 /**
  * Add to Priority or Remove from Priority for a row, or null where neither is
  * offered: a row from an Inbox that keeps no priority, and Add on an archived
- * row. A linked machine's row also needs that machine to take it
+ * row. Remove on whatever has a place there, an agent's item too: a look does not end one. A linked machine's row also needs that machine to take it
  * (`machineTakes(row, model, 'priority')`, which the callers ask).
  */
-export function priorityAction(row: Pick<InboxListRow, 'priority' | 'resolved_at' | 'back_from_archive'>): 'priority-add' | 'priority-remove' | null {
+export function priorityAction(row: Pick<InboxListRow, 'priority' | 'ranked' | 'resolved_at' | 'back_from_archive'>): 'priority-add' | 'priority-remove' | null {
   if (row.priority === undefined) return null;
-  if (row.priority !== null) return 'priority-remove';
+  if (row.priority !== null || row.ranked) return 'priority-remove';
   return inboxRowArchived(row) ? null : 'priority-add';
 }
 
-/** The group a row returns to when it leaves Priority, for Remove's toast ("Back in Waiting on you"); null when unknown. */
-export function priorityBackIn(row: InboxListRow | null | undefined, now = Date.now()): string | null {
-  if (!row) return null;
-  if (inboxRowArchived(row)) return 'Back in Archived';
-  if (row.snoozed) return `Back in ${INBOX_SNOOZED_BAND.label}`;
-  const label = groupLabel(row, now);
-  return label ? `Back in ${label}` : null;
-}
+/** The row is in Priority with no pin and no rank: it waits on the person. */
+export const waitsInPriority = (row: Pick<InboxListRow, 'section' | 'snoozed' | 'resolved_at' | 'back_from_archive'>): boolean => !row.snoozed && !inboxRowArchived(row) && inboxSectionWaitsOnPerson(row.section);
+
+/** `priority-remove`'s words: a ranked row that waits on the person loses its rank, not its place in the view. */
+export const priorityRemoveLabel = (row: Pick<InboxListRow, 'priority' | 'ranked' | 'section' | 'snoozed' | 'resolved_at' | 'back_from_archive'>): string =>
+  row.ranked && !row.priority && waitsInPriority(row) ? 'Clear its ranking' : 'Remove from Priority';

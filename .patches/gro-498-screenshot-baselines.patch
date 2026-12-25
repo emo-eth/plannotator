@@ -1,22 +1,21 @@
 diff --git a/package.json b/package.json
-index 607361c0e2..1771289202 100644
+index 30801fa937..0c92371ff7 100644
 --- a/package.json
 +++ b/package.json
-@@ -49,7 +49,7 @@
+@@ -49,6 +49,7 @@
      "typecheck": "bash apps/pi-extension/vendor.sh && tsc --noEmit -p packages/diagrams/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.test.json && tsc --noEmit -p packages/system/tsconfig.json && tsc --noEmit -p packages/acp-client/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/portal/tsconfig.parts.json && tsc --noEmit -p packages/guide-viewer/tsconfig.json && tsc --noEmit -p apps/guides-show/tsconfig.json && tsc --noEmit -p apps/feedback-service/tsconfig.json && tsc --noEmit -p apps/telemetry/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.strict-consumer.json && tsc --noEmit -p apps/pi-extension/tsconfig.json && tsc --noEmit -p apps/hook/hooks/mod/tsconfig.json && tsc --noEmit -p apps/hook/tsconfig.server.json && tsc --noEmit -p packages/inbox/tsconfig.json && tsc --noEmit -p apps/inbox/tsconfig.json && tsc --noEmit -p packages/t3-code/tsconfig.json && tsc --noEmit -p apps/dsh-plugin/tsconfig.json && tsc --noEmit -p apps/cline-plugin/tsconfig.json && tsc --noEmit -p apps/openclaw-plugin/tsconfig.json && tsc --noEmit -p apps/waitlist-service/tsconfig.json",
      "build:ui-css": "bun run --cwd packages/ui build:css",
      "test:e2e:inbox": "playwright test -c tests/e2e/playwright.config.ts",
--    "test:e2e:layout": "playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts --project chromium",
 +    "test:e2e:layout": "playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts inbox-fork-baselines.spec.ts --project chromium",
      "test:e2e:quarantine": "bun run scripts/e2e-quarantine.ts",
      "e2e:slice": "bun run scripts/e2e-slice.ts",
      "gen:diagram-skill": "bun scripts/sync-diagram-skill.ts",
 diff --git a/tests/e2e/inbox-fork-baselines.spec.ts b/tests/e2e/inbox-fork-baselines.spec.ts
 new file mode 100644
-index 0000000000..352d196cfa
+index 0000000000..5b916b3f37
 --- /dev/null
 +++ b/tests/e2e/inbox-fork-baselines.spec.ts
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,190 @@
 +/**
 + * Screenshot baselines of three fork Inbox surfaces (GRO-498 follow-up), on top of the geometry checks in
 + * inbox-fork-layout.spec.ts: those catch a squashed, clipped or overlapping row; these catch any other visible change
@@ -146,6 +145,7 @@ index 0000000000..352d196cfa
 +  await context.addInitScript(() => {
 +    if ('Notification' in window) Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
 +  });
++  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'grouped', url: world.url }]);
 +  const page = await context.newPage();
 +  const errors: string[] = [];
 +  page.on('pageerror', (error) => errors.push(error.message));
@@ -9843,28 +9843,3 @@ v8(meQd_skQcz(8H=0${nfPndPyh1{>QRFD<70|eWS0JRs<;6-x^nLyhW{R1r
 literal 0
 HcmV?d00001
 
-diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 6a4b084c16..7c57a095c9 100644
---- a/tests/e2e/shard-times.json
-+++ b/tests/e2e/shard-times.json
-@@ -147,6 +147,7 @@
-   "inbox-filter-section-fields.spec.ts": 8,
-   "inbox-first-run.spec.ts": 25,
-   "inbox-fit-counts.spec.ts": 48,
-+  "inbox-fork-baselines.spec.ts": 30,
-   "inbox-fork-layout.spec.ts": 20,
-   "inbox-action-items-dock.spec.ts": 25,
-   "inbox-floating-comments.spec.ts": 23,
-diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index f95846440e..1b15208542 100644
---- a/tests/e2e/slice-rules.ts
-+++ b/tests/e2e/slice-rules.ts
-@@ -306,7 +306,7 @@ export const SLICE_RULES: SliceRule[] = [
-     // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
-     name: 'Inbox: fork layout (dialogs, menus, CSS)',
-     paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
--    specs: ['inbox-fork-layout.spec.ts', 'inbox-action-items-dock.spec.ts'],
-+    specs: ['inbox-fork-layout.spec.ts', 'inbox-fork-baselines.spec.ts', 'inbox-action-items-dock.spec.ts'],
-     smoke: ['inbox'],
-   },
- 

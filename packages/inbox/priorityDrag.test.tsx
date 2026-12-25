@@ -9,6 +9,7 @@ import type { InboxListSection } from '@plannotator/core/inbox-types';
 
 const hasDom = typeof document !== 'undefined';
 const { InboxApp } = (hasDom ? await import('./App') : {}) as typeof import('./App');
+const { resetListViewForTests, writeListView } = (hasDom ? await import('./listView') : {}) as typeof import('./listView');
 const { resetListReads } = (hasDom ? await import('./api') : {}) as typeof import('./api');
 const { setThreadDragHitTestForTests } = (hasDom ? await import('./threadDrag') : {}) as typeof import('./threadDrag');
 const { resetListGroupsForTests } = (hasDom ? await import('./listGroups') : {}) as typeof import('./listGroups');
@@ -69,7 +70,7 @@ afterAll(async () => { if (!hasDom) return; child?.kill(); await child?.exited; 
 afterEach(() => {
   if (!hasDom) return;
   act(() => root?.unmount()); root = null;
-  setThreadDragHitTestForTests(null); resetListGroupsForTests();
+  setThreadDragHitTestForTests(null); resetListGroupsForTests(); writeListView('list'); resetListViewForTests();
   globalThis.fetch = savedFetch; (globalThis as Record<string, unknown>).EventSource = savedEventSource;
   document.body.innerHTML = '';
 });
@@ -87,6 +88,7 @@ test.skipIf(!hasDom)('Priority row drag writes its new place and Undo restores i
   }) as typeof fetch;
   (globalThis as Record<string, unknown>).EventSource = class { addEventListener() {} close() {} };
   window.location.hash = '';
+  writeListView('grouped');
   const host = document.createElement('div'); document.body.appendChild(host);
   act(() => { root = createRoot(host); root.render(<InboxApp />); });
   await until(() => order().length === 2 && !!row(ids.mixed), 'the list');
