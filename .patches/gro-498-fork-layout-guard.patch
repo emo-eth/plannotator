@@ -1,66 +1,9 @@
-diff --git a/package.json b/package.json
-index 00b43b628a..607361c0e2 100644
---- a/package.json
-+++ b/package.json
-@@ -49,6 +49,7 @@
-     "typecheck": "bash apps/pi-extension/vendor.sh && tsc --noEmit -p packages/diagrams/tsconfig.json && tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.json && tsc --noEmit -p packages/references/tsconfig.test.json && tsc --noEmit -p packages/system/tsconfig.json && tsc --noEmit -p packages/acp-client/tsconfig.json && tsc --noEmit -p packages/shared/tsconfig.json && tsc --noEmit -p packages/ai/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.json && tsc --noEmit -p apps/portal/tsconfig.parts.json && tsc --noEmit -p packages/guide-viewer/tsconfig.json && tsc --noEmit -p apps/guides-show/tsconfig.json && tsc --noEmit -p apps/feedback-service/tsconfig.json && tsc --noEmit -p apps/telemetry/tsconfig.json && tsc --noEmit -p packages/ui/tsconfig.strict-consumer.json && tsc --noEmit -p apps/pi-extension/tsconfig.json && tsc --noEmit -p apps/hook/hooks/mod/tsconfig.json && tsc --noEmit -p apps/hook/tsconfig.server.json && tsc --noEmit -p packages/inbox/tsconfig.json && tsc --noEmit -p apps/inbox/tsconfig.json && tsc --noEmit -p packages/t3-code/tsconfig.json && tsc --noEmit -p apps/dsh-plugin/tsconfig.json && tsc --noEmit -p apps/cline-plugin/tsconfig.json && tsc --noEmit -p apps/openclaw-plugin/tsconfig.json && tsc --noEmit -p apps/waitlist-service/tsconfig.json",
-     "build:ui-css": "bun run --cwd packages/ui build:css",
-     "test:e2e:inbox": "playwright test -c tests/e2e/playwright.config.ts",
-+    "test:e2e:layout": "playwright test -c tests/e2e/playwright.config.ts inbox-fork-layout.spec.ts --project chromium",
-     "test:e2e:quarantine": "bun run scripts/e2e-quarantine.ts",
-     "e2e:slice": "bun run scripts/e2e-slice.ts",
-     "gen:diagram-skill": "bun scripts/sync-diagram-skill.ts",
-diff --git a/packages/inbox/components/ProjectMergeDialog.tsx b/packages/inbox/components/ProjectMergeDialog.tsx
-index 7aa4d47dc4..d2274b35a2 100644
---- a/packages/inbox/components/ProjectMergeDialog.tsx
-+++ b/packages/inbox/components/ProjectMergeDialog.tsx
-@@ -94,7 +94,7 @@ export function ProjectMergeDialog(props: {
-             {heads.length === 0 ? 'No other project on this computer.' : 'Pick the project this one goes into.'}
-           </p>
-           {heads.length > 0 && (
--            <div className="ib-notes" role="listbox" aria-label="Projects" data-project-merge-list="">
-+            <div className="ib-notes ib-pmg-list" role="listbox" aria-label="Projects" data-project-merge-list="">
-               {heads.map((project) => (
-                 <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
-                   <Icon name="folder" size={15} />
-diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 7569111a98..6670f694d5 100644
---- a/packages/inbox/inbox.css
-+++ b/packages/inbox/inbox.css
-@@ -14124,7 +14124,9 @@ dialog.ib-dlg.ib-tmv { width: min(420px, calc(100vw - 32px)); }
- dialog.ib-tmv .ib-tmv-filter { width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ib-fs-14, 14px); }
- dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foreground); }
- .ib-tmv-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; }
--.ib-tmv-opt { display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
-+/* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
-+   name and path are cut (GRO-498). A row keeps its content's height; the list scrolls. */
-+.ib-tmv-opt { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
- .ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
- :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
- .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
-@@ -14135,6 +14137,16 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
-   .ib-tmv-opt { min-height: 44px; }
-   .ib-tmv-acts .ib-btn { min-height: 44px; }
- }
-+
-+/* Merge into (GRO-377): the picker scrolls inside the dialog, so the title and Cancel stay on screen with many
-+   projects (GRO-498). Rows keep their height (`flex: none`) and a long name ends in an ellipsis. */
-+.ib-pmg-list { max-height: min(320px, 40vh); overflow-y: auto; overscroll-behavior: contain; margin-top: 10px; }
-+.pn-inbox .ib-pmg-list > .ib-btn { flex: none; justify-content: flex-start; max-width: 100%; }
-+.ib-pmg-list > .ib-btn > .ib-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-+@media (max-width: 767px), (max-height: 500px) and (max-width: 1023px) and (pointer: coarse) {
-+  .pn-inbox .ib-pmg-list > .ib-btn { min-height: 44px; }
-+}
-+
- /* A file the agent asked to approve (AttachmentApproval.tsx): the tile's line says where it stands, the header has
-    the review's verdict control before ×, and a quiet Approved once it went. */
- .pn-inbox .ib-kd.ib-apv[data-approval="waiting"] { color: var(--primary); }
 diff --git a/tests/e2e/inbox-fork-layout.spec.ts b/tests/e2e/inbox-fork-layout.spec.ts
 new file mode 100644
-index 0000000000..abf338d3ef
+index 0000000000..b54f2ee0d9
 --- /dev/null
 +++ b/tests/e2e/inbox-fork-layout.spec.ts
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,192 @@
 +/**
 + * The fork's Inbox surfaces keep their layout with real-sized data (GRO-498), in a real browser against the compiled
 + * binary. One Inbox with 24 projects (long names, deep paths) and threads in Priority at each level. Each test opens
@@ -82,6 +25,7 @@ index 0000000000..abf338d3ef
 +import { existsSync, mkdirSync } from 'node:fs';
 +import { join, resolve } from 'node:path';
 +import { SimAgent, scratchProject } from '../../scripts/inbox-sim';
++import { InboxStore } from '../../packages/shared/inbox/store';
 +import { NO_BROWSER } from '../helpers/no-browser';
 +import { inboxScratch, rememberInboxOf, removeInboxScratch } from './inbox-scratch';
 +import { expectSoundLayout } from './layout-invariants';
@@ -112,11 +56,18 @@ index 0000000000..abf338d3ef
 +  const root = inboxScratch('plannotator-inbox-fork-layout-e2e-');
 +  const dataDir = join(root, 'data');
 +  const env = { PATH: process.env.PATH ?? '', HOME: root, PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9', PLANNOTATOR_DATA_DIR: dataDir, PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0' };
++  const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
++  const old = new Date(Date.now() - 3 * 86_400_000);
++  const store = InboxStore.open(dataDir, { now: () => old });
++  const project = store.ensureProject({ root: scratchProject(deep, 'saddle'), name: 'saddle' });
++  for (const [subject, hint] of [['Payment retries', 'Stopped: choosing a retry policy'], ['Login screen', 'Holds up: the sign-in change'], ['Documentation', ''], ['Inactive build', null]] as const) {
++    const body = hint === null ? 'No new updates.' : [':::question', 'Keep the current version?', hint, '', '- [ ] Yes', '- [ ] No', ':::'].join('\n');
++    store.sendMessage({ project_id: project.id, author: { kind: 'agent', host: 'pi', session: 'ses_' + subject.replaceAll(' ', '_'), name: 'Pi' }, subject, thread: null, body });
++  }
 +  const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
 +  expect(started.status, started.stderr).toBe(0);
 +  rememberInboxOf(dataDir);
 +  const agent = await SimAgent.connect({ binary, env, name: 'Claude Code', host: 'claude-code' });
-+  const deep = join(root, 'code', 'clients', 'studio', 'workspaces', 'long-lived');
 +  const threads: string[] = [];
 +  try {
 +    for (const [i, name] of PROJECTS.entries()) {
@@ -143,6 +94,7 @@ index 0000000000..abf338d3ef
 +async function open(browser: Browser, size: (typeof SIZES)[number], hash = `#thread=${world.first}`): Promise<{ context: BrowserContext; page: Page; errors: string[] }> {
 +  const { name: _, minRowHeight: __, ...options } = size;
 +  const context = await browser.newContext({ ...options, deviceScaleFactor: 2, colorScheme: 'dark', reducedMotion: 'reduce' });
++  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'grouped', url: world.url }]);
 +  const page = await context.newPage();
 +  const errors: string[] = [];
 +  page.on('pageerror', (error) => errors.push(error.message));
@@ -151,6 +103,30 @@ index 0000000000..abf338d3ef
 +}
 +
 +for (const size of SIZES) {
++  test(`${size.name}: attention and work groups share one list, even with an old tab preference`, async ({ browser }) => {
++    const { context, page, errors } = await open(browser, size, '');
++    try {
++      await context.addCookies([{ name: 'plannotator-inbox-lifecycle-tab', value: 'finished', url: world.url }]);
++      await page.reload();
++      const list = page.locator('.ib-lbody');
++      await expect(list.locator('.ib-group .ib-band')).toHaveText([/Priority\s*4/, /Stopped on you\s*1/, /Holding up work\s*1/, /Waiting on you\s*1/, /Working\s*20/, /Stalled\s*1/]);
++      await expect(page.locator('[data-lifecycle-tabs]')).toHaveCount(0);
++      await expect(list.locator('[data-section-id="stalled"] [data-thread-id]')).toContainText('Inactive build');
++      // The list draws the rows on screen and a little past them: the headers hold the counts, and no row is in two groups.
++      const ids = await list.locator('[data-thread-id]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-thread-id')));
++      expect(ids.length).toBeGreaterThan(8);
++      expect(new Set(ids).size).toBe(ids.length);
++      await page.screenshot({ path: join(proofDir, `groups-${size.name}.png`) });
++      await list.locator('[data-section-id="working"] .ib-band').click();
++      await expect(list.locator('[data-section-id="working"] [data-thread-id]')).toHaveCount(0);
++      await expect(list.locator('[data-section-id="stalled"] [data-thread-id]')).toBeVisible();
++      await page.screenshot({ path: join(proofDir, `stalled-${size.name}.png`) });
++      expect(errors).toEqual([]);
++    } finally {
++      await context.close();
++    }
++  });
++
 +  test(`${size.name}: Move to project… keeps every project row whole, and the list scrolls`, async ({ browser }) => {
 +    const { context, page, errors } = await open(browser, size);
 +    try {
@@ -222,10 +198,10 @@ index 0000000000..abf338d3ef
 +});
 diff --git a/tests/e2e/layout-invariants.ts b/tests/e2e/layout-invariants.ts
 new file mode 100644
-index 0000000000..80e6089d6c
+index 0000000000..ce19ac73e0
 --- /dev/null
 +++ b/tests/e2e/layout-invariants.ts
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,115 @@
 +/**
 + * Layout invariants, measured in a real browser (GRO-498). happy-dom computes no layout, so a DOM test cannot see a
 + * row squashed by its flex container, text clipped by `overflow: hidden`, or two rows drawn over each other. These
@@ -235,6 +211,7 @@ index 0000000000..80e6089d6c
 + * reports:
 + *  - clipped: an element that clips (`overflow` other than visible) whose content is taller than its box, or wider
 + *    than its box without `text-overflow: ellipsis` (an ellipsis is a cut on purpose; a cut line of text is not);
++ *    a screen-reader-only element (clipped to nothing) is skipped;
 + *  - spill: a descendant drawn outside its row (the row is too small for what it holds);
 + *  - short: a row lower than `minRowHeight` (a squashed touch target);
 + *  - overlap: two rows whose boxes cross;
@@ -294,7 +271,8 @@ index 0000000000..80e6089d6c
 +      if (box.height < (opts.minRowHeight ?? 0) - slack) out.push(`short: ${name(row)} is ${px(box.height)}px high, at least ${opts.minRowHeight} expected`);
 +      for (const el of [row, ...row.querySelectorAll('*')]) {
 +        const style = getComputedStyle(el);
-+        if (style.display === 'none' || style.visibility === 'hidden') continue;
++        // Not drawn, or drawn for screen readers only (`.ib-sr`: a 1 px box clipped to nothing), so nothing shows to clip.
++        if (style.display === 'none' || style.visibility === 'hidden' || style.clip === 'rect(0px, 0px, 0px, 0px)') continue;
 +        const html = el as HTMLElement;
 +        const clipsY = style.overflowY !== 'visible';
 +        const clipsX = style.overflowX !== 'visible';
@@ -340,19 +318,21 @@ index 0000000000..80e6089d6c
 +  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 79891bfe16..56c84510ee 100644
+index f4f982c05a..2984613e48 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -147,6 +147,7 @@
+@@ -146,6 +146,9 @@
    "inbox-filter-section-fields.spec.ts": 8,
    "inbox-first-run.spec.ts": 25,
    "inbox-fit-counts.spec.ts": 48,
++  "inbox-fork-baselines.spec.ts": 30,
 +  "inbox-fork-layout.spec.ts": 20,
++  "inbox-action-items-dock.spec.ts": 25,
    "inbox-floating-comments.spec.ts": 23,
    "inbox-full-view.spec.ts": 68,
    "inbox-fullscreen-close.spec.ts": 8,
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index d3f587a006..5f5d3d0b7b 100644
+index d3f587a006..1b15208542 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
 @@ -301,6 +301,15 @@ export const SLICE_RULES: SliceRule[] = [
@@ -364,7 +344,7 @@ index d3f587a006..5f5d3d0b7b 100644
 +    // CSS or components runs it, and still the Inbox smoke set the fallback below would have picked.
 +    name: 'Inbox: fork layout (dialogs, menus, CSS)',
 +    paths: ['packages/inbox/inbox.css', 'packages/inbox/components/**', 'packages/inbox/thread/**', 'packages/inbox/priority*'],
-+    specs: ['inbox-fork-layout.spec.ts'],
++    specs: ['inbox-fork-layout.spec.ts', 'inbox-fork-baselines.spec.ts', 'inbox-action-items-dock.spec.ts'],
 +    smoke: ['inbox'],
 +  },
 +

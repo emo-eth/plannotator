@@ -4,8 +4,8 @@
  * `plannotator inbox mcp` (scripts/inbox-sim.ts). A real pointer: pressed on a row, moved in steps, let go.
  *
  * - The list's edges: nothing shows until a row is carried; then Priority docks over the list's top and Archive and
- *   Quiet over its bottom. A drop on Priority adds the row to Priority with the menu's toast, whose Undo takes it out;
- *   Archive takes it out of the list, and its Undo brings it back; Quiet marks it read. A place that takes the row is
+ *   Mark read over its bottom. A drop on Priority adds the row to Priority with the menu's toast, whose Undo takes it out;
+ *   Archive takes it out of the list, and its Undo brings it back; Mark read marks it read. A place that takes the row is
  *   its name alone. A row already in Priority: Priority greyed, "Already in Priority", and a drop changes nothing. Two ⌘-picked rows go to the archive together, one toast.
  * - Combine: a row held on another for a moment opens the Combine dialog with both, Cancel focused; nothing combines.
  * - The empty thread panel (the ⋮'s Keep thread panel open), with the free layout's switch off and on: "Open here"
@@ -76,7 +76,6 @@ test.afterAll(async () => {
 
 const body = (page: Page) => page.locator('.ib-listcol .ib-lbody');
 const row = (page: Page, id: string) => body(page).locator(`[data-thread-id="${id}"]`);
-const group = (page: Page, id: string) => body(page).locator(`.ib-group[data-section-id="${id}"]`);
 const place = (page: Page, name: 'priority' | 'archive' | 'quiet') => page.locator(`[data-thread-place="${name}"]`);
 const toast = (page: Page) => page.locator('[data-inbox-toast]');
 
@@ -143,16 +142,13 @@ test('the list edges: shown only while a row is carried; Priority, Archive and M
   await page.mouse.up();
   await expect(page.locator('.ib-tedge')).toHaveCount(0);
   await expect(toast(page)).toContainText('Added to Priority');
-  await expect(group(page, 'priority').locator(`[data-thread-id="${first}"]`)).toBeVisible();
-  expect((await onServer(page, off, first))?.priority).not.toBeNull();
+  await expect.poll(async () => (await onServer(page, off, first))?.priority ?? null).not.toBeNull();
   await toast(page).locator('[data-toast-undo]').click();
-  await expect(group(page, 'priority')).toHaveCount(0);
   await expect.poll(async () => (await onServer(page, off, first))?.priority ?? null).toBeNull();
 
   // A row already in Priority: greyed, says so, and a drop there changes nothing.
   await row(page, second).click({ button: 'right' });
   await page.locator('[data-row-menu] [data-row-action="priority-add"]').click();
-  await expect(group(page, 'priority').locator(`[data-thread-id="${second}"]`)).toBeVisible();
   await expect(toast(page)).toContainText('Added to Priority');
 
   // Archive while that toast is still up over the list's bottom (the places draw above it and a drop never lands on
@@ -177,10 +173,9 @@ test('the list edges: shown only while a row is carried; Priority, Archive and M
   await page.mouse.up();
   // The drop says why it did nothing.
   await expect(page.locator('[data-thread-drag-live]')).toHaveText('Already in Priority. Nothing changed.');
-  await expect(group(page, 'priority').locator(`[data-thread-id="${second}"]`)).toBeVisible();
   expect((await onServer(page, off, second))?.priority).not.toBeNull();
 
-  // Quiet on a row with an open question takes it, its name alone (Mark read's own warning names what it sets aside;
+  // Mark read on a row with an open question takes it, its name alone (its own warning names what it sets aside;
   // no drop here).
   await pickUp(page, ask);
   await expect(place(page, 'quiet')).toHaveText('Mark read');
@@ -190,7 +185,6 @@ test('the list edges: shown only while a row is carried; Priority, Archive and M
   await expect(page.locator('.ib-tedge')).toHaveCount(0);
   expect((await onServer(page, off, ask))?.read).toBe(false);
 
-  // Quiet: Mark read.
   await pickUp(page, first);
   await carryTo(page, centre(await settledBox(place(page, 'quiet'))));
   await expect(place(page, 'quiet')).toHaveAttribute('data-hot', '');

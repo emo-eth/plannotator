@@ -180,8 +180,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -215,8 +214,7 @@
         "actions": 1,
         "threads": 1
       },
-      "priority_back_in": "Back in Holding up work",
-      "unpinned_where": "Still in Holding up work",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -250,8 +248,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Waiting on you",
-      "unpinned_where": "Still in Waiting on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -285,8 +282,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -320,8 +316,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in New since you looked",
-      "unpinned_where": "Still in New since you looked",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -354,8 +349,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -389,8 +383,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -421,7 +414,6 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Archived",
       "unpinned_where": "Still in Archived",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
@@ -455,8 +447,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -491,8 +482,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Snoozed",
-      "unpinned_where": "Still in Waiting on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -525,8 +515,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -561,8 +550,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Snoozed",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -594,7 +582,6 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Archived",
       "unpinned_where": "Still in Archived",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
@@ -629,8 +616,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -665,8 +651,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in New since you looked",
-      "unpinned_where": "Still in New since you looked",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -700,8 +685,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Holding up work",
-      "unpinned_where": "Still in Holding up work",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -736,8 +720,7 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Working",
-      "unpinned_where": "Still in Working",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -768,7 +751,6 @@
         "actions": 0,
         "threads": 0
       },
-      "priority_back_in": "Back in Archived",
       "unpinned_where": "Still in Archived",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
@@ -804,8 +786,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Waiting on you",
-      "unpinned_where": "Still in Waiting on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -839,8 +820,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,
@@ -874,8 +854,7 @@
         "actions": 0,
         "threads": 1
       },
-      "priority_back_in": "Back in Stopped on you",
-      "unpinned_where": "Still in Stopped on you",
+      "unpinned_where": "Still in the Inbox",
       "read_patch": {
         "read_at": "2026-11-18T15:30:00.000Z",
         "unread": false,

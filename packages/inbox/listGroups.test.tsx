@@ -30,6 +30,7 @@ const hasDom = typeof document !== 'undefined';
 const { InboxList } = (hasDom ? await import('./components/InboxList') : {}) as typeof import('./components/InboxList');
 const { SidebarProvider } = (hasDom ? await import('./shell/sidebar') : {}) as typeof import('./shell/sidebar');
 const { LIST_GROUPS_COOKIE } = await import('./listGroups');
+const { LIST_VIEW_COOKIE, resetListViewForTests, writeListView } = await import('./listView');
 const { listKeyTarget } = await import('./listKeys');
 const { loadCascade } = await import('./cssCascade.testing');
 const CSS = readFileSync(join(import.meta.dir, 'inbox.css'), 'utf8');
@@ -46,6 +47,8 @@ beforeEach(() => {
     setItem: (key, value) => void stored.set(key, value),
     removeItem: (key) => void stored.delete(key),
   });
+  stored.set(LIST_VIEW_COOKIE, 'grouped');
+  resetListViewForTests();
 });
 afterEach(() => {
   if (!hasDom) return;
@@ -252,13 +255,14 @@ test.skipIf(!hasDom)('the closed groups are this browser’s, kept across a remo
   click(header('waiting'));
   click(header('new'));
   expect(stored.get(LIST_GROUPS_COOKIE)).toBe('quiet:open');
-  // The tour draws every group at its default whatever this browser chose, and does not keep its toggles.
+  // The tour draws Simple list with its band at its default whatever this browser chose, and does not keep its toggles.
   click(header('stopped'));
   const before = stored.get(LIST_GROUPS_COOKIE);
   remount(sections(), { remember: false });
-  expect(GROUPS.filter(isOpen)).toEqual(['stopped', 'holding', 'waiting', 'new', 'working', 'stalled', 'sent']);
-  click(header('waiting'));
-  expect(isOpen('waiting')).toBe(false);
+  expect(host!.querySelectorAll('button.ib-band')).toHaveLength(1);
+  expect(isOpen('snoozed')).toBe(false);
+  click(header('snoozed'));
+  expect(isOpen('snoozed')).toBe(true);
   expect(stored.get(LIST_GROUPS_COOKIE)).toBe(before);
 });
 
@@ -325,6 +329,7 @@ test.skipIf(!hasDom)('focus in a row of the group that closes moves to its heade
 test.skipIf(!hasDom)('with storage that keeps nothing (cookies blocked), a header still closes and opens its group', () => {
   if (!hasDom) return;
   setStorageBackend({ getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  writeListView('grouped');
   draw(sections());
   click(header('waiting'));
   expect(isOpen('waiting')).toBe(false);

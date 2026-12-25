@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { InboxListRow, InboxListSection, InboxListGroupId } from '@plannotator/core/inbox-types';
 import { resetStorageBackend, setStorageBackend } from '@plannotator/ui/utils/storage';
 import { listGroups, refreshHeldRows, settleOwn } from './held';
-import { chosenListView, flatRows, LIST_VIEW_COOKIE, readListView, resetListViewForTests, setListStart, shippingPile, writeListView, type ListPlaces } from './listView';
+import { flatRows, LIST_START_COOKIE, LIST_VIEW_COOKIE, readListView, resetListViewForTests, shippingPile, writeListView, type ListPlaces } from './listView';
 import { countWords } from './components/rowParts';
 import { doneBandWords } from './components/DoneEnd';
 
@@ -166,33 +166,16 @@ describe('the remembered choice', () => {
     resetListViewForTests();
   });
 
-  test('an untouched browser is Grouped and carries no cookie', () => {
-    expect(readListView()).toBe('grouped');
+  test('an untouched browser is Simple list and carries no cookie; one that kept Smart groups keeps them; the Inbox’s start view stands in for a pick', () => {
+    expect(readListView()).toBe('list');
     expect(stored.size).toBe(0);
-  });
-
-  test('List is remembered for the next load; a pick of Grouped is remembered too; only the exact words count', () => {
-    writeListView('list');
-    expect(stored.get(LIST_VIEW_COOKIE)).toBe('list');
-    expect(readListView()).toBe('list');
-    writeListView('grouped');
-    expect(stored.get(LIST_VIEW_COOKIE)).toBe('grouped');
-    stored.set(LIST_VIEW_COOKIE, 'List');
+    stored.set(LIST_VIEW_COOKIE, 'grouped');
     expect(readListView()).toBe('grouped');
-  });
-
-  test("a new Inbox's start view: drawn by a browser that picked nothing, at once and on the next load; a pick wins", () => {
+    stored.clear();
+    stored.set(LIST_START_COOKIE, 'grouped');
     expect(readListView()).toBe('grouped');
-    setListStart('list');
+    stored.set(LIST_VIEW_COOKIE, 'list');
     expect(readListView()).toBe('list');
-    expect(chosenListView()).toBeNull();
-    resetListViewForTests();
-    expect(readListView()).toBe('list');
-    // Someone who picked Smart groups keeps it in a new Inbox too.
-    writeListView('grouped');
-    setListStart('list');
-    resetListViewForTests();
-    expect(readListView()).toBe('grouped');
   });
 
   test('Agents is remembered for the next load as List is', () => {

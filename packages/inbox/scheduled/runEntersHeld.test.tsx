@@ -10,13 +10,14 @@
  *
  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
  */
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
 import { INBOX_LOCAL_SECTIONS } from '@plannotator/core/inbox-types';
 import type { BulkWrites } from '../bulkWrites';
 import { drawnSection, heldNotice, listGroups as groupAt, settleOwn, shownAfter, waitingCount, type OpenThread } from '../held';
+import { resetListViewForTests, writeListView } from '../listView';
 import { inboxTabCount } from '../tabCount';
 import { lastRun, scheduledRow } from './testRows';
 
@@ -81,11 +82,14 @@ const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.pars
 const after = (shown: InboxListSection[], rows: InboxListRow[], open: OpenThread | null = null) => shownAfter(shown, listGroups(model(rows)), { adopt: false, keep: null, open, gone: new Set() });
 
 let root: Root | null = null;
+beforeEach(() => writeListView('grouped'));
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
   document.body.innerHTML = '';
   resetScheduledForTests(null, false);
+  writeListView('list');
+  resetListViewForTests();
 });
 
 function draw(sections: InboxListSection[], phone = false): HTMLElement {

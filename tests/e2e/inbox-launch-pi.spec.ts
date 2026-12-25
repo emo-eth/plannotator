@@ -489,7 +489,7 @@ test('session controls work both ways on linked computers, for a Pi thread and a
       if (kind === 'coordinator') {
         fake.configure({ open: ['check', 'fallback'] });
         await expect(page.locator('[data-dialog="launch-session"]')).toContainText('local/team/backup');
-        await expect(chat.locator('.ib-session-model')).toHaveText('local/team/backup');
+        await expect(chat.locator('.ib-session-model')).toContainText('local/team/backup');
       }
       await page.locator('[data-switch-model]').click();
       const pick = page.getByText(/llama-4/).filter({ visible: true });

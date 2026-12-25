@@ -17,13 +17,6 @@
           "phoneLead": "Read",
           "detail": "“Run the schema migration on staging?”",
           "warn": true
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "Claude Code was stopped",
-          "phoneDetail": "Stopped · Claude Code",
-          "warn": true
         }
       },
       "mark_unread": {
@@ -50,12 +43,6 @@
           "phoneLead": "Read",
           "detail": "“Which cache backend for sessions”",
           "warn": true
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "Held up 1 thing",
-          "warn": true
         }
       },
       "mark_unread": {
@@ -80,11 +67,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Pick a name for the retry flag”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Pick a name for the retry flag”",
           "warn": false
         }
@@ -113,11 +95,6 @@
           "phoneLead": "Read",
           "detail": "“Lint pass finished”",
           "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
-          "detail": "“Lint pass finished”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -136,19 +113,13 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "Your draft keeps it in New",
+          "detail": "Your draft is kept",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
           "detail": "“Draft reply about the changelog”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "“Draft reply about the changelog” · your draft keeps it in New",
           "warn": false
         }
       },
@@ -174,11 +145,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Asked for the flaky test list”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Asked for the flaky test list”",
           "warn": false
         }
@@ -207,11 +173,6 @@
           "phoneLead": "Read",
           "detail": "“Bump the toolchain”",
           "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
-          "detail": "“Bump the toolchain”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -236,11 +197,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Old billing export”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Back in Archived",
           "detail": "“Old billing export”",
           "warn": false
         }
@@ -269,11 +225,6 @@
           "phoneLead": "Read",
           "detail": "“Agent wrote after the archive”",
           "warn": false
-        },
-        "list": {
-          "lead": "Back in Archived",
-          "detail": "“Agent wrote after the archive”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -298,11 +249,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Review the rollout plan”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Review the rollout plan”",
           "warn": false
         }
@@ -331,11 +277,6 @@
           "phoneLead": "Read",
           "detail": "“Nightly report”",
           "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
-          "detail": "“Nightly report”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -360,11 +301,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Benchmarks are in”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Benchmarks are in”",
           "warn": false
         }
@@ -393,11 +329,6 @@
           "phoneLead": "Read",
           "detail": "“Archived with a priority mark”",
           "warn": false
-        },
-        "list": {
-          "lead": "Back in Archived",
-          "detail": "“Archived with a priority mark”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -422,11 +353,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Docs build is green”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Docs build is green”",
           "warn": false
         }
@@ -455,11 +381,6 @@
           "phoneLead": "Read",
           "detail": "“Guided review of the retry change”",
           "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
-          "detail": "“Guided review of the retry change”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -486,12 +407,6 @@
           "phoneLead": "Read",
           "detail": "“Pick the deploy window”",
           "warn": true
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "Held up 1 thing",
-          "warn": true
         }
       },
       "mark_unread": {
@@ -516,11 +431,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Dependency bump PRs”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Dependency bump PRs”",
           "warn": false
         }
@@ -549,11 +459,6 @@
           "phoneLead": "Read",
           "detail": "“Old archived spike”",
           "warn": false
-        },
-        "list": {
-          "lead": "Back in Archived",
-          "detail": "“Old archived spike”",
-          "warn": false
         }
       },
       "mark_unread": {
@@ -578,11 +483,6 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Which changelog tone for the release?”",
-          "warn": false
-        },
-        "list": {
-          "lead": "Marked read",
           "detail": "“Which changelog tone for the release?”",
           "warn": false
         }
@@ -612,13 +512,6 @@
           "phoneLead": "Read",
           "detail": "“Disk at 91% on node 3”",
           "warn": true
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "Script was stopped",
-          "phoneDetail": "Stopped · Script",
-          "warn": true
         }
       },
       "mark_unread": {
@@ -645,13 +538,6 @@
           "lead": "Marked read",
           "phoneLead": "Read",
           "detail": "“Disk at 92% on node 4”",
-          "warn": true
-        },
-        "list": {
-          "lead": "Marked read",
-          "phoneLead": "Read",
-          "detail": "Claude Code was stopped",
-          "phoneDetail": "Stopped · Claude Code",
           "warn": true
         }
       },

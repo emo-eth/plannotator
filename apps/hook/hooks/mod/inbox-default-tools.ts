@@ -77,7 +77,7 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
           }
         },
         "approval": {
-          "description": "Only when the person asked to approve a file before you go on: name that one file of `attachments` here. They get Approve and Send Feedback on it, and their verdict comes back as a reply. Never add it on your own. To ask again after a change, send the new version the same way.",
+          "description": "Only when the person asked to approve a file before you go on: name that one file of `attachments` here. They get Approve and Send Feedback on it, and their verdict comes back as a reply. Never add it on your own. To ask again after a change, send the new version the same way. If you no longer need it, take it back: name that message's id in `supersedes`.",
           "type": "string"
         },
         "key": {
@@ -132,9 +132,44 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
               "type": "integer",
               "minimum": 0,
               "maximum": 3
+            },
+            {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "urgency": {
+                  "type": "string",
+                  "enum": [
+                    "urgent",
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "blocked_by": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "why",
+                "urgency"
+              ],
+              "additionalProperties": false
             }
           ],
-          "description": "`true` puts this thread in the person's Priority, the top of their list; `false` takes it out. A number 0 to 3 puts it in at that level (0 urgent, 1 high, 2 normal, 3 low; `true` is 1); it is only a first level: a thread already in Priority keeps its level and place. Follow the person: use it when they told you this matters most to them, or when what they asked for plainly makes it so, and take it out when that is over. It is theirs to change at any time."
+          "description": "Priority is one ranked list of what waits on the person, across every thread, and the agents keep it together. When what waits in this thread holds up other work, another agent's above all, read the list first (read_thread with `priority_list`): it shows every agent's reasons. Judge where yours sits beside the others from those reasons and what you know about the person, then write it: `why` it matters, how urgent you judge it, what it `blocks` (name each agent it holds up; threads and decisions too, by id or name) and what it is `blocked_by`. When another agent's item now sits wrong, re-rank it too: keep their reasons and add yours. Most messages need none. It leaves by itself once the person answers; send `false` if it stops holding anything up before that. What the person put there themselves comes first and stays theirs. A number 0 to 3 instead (0 urgent, 1 high, 2 normal, 3 low) puts the thread in the person's own list at that level, only when they said it matters; a level or place it already has stays."
         },
         "for_agent": {
           "description": "A paired cloud agent's name or `cloud.<hex>` id: the person's replies to this message wake it, not you.",
@@ -252,6 +287,10 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
           "enum": [
             "full"
           ]
+        },
+        "priority_list": {
+          "description": "`true` reads the Priority list instead, every project and linked computer, in order, each with its agent's reasons, what it blocks and what blocks it: what the person put there, then what agents did, by urgency, how much it blocks, and how long it has waited.",
+          "type": "boolean"
         },
         "agent_session": {
           "description": "Your session id. The `plannotator inbox mcp` shim fills it. read_thread's asked_by \"me\" matches on it.",

@@ -4,7 +4,7 @@
  * against the compiled binary: three agents (Pi, then OpenCode, then Claude
  * Code) each ask a question through `plannotator inbox mcp` with the MCP
  * SDK's stdio client (scripts/inbox-sim.ts), and "Waiting on you" reads
- * Claude Code, OpenCode, Pi. A reply to Pi's question moves its row to Working
+ * Claude Code, OpenCode, Pi. A reply to Pi's question moves its row to Sent
  * once the person leaves the thread;
  * a newer agent message waits behind "N new" and, once shown, sits at the top
  * of its section.
@@ -55,7 +55,7 @@ async function shot(name: string): Promise<void> {
 /** A section's thread ids, top to bottom. */
 async function sectionOrder(page: Page, section: string): Promise<string[]> {
   return page
-    .locator(`[data-section-id="${section}"] [data-thread-id]`)
+    .locator(`[data-section-id="list"] [data-thread-id][data-section="${section}"]`)
     .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-thread-id') ?? ''));
 }
 
@@ -116,13 +116,12 @@ test.afterAll(async () => {
 test('three agents ask in order A, B, C: "Waiting on you" reads C, B, A', async () => {
   const { page, threads } = world;
   await page.goto(world.url);
-  await expect(page.locator('[data-section-id="waiting"] [data-thread-id]')).toHaveCount(3);
+  await expect(page.locator('.ib-lbody [data-thread-id][data-section="waiting"]')).toHaveCount(3);
   expect(await sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode, threads.pi]);
-  await expect(page.locator('.ib-band')).toHaveText([/^Waiting on you\s*3$/]);
   await shot('1-waiting-newest-first');
 });
 
-test("a reply to A moves A to Working; Waiting keeps C, B", async () => {
+test("a reply to A moves A to Sent; Waiting keeps C, B", async () => {
   const { page, threads } = world;
   await page.locator(`[data-thread-id="${threads.pi}"]`).click();
   const pane = page.locator('section.ib-pane');
@@ -136,11 +135,11 @@ test("a reply to A moves A to Working; Waiting keeps C, B", async () => {
   await expect(row.locator('.ib-title')).toHaveText('Keep the CSV header row?');
   await expect(row.locator('.ib-tick')).toHaveAttribute('aria-label', 'Saved for Pi,');
   // While the thread is open the person's own Send does not reorder the list (owner ruling 2026-10-11).
-  expect(await sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode, threads.pi]);
+  expect(await page.locator('.ib-lbody [data-thread-id]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-thread-id')))).toEqual([threads.claude, threads.opencode, threads.pi]);
   await page.keyboard.press('Escape');
   await expect(pane).toHaveCount(0);
   await expect.poll(() => sectionOrder(page, 'waiting')).toEqual([threads.claude, threads.opencode]);
-  expect(await sectionOrder(page, 'working')).toEqual([threads.pi]);
+  expect(await sectionOrder(page, 'sent')).toEqual([threads.pi]);
   await shot('2-reply-moves-a-to-sent');
 });
 

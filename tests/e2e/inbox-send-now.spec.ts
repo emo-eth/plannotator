@@ -304,8 +304,6 @@ test('an MCP-only agent: "Saved for … It sees it when it next reads this threa
   const line = pane.locator('[data-delivery]');
   await expect(line.locator('.ib-dl-text')).toHaveText('Saved for Claude Code. It sees it when it next reads this thread.');
   await expect(pane.locator('[data-send-now]')).toHaveCount(0);
-  // The list holds still while the thread is open: when its first read came after the look, the row sits in
-  // Quiet (folded), where the reply shows in place.
   const row = page.locator(`.ib-lbody [data-thread-id="${sent.thread_id}"]`).first();
   await expect(row.locator('.ib-tick')).toHaveAttribute('data-tick', 'saved');
   await expect(row.locator('.ib-title')).toHaveText('Docs pass done');
@@ -457,8 +455,6 @@ test('the ticks on wide rows, beside a thread and on a phone, light and dark; th
     await expectStates(phone);
     expect(await phone.locator('.ib-mrow .ib-tick').count()).toBeGreaterThanOrEqual(5);
     await ticksShot(phone, 'ticks-phone');
-    await phone.locator('[data-section-id="working"]').scrollIntoViewIfNeeded();
-    await ticksShot(phone, 'ticks-phone-quiet');
   } finally {
     await context.close();
   }

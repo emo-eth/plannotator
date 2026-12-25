@@ -416,7 +416,7 @@ test('the journey: To rows, the To sentence, the folder menu; Send writes the th
   // 07: the ⋯ menu's items on top. A healthy session has no Open in Terminal, there or on its line.
   await p.locator('[data-thread-more]').click();
   const items = page.locator('[data-thread-menu] [data-launch-item]');
-  await expect(items).toHaveText(['Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
+  await expect(items).toHaveText(['Change model…', 'Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
   await expect(p.locator('[data-run-open]')).toHaveCount(0);
   await shot(page, '07-working-thread-menu');
   await page.keyboard.press('Escape');
@@ -911,7 +911,7 @@ test('phone: the To picker, the To sentence, the working line, the permission pr
     await shot(page, '08-permission-prompt-v1-phone');
     // ⋯ on a phone: no Open in Terminal (it would open on the Mac's screen); Delete as on the computer.
     await page.locator('[data-thread-more]').click();
-    await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
+    await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Change model…', 'Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
   } finally {
     fake.configure({ hold: false, waiting: false });
     await phone.close();

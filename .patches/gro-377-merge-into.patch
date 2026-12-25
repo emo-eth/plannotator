@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index abff55e90f..bff909530d 100644
+index 053c324cf0..3325d66594 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
 @@ -132,6 +132,7 @@
@@ -12,7 +12,7 @@ index abff55e90f..bff909530d 100644
  - **Server** (`packages/shared/inbox/project-batch.ts`, routes in `packages/server/inbox.ts`): `POST /api/inbox/projects/:id/read`, `/unread` and `/resolve` (see "Inbox Server"), each a loop over the store's per-thread `markRead` / `resolveThread`, so the store stays append-only and gets no new record kind; one synchronous loop, nothing interleaved. The window's guards (same origin, `serverSession`). An optional `batch_id` (1 to 128 of `[A-Za-z0-9_-]`) replays the first answer on a retry (in memory, the last 50; the same id on another project or action is `409 batch_id_reused`); a repeat without one finds nothing eligible and writes nothing. An Undo names its threads; one that is not this project's, or that the store now refuses, is skipped and listed in `skipped`. A write that fails partway stops the loop: the threads already changed get their set-aside notes and are answered (200) with `error: { code: "batch_incomplete", message }` (the cause goes to stderr), the answer is remembered for the `batch_id`, and the window shows the toast as a warning with Undo for what did apply. The toast counts the threads the server's answer names. Also on the phone's door (contract 7.43 to 7.45), whose idempotency log replays a batch's answer. `GET /api/inbox/projects` and the list model's `projects` carry the additive `listed` (threads the window's list holds) and `archived`.
 diff --git a/packages/inbox/components/ProjectMergeDialog.tsx b/packages/inbox/components/ProjectMergeDialog.tsx
 new file mode 100644
-index 0000000000..7aa4d47dc4
+index 0000000000..d2274b35a2
 --- /dev/null
 +++ b/packages/inbox/components/ProjectMergeDialog.tsx
 @@ -0,0 +1,117 @@
@@ -112,7 +112,7 @@ index 0000000000..7aa4d47dc4
 +            {heads.length === 0 ? 'No other project on this computer.' : 'Pick the project this one goes into.'}
 +          </p>
 +          {heads.length > 0 && (
-+            <div className="ib-notes" role="listbox" aria-label="Projects" data-project-merge-list="">
++            <div className="ib-notes ib-pmg-list" role="listbox" aria-label="Projects" data-project-merge-list="">
 +              {heads.map((project) => (
 +                <button key={project.id} type="button" role="option" aria-selected={false} className="ib-btn" data-project-merge={project.id} onClick={() => setInto(project)}>
 +                  <Icon name="folder" size={15} />
@@ -618,10 +618,10 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 8574a9017f..f64cbf00d4 100644
+index 379c0a0a4d..9469a2a314 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -429,6 +429,7 @@ packages/inbox/skipNote.test.tsx
+@@ -431,6 +431,7 @@ packages/inbox/skipNote.test.tsx
  packages/inbox/patchReviewOpen.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
@@ -659,10 +659,10 @@ index 427aca7b61..285305e31f 100644
    await expect.poll(() => rowProject(page, threads.docs)).toBe('docs');
  });
 diff --git a/tests/e2e/inbox-project-menu.spec.ts b/tests/e2e/inbox-project-menu.spec.ts
-index 2b7cae7cdc..bf5bf4c93a 100644
+index fe0e69c540..a8e2a10728 100644
 --- a/tests/e2e/inbox-project-menu.spec.ts
 +++ b/tests/e2e/inbox-project-menu.spec.ts
-@@ -119,7 +119,7 @@ test('the keyboard reaches ⋯, Enter opens the menu, Escape gives focus back',
+@@ -122,7 +122,7 @@ test('the keyboard reaches ⋯, Enter opens the menu, Escape gives focus back',
    const menu = page.locator('[data-project-menu]');
    await expect(menu).toBeVisible();
    // No tag used yet in this Inbox: Add tag waits in a thread's ⋯ (inbox-thread-tags.spec.ts).
@@ -834,7 +834,7 @@ index 0000000000..c8087423f9
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/inbox-project-rename.spec.ts b/tests/e2e/inbox-project-rename.spec.ts
-index dc0bda9e0e..2e11dc2af5 100644
+index 6aa779316f..0c57761321 100644
 --- a/tests/e2e/inbox-project-rename.spec.ts
 +++ b/tests/e2e/inbox-project-rename.spec.ts
 @@ -153,7 +153,7 @@ test('Rename… from the sidebar menu: the sidebar, the rows, search and the pro
@@ -862,8 +862,8 @@ index dc0bda9e0e..2e11dc2af5 100644
    await page.keyboard.press('ArrowUp');
    await expect(page.locator('[data-project-action="rename"]')).toBeFocused();
    await page.keyboard.press('Enter');
-@@ -328,7 +329,7 @@ test('Reset name brings back "main", and the item goes until a name is set again
-   // The feat-x thread was opened (the reply box case), so it sits in the folded Quiet section: the other two are drawn.
+@@ -327,7 +328,7 @@ test('Reset name brings back "main", and the item goes until a name is set again
+   await page.locator('.ib-nav', { hasText: 'Inbox' }).first().click();
    for (const id of [threads.main, threads.fixY]) await expect.poll(() => rowProject(page, id)).toBe('main');
    await row(page, 'main').locator('.ib-proj').click({ button: 'right' });
 -  await expect(menu(page).getByRole('menuitem')).toHaveText(['Mark all as read', 'Archive all', 'Rename…']);
@@ -871,7 +871,7 @@ index dc0bda9e0e..2e11dc2af5 100644
    await page.keyboard.press('Escape');
    expect(world.errors).toEqual([]);
  });
-@@ -345,7 +346,7 @@ test('a phone: Rename… in the menu sheet, the field in the navigation sheet',
+@@ -344,7 +345,7 @@ test('a phone: Rename… in the menu sheet, the field in the navigation sheet',
    await expect(main.locator('.ib-pmore')).toHaveCSS('opacity', '1');
    await main.locator('.ib-pmore').tap();
    await expect(menu(page).locator('.ib-pm-title')).toHaveText('main');
@@ -881,10 +881,10 @@ index dc0bda9e0e..2e11dc2af5 100644
    await page.screenshot({ path: join(proofDir, '05-phone-menu.png') });
    await page.locator('[data-project-action="rename"]').tap();
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index f7014c225f..79891bfe16 100644
+index f831725094..f4f982c05a 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -256,6 +256,7 @@
+@@ -257,6 +257,7 @@
    "inbox-project-combine.spec.ts": 20,
    "inbox-project-labels.spec.ts": 1,
    "inbox-project-menu.spec.ts": 4,
