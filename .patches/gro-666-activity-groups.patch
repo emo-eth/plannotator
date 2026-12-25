@@ -396,6 +396,19 @@ index 46ea9d0068..df95eeae10 100644
    if (combines) ways.push('hold over another thread to combine');
    return `Drag ${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}. Or open the menu with Shift F10.`;
  }
+diff --git a/packages/inbox/data/keptThreads.test.tsx b/packages/inbox/data/keptThreads.test.tsx
+index f5d9e2b37c..ebae804cf9 100644
+--- a/packages/inbox/data/keptThreads.test.tsx
++++ b/packages/inbox/data/keptThreads.test.tsx
+@@ -21,7 +21,7 @@ const put = (client: QueryClient, id: string, at: number, words?: number, extra?
+     Date.now = now;
+   }
+ };
+-const listed = (client: QueryClient, id: string, run: string | null) => putList(client, { serverSession: 's', cursor: 1, sections: [{ id: 'new', title: 'New', threads: [{ thread_id: id, run }] }] } as never);
++const listed = (client: QueryClient, id: string, run: string | null) => putList(client, { serverSession: 's', cursor: 1, sections: [{ id: 'new', title: 'New', threads: [{ thread_id: id, resolved_at: null, run }] }] } as never);
+ 
+ test('the least recently read go first, by count, by size and by age; the one on screen stays', () => {
+   const t = Date.now() - 1_000;
 diff --git a/packages/inbox/doneBand.test.ts b/packages/inbox/doneBand.test.ts
 index 85906cd7a4..92f8f9da1e 100644
 --- a/packages/inbox/doneBand.test.ts
