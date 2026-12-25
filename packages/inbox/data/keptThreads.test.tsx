@@ -21,7 +21,7 @@ const put = (client: QueryClient, id: string, at: number, words?: number, extra?
     Date.now = now;
   }
 };
-const listed = (client: QueryClient, id: string, run: string | null) => putList(client, { serverSession: 's', cursor: 1, sections: [{ id: 'new', title: 'New', threads: [{ thread_id: id, run }] }] } as never);
+const listed = (client: QueryClient, id: string, run: string | null) => putList(client, { serverSession: 's', cursor: 1, sections: [{ id: 'new', title: 'New', threads: [{ thread_id: id, resolved_at: null, run }] }] } as never);
 
 test('the least recently read go first, by count, by size and by age; the one on screen stays', () => {
   const t = Date.now() - 1_000;
