@@ -1400,7 +1400,7 @@ index 1760f02bcc..0cede5010b 100644
          let branchLine = "";
          if (branchPlan && context.branches && !sent.replayed) {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 09b48f648b..9cc7d3afe6 100644
+index 5479047f49..6978838f0c 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -2682,6 +2682,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis

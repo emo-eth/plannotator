@@ -462,10 +462,10 @@ index d45582bc50..04cf156f46 100644
      gone(threadId: string, session: string | null | undefined): boolean {
        const root = launchedRootOf(threadId, session);
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index f16c75c30d..c12af8713e 100644
+index 08a1ee5993..89f2bfce68 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -9274,6 +9274,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9275,6 +9275,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      connected: (session) => live.connectionOf(session) !== null,
      // A linked machine's window, through the door (mark `side-chat`): the person's own window there.
      linkedWindow: (req) => ((door) => door?.platform === MACHINE_PLATFORM && door.window)(fromDeviceDoor.get(req)),

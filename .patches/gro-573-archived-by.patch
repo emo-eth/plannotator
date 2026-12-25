@@ -255,10 +255,10 @@ index 0cede5010b..ab78a3998a 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index fef1c36ec0..fffa69ec58 100644
+index 0c66d78da2..18188a4c63 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -13091,7 +13091,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -13092,7 +13092,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
              // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
              const resolvedBy = lineByOf(req, body);

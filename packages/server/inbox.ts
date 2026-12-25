@@ -5460,7 +5460,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
       held_tip: heldTipDue(heldTipState(), now.toISOString()) && revealLineFree("setup", state, now),
       // The launch dialog (launch-switch.ts): due on this computer, so the page claims it now (`/api/inbox/launch-switch`).
       launch: launchQueue.due(),
-      list_start: loadConfig().inboxListStart ?? "list",
+      // A dev or fork build writes no stamp at start: it reads the same rule from this start.
+      list_start: loadConfig().inboxListStart ?? (usedBefore ? "grouped" : "list"),
     };
   };
   /** An offer closed with Not now (Escape, a click outside): the next dialog waits three days. A release build. */
