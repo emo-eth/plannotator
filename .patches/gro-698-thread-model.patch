@@ -152,3 +152,16 @@ index 3f4d0d0bf6..d69827cf90 100644
  const runOf = (over: Partial<InboxRun>): InboxRun =>
    ({ state: 'working', launch_id: 'lch_a', agent: 'claude-code', project: 'app', folder: '/work/app', since: '2026-10-20T18:10:00.000Z', again: false, stopped_by_person: false, cause: null, untrusted: false, attach_command: null, ...over }) as InboxRun;
  
+diff --git a/tests/e2e/inbox-launch-permission.spec.ts b/tests/e2e/inbox-launch-permission.spec.ts
+index 0016af00c3..89e5f291b7 100644
+--- a/tests/e2e/inbox-launch-permission.spec.ts
++++ b/tests/e2e/inbox-launch-permission.spec.ts
+@@ -389,7 +389,7 @@ test('allow once: the question in the launch thread, the waiting line and the fo
+   await shot(page, 'permission-answered');
+   // At rest there is no line, and ⋯ still has Copy attach command.
+   await p.locator('[data-thread-more]').click();
+-  await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
++  await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Change model…', 'Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
+   await page.keyboard.press('Escape');
+   // The answer went to the permission identity (the hook's call recorded it), never to the session's poll.
+   const after = await readThread(page, threadId);

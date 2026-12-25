@@ -70,7 +70,8 @@ for (const arm of ['main', 'ours']) {
     test('back from a thread opened by its link, the list never scrolled to it: its row has focus', async ({ page }) => {
       await page.setViewportSize({ width: 800, height: 800 });
       await page.goto(`${url}#thread=${order[FAR]}`);
-      await back(page).click();
+      // By key: a mouse Back leaves no row focused in the fork (app/focus.ts returnFocusAfterThreadClose).
+      await back(page).press('Enter');
       await drawn(page);
       await expect(row(page, FAR)).toBeFocused();
     });

@@ -178,6 +178,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - reconstruct: `git apply --binary .patches/gro-792-rename-coordinators.patch` after `gro-702-side-starts`.
 - rollback: `git apply -R .patches/gro-792-rename-coordinators.patch`. Names given stay.
 - verify: `bun run typecheck`; `bun run test:sandbox packages/inbox/coordinator/coordinatorRename.test.tsx packages/inbox/coordinator/coordinatorStopMenus.test.tsx`; with the compiled binary, `bun run test:e2e:inbox inbox-coordinator-rename.spec.ts inbox-coordinator-linked.spec.ts --project chromium`.
+- v0.29.54 notes: the browser spec waits for the sidebar menu to open before Escape. An Escape pressed earlier belongs to the chat and closes it, which is what made this spec fail on fork `main`.
 - retire-if: upstream offers Rename on the coordinator's sidebar entry.
 
 ## gro-714-phone-list-hold: the phone list keeps its place after Back from a thread
@@ -443,6 +444,7 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - scope: `tests/e2e/inbox-fork-baselines.spec.ts`, its `-snapshots/` folder, `package.json` (script), `tests/e2e/slice-rules.ts`, `tests/e2e/shard-times.json`.
 - reconstruct: `git apply --binary .patches/gro-498-screenshot-baselines.patch` after `gro-512-canonical-projects`.
 - verify: build the apps and a linux-x64 binary, then in `mcr.microsoft.com/playwright:v<@playwright/test>-noble`: `bun run test:e2e:layout` (11 pass). To update after an intended visual change, add `--update-snapshots` to the baselines spec in the same image.
+- v0.29.54 notes: all three images are refreshed in the pinned Linux image. Upstream changed the list's view tabs (Priority, Recent, Not seen, without Needs you), added the thread's search button, and draws a question's state as a circle beside an enlarge button. Zero-pixel tolerance stays.
 - retire-if: upstream restyles these surfaces so the fork stops carrying them, or adds its own visual baselines for them.
 
 ## gro-573-archived-by: record who archived a thread; read_thread says "Archived ... by ..."

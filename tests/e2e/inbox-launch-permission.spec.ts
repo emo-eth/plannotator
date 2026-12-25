@@ -389,7 +389,7 @@ test('allow once: the question in the launch thread, the waiting line and the fo
   await shot(page, 'permission-answered');
   // At rest there is no line, and ⋯ still has Copy attach command.
   await p.locator('[data-thread-more]').click();
-  await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
+  await expect(page.locator('[data-thread-menu] [data-launch-item]')).toHaveText(['Change model…', 'Copy attach command', 'Stop Claude Code', 'Delete Claude Code session…']);
   await page.keyboard.press('Escape');
   // The answer went to the permission identity (the hook's call recorded it), never to the session's poll.
   const after = await readThread(page, threadId);

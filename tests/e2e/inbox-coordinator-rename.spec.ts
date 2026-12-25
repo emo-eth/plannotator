@@ -116,8 +116,12 @@ test('the person renames a coordinator from its chat: the header, the sidebar an
   };
   await navRow.hover();
   await navMore.click();
+  // Open first: an Escape pressed before the menu is up is the chat's, and closes it.
+  const navMenu = page.locator('[data-coordinator-menu]');
+  await expect(navMenu.getByRole('menuitem').first()).toBeVisible();
   await shoot(page, 'desktop-sidebar-menu');
   await page.keyboard.press('Escape');
+  await expect(navMenu).toHaveCount(0);
   await openField();
   await expect(navField).toHaveValue('Release desk');
   expect((await page.locator('.ib-co-navrow[data-renaming]').boundingBox())!.height).toBeCloseTo(height, 0);
