@@ -205,7 +205,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
   for (const scheme of ['dark', 'light'] as const)
     for (const width of [320, 390, 700, 1024, 1440]) {
       const page = await open(browser, width, 844, scheme, { priority: true }, width < 500);
-      await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
+      await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(4);
       await listRow(page, ids.linked).locator('[data-priority-open]').click();
       await page.waitForTimeout(200);
       await page.screenshot({ path: join(shots, `width-${width}-${scheme}.png`) });
@@ -218,7 +218,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
 test('an answered thread leaves; the linked computer away keeps its rows; the thread it held up says so no more', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await open(browser);
-  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
+  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(4);
   await listRow(page, ids.palette).locator('[data-thread-id]').click();
   const pane = page.locator('section.ib-pane');
   await pane.getByText('Yes', { exact: true }).first().click();
@@ -236,14 +236,14 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
   test.setTimeout(120_000);
   await start(tower);
   const page = await open(browser);
-  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(2);
+  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
   await listRow(page, ids.stopped).locator('[data-thread-id]').click({ button: 'right' });
   await page.locator('[data-row-menu] [data-row-action="select"]').click();
   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toBeHidden();
   await page.screenshot({ path: join(shots, 'picking.png') });
   await page.keyboard.press('Escape');
   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
-  for (const id of [ids.stopped, ids.linked]) {
+  for (const id of [ids.pin, ids.stopped, ids.linked]) {
     await expect(async () => {
       await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
       await page.locator('[data-row-menu] [data-row-action="archive"]').click({ timeout: 2000 });
