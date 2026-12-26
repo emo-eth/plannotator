@@ -501,7 +501,7 @@ export function ThreadMore(
   );
   const priorityItem = priority && (
     <Menu.Item className="ib-pmi" label={priority.label} onClick={priority.onToggle} data-thread-priority-item="">
-      <Icon name={priority.on ? 'toBottom' : 'toTop'} size={15} />
+      <Icon name={priority.icon} size={15} />
       {priority.label}
     </Menu.Item>
   );

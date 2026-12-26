@@ -25,7 +25,7 @@ import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { useInboxQueryClient } from './data/threadMemory';
 import { useHeldWrites } from './data/heldWrites';
 import { useMachineViews } from './data/machineViews'; import { onOwnLaterNew } from './data/later'; import { isInboxLaterId } from '@plannotator/core/inbox-later';
-import { useArchivedTotal } from './data/archivedTotal';
+import { archivedKey, useArchivedTotal } from './data/archivedTotal';
 import { pruneThreads, readThread, staleThreads } from './data/queries/thread';
 import { NO_STREAM, createStreamedList } from './data/streamedList';
 import { listCursorOf, listHasRecord, putList, readListTaking, useListModel, type ListCursor } from './data/queries/list';
@@ -38,7 +38,7 @@ import { applyStreamRecord, outboxDelivered, staleMachineRecord } from './data/a
 import { rereadFilesSentElsewhere, threadFilesCanMove } from './data/queries/files';
 import { hearMachines } from './data/machineStates';
 import { useRowWrites, type RowDrawing } from './data/actions/rows';
-import { keepSavedQuestions } from './data/actions/picks';
+import { keepSavedQuestions, useKeptPicks } from './data/actions/picks';
 import { useSettingsSaves } from './data/actions/settings';
 import { useListShown } from './app/useListView';
 import { escapeOnPage } from './app/reviewsEscape';
@@ -1904,7 +1904,7 @@ function Inbox() {
   }, [route.page, updateKey, loadUpdateDetails]);
 
   // Settings' Archived count in its nav: read while Settings is open, again when the store moves or a Delete changes the sizes.
-  const archivedTotal = useArchivedTotal(route.page === 'settings', latest?.cursor ?? null, store);
+  const archivedTotal = useArchivedTotal(route.page === 'settings', archivedKey(latest?.cursor ?? null, machines, outbox), anyMachineLinked, store);
 
   // "← Inbox" returns to where the person was before Settings: the last hash that was not a Settings page,
   // so moving between sections never changes where Back goes (Workspaces' BackLink).
@@ -2867,12 +2867,13 @@ function Inbox() {
 
   const { snooze, unsnooze, restoreSnooze } = snoozeWrites({ rowOf, threadRow: () => threadRow, showError, showToast, dismissToast, afterWrite, say, armSlide, setShown, shownRef, routeRef, latestRef, listCovered, snoozeMoved, snoozedThisLoad });
 
-  const { setPriority, restorePriority, setPriorityLevel, movePriority } = priorityWrites({ rowOf, showError, showToast, dismissToast, afterWrite, say, armSlide, setShown, shownRef, routeRef, latestRef, listCovered, sortPriority: () => priorityShown.current && sortedWhole() });
+  const sortPriority = () => void (priorityShown.current && sortedWhole());
+  const { setPriority, restorePriority, setPriorityLevel, movePriority } = priorityWrites({ rowOf, showError, showToast, dismissToast, afterWrite, say, armSlide, setShown, shownRef, routeRef, latestRef, listCovered, sortPriority });
   const closeOpenThread = () => (fromCard ? backToCard() : close({ ...routeRef.current, thread: null, file: null }));
   // Every archive made here: its rows leave the list at once, and the open thread closes (archiveLeave.ts).
   const archiveLeaves = archiveLeave({ shownRef, setShown, armSlide, leaving, routeRef, closeThread: closeOpenThread, panesBeside: () => routeRef.current.page === 'inbox' && paneCount(windowPanes.layout) > 1 });
   const { archive } = archiveWrites({ rowOf, threadRow: () => threadRow, shownRef, routeRef, rowWrites, leave: archiveLeaves, afterWrite, showError, showToast, dismissToast, say, restoreSnooze, restorePriority });
-  const bulk = useBulkWrites({ rowOf, rowWrites, setShown, shownRef, latestRef, routeRef, listCovered, armSlide, afterWrite, showToast, dismissToast, say, warnSetAside, restoreSnooze, restorePriority, leave: archiveLeaves, closeThread: closeOpenThread, openThread: (thread) => go({ page: 'inbox', project: null, thread }), outbox }, machines);
+  const bulk = useBulkWrites({ rowOf, rowWrites, setShown, shownRef, latestRef, routeRef, listCovered, armSlide, afterWrite, showToast, dismissToast, say, warnSetAside, restoreSnooze, restorePriority, sortPriority, leave: archiveLeaves, closeThread: closeOpenThread, openThread: (thread) => go({ page: 'inbox', project: null, thread }), outbox }, machines);
 
   /**
    * Pin a thread to the sidebar, or unpin it (approval "inbox-pinned-threads"),
@@ -4844,7 +4845,7 @@ function Inbox() {
         storeError={storeError}
         onReadStore={readStore}
         sound={settings?.sound ? sound : undefined}
-        archived={<ArchivedBlock refreshKey={latest?.cursor ?? null} onUnarchive={unarchiveFromSettings} />}
+        archived={<ArchivedBlock refreshKey={archivedKey(latest?.cursor ?? null, machines, outbox)} machines={machines} onUnarchive={unarchiveFromSettings} />}
         activity={
           <ActivityChart
             projects={ownProjects}
@@ -5965,8 +5966,8 @@ function Inbox() {
 }
 
 export function InboxApp() {
-  // The window's one cache (data/client.ts): threads by id, the writes on their way.
-  const queryClient = useInboxQueryClient();
+  const queryClient = useInboxQueryClient(); // The window's one cache (data/client.ts): threads by id, the writes on their way.
+  useKeptPicks(queryClient);
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="system">

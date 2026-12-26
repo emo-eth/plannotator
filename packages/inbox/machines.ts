@@ -75,6 +75,13 @@ export function machineTakes(row: Pick<InboxListRow, 'machine'>, model: Machines
 }
 
 /**
+ * Whether the row's computer takes its Priority item (priority.ts) from this one: an older one would do nothing with an
+ * Add. One that keeps levels (`priority-levels`) kept the person's adds before the `priority-add` mark was made.
+ */
+export const takesPriority = (row: InboxListRow, machines: MachinesModel): boolean =>
+  row.ranked === true || row.priority ? machineTakes(row, machines, 'priority') : machineTakes(row, machines, 'priority-add') || machineTakes(row, machines, 'priority-levels');
+
+/**
  * The line for a machine that cannot show its threads now: "MacBook asleep since 10:42 AM", or what to do when it
  * runs an older Plannotator (rule 22: "update", never "reconnecting"). Null for a machine that is there.
  */

@@ -130,6 +130,7 @@ function bulk(): BulkWrites {
     warnSetAside: async () => warnGoesOn,
     restoreSnooze: async () => {},
     restorePriority: async () => {},
+    sortPriority: () => {},
     leave: { leave: () => null, done: () => {}, back: () => {}, closeOpen: () => {} },
     closeThread: () => {},
     openThread: () => {},

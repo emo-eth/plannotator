@@ -65,11 +65,15 @@ export const INBOX_PRIORITY_LEVEL_DESCRIPTION =
 
 /** read_thread's `priority_list`. */
 export const INBOX_PRIORITY_LIST_DESCRIPTION =
-  "`true` reads the Priority list instead, every project and linked computer, in order, each with its agent's reasons, what it blocks and what blocks it: what the person put there, then what agents did, by urgency, how much it blocks, and how long it has waited.";
+  "`true` reads the Priority list instead, every project and linked computer, in order, each with its agent's reasons, what it blocks and what blocks it: what the person put there, then what agents did, by urgency, how much it blocks, and how long it has waited. One the person put there themselves says so: rank it when you know why it matters.";
 
 /** The guide's line on ranking a thread without a new message. */
 export const INBOX_PRIORITY_COMMAND_LINE =
   "`plannotator inbox threads priority <thread> on --why \"…\" --urgency high --blocks \"a; b\"` ranks a thread without a new message, another agent's too (what you leave out stays as they wrote it), and `off` takes it back; `plannotator inbox call read_thread '{\"priority_list\":true}'` reads the list.";
+
+/** On a send that holds up work in a thread nobody ranked. */
+export const inboxNotRankedText = (threadId: string): string =>
+  `This holds up work and isn't ranked in Priority. Read the list (read_thread with \`priority_list\`: true); if this belongs in it, rank this thread, no new message needed: \`plannotator inbox threads priority ${threadId} on --why "<why it matters>" --urgency "<${INBOX_PRIORITY_URGENCIES.join("|")}>"\`.`;
 
 /** Why an agent's `off` leaves another session's item where it is. */
 export const INBOX_PRIORITY_NOT_YOURS = "The item there is another agent's, not yours, so it stays. You can re-rank it instead.";
@@ -113,7 +117,7 @@ function items(value: unknown): InboxPriorityItem[] {
   const out = new Map<string, InboxPriorityItem>();
   for (const raw of value as (Partial<InboxPriorityItem> | null)[]) {
     if (!raw || !isInboxId("msg", raw.thread_id) || !isText(raw.at) || !isText(raw.why) || !isUrgency(raw.urgency)) continue;
-    if (!isTexts(raw.blocks) || !isTexts(raw.blocked_by) || !isTexts(raw.waits) || raw.waits.length === 0) continue;
+    if (!isTexts(raw.blocks) || !isTexts(raw.blocked_by) || !isTexts(raw.waits)) continue;
     const { thread_id, at, why, urgency, blocks, blocked_by, waits, by, owner } = raw;
     out.set(thread_id, { thread_id, at, why, urgency, blocks, blocked_by, waits, ...(by && typeof by === "object" ? { by } : {}), ...(isText(owner) ? { owner } : {}) });
   }
@@ -136,8 +140,11 @@ export function readRankedThread(value: unknown): InboxRankedThread | null {
   if (!r || typeof r !== "object" || !isInboxId("msg", r.thread_id) || !isText(r.name) || !isText(r.project) || !isText(r.since)) return null;
   if (!isTexts(r.blocks) || !isTexts(r.blocked_by)) return null;
   const { thread_id, name, project, since, blocks, blocked_by, by } = r;
-  const placed = r.pinned === true && isInboxPriorityLevel(r.level) ? { level: r.level, ...(Number.isSafeInteger(r.rank) ? { rank: r.rank } : {}) } : {};
-  return { thread_id, name, project, pinned: r.pinned === true, ...(r.pinned === true && r.by_person === true ? { by_person: true as const } : {}), ...placed, since, why: isText(r.why) ? r.why : null, urgency: isUrgency(r.urgency) ? r.urgency : null, blocks, blocked_by, ...(by && typeof by === "object" ? { by } : {}) };
+  // An upstream Inbox sends the person's add as `added` alone: it is theirs here too, at the default level.
+  const added = isText(r.added) ? r.added : null;
+  const pinned = r.pinned === true || added !== null;
+  const placed = pinned && isInboxPriorityLevel(r.level) ? { level: r.level, ...(Number.isSafeInteger(r.rank) ? { rank: r.rank } : {}) } : {};
+  return { thread_id, name, project, pinned, ...(pinned && (r.by_person === true || r.pinned !== true) ? { by_person: true as const } : {}), ...placed, since, why: isText(r.why) ? r.why : null, urgency: isUrgency(r.urgency) ? r.urgency : null, blocks, blocked_by, ...(by && typeof by === "object" ? { by } : {}), ...(added !== null ? { added } : {}) };
 }
 
 function fileOf(inboxDirPath: string): string {
@@ -177,9 +184,12 @@ export function readInboxPriority(inboxDirPath: string): InboxPriorityRead {
   } catch {
     return { threads: [], off: [], items: [], v1: false };
   }
-  const file = value as { v?: unknown; threads?: unknown; off?: unknown; items?: unknown } | null;
+  const file = value as { v?: unknown; threads?: unknown; off?: unknown; items?: unknown; added?: unknown } | null;
   if (!file || typeof file !== "object" || (file.v !== 1 && file.v !== VERSION)) return { threads: [], off: [], items: [], v1: false };
-  return { threads: sortedByLevel(entries(file.threads)), off: entries(file.off).map(({ thread_id, at }) => ({ thread_id, at })), items: items(file.items), v1: file.v === 1 };
+  // Upstream's v1 file keeps the person's adds in `added`: they are `threads` here.
+  const added = file.v === 1 ? entries(file.added).map(({ thread_id, at, level }) => ({ thread_id, at, level, by_person: true as const })) : [];
+  const threads = [...added, ...entries(file.threads).filter((e) => !added.some((a) => a.thread_id === e.thread_id))];
+  return { threads: sortedByLevel(threads), off: entries(file.off).map(({ thread_id, at }) => ({ thread_id, at })), items: items(file.items), v1: file.v === 1 };
 }
 
 /**

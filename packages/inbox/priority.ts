@@ -4,7 +4,16 @@
  */
 
 import { INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_GROUP, inboxRowArchived, type InboxListRow, type InboxListSection, type InboxPriorityLevel, type InboxPriorityPlace } from '@plannotator/core/inbox-types';
+import type { IconName } from './icons';
 import { machineTakes, type MachinesModel } from './machines';
+
+export type PriorityAction = 'priority-add' | 'priority-remove';
+
+/** Each item's words and icon, wherever it is offered. */
+export const PRIORITY_ITEMS: Record<PriorityAction, { label: string; icon: IconName }> = {
+  'priority-add': { label: 'Add to Priority', icon: 'toTop' },
+  'priority-remove': { label: 'Remove from Priority', icon: 'toBottom' },
+};
 
 /** What the Priority level menu offers for a thread: its level (null: not in Priority), and whether it can go up or down a place. */
 export interface PriorityLevelsFor {
@@ -14,13 +23,12 @@ export interface PriorityLevelsFor {
 }
 
 /**
- * The thread header's Priority items (its ⋯): Add to Priority (`on` false) or Remove from Priority, and, where the
+ * The thread header's Priority items (its ⋯): Add to Priority or Remove from Priority, and, where the
  * thread's Inbox keeps levels, the Priority level item (P0 to P3, Move up and Move down).
  */
 export interface ThreadPriorityItems {
-  on: boolean;
-  /** The item's words (`priorityRemoveLabel`). */
   label: string;
+  icon: IconName;
   onToggle: () => void;
   levels?: { shown: PriorityLevelsFor; onLevel: (level: InboxPriorityLevel) => void; onMove: (direction: 'up' | 'down') => void };
 }
@@ -67,7 +75,7 @@ export function threadPriorityItems(
     const place = priorityMovePlace(shown, row.thread_id, direction);
     if (place) write.move(place);
   };
-  return { on: action === 'priority-remove', label: action === 'priority-remove' ? priorityRemoveLabel(row) : 'Add to Priority', onToggle: () => write.set(action === 'priority-add'), ...(levels ? { levels: { shown: levels, onLevel: write.level, onMove } } : {}) };
+  return { ...PRIORITY_ITEMS[action], onToggle: () => write.set(action === 'priority-add'), ...(levels ? { levels: { shown: levels, onLevel: write.level, onMove } } : {}) };
 }
 
 /** The list's Priority order as the row menu and a drag read it (RowMenu.tsx, listDrops.tsx). */
@@ -113,13 +121,10 @@ export function priorityOrder(shown: readonly InboxListSection[], machines: Mach
  * Add to Priority or Remove from Priority for a row, or null where neither is
  * offered: a row from an Inbox that keeps no priority, and Add on an archived
  * row. Remove on whatever has a place there, an agent's item too: a look does not end one. A linked machine's row also needs that machine to take it
- * (`machineTakes(row, model, 'priority')`, which the callers ask).
+ * (`takesPriority`, which the callers ask).
  */
-export function priorityAction(row: Pick<InboxListRow, 'priority' | 'ranked' | 'resolved_at' | 'back_from_archive'>): 'priority-add' | 'priority-remove' | null {
+export function priorityAction(row: Pick<InboxListRow, 'priority' | 'ranked' | 'resolved_at' | 'back_from_archive'>): PriorityAction | null {
   if (row.priority === undefined) return null;
   if (row.priority !== null || row.ranked) return 'priority-remove';
   return inboxRowArchived(row) ? null : 'priority-add';
 }
-
-/** `priority-remove`'s words: a row an agent ranked and nobody marked loses its ranking. */
-export const priorityRemoveLabel = (row: Pick<InboxListRow, 'priority' | 'ranked'>): string => (row.ranked && !row.priority ? 'Clear its ranking' : 'Remove from Priority');

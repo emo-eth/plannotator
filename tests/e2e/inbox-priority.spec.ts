@@ -68,7 +68,7 @@ async function plainList(page: Page) {
   await expect(page.locator('[data-view-switch-to="priority"]')).toHaveAttribute('aria-pressed', 'false');
 }
 async function priorityView(page: Page) {
-  // The page remembers its view: pressed again, the switch leaves it.
+  // Pressed again, the switch leaves the view.
   const to = page.locator('[data-view-switch-to="priority"]');
   await expect(to).toBeVisible();
   if ((await to.getAttribute('aria-pressed')) !== 'true') await to.click();

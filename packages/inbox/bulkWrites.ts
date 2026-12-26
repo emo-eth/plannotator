@@ -48,6 +48,8 @@ export interface BulkHost {
   warnSetAside: (count: SetAsideCount, bulk: boolean) => Promise<boolean>;
   restoreSnooze: (threadId: string, snooze: InboxListRow['snoozed']) => Promise<void>;
   restorePriority: (threadId: string, priority: InboxListRow['priority']) => Promise<void>;
+  /** The Priority view, when it is the one shown, sorts whole after the person's own write (priorityWrites.ts). */
+  sortPriority: () => void;
   /** Archived rows leave the list at once, the open thread closing (archiveLeave.ts). */
   leave: ArchiveLeave;
   /** Mark unread on the open thread closes it (App.tsx `markUnread`). */
@@ -368,17 +370,24 @@ export function bulkWrites(host: BulkHost) {
     finish(on ? 'star' : 'unstar', outcomes, undoWith(outcomes, ({ row }) => inboxApi.pin(row.thread_id, !on)));
   };
 
-  const priority = async (rows: readonly InboxListRow[], on: boolean) => {
+  const setPriority = async (rows: readonly InboxListRow[], on: boolean) => {
     const outcomes = await eachRow(rows, (row) => inboxApi.priority(row.thread_id, on));
     await afterWrite(ids(outcomes));
     const drawnBefore = moveRows(ids(outcomes));
+    host.sortPriority();
+    const back = putBack(drawnBefore);
     finish(
       on ? 'priority-add' : 'priority-remove',
       outcomes,
       undoWith(outcomes, (o) => {
         const before = (o.value as { before?: InboxPriorityBefore } | undefined)?.before;
-        return before ? inboxApi.priority(o.row.thread_id, { restore: before }) : inboxApi.priority(o.row.thread_id, !on);
-      }, putBack(drawnBefore)),
+        // Held for a computer that is away, it answered nothing: an Add goes back by a Remove, which keeps an earlier one there; a Remove by the add its row held.
+        if (!before && on) return inboxApi.priority(o.row.thread_id, false);
+        return inboxApi.priority(o.row.thread_id, { restore: before ?? { at: o.row.priority?.at ?? null, off_at: null, level: o.row.priority?.level ?? null, rank: o.row.priority?.rank ?? null } });
+      }, (threadIds) => {
+        back(threadIds);
+        host.sortPriority();
+      }),
     );
   };
 
@@ -405,7 +414,7 @@ export function bulkWrites(host: BulkHost) {
   };
 
   // The window's toasts, live region and writes for the picks' other actions (Combine's tracker, useCombines.ts).
-  return { archive, archiveAll, snooze, markRead, markAllRead, reaskAll, markUnread, star, priority, hidePulls, nudge, host };
+  return { archive, archiveAll, snooze, markRead, markAllRead, reaskAll, markUnread, star, setPriority, hidePulls, nudge, host };
 }
 
 /** With the Combines the window follows (useCombines.ts), which the picks' Combine… starts. */

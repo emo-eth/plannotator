@@ -13,6 +13,7 @@ import { z } from "zod";
 import { INBOX_HOST_NAMES, INBOX_PRIORITY_DEFAULT_LEVEL, INBOX_PRIORITY_LEVELS, INBOX_PRIORITY_URGENCIES, type InboxAuthor, type InboxLineBy, type InboxMessage, type InboxPriorityItemInput, type InboxPriorityLevel, type InboxRankedThread } from "@plannotator/core/inbox-types";
 import { INBOX_PRIORITY_FIELD_DESCRIPTION } from "@plannotator/shared/inbox/connection";
 import { checkPriorityItem, compareRanked, INBOX_PRIORITY_ITEM_DESCRIPTION, INBOX_PRIORITY_LEVEL_DESCRIPTION } from "@plannotator/shared/inbox/priority";
+import { inboxQuestionWaitsForList } from "@plannotator/core/inbox-questions";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import type { FarMachine } from "./inbox-machine-agent-find";
@@ -72,9 +73,6 @@ export function applyAgentPriority(store: InboxStore, threadId: string, priority
   }
 }
 
-/** What taking an item back did: a pin, the person's or one an agent made before the ranking, keeps the thread there. */
-export const unrankedLine = ({ had, pinned }: { had: boolean; pinned: boolean }): string =>
-  `${had ? "Your item is out of the Priority list." : "You had no item in the Priority list."}${pinned ? " The thread is still pinned there; only the person can take that out." : ""}`;
 /**
  * The line send_message's result adds after its PRs line: "" when the send passed no `priority`. With the thread in
  * Priority it names the level, and says so when the agent's level was not used.
@@ -92,14 +90,19 @@ export function priorityStructured(priority: AgentPriority | null): Record<strin
   return priority.on ? { priority: true, priority_level: priority.level, ...(priority.kept ? { priority_level_kept: true } : {}) } : { priority: false };
 }
 
+/** What taking an item back did: a pin, the person's or one nobody is known to have made, keeps the thread there. */
+export const unrankedLine = ({ had, pinned, added }: { had: boolean; pinned?: true; added?: true }): string =>
+  `${had ? "Your item is out of the Priority list." : "You had no item in the Priority list."}${added ? " The person added this thread, so it stays in." : pinned ? " The thread is still pinned there; only the person can take that out." : ""}`;
+
 /** The ranking's side of a send: the item written or taken back, and the result's line. The message itself already went through. */
-export function applyPriorityItem(store: InboxStore, message: InboxMessage, priority: boolean | InboxPriorityItemInput): { priority: boolean | null; line: string } {
+export function applyPriorityItem(store: InboxStore, message: InboxMessage, priority: boolean | InboxPriorityItemInput): { priority: boolean | null; line: string; added?: true } {
   const threadId = message.thread_id;
   const { host, session, name, machine_name } = message.author as Extract<InboxAuthor, { kind: "agent" }>;
   const by: InboxLineBy = { ...(host ? { host } : {}), ...(session ? { session } : {}), ...(name ? { name } : {}), ...(machine_name ? { computer: machine_name } : {}) };
   try {
     if (priority === false) {
-      return { priority: false, line: ` ${unrankedLine(store.unrankPriority(threadId, by))}` };
+      const out = store.unrankPriority(threadId, by);
+      return { priority: false, line: ` ${unrankedLine(out)}`, ...(out.added ? { added: true as const } : {}) };
     }
     store.rankPriority(threadId, priority === true ? {} : checkPriorityItem(priority), by, message.id);
     const place = store.priorityRanking().findIndex((row) => row.thread_id === threadId) + 1;
@@ -109,8 +112,13 @@ export function applyPriorityItem(store: InboxStore, message: InboxMessage, prio
   }
 }
 
-/** An item's outcome as the send's structured fields and line. */
-export const priorityItemResult = ({ priority, line }: { priority: boolean | null; line: string }): { structured: Record<string, unknown>; line: string } => ({ structured: priority === null ? {} : { priority }, line });
+/** An item's outcome as the send's structured fields and line. `added`: taken back, the thread stays in Priority because the person added it. */
+export const priorityItemResult = ({ priority, line, added }: { priority: boolean | null; line: string; added?: true }): { structured: Record<string, unknown>; line: string } => ({ structured: { ...(priority === null ? {} : { priority }), ...(added ? { stays_added_by_person: true } : {}) }, line });
+
+/** Whether a message's question or action item holds up work in a thread nobody ranked. */
+export function holdsUpUnranked(store: InboxStore, message: InboxMessage): boolean {
+  return !store.ranked(message.thread_id) && store.questionsOf(message.id).some((q) => inboxQuestionWaitsForList(q) && (q.stopped !== null || q.holds_up.length > 0));
+}
 
 type Row = InboxRankedThread & { yours?: true; machine?: FarMachine };
 
@@ -129,5 +137,5 @@ export async function readPriorityList(context: InboxMcpContext, session: string
   const far = await farPriority(context);
   const rows: Row[] = [...context.store.priorityRanking(), ...(far?.rows ?? [])].sort(compareRanked).map((row) => (session && row.by?.session === session ? { ...row, yours: true as const } : row));
   const head = rows.length > 0 ? `${rows.length} in Priority, most pressing first.` : "Nothing is in Priority.";
-  return okComplete([head, ...rows.map((row, i) => rowText(row, i + 1)), ...(far?.lines ?? [])].join("\n"), { priority: rows, ...(far?.lines.length ? { not_listed: far.lines } : {}), ...(far?.notRead.length ? { not_read: far.notRead } : {}) });
+  return okComplete([head, ...rows.map((row, i) => rowText(row, i + 1)), ...(far?.lines ?? [])].join("\n"), { priority: rows.map(({ added, ...row }) => (added ? { ...row, added_by_person: added } : row)), ...(far?.lines.length ? { not_listed: far.lines } : {}), ...(far?.notRead.length ? { not_read: far.notRead } : {}) });
 }

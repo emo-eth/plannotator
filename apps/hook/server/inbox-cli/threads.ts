@@ -232,8 +232,8 @@ export function rankedPriority(plain: Command<ThreadRef>): Command<ThreadRef> {
       }
       const answer = await ctx.post(ref, { item: true, priority: off ? false : item });
       return {
-        text: off ? `${answer.had === false ? `You had no item for ${labelOf(ref)} in the Priority list.` : `Took your item for ${labelOf(ref)} out of the Priority list.`}${answer.pinned === true ? " It is still pinned there; only the person can take that out." : ""}\n` : `${labelOf(ref)} is in the Priority list.\n`,
-        json: { thread: threadShape(ref), ranked: !off, ...(answer.pinned === true ? { pinned: true } : {}) },
+        text: off ? `${answer.had === false ? `You had no item for ${labelOf(ref)} in the Priority list.` : `Took your item for ${labelOf(ref)} out of the Priority list.`}${answer.added === true ? " The person added it, so it stays in." : answer.pinned === true ? " It is still pinned there; only the person can take that out." : ""}\n` : `${labelOf(ref)} is in the Priority list.\n`,
+        json: { thread: threadShape(ref), ranked: !off },
         undo: off ? null : line(ctx, `priority ${id(ref)} off`),
         subject: nameOf(ref.row),
       };

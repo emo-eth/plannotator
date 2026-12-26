@@ -27,6 +27,14 @@ function open(now?: () => Date) {
   return { dir, store, project };
 }
 
+/** A store whose every look at the clock is a minute on, so no two writes share a time. */
+function ticking() {
+  let clock = Date.parse("2026-12-20T10:00:00.000Z");
+  const opened = open(() => new Date((clock += 60_000)));
+  const row = (id: string) => opened.store.priorityRanking().find((r) => r.thread_id === id);
+  return { ...opened, row, by: { host: "claude-code", session: "ses_a" } as never };
+}
+
 const agent = (session: string) => ({ kind: "agent" as const, host: "claude-code", session, name: "Claude Code" });
 const ASK = ":::question\nWhich index?\n\n- [ ] Pagefind\n- [ ] Orama\n:::";
 const file = (dir: string) => join(dir, "inbox", "priority.json");
@@ -64,9 +72,11 @@ describe("the person's Priority in the store", () => {
     const before = store.setPriority(a.thread_id, false);
     expect(before).toEqual({ at: first, off_at: null, level: 1, rank: 0 });
     expect(added(store)).toEqual([]);
-    expect(existsSync(file(dir))).toBe(false);
+    // The person's Remove keeps agents from ranking it (`off`), and its Undo ends that too.
+    expect(JSON.parse(readFileSync(file(dir), "utf8"))).toEqual({ v: 2, threads: [], off: [{ thread_id: a.thread_id, at: expect.any(String) }] });
 
-    expect(store.restorePriority(a.thread_id, before)).toEqual({ at: null, off_at: null, level: null, rank: null });
+    expect(store.restorePriority(a.thread_id, before)).toEqual({ at: null, off_at: expect.any(String), level: null, rank: null });
+    expect(store.priorities().off).toEqual([]);
     expect(store.priorities().threads).toEqual([{ thread_id: a.thread_id, at: first, level: 1, by_person: true }]);
     // None of it is a store line.
     expect(store.cursor()).toBe(cursor);

@@ -45,12 +45,11 @@ export function priorityWrites({ rowOf, showError, showToast, dismissToast, afte
       });
       return;
     }
-    const ranking = before.at === null;
     showToast({
       icon: 'check',
-      lead: ranking ? 'Ranking cleared' : 'Removed from Priority',
+      lead: 'Removed from Priority',
       detail: `“${subject}”`,
-      speech: ranking ? `Ranking of “${subject}” cleared.` : `Removed “${subject}” from Priority.`,
+      speech: `Removed “${subject}” from Priority.`,
       onUndo: () => void undoPriority(threadId, before, drawnBefore, 'Back in Priority.'),
     });
   };

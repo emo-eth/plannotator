@@ -1076,6 +1076,8 @@ export interface InboxMessage {
    * another and the message can't leave its thread. Additive.
    */
   passed_on?: true;
+  /** The person answered from a card, not the thread: the message they had seen last. Their look reaches it, not this reply. Additive. */
+  read_to?: string;
   /**
    * The Inbox's note for a launched session's turn that ended in an error ("<Agent>'s turn ended with an error: …",
    * Claude Code, Codex and Pi): the window notifies for it ("<project>: <agent> couldn't answer"). Written only by
@@ -3484,6 +3486,8 @@ export interface InboxRankedThread {
   blocks: string[];
   blocked_by: string[];
   by?: InboxLineBy;
+  /** When the person added it: their pin's time, which an upstream computer reads and sends in place of `pinned`. */
+  added?: string;
 }
 
 export const INBOX_PRIORITY_GROUP = { id: "priority", label: "Priority" } as const;
@@ -5143,6 +5147,8 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * agent's item as the person's own Priority, so it is sent none.
  * `ranking`: its list says the Priority ranking of its threads (`ranking`), the person's pins in it; a re-rank there keeps
  * what it leaves out, and an agent's `off` leaves another's item.
+ * `priority-add`: it keeps the person's own adds to Priority (`threads/:id/priority` with `priority: true`). One before
+ * it pins the thread, or does nothing.
  * `subagents`: its door answers a linked machine's window a thread's Claude Code subagents (`threads/:id/subagents`),
  * and its stream says `subagents` when a thread's moved (docs/agent-guides/inbox-subagents.md). While its own switch is
  * off the door answers 404 and nothing is said.
@@ -5161,7 +5167,7 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
  * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
  * so that window offers Move to project… on them.
  */
-export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items", "ranking", "card-create", "card-take", "thread-project", "session-controls"] as const;
+export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items", "ranking", "priority-add", "card-create", "card-take", "thread-project", "session-controls"] as const;
 export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 /** The mark of an Inbox whose door serves a linked machine's window its reads (`linked-reads` above). */
 export const INBOX_LINKED_READS_MARK: InboxLinkedMark = "linked-reads";
@@ -5438,6 +5444,11 @@ export interface InboxAgent {
   context?: number;
   /** Pi: what its model runs on, as its latest poll said (live only). Absent: not said. Additive. */
   runs_on?: InboxRunsOn;
+  /**
+   * It runs in T3 Code, on this agent now, as T3 says (live only): `agent` is its id here (`claude-code`, `codex`, …),
+   * null for one this Inbox has none for. Its model, effort and context are in their own fields. Additive.
+   */
+  in_t3?: { agent: string | null; name: string };
   /** Where it lives (`InboxAgentPlace`): a Rex pane Rex confirmed for this read. Absent when none. Additive. */
   place?: InboxAgentPlace;
   /** What it runs in now (`InboxRunsIn`). Conductor in every list for its badge, other places on linked and coordinator reads. Absent: not known, or not running. Additive. */

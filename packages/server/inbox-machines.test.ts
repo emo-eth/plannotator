@@ -1994,7 +1994,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine 
       await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
       const view = async () => (((await (await fetch(`${at(a.port)}/api/inbox/machines`)).json()) as Json).machines as Json[]).find((m) => m.id === bId)!;
       expect((await view()).marks).toContain("star");
-      expect((await view()).marks).toContain("priority");
+      expect((await view()).marks).toEqual(expect.arrayContaining(["priority", "priority-add"]));
 
       // Starred from A: one copy, on B. A's answer comes after its list of B was read, so its next read shows the star.
       expect((await forward(a.port, bId, `threads/${one}/pin`, { pinned: true })).status).toBe(200);

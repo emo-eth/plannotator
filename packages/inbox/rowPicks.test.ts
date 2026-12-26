@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import type { InboxListRow } from '@plannotator/core/inbox-types';
+import { priorityAction } from './priority';
 import { boxState, bulkTargets, pickAll, pressPick, type PickRules } from './rowPicks';
 
 const order = ['a', 'b', 'c', 'd', 'e'];
@@ -53,7 +54,7 @@ function row(id: string, extra: Partial<InboxListRow> = {}): InboxListRow {
   } as InboxListRow;
 }
 
-const rules = (over: Partial<PickRules> = {}): PickRules => ({ drawn: (r) => r.section as never, snoozes: () => true, starred: () => false, prioritizes: () => true, ...over });
+const rules = (over: Partial<PickRules> = {}): PickRules => ({ drawn: (r) => r.section as never, snoozes: () => true, starred: () => false, priority: () => null, ...over });
 
 describe('bulkTargets', () => {
   test('Archive skips a row already archived', () => {
@@ -74,7 +75,7 @@ describe('bulkTargets', () => {
   });
   test('Priority: Add on the rows out of it, Remove on the rows in it, neither where the machine does not take it', () => {
     const rows = [row('a'), row('b', { priority: { at: '2026-11-01T00:00:00.000Z', person: true } as InboxListRow['priority'] }), row('c')];
-    const r = rules({ prioritizes: (x) => x.thread_id !== 'c' });
+    const r = rules({ priority: (x) => (x.thread_id === 'c' ? null : priorityAction(x)) });
     expect(bulkTargets(rows, 'priority-add', r).map((x) => x.thread_id)).toEqual(['a']);
     expect(bulkTargets(rows, 'priority-remove', r).map((x) => x.thread_id)).toEqual(['b']);
   });
