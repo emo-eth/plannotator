@@ -128,7 +128,7 @@ async function projectOn(m: Machine, name: string, body: string): Promise<string
   const response = await fetch(`${base(m)}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body, project_path: root, agent_session: `ses-${m.name.replace(/\W/g, '')}-${name}`, agent_host: 'claude-code' } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body, informational: true, project_path: root, agent_session: `ses-${m.name.replace(/\W/g, '')}-${name}`, agent_host: 'claude-code' } } }),
   });
   expect(response.status).toBe(200);
   await response.text();

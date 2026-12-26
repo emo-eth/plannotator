@@ -178,7 +178,7 @@ describe("Cline: the Inbox connection (fake Cline plugin host)", () => {
     // One tool, never retried by Cline (a retried send would send twice).
     expect(cline.tools.map((t) => [t.name, t.retryable, t.maxRetries])).toEqual([["plannotator_inbox", false, 0]]);
     session.beforeRun({ snapshot: { agentId: "agent-1" } });
-    const sent = idsOf(await cline.call({ action: "send_message", body: "Drafted the release notes. Ship today?" }));
+    const sent = idsOf(await cline.call({ action: "send_message", body: "Drafted the release notes. Ship today?", informational: true }));
     const message = (await thread(w.server, sent.thread_id)).messages[0]!;
     expect(message.author).toMatchObject({ kind: "agent", host: "cline", session: "ses-a", name: "Cline" });
     expect(message.wakes).toBe(true);

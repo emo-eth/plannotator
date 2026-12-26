@@ -61,7 +61,7 @@ const cli = (m: Machine, ...args: string[]) => {
 async function tell(m: Machine, args: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${m.base}/mcp`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: m.project, agent_host: 'pi', ...args } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: m.project, agent_host: 'pi', informational: true, ...args } } }),
   });
   expect(res.status, await res.text()).toBe(200);
 }

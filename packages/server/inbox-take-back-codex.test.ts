@@ -37,7 +37,7 @@ async function world() {
   clients.push(client);
   const post = (path: string, body: Record<string, unknown>) =>
     fetch(`http://127.0.0.1:${server.port}/api/inbox/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serverSession: server.serverSession, ...body }) });
-  const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which runner?", project_path: project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex" }, _meta: codexMeta() }))
+  const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which runner?", informational: true, project_path: project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex" }, _meta: codexMeta() }))
     .structuredContent as { message_id: string; thread_id: string };
   const reply = async (key: string, words: string) => ((await (await post(`messages/${asked.message_id}/reply`, { idempotency_key: key, words })).json()) as { reply: { id: string } }).reply.id;
   const takeBack = async (id: string) => (await post(`messages/${id}/take-back`, {})).status === 200;

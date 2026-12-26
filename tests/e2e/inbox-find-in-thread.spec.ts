@@ -353,7 +353,7 @@ async function coordinator(): Promise<string> {
     return text;
   };
   const say = (words: Record<string, unknown>) => post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: {
-    project_path: join(here.root, 'code', 'storefront'), agent_host: 'claude-code', agent_session: COORDINATOR, ...words,
+    project_path: join(here.root, 'code', 'storefront'), agent_host: 'claude-code', agent_session: COORDINATOR, informational: true, ...words,
   } } }, { Accept: 'application/json, text/event-stream' });
   const sent = await say({ subject: 'Release desk', body: 'I am looking after the checkout work and its rollout.' });
   const { thread_id: chat, message_id: first } = (JSON.parse(sent.startsWith('{') ? sent : sent.split('\n').find((line) => line.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } }).result.structuredContent;

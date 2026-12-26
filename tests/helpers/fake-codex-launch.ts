@@ -263,7 +263,7 @@ function runTurn(turn) {
       await fetch("http://127.0.0.1:" + inbox.port + "/mcp", {
         method: "POST",
         headers: { authorization: "Bearer " + inbox.token, "content-type": "application/json", accept: "application/json, text/event-stream" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Done: " + turn.text, reply_to: item[1], agent_session: thread, agent_host: "codex", agent_name: "Codex" } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Done: " + turn.text, informational: true, reply_to: item[1], agent_session: thread, agent_host: "codex", agent_name: "Codex" } } }),
       });
       if (active !== turn) return;
     }

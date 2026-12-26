@@ -43,7 +43,7 @@ const post = (m: Machine, path: string, body: object) =>
 const says = async (m: Machine, args: Json) => {
   const client = new Client({ name: "earlier-reply-linked", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${at(m)}/mcp`)));
-  const sent = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, ...args } })) as { structuredContent: Json };
+  const sent = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, informational: true, ...args } })) as { structuredContent: Json };
   await client.close();
   return sent.structuredContent;
 };

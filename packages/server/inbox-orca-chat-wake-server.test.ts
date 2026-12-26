@@ -51,7 +51,7 @@ async function setup(orca: Partial<FakeOrcaState> = {}) {
   const base = `http://127.0.0.1:${server.port}`;
   const asked = (await client.callTool({
     name: "send_message",
-    arguments: { subject: "Ship it?", body: "Ship the worker today?", project_path: project, agent_session: SESSION, agent_host: "claude-code", agent_name: "Claude Code" },
+    arguments: { subject: "Ship it?", body: "Ship the worker today?", informational: true, project_path: project, agent_session: SESSION, agent_host: "claude-code", agent_name: "Claude Code" },
     _meta: { [INBOX_WAKES_META_KEY]: true },
   })).structuredContent as { message_id: string; thread_id: string };
   /** One poll from the mod (`chat`: the Orca chat it names; null: an older mod): the ids it was handed. */

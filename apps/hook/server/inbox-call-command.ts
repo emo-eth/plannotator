@@ -50,6 +50,7 @@ import { INBOX_SPACE_TOOLS } from "@plannotator/shared/inbox/spaces/tools";
 import { planAgentBodyPictures } from "@plannotator/shared/inbox/agent-pictures";
 import { decodeInboxAgentPairing, INBOX_AGENT_CALL_ACTIONS, INBOX_AGENT_FETCH_FILE, INBOX_AGENT_ROUTE, INBOX_AGENT_UPLOAD_FINISH, INBOX_AGENT_UPLOAD_PIECE, type InboxAgentPairing } from "@plannotator/shared/inbox/agent-pairing";
 import { callInboxThroughRelay, inboxAgentSignalUrl, type InboxAgentRelayOutcome } from "@plannotator/shared/inbox/agent-relay-client";
+import { inboxProseAskRefusal } from "@plannotator/shared/inbox/prose-ask";
 import { INBOX_ANTIGRAVITY_HOST, INBOX_ANTIGRAVITY_SESSION_ENV, INBOX_HOST_NAMES, INBOX_QWEN_SESSION_ENV, INBOX_T3_HOST, INBOX_T3_THREAD_ENV, INBOX_VIBE_HOST, INBOX_VIBE_NAME, INBOX_VIBE_SESSION_ENV, inboxTidyMcpLine, parseInboxSessionRef, type InboxTidyMark } from "@plannotator/core/inbox-types";
 import { INBOX_MAX_REQUEST_BYTES, INBOX_OFF_TOOL_TEXT, INBOX_PEEK_META_KEY, inboxKeyedCall, inboxNoAnswerText, inboxOffRefuses, inboxRequestTooLargeMessage, inboxToolCallParams, mcpAnswerOfResponse } from "@plannotator/shared/inbox/connection";
 import { isInboxSessionOffOnFile } from "@plannotator/shared/inbox/session-off-file";
@@ -470,6 +471,12 @@ async function runPairedCall(
     if (!fetched.ok) return refused(fetched.code, fetched.message);
     await out(`${JSON.stringify(fetched.saved)}\n`);
     return 0;
+  }
+  // A prose ask with no card (fork GRO-1006) is refused here too: one that waits at the relay for a sleeping computer
+  // would be refused there with no one left to hear it. With files the Inbox decides: a file may hold the card.
+  if (parsed.action === "send_message" && !(Array.isArray(args.attachments) && args.attachments.length > 0) && !args.approval) {
+    const refusal = inboxProseAskRefusal(args);
+    if (refusal !== null) return refused("validation_error", refusal);
   }
   // The pictures the body shows from this machine's disk, as a local agent writes them: sent with the message, each
   // named by its file's name, which is what the door shows it by (packages/shared/inbox/agent-pictures.ts). A path

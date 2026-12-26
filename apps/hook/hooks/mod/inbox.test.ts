@@ -162,7 +162,7 @@ async function thread(w: World, threadId: string): Promise<{ subject: string; th
 }
 
 async function send(session: ClaudeSession, w: World, body: string): Promise<{ message_id: string; thread_id: string }> {
-  const answer = await session.callInbox({ action: 'send_message', body }, w.project)
+  const answer = await session.callInbox({ action: 'send_message', body, informational: true }, w.project)
   if ('deny' in answer) throw new Error(answer.deny)
   w.proof(`> plannotator_inbox send_message (session ${session.sessionId})\n${answer.text}\n`)
   const structured = JSON.parse(answer.text.slice(answer.text.indexOf('{'))) as { message_id: string; thread_id: string }
@@ -1164,7 +1164,7 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
     startInbox(w)
     const session = await open(w, 'session-order')
     const first = await send(session, w, QUESTION)
-    const second = await session.callInbox({ action: 'send_message', body: 'Second question: rename the worker?', thread: 'naming' }, w.project)
+    const second = await session.callInbox({ action: 'send_message', body: 'Second question: rename the worker?', informational: true, thread: 'naming' }, w.project)
     if ('deny' in second) throw new Error(second.deny)
     const secondId = (JSON.parse(second.text.slice(second.text.indexOf('{'))) as { message_id: string; thread_id: string })
     await session.startTurn('Refactor the handler.')

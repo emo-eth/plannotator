@@ -71,7 +71,7 @@ type Machine = ReturnType<typeof machine>;
 async function thread(m: Machine, files: string[] = [], sentFrom?: InboxSentFrom) {
   for (const file of files) writeFileSync(join(m.projectRoot, file), `bytes of ${file}`);
   const sent = await m.tools().send_message!.handler(
-    { project_path: m.projectRoot, agent_session: "ses_builder", agent_host: "claude-code", agent_name: "Builder", subject: "Rate limits", body: "Which limit do we ship?", ...(files.length ? { attachments: files } : {}) },
+    { project_path: m.projectRoot, agent_session: "ses_builder", agent_host: "claude-code", agent_name: "Builder", subject: "Rate limits", body: "Which limit do we ship?", informational: true, ...(files.length ? { attachments: files } : {}) },
     {},
   );
   expect(sent.isError).toBeUndefined();

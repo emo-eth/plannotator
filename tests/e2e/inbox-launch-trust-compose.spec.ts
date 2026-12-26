@@ -72,7 +72,7 @@ async function agentWrites(folder: string, session: string, body: string): Promi
   const response = await fetch(`http://127.0.0.1:${world.port}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body, project_path: folder, agent_session: session, agent_host: 'claude-code' } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { body, informational: true, project_path: folder, agent_session: session, agent_host: 'claude-code' } } }),
   });
   expect(response.status).toBe(200);
   await response.text();

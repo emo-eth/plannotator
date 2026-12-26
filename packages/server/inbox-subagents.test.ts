@@ -362,7 +362,7 @@ test("what a subagent handed back is on it once it ended, and only for the one a
 
 test("an answer to a subagent's question wakes its session with who asked, even as the thread's latest message", async () => {
   const { server, base, call, poll } = await inbox(true);
-  const asked = await call("send_message", { body: "Which name does the release get?" }, "a1");
+  const asked = await call("send_message", { body: "Which name does the release get?", informational: true }, "a1");
   await fetch(`${base}/api/inbox/messages/${asked.message_id}/reply`, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify({ serverSession: server.serverSession, words: "Fastnet.", idempotency_key: "r3" }) });
   const [command] = (await poll()).commands as { context: { replying_to?: unknown } }[];
   expect(command!.context.replying_to).toMatchObject({ id: asked.message_id, subagent: { id: "a1", name: "Job a1" } });

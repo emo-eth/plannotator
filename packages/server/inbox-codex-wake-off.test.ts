@@ -50,7 +50,7 @@ function world(env: Record<string, string> = {}) {
 const meta = (thread: string) => ({ threadId: thread, sessionId: thread, "x-codex-turn-metadata": { thread_id: thread, turn_started_at_unix_ms: Date.now(), turn_trigger: "user", codex_version: "0.160.0" } });
 
 async function askAndReply(server: InboxServer, client: Client, project: string, thread: string, key: string) {
-  const sent = (await client.callTool({ name: "send_message", arguments: { body: "Ship it?", project_path: project, agent_session: thread, agent_host: "codex", agent_name: "Codex" }, _meta: meta(thread) })).structuredContent as { message_id: string };
+  const sent = (await client.callTool({ name: "send_message", arguments: { body: "Ship it?", informational: true, project_path: project, agent_session: thread, agent_host: "codex", agent_name: "Codex" }, _meta: meta(thread) })).structuredContent as { message_id: string };
   const answer = await fetch(`http://127.0.0.1:${server.port}/api/inbox/messages/${sent.message_id}/reply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

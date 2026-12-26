@@ -1,4 +1,7 @@
 /**
+ * Fork GRO-1006: with no other card such a body is refused as a prose ask, the opener's line in the refusal; the
+ * sends below that only hold broken openers pass `informational` to reach the warning.
+ *
  * send_message with a question opener that has text after its name
  * (`:::question {#bar}`; the owner, 2026-11-02: the person saw a question
  * they could not answer and the result said only `questions: []`). A running
@@ -65,7 +68,8 @@ const warning = (line: number, directive: string) =>
 test("an opener with text after its name: sent as written, and the result warns with its line, once per opener", async () => {
   const { project, server, client } = await world();
   const body = [":::question {#bar}", "Which bar?", "- [ ] Top", "- [ ] Bottom", ":::", "", ":::question-multi foo", "Which checks?", "- [ ] Lint", ":::"].join("\n");
-  const { text, structured } = await send(client, { project_path: project, body, thread: "Bars" });
+  await expect(send(client, { project_path: project, body, thread: "Bars" })).rejects.toThrow(warning(1, ":::question"));
+  const { text, structured } = await send(client, { project_path: project, body, informational: true, thread: "Bars" });
   expect(text).toStartWith("Sent to the Plannotator Inbox");
   // Each warning on a line of its own.
   expect(text.split("\n")).toContain(warning(1, ":::question"));
@@ -81,7 +85,7 @@ test("an opener with text after its name: sent as written, and the result warns 
   expect(thread.thread.messages[0].body).toBe(body);
 
   // A reply_to carries it too, by its own body's lines.
-  const reply = await send(client, { project_path: project, reply_to: structured.message_id, body: "Asking again:\n\n:::question-text {#why}\nWhy?\n:::" });
+  const reply = await send(client, { project_path: project, reply_to: structured.message_id, body: "Asking again:\n\n:::question-text {#why}\nWhy?\n:::", informational: true });
   expect(reply.text.split("\n")).toContain(warning(3, ":::question-text"));
   expect(reply.structured.question_openers_with_text).toEqual([{ line: 3, directive: ":::question-text" }]);
 });
@@ -150,7 +154,7 @@ test("submit_guide: the warnings come last there too, each a line of its own aft
 test("many such lines: the result names the first few and counts the rest", async () => {
   const { project, client } = await world();
   const blocks = Array.from({ length: QUESTION_OPENERS_WITH_TEXT_MAX + 3 }, (_, i) => `:::question {#q${i}}\nQuestion ${i}?\n:::`);
-  const { text, structured } = await send(client, { project_path: project, body: blocks.join("\n\n"), thread: "Many" });
+  const { text, structured } = await send(client, { project_path: project, body: blocks.join("\n\n"), informational: true, thread: "Many" });
   expect(structured.question_openers_with_text).toHaveLength(QUESTION_OPENERS_WITH_TEXT_MAX);
   expect(structured.question_openers_with_text[0]).toEqual({ line: 1, directive: ":::question" });
   expect(structured.question_openers_with_text_more).toBe(3);

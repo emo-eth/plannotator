@@ -30,7 +30,7 @@ let world: World;
 async function send(host: FakeOpenClaw, ctx: OpenClawToolContext, subject: string, body: string) {
   const tool = host.toolsFor(ctx).find((t) => t.name === 'plannotator_inbox');
   expect(tool, `plannotator_inbox offered to ${ctx.sessionKey}`).toBeTruthy();
-  const result = await tool!.execute('call', { action: 'send_message', subject, body });
+  const result = await tool!.execute('call', { action: 'send_message', subject, body, informational: true });
   const text = result.content[0]!.text;
   return { thread_id: /"thread_id":"([^"]+)"/.exec(text)![1]!, message_id: /"message_id":"([^"]+)"/.exec(text)![1]! };
 }

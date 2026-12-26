@@ -45,7 +45,7 @@ async function world() {
     });
   const poll = async () => ((await (await bridge("poll", { waitMs: 0 })).json()) as { commands: { id: string }[] }).commands.map((command) => command.id);
   const send = async (body: string) => {
-    const result = await client.callTool({ name: "send_message", arguments: { body, project_path: root, agent_session: CHAT, agent_host: "orca", agent_name: "Orca" } });
+    const result = await client.callTool({ name: "send_message", arguments: { body, informational: true, project_path: root, agent_session: CHAT, agent_host: "orca", agent_name: "Orca" } });
     return { ...(result.structuredContent as { message_id: string; thread_id: string }), text: (result.content as { text: string }[])[0]!.text };
   };
   const reply = async (messageId: string, words: string, key = "k1") => {

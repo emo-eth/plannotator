@@ -133,6 +133,9 @@ describe("questions and plans by command", () => {
     const done = await w.run("questions", ["done", "msg_t1/a-11112222", "The deploy is Ready."], true);
     expect(JSON.parse(done.stdout)).toMatchObject({ ok: true });
     expect(w.calls.at(-1)).toMatchObject({ done: ["msg_t1/a-11112222"], body: "The deploy is Ready." });
+    // With no note its own words are quoted: an action item's words ask, and send_message refuses an ask in prose.
+    await w.run("questions", ["done", "msg_t1/a-11112222"]);
+    expect(String(w.calls.at(-1)!.body)).toMatch(/^Saw it done: "[^"]+"$/);
   });
 
   test("a question the person picked is withdrawn or replaced only when named with its revision: a plain id is refused, the pick kept", async () => {

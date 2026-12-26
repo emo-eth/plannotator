@@ -58,7 +58,7 @@ async function world(host: string) {
     (
       await client.callTool({
         name: 'send_message',
-        arguments: { body, project_path: project, agent_session: FORMER, agent_host: host, agent_name: 'The agent' },
+        arguments: { body, informational: true, project_path: project, agent_session: FORMER, agent_host: host, agent_name: 'The agent' },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string }
@@ -302,7 +302,7 @@ describe('tagged, not taken, then moved to that session', () => {
     const asked = (
       await w.client.callTool({
         name: 'send_message',
-        arguments: { body: 'Another question?', project_path: w.project, agent_session: 'session-asker-2', agent_host: 'pi', agent_name: 'Other' },
+        arguments: { body: 'Another question?', informational: true, project_path: w.project, agent_session: 'session-asker-2', agent_host: 'pi', agent_name: 'Other' },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string }

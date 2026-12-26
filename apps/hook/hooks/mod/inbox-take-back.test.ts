@@ -47,7 +47,7 @@ async function world() {
   const asked = (
     await client.callTool({
       name: 'send_message',
-      arguments: { body: 'Which runner?', project_path: project, agent_session: SESSION, agent_host: 'claude-code', agent_name: 'Claude Code' },
+      arguments: { body: 'Which runner?', informational: true, project_path: project, agent_session: SESSION, agent_host: 'claude-code', agent_name: 'Claude Code' },
       _meta: { [INBOX_WAKES_META_KEY]: true },
     })
   ).structuredContent as { message_id: string; thread_id: string }

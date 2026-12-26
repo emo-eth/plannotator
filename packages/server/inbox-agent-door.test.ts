@@ -35,7 +35,7 @@ describe("the agent door", () => {
     // Not a phone: the window's device list leaves it out.
     expect((await w.call("/api/inbox/devices")).json.devices).toEqual([]);
 
-    const sent = await w.door(pairing.token, "send_message", { body: "Found the flaky test. Fix it now?", idempotency_key: "s1" });
+    const sent = await w.door(pairing.token, "send_message", { body: "Found the flaky test. Fix it now?", informational: true, idempotency_key: "s1" });
     expect(sent.error).toBeNull();
     const threadId = sent.result!.structuredContent!.thread_id as string;
     const posted = (await w.thread(threadId)).messages[0]!;
@@ -54,6 +54,13 @@ describe("the agent door", () => {
     expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).not.toContain(KEY);
     // Its old messages stay.
     expect((await w.thread(threadId)).messages.map((m) => m.body)).toContain("Found the flaky test. Fix it now?");
+  });
+
+  test("a paired agent's ask in prose with no card is refused at the door, whatever its Plannotator's age", async () => {
+    const w = await world();
+    const { pairing } = await w.pair();
+    expect((await w.door(pairing.token, "send_message", { body: "The export is done. Ship it?" })).error).toStartWith("validation_error: body:");
+    expect((await w.door(pairing.token, "send_message", { body: "The export is done.\n\n:::question\nShip it?\n- [ ] Ship\n- [ ] Wait\n:::" })).error).toBeNull();
   });
 
   test("Hermes or OpenClaw on a server pairs like Other: it posts under its own kind, and a webhook that answers 202 counts as woken", async () => {
@@ -226,7 +233,7 @@ describe("the agent door", () => {
     expect((await w.thread(threadId)).messages[0]!.delivery?.at).toEqual(expect.any(String));
     expect(await line(threadId)).toBe("delivered/delivered");
 
-    const asked = (await w.door(token, "send_message", { body: "The export is done. Ship it?" })).result!.structuredContent as { message_id: string; thread_id: string };
+    const asked = (await w.door(token, "send_message", { body: "The export is done. Ship it?", informational: true })).result!.structuredContent as { message_id: string; thread_id: string };
     expect((await w.call(`/api/inbox/messages/${asked.message_id}/reply`, { words: "Ship it.", idempotency_key: "poll-reply-1" })).status).toBe(200);
     expect(await line(asked.thread_id)).toBe("saved/reads");
     expect((await w.door(token, "read_thread", { thread_id: asked.thread_id })).error).toBeNull();
@@ -245,7 +252,7 @@ describe("the agent door", () => {
     expect(paired.status).toBe(200);
     const agent = paired.json.agent as InboxCloudAgentView;
     const token = decodeInboxAgentPairing(paired.json.pairing)!.token;
-    const sent = await w.door(token, "send_message", { body: "Found the flaky test. Fix it now?", idempotency_key: "s1" });
+    const sent = await w.door(token, "send_message", { body: "Found the flaky test. Fix it now?", informational: true, idempotency_key: "s1" });
     const threadId = sent.result!.structuredContent!.thread_id as string;
     const posted = (await w.thread(threadId)).messages[0]!;
     expect(posted.wakes).not.toBe(true);

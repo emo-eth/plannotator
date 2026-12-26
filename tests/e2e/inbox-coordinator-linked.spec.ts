@@ -124,7 +124,7 @@ async function say(session: string, subject: string, body: string, replyTo?: str
   const res = await fetch(`${base(machine)}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: path, agent_host: 'claude-code', agent_session: session, ...(replyTo ? { reply_to: replyTo } : { subject }), body, ...(attachments ? { attachments } : {}) } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: path, agent_host: 'claude-code', agent_session: session, ...(replyTo ? { reply_to: replyTo } : { subject }), body, informational: true, ...(attachments ? { attachments } : {}) } } }),
   });
   const text = await res.text();
   return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string } } }).result.structuredContent.thread_id;

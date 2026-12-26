@@ -59,7 +59,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
 async function agentSends(client: Client, project: string, session: string, body: string) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code" },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code" },
   });
   return result.structuredContent as { message_id: string; thread_id: string };
 }
@@ -316,7 +316,7 @@ describe("the wake's tick while a steer waits for the running turn", () => {
     }, 20);
     wake.start();
     try {
-      const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which?", project_path: project, agent_session: "ses-pi", agent_host: "pi", agent_name: "Pi" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
+      const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which?", informational: true, project_path: project, agent_session: "ses-pi", agent_host: "pi", agent_name: "Pi" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
       const written = ((await (await reply(server, asked.message_id, { idempotency_key: "k1", words: "The ARM one." })).json()) as { reply: { id: string } }).reply;
       for (let i = 0; i < 100 && polls === 0; i++) await Bun.sleep(20);
       const pressed = await fetch(`${base(server)}/api/inbox/messages/${written.id}/send-now`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serverSession: server.serverSession }) });
@@ -422,7 +422,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
     const { server, client, project } = await setup({ sessionsNow: () => now });
     const waking = options.wakes === false ? {} : { _meta: { [INBOX_WAKES_META_KEY]: true } };
     const asked = (
-      await client.callTool({ name: "send_message", arguments: { body: "Which target?", project_path: project, agent_session: "ses-asker", agent_host: "claude-code", agent_name: "Claude Code" }, ...waking })
+      await client.callTool({ name: "send_message", arguments: { body: "Which target?", informational: true, project_path: project, agent_session: "ses-asker", agent_host: "claude-code", agent_name: "Claude Code" }, ...waking })
     ).structuredContent as { message_id: string; thread_id: string };
     const row = async () => {
       const list = (await (await fetch(`${base(server)}/api/inbox/threads?archived=exclude`)).json()) as { sections: { id: string; threads: InboxListRow[] }[] };
@@ -584,7 +584,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
     expect(await poll(server, "ses-asker", project)).toEqual([]);
 
     // Now a second thread, where the asker read the first reply before it ended.
-    const next = (await client.callTool({ name: "send_message", arguments: { body: "And the other?", project_path: project, agent_session: "ses-asker", agent_host: "claude-code", agent_name: "Claude Code" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
+    const next = (await client.callTool({ name: "send_message", arguments: { body: "And the other?", informational: true, project_path: project, agent_session: "ses-asker", agent_host: "claude-code", agent_name: "Claude Code" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
     const read = ((await (await reply(server, next.message_id, { idempotency_key: "k3", words: "Read." })).json()) as { reply: { id: string } }).reply;
     await client.callTool({ name: "read_thread", arguments: { thread_id: next.thread_id, agent_session: "ses-asker" } });
     const unread = ((await (await reply(server, next.message_id, { idempotency_key: "k4", words: "Unread." })).json()) as { reply: { id: string } }).reply;
@@ -697,7 +697,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
 
   test("a second move takes the earlier reply along too; a reply owed to another session stays with it", async () => {
     const { server, client, project, asked, move, pass } = await ended();
-    await client.callTool({ name: "send_message", arguments: { body: "And the region?", project_path: project, agent_session: "ses-x", agent_host: "claude-code", agent_name: "Claude Code", reply_to: asked.message_id }, _meta: { [INBOX_WAKES_META_KEY]: true } });
+    await client.callTool({ name: "send_message", arguments: { body: "And the region?", informational: true, project_path: project, agent_session: "ses-x", agent_host: "claude-code", agent_name: "Claude Code", reply_to: asked.message_id }, _meta: { [INBOX_WAKES_META_KEY]: true } });
     const x = (await thread(server, asked.thread_id)).messages.find((m) => m.author.kind === "agent" && m.author.session === "ses-x")!;
     const toX = ((await (await reply(server, x.id, { idempotency_key: "kx", words: "For x." })).json()) as { reply: { id: string } }).reply;
     const first = ((await (await reply(server, asked.message_id, { idempotency_key: "k1", words: "One." })).json()) as { reply: { id: string } }).reply;
@@ -981,7 +981,7 @@ describe("a script's post does not steal the thread (a sessionless send: no sess
       await client.callTool({ name: "send_message", arguments: { body: "Started.", project_path: project, agent_session: "ses-ops", agent_host: "claude-code", agent_name: "Claude Code" }, ...waking })
     ).structuredContent as { message_id: string; thread_id: string };
     await poll(server, "ses-ops", project);
-    const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which queue should I drain first?", project_path: project, reply_to: first.message_id, agent_session: "ses_shim1" } })).structuredContent as { message_id: string };
+    const asked = (await client.callTool({ name: "send_message", arguments: { body: "Which queue should I drain first?", informational: true, project_path: project, reply_to: first.message_id, agent_session: "ses_shim1" } })).structuredContent as { message_id: string };
     now += 2 * 60_000;
     await poll(server, "ses-ops", project);
     const sent = await windowReply(server, first.thread_id, "The billing queue.", "k1");

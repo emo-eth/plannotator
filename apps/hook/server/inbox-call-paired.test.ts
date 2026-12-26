@@ -78,6 +78,16 @@ describe("a paired cloud agent's commands go through its pairing", () => {
     expect(m.err).toEqual([]);
   });
 
+  test("an ask in prose with no card is refused here, before it can wait at the relay for a sleeping computer", async () => {
+    const m = cloudMachine();
+    expect(await runInboxCallCommand(["send_message", JSON.stringify({ reply_to: "msg_1", body: "Done. Ship it?" })], m.deps)).toBe(1);
+    expect(m.calls).toEqual([]);
+    expect(m.out).toEqual([]);
+    expect(m.err.join("")).toStartWith("validation_error: ");
+    expect(await runInboxCallCommand(["send_message", JSON.stringify({ reply_to: "msg_1", body: ":::question\nShip it?\n- [ ] Ship\n- [ ] Wait\n:::" })], m.deps)).toBe(0);
+    expect(m.calls).toHaveLength(1);
+  });
+
   test("a picture shown by its path on this machine is sent with the message under its file's name, as a local agent writes it", async () => {
     const m = cloudMachine();
     mkdirSync(join(m.cwd, "out"));

@@ -571,7 +571,7 @@ async function session(sessionId) {
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "send_message", arguments: { body, reply_to: command.id, project_path: agent.cwd, agent_session: sessionId, agent_host: "claude-code" } },
+        params: { name: "send_message", arguments: { body, informational: true, reply_to: command.id, project_path: agent.cwd, agent_session: sessionId, agent_host: "claude-code" } },
       }),
     })
       // Read the answer to its end, as a real session does: the Inbox answers with a stream, its headers at once

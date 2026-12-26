@@ -84,7 +84,7 @@ async function send(w: World, agent: keyof typeof agents, args: Record<string, u
   const res = await fetch(`${base(w)}/mcp`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { ...agents[agent], ...args } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { informational: true, ...agents[agent], ...args } } }),
   });
   const text = await res.text();
   expect(res.status, text).toBe(200);

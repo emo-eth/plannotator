@@ -69,7 +69,7 @@ describe("a Muse Code session over plannotator inbox mcp", () => {
     servers.push(server);
 
     const first = await museShim(dataDir, root);
-    const result = await first.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", idempotency_key: "muse-1" } });
+    const result = await first.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", informational: true, idempotency_key: "muse-1" } });
     expect((result.content as { text: string }[])[0]!.text).toContain(INBOX_REPLY_READ_LATER_TEXT);
     const sent = result.structuredContent as { message_id: string; thread_id: string };
     const base = `http://127.0.0.1:${server.port}`;

@@ -145,7 +145,7 @@ describe("an agent names a thread the person started", () => {
     await poll(server, "ses-live", project);
     const sent = (await (await compose(server, { to: { session: "ses-live" }, body: IDEA, idempotency_key: "c1" })).json()) as { message: InboxMessage };
     // The agent answers without a name; the person replies.
-    const answer = await call(client, "send_message", { body: "Questions first: which columns?", reply_to: sent.message.id, project_path: project, agent_session: "ses-live", agent_host: "claude-code" });
+    const answer = await call(client, "send_message", { body: "Questions first: which columns?", informational: true, reply_to: sent.message.id, project_path: project, agent_session: "ses-live", agent_host: "claude-code" });
     await fetch(`${base(server)}/api/inbox/messages/${answer.structuredContent.message_id}/reply`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

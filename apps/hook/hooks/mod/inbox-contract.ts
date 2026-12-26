@@ -588,6 +588,14 @@ export const INBOX_FOR_AGENT_FIELD = "A paired cloud agent's name or `cloud.<hex
 export const INBOX_FOR_AGENT_DESCRIPTION =
   "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always, except on a message whose `supersedes` (or a card's `Replaces:` line) replaces another cloud agent's card: that message is for the agent whose card it replaces (the first one, if several). Name yourself in `for_agent` to keep the replies. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
 
+/** What send_message refuses (fork GRO-1006, prose-ask.ts), in `body`'s description on every host. */
+export const INBOX_ASK_CARD_RULE =
+  "Anything you ask of the person must be a card: a body that asks in prose (a question, \"let me know\", \"please confirm\") with no `:::question` or `:::action` block is refused and nothing is sent.";
+
+/** send_message's `informational` (fork GRO-1006) in the tool schema. */
+export const INBOX_INFORMATIONAL_FIELD =
+  "Escape hatch, off by default: `true` only after a refusal for asking in prose, when you want nothing from the person. Never on a real ask: write its card.";
+
 /** The `thread_pulls` tool's `add` field (approved text). */
 export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 
@@ -683,7 +691,7 @@ export const INBOX_SEARCH_FIRST_RULE = 'Search before you say something was neve
  * OpenCode request carries it).
  */
 export const INBOX_AGENT_ACTION_LEADS: Readonly<Record<string, string>> = {
-  send_message: "Message the person (markdown); with no reply_to or thread, it starts a new thread.",
+  send_message: "Message the person; an ask with no card is refused. No reply_to or thread: a new thread.",
   resolve_message: "Archive a thread once nothing in it is left to read or answer, or its questions moved (moved_to).",
   // What a read shows lives on `thread_id` (a field description does not count toward the 2,048).
   read_thread: 'Read a thread (thread_id); with no id, list your threads (asked_by "anyone": all).',
@@ -875,7 +883,7 @@ export const INBOX_BODY_BLOCKS = [
 ].join('\n')
 
 /** send_message's `body` on every host: the MCP server's (SEND_BODY_DESCRIPTION) and the agent tool's, one text. */
-export const INBOX_BODY_GUIDE = `The message, markdown. A \`:::question\` block renders as a card the person answers later.\n\n${INBOX_CARD_GUIDE}\n\n${INBOX_BODY_BLOCKS}`
+export const INBOX_BODY_GUIDE = `The message, markdown. A \`:::question\` block renders as a card the person answers later. ${INBOX_ASK_CARD_RULE}\n\n${INBOX_CARD_GUIDE}\n\n${INBOX_BODY_BLOCKS}`
 
 /** Where an option's HTML mock goes (approved with the rule above): the `attachments` field's clause after "beside the thread", on every copy. */
 export const INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE =

@@ -18,7 +18,7 @@ async function world() {
   const a = await w.pair("grok-bot", "Creatordex");
   const b = await w.pair("grok-bot", "Compass");
   const door = async (who: typeof a, args: Record<string, unknown>) => {
-    const sent = await w.door(who.pairing.token, "send_message", { project: "ledger", ...args });
+    const sent = await w.door(who.pairing.token, "send_message", { project: "ledger", informational: true, ...args });
     expect(sent.error).toBeNull();
     return sent.result!.structuredContent as { thread_id: string; message_id: string };
   };
@@ -35,7 +35,7 @@ async function world() {
   };
   /** Proof `who` was not woken by `words`: it writes, the person replies to that, and its wakes hold only that reply. */
   const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
-    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", informational: true });
     expect(said.error).toBeNull();
     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));

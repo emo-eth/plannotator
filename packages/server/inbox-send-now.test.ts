@@ -56,7 +56,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
 async function agentSends(client: Client, project: string, session: string, body: string, options: { wakes?: boolean; host?: string } = {}) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: options.host ?? "claude-code" },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: options.host ?? "claude-code" },
     ...(options.wakes === false ? {} : { _meta: { [INBOX_WAKES_META_KEY]: true } }),
   });
   return result.structuredContent as { message_id: string; thread_id: string };

@@ -79,7 +79,7 @@ async function world(options: { grant?: boolean; threads?: string[]; now?: () =>
   clients.push(client);
   const base = `http://127.0.0.1:${server.port}`;
   const send = async (body: string, thread = THREAD, host = "t3") => {
-    const result = await client.callTool({ name: "send_message", arguments: { body, project_path: root, agent_session: thread, agent_host: host, agent_name: "T3 Code" } });
+    const result = await client.callTool({ name: "send_message", arguments: { body, informational: true, project_path: root, agent_session: thread, agent_host: host, agent_name: "T3 Code" } });
     return { ...(result.structuredContent as { message_id: string; thread_id: string }), text: (result.content as { text: string }[])[0]!.text };
   };
   const reply = async (messageId: string, words: string, key = "k1") => {
@@ -326,7 +326,7 @@ describe("a reply to a T3 thread whose Claude runs the Claude Code mod: one owne
       const send = async (host: string | undefined, session: string, wakes: boolean) => {
         const result = await w.client.callTool({
           name: "send_message",
-          arguments: { body: "Which queue?", project_path: "/tmp", agent_session: session, ...(host ? { agent_host: host } : {}) },
+          arguments: { body: "Which queue?", informational: true, project_path: "/tmp", agent_session: session, ...(host ? { agent_host: host } : {}) },
           ...(wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
         });
         // A Claude Code sender is also asked to name the thread to its subagents: that sentence is Claude Code's alone
@@ -448,7 +448,7 @@ describe("a reply to a T3 Code thread, over T3's MCP on loopback", () => {
     clients.push(client);
     const base = `http://127.0.0.1:${server.port}`;
     const send = async (body: string, thread = THREAD) => {
-      const result = await client.callTool({ name: "send_message", arguments: { body, project_path: root, agent_session: thread, agent_host: "t3", agent_name: "T3 Code" } });
+      const result = await client.callTool({ name: "send_message", arguments: { body, informational: true, project_path: root, agent_session: thread, agent_host: "t3", agent_name: "T3 Code" } });
       return { ...(result.structuredContent as { message_id: string; thread_id: string }), text: (result.content as { text: string }[])[0]!.text };
     };
     const reply = async (messageId: string, words: string, key: string) => {

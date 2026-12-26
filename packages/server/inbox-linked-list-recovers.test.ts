@@ -214,7 +214,7 @@ test("the linked list follows a handoff through a queue timeout", async () => {
     const sent = await client.callTool({
       name: "send_message",
       arguments: {
-        body: "Ready?",
+        body: "Ready?", informational: true,
         project_path: project,
         agent_session: session,
         agent_host: "codex",

@@ -65,7 +65,7 @@ const HERDR_TAG = { host: "claude-code", session: HERDR, label: "Claude Code (he
 async function agentSends(client: Client, project: string, session: string, body: string, extra: Record<string, unknown> = {}) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", ...extra },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", ...extra },
     _meta: { [INBOX_WAKES_META_KEY]: true },
   });
   return result.structuredContent as { message_id: string; thread_id: string };

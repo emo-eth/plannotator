@@ -741,7 +741,7 @@ export const INBOX_PAIRED_CALL_USAGE = [
   "",
   "  plannotator inbox call whoami        check the setup: who you are, or exactly what is wrong",
   "  plannotator inbox call read_thread '{\"thread_id\":\"msg_1\"}'",
-  "  plannotator inbox call send_message '{\"project\":\"api\",\"subject\":\"Release\",\"body\":\"Ready to tag?\"}'",
+  "  plannotator inbox call send_message '{\"project\":\"api\",\"subject\":\"Release\",\"body\":\":::question\\nReady to tag?\\n- [ ] Tag it\\n- [ ] Wait\\n:::\"}'",
   "  plannotator inbox call send_message '{\"reply_to\":\"msg_2\",\"body\":\"Done: the tests pass.\"}'",
   "  plannotator inbox call send_message '{\"reply_to\":\"msg_2\",\"body\":\"The screenshot is below.\",\"attachments\":[\"shot.png\"]}'",
   "  plannotator inbox call fetch_file '{\"message_id\":\"msg_3\",\"file\":\"att_1\"}'",

@@ -124,7 +124,7 @@ describe("what an agy CLI conversation is told on each tool result", () => {
     expect(list.startsWith(`${INBOX_ANTIGRAVITY_HANDOVER_PROPOSED_TEXT}\n\n`)).toBe(true);
     expect(search.startsWith(`${INBOX_ANTIGRAVITY_HANDOVER_PROPOSED_TEXT}\n\n`)).toBe(true);
     // send_message keeps its own last sentence, said once.
-    const sent = await w.call("send_message", { agent_host: "antigravity", body: "Also the docs?", reply_to: w.asked.id });
+    const sent = await w.call("send_message", { agent_host: "antigravity", body: "Also the docs?", informational: true, reply_to: w.asked.id });
     expect(sent.split(INBOX_ANTIGRAVITY_LINK_COMMAND)).toHaveLength(2);
     expect(sent.endsWith(INBOX_REPLY_ANTIGRAVITY_HANDOVER_TEXT)).toBe(true);
 

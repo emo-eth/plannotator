@@ -165,10 +165,10 @@ test("each thread signs its own tool calls, and a reply goes into the thread it 
   const [dirA, dirB] = [folder("a"), folder("b")];
   host.start("T-a", dirA);
   host.start("T-b", dirB);
-  const answered = host.call("T-b", { action: "send_message", body: "Ship it?" });
+  const answered = host.call("T-b", { action: "send_message", body: "Ship it?", informational: true });
   await until(() => conn.links[0]!.sent.some((m) => m.type === "call"));
   const call = conn.links[0]!.sent.find((m) => m.type === "call")!;
-  expect(call).toMatchObject({ session: "T-b", cwd: dirB, wakes: true, input: { action: "send_message", body: "Ship it?" } });
+  expect(call).toMatchObject({ session: "T-b", cwd: dirB, wakes: true, input: { action: "send_message", body: "Ship it?", informational: true } });
   conn.emit({ type: "result", id: call.id, text: "sent", is_error: false });
   expect(await answered).toBe("sent");
   expect(conn.links[0]!.sent.filter((m) => m.type === "open").map((m) => m.session)).toEqual(["T-a", "T-b", "T-b"]);
@@ -302,7 +302,7 @@ async function reply(server: InboxServer, messageId: string, words: string): Pro
 }
 
 async function send(host: ReturnType<typeof fakeAmp>, threadId: string, body: string): Promise<{ messageId: string; threadId: string }> {
-  const text = String(await host.call(threadId, { action: "send_message", body }));
+  const text = String(await host.call(threadId, { action: "send_message", body, informational: true }));
   return { messageId: /"message_id":"([^"]+)"/.exec(text)![1]!, threadId: /"thread_id":"([^"]+)"/.exec(text)![1]! };
 }
 

@@ -406,7 +406,7 @@ describe("plannotator inbox restart", () => {
     const sent = (
       (await client.callTool({
         name: "send_message",
-        arguments: { project_path: project, agent_session: session, agent_host: "pi", agent_name: "Pi", body: "Draft is ready; which title?" },
+        arguments: { project_path: project, agent_session: session, agent_host: "pi", agent_name: "Pi", body: "Draft is ready; which title?", informational: true },
       })) as { structuredContent: { thread_id: string; message_id: string } }
     ).structuredContent;
     await client.close();

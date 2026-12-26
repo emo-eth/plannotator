@@ -343,7 +343,7 @@ describe("DeepSeek Harness: the Inbox wake (fake DSH host)", () => {
     // One native tool, the shared contract's, registered with DSH's required output declaration.
     expect(w.dsh.tools.map((t) => t.name)).toEqual(["plannotator_inbox"]);
     expect(w.dsh.tools[0]!.output.render({}, { text: "hi" })).toEqual([{ type: "text", text: "hi" }]);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Drafted the release notes. Ship today?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Drafted the release notes. Ship today?", informational: true })).text);
     const message = (await thread(w.server, sent.thread_id)).messages[0]!;
     // Signed as the session, by the host the plugin names, and recorded as a waking send.
     expect(message.author).toMatchObject({ kind: "agent", host: DSH_INBOX_HOST, session: "session-a", name: "DeepSeek Harness" });
@@ -365,7 +365,7 @@ describe("DeepSeek Harness: the Inbox wake (fake DSH host)", () => {
     const w = await world();
     const agent = w.dsh.create("session-run", w.project);
     await start(w);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Which port?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Which port?", informational: true })).text);
     agent.status = "running";
     await reply(w.server, sent.message_id, "Use 8080.");
     await Bun.sleep(TICK * 10);
@@ -384,7 +384,7 @@ describe("DeepSeek Harness: the Inbox wake (fake DSH host)", () => {
     const w = await world();
     const agent = w.dsh.create("session-steer", w.project);
     await start(w);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Retry the deploy?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Retry the deploy?", informational: true })).text);
     expect(await until(() => sendNowOffered(w.server, sent.thread_id, "session-steer"))).toBe(true);
     agent.status = "running";
     const answer = await reply(w.server, sent.message_id, "Retry once.");
@@ -451,7 +451,7 @@ describe("DeepSeek Harness: the Inbox wake (fake DSH host)", () => {
     const agent = w.dsh.create("session-lease", w.project);
     await start(w);
     const touchedAt = () => (JSON.parse(readFileSync(inboxLeaseFileOf(w.dataDir, "dsh", "session-lease"), "utf8")) as { touchedAt: number }).touchedAt;
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Lease?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Lease?", informational: true })).text);
     await Bun.sleep(20);
     const beforeDelivery = touchedAt();
     expect(beforeDelivery).toBeGreaterThan(0);
@@ -526,7 +526,7 @@ describe("DeepSeek Harness: what turns it off, and a DSH without a service", () 
     const agent = w.dsh.create("session-nofollowup", w.project);
     agent.followup = undefined;
     await start(w);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Hello?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Hello?", informational: true })).text);
     await reply(w.server, sent.message_id, "Hi.");
     expect(await until(() => w.dsh.warnings.some((line) => line.includes("could not be delivered")))).toBe(true);
     expect(w.dsh.warnings.find((line) => line.includes("could not be delivered"))).toContain("no agent.followup");
@@ -537,7 +537,7 @@ describe("DeepSeek Harness: what turns it off, and a DSH without a service", () 
     const agent = w.dsh.create("session-nosteer", w.project);
     agent.steer = undefined;
     await start(w);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Go?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Go?", informational: true })).text);
     // The window is told Send now cannot go into this session's turn, so it does not offer it.
     expect(await until(async () => (await sendNowOffered(w.server, sent.thread_id, "session-nosteer")) === false)).toBe(true);
     agent.status = "running";
@@ -553,7 +553,7 @@ describe("DeepSeek Harness: what turns it off, and a DSH without a service", () 
     const w = await world();
     const agent = w.dsh.create("session-gone", w.project);
     const inbox = (await start(w))!;
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Still there?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Still there?", informational: true })).text);
     // Removed from the registry without `agent/disposed` (a DSH that never says): the wake stays, and holds the reply.
     w.dsh.agents.delete(agent.id);
     await reply(w.server, sent.message_id, "Yes.");
@@ -614,9 +614,9 @@ describe("DeepSeek Harness: the Inbox key stays out of DSH's reach", () => {
     const deaf = w.dsh.create("session-deaf", w.project);
     deaf.followup = undefined;
     const inbox = (await start(w))!;
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Ready?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Ready?", informational: true })).text);
     const read = await w.dsh.call(agent, { action: "read_thread", thread_id: sent.thread_id });
-    const deafSent = idsOf((await w.dsh.call(deaf, { action: "send_message", body: "There?" })).text);
+    const deafSent = idsOf((await w.dsh.call(deaf, { action: "send_message", body: "There?", informational: true })).text);
     await reply(w.server, sent.message_id, "Ready.");
     await reply(w.server, deafSent.message_id, "Here.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
@@ -641,7 +641,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-held", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Held?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Held?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Take it.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     await Bun.sleep(CHECK * 4);
@@ -656,7 +656,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-claimed", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: 60_000 });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Now?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Now?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Now.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.claim(agent.followups[0]!.id);
@@ -667,7 +667,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const w = await world();
     const agent = w.dsh.create("session-parked", w.project);
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Deploy?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Deploy?", informational: true })).text);
     agent.status = "running";
     agent.hold = true;
     const answer = await reply(w.server, sent.message_id, "Deploy.");
@@ -690,7 +690,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-dropped", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Drop?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Drop?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Dropped.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.discard(agent.followups[0]!.id);
@@ -705,7 +705,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const w = await world();
     const agent = w.dsh.create("session-edit", w.project);
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Ship?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Ship?", informational: true })).text);
     agent.status = "running";
     agent.hold = true;
     const answer = await reply(w.server, sent.message_id, "Ship.");
@@ -731,7 +731,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-queue-steer", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Now?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Now?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Now, please.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.status = "running";
@@ -753,7 +753,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-closing", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Closing?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Closing?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Fine.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     await w.dsh.dispose(agent);
@@ -775,7 +775,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const w = await world();
     const agent = w.dsh.create("session-closing-steer", w.project);
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Stop?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Stop?", informational: true })).text);
     agent.status = "running";
     agent.hold = true;
     const answer = await reply(w.server, sent.message_id, "Stop.");
@@ -799,7 +799,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-not-ready", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: 60_000 });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Early?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Early?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Early.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     await w.dsh.dispose(agent, { ready: false });
@@ -812,7 +812,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-quit", w.project);
     agent.hold = true;
     const inbox = (await start(w, { deliveryCheckMs: CHECK }))!;
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Quitting?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Quitting?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Bye.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     // DSH's quit: the plugin unloads, then agent-loop closes the ready session and clears its queue.
@@ -838,7 +838,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-slow-close", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Slow?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Slow?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Slowly.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.status = "running";
@@ -860,7 +860,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-edit-close", w.project);
     agent.hold = true;
     await start(w, { deliveryCheckMs: 60_000 });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Edit?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Edit?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Edited.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.edit(agent.followups[0]!.id, "Edited, with more.");
@@ -877,7 +877,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     const agent = w.dsh.create("session-quiet", w.project);
     agent.silentClaims = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Quiet?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Quiet?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Yes.");
     expect(await deliveryOf(w.server, sent.thread_id, answer.id)).toMatchObject({ host: "dsh", session: "session-quiet" });
   });
@@ -888,7 +888,7 @@ describe("DeepSeek Harness: delivered means a turn took it", () => {
     agent.silentClaims = true;
     agent.hold = true;
     await start(w, { deliveryCheckMs: CHECK });
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Busy?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Busy?", informational: true })).text);
     const answer = await reply(w.server, sent.message_id, "Yes.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
     agent.status = "running";
@@ -953,7 +953,7 @@ describe("DeepSeek Harness: the plugin's load and unload", () => {
     inboxes.push(inbox!);
     expect(w.dsh.warnings.filter((line) => line.includes("no agents service"))).toEqual([]);
     expect(w.dsh.tools.map((t) => t.name)).toEqual(["plannotator_inbox"]);
-    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Late?" })).text);
+    const sent = idsOf((await w.dsh.call(agent, { action: "send_message", body: "Late?", informational: true })).text);
     await reply(w.server, sent.message_id, "On time.");
     expect(await until(() => agent.followups.length === 1)).toBe(true);
   });

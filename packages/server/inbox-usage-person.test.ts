@@ -57,7 +57,7 @@ async function setup() {
   clients.push(client);
   const agentSends = async (body: string, session: string) =>
     (
-      (await client.callTool({ name: "send_message", arguments: { project_path: join(root, "harbor"), agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", body } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: join(root, "harbor"), agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", body, informational: true } })) as {
         structuredContent: { thread_id: string; message_id: string };
       }
     ).structuredContent;

@@ -54,7 +54,7 @@ const text = (answer: ToolAnswer) => answer.content.map((part) => part.text).joi
 const WARNING = /You have not read this thread/;
 
 async function send(client: Client, project: string, session: string, args: Record<string, unknown>) {
-  return call(client, "send_message", { project_path: project, agent_session: session, agent_host: "claude-code", ...args });
+  return call(client, "send_message", { project_path: project, agent_session: session, agent_host: "claude-code", informational: true, ...args });
 }
 
 describe("send_message: the line naming a thread the session has not read", () => {

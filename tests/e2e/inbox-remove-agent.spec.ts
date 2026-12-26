@@ -112,7 +112,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     const res = await fetch(`${url}/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: rpc++, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: project, ...args }, _meta: { 'ai.plannotator/inbox-wakes': true } } }),
+      body: JSON.stringify({ jsonrpc: '2.0', id: rpc++, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: project, informational: true, ...args }, _meta: { 'ai.plannotator/inbox-wakes': true } } }),
     });
     const text = await res.text();
     const line = text.split('\n').find((l) => l.startsWith('data:'));

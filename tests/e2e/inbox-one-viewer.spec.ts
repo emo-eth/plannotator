@@ -77,7 +77,7 @@ async function start(m: Machine): Promise<void> {
 async function say(session: string, subject: string | null, body: string, reply_to?: string, attachments?: string[]): Promise<{ thread_id: string; message_id: string }> {
   const text = await post(`${base(laptop)}/mcp`, {
     jsonrpc: '2.0', id: 1, method: 'tools/call',
-    params: { name: 'send_message', arguments: { project_path: folder, agent_host: 'claude-code', agent_session: session, body, ...(subject ? { subject } : {}), ...(reply_to ? { reply_to } : {}), ...(attachments ? { attachments } : {}) } },
+    params: { name: 'send_message', arguments: { project_path: folder, agent_host: 'claude-code', agent_session: session, body, informational: true, ...(subject ? { subject } : {}), ...(reply_to ? { reply_to } : {}), ...(attachments ? { attachments } : {}) } },
   });
   return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: never } }).result.structuredContent;
 }

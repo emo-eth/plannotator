@@ -95,7 +95,7 @@ describe("the row's delivery through the server", () => {
     const sent = (
       await client.callTool({
         name: "send_message",
-        arguments: { body: "Shipped. Anything else?", project_path: project, agent_session: "ses-a", agent_host: "claude-code" },
+        arguments: { body: "Shipped. Anything else?", informational: true, project_path: project, agent_session: "ses-a", agent_host: "claude-code" },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string };
@@ -144,7 +144,7 @@ describe("the row's delivery through the server", () => {
     const { server, client, project } = await setup();
     await client.callTool({
       name: "send_message",
-      arguments: { body: "Shipped. Anything else?", project_path: project, agent_session: "ses-b", agent_host: "claude-code" },
+      arguments: { body: "Shipped. Anything else?", informational: true, project_path: project, agent_session: "ses-b", agent_host: "claude-code" },
       _meta: { [INBOX_WAKES_META_KEY]: true },
     });
     const window = stream(server, "cursor=0&window=win-fedcba9876543210&permission=granted&origin=http%3A%2F%2Flocalhost");
@@ -168,7 +168,7 @@ describe("the row's delivery through the server", () => {
     const sent = (
       await client.callTool({
         name: "send_message",
-        arguments: { body: "Shipped. Anything else?", project_path: project, agent_session: "ses-h", agent_host: "claude-code" },
+        arguments: { body: "Shipped. Anything else?", informational: true, project_path: project, agent_session: "ses-h", agent_host: "claude-code" },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string };
@@ -213,7 +213,7 @@ describe("the row's delivery through the server", () => {
   test("a reply to an MCP agent (no waking connection) reads saved", async () => {
     const { server, client, project } = await setup();
     const sent = (
-      await client.callTool({ name: "send_message", arguments: { body: "Which target?", project_path: project, agent_session: "ses-m", agent_host: "codex", agent_name: "Codex" } })
+      await client.callTool({ name: "send_message", arguments: { body: "Which target?", informational: true, project_path: project, agent_session: "ses-m", agent_host: "codex", agent_name: "Codex" } })
     ).structuredContent as { message_id: string; thread_id: string };
     await fetch(`${base(server)}/api/inbox/messages/${sent.message_id}/reply`, {
       method: "POST",

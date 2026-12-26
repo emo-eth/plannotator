@@ -62,7 +62,7 @@ export function turnedOnCases(binary: string): void {
         env,
         encoding: 'utf8',
         timeout: 30_000,
-        input: mcpLines(...MCP_INIT, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_message', arguments: { body: 'Ship it?' } } }),
+        input: mcpLines(...MCP_INIT, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_message', arguments: { body: 'Ship it?', informational: true } } }),
       });
       const answers = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l) as { id?: number; result?: { tools?: unknown[] }; error?: { message: string } });
       expect(answers.find((a) => a.id === 2)?.result?.tools).toEqual([]);

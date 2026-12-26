@@ -16,7 +16,7 @@ async function twoAgents() {
   const a = await w.pair("grok-bot", "Planner");
   const b = await w.pair("grok-bot", "Builder");
   const send = async (args: Record<string, unknown>) => {
-    const sent = await w.door(a.pairing.token, "send_message", { project: "ledger", ...args });
+    const sent = await w.door(a.pairing.token, "send_message", { project: "ledger", informational: true, ...args });
     expect(sent.error).toBeNull();
     return sent.result!.structuredContent as { thread_id: string; message_id: string };
   };
@@ -30,7 +30,7 @@ async function twoAgents() {
    * together), so no fixed wait is needed.
    */
   const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
-    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", informational: true });
     expect(said.error).toBeNull();
     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
@@ -90,7 +90,7 @@ describe("for_agent", () => {
   test("a name no paired agent has is refused with agent_not_paired, and nothing is posted", async () => {
     const { w, a } = await twoAgents();
     const before = (await w.call("/api/inbox/threads")).json;
-    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Nope", body: "Who takes this?", for_agent: "Nobody" });
+    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Nope", body: "Who takes this?", informational: true, for_agent: "Nobody" });
     expect(refused.error).toStartWith("agent_not_paired:");
     expect(refused.error).toContain('"Planner", "Builder"');
     expect((await w.call("/api/inbox/threads")).json).toEqual(before);
@@ -99,7 +99,7 @@ describe("for_agent", () => {
   test("two paired agents with one name are refused with agent_ambiguous; the id still names one", async () => {
     const { w, a } = await twoAgents();
     const twin = await w.pair("grok-bot", "builder ");
-    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "Which one?", for_agent: "Builder" });
+    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "Which one?", informational: true, for_agent: "Builder" });
     expect(refused.error).toStartWith("agent_ambiguous:");
     const byId = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "This one.", for_agent: twin.agent.session });
     expect(byId.error).toBeNull();

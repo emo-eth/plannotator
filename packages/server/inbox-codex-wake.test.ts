@@ -100,7 +100,7 @@ const asCodex = (line: string) => line.split("plannotator_inbox ").join("");
 async function codexSends(client: Client, project: string, body: string, thread = THREAD, trigger = "user") {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: thread, agent_host: "codex", agent_name: "Codex" },
+    arguments: { body, informational: true, project_path: project, agent_session: thread, agent_host: "codex", agent_name: "Codex" },
     _meta: codexMeta(thread, Date.now(), trigger),
   });
   const text = (result.content as { text: string }[])[0]!.text;
@@ -439,7 +439,7 @@ describe("a reply to a Codex thread", () => {
 
   /** What a command the thread's shell runs sends (`plannotator inbox call`): its session, no Codex `_meta`. */
   const fromShell = (client: Client, project: string, args: Record<string, unknown>, session = THREAD) =>
-    client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_host: "codex", agent_name: "Codex", ...args } }) as Promise<{ content: { text: string }[]; structuredContent: { message_id: string; thread_id: string } }>;
+    client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_host: "codex", agent_name: "Codex", informational: true, ...args } }) as Promise<{ content: { text: string }[]; structuredContent: { message_id: string; thread_id: string } }>;
 
   test("a command a woken thread's shell runs is that thread: its message wakes, and the person's reply to it goes in", async () => {
     const w = await world();
@@ -566,7 +566,7 @@ describe("a reply to a Codex thread", () => {
 describe("a Tidy through the Codex wake", () => {
   const QUESTION = ":::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::";
   const fromShell = (client: Client, project: string, args: Record<string, unknown>) =>
-    client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex", ...args } }) as Promise<{ content: { text: string }[]; structuredContent: { message_id: string; thread_id: string } }>;
+    client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex", informational: true, ...args } }) as Promise<{ content: { text: string }[]; structuredContent: { message_id: string; thread_id: string } }>;
 
   /** A question old enough to Tidy, then the Tidy; `file` holds what the fake `codex` reads from its `flag` file. */
   async function tidied(options: { codex?: boolean; env?: (root: string) => Record<string, string>; file?: string; now?: () => number; queueTimeoutMs?: number; trigger?: string } = {}) {
@@ -780,7 +780,7 @@ describe("a wake that ran out of time: it is never sent again, so the thread's o
     await codexSends(client, w.project, "Working on the ledger.");
     const claude = (await client.callTool({
       name: "send_message",
-      arguments: { body: "Which retry policy?", project_path: w.project, agent_session: "ses-claude", agent_host: "claude-code", agent_name: "Claude Code" },
+      arguments: { body: "Which retry policy?", informational: true, project_path: w.project, agent_session: "ses-claude", agent_host: "claude-code", agent_name: "Claude Code" },
     })).structuredContent as { message_id: string; thread_id: string };
     const poll = await fetch(`${base(server)}${INBOX_BRIDGE_POLL_PATH}`, {
       method: "POST",
@@ -819,7 +819,7 @@ describe("tags and New message", () => {
     await codexSends(w.client, w.project, "Working on the ledger.");
     const owner = (await w.client.callTool({
       name: "send_message",
-      arguments: { body: "Which retry policy?", project_path: w.project, agent_session: "ses-claude", agent_host: "claude-code", agent_name: "Claude Code" },
+      arguments: { body: "Which retry policy?", informational: true, project_path: w.project, agent_session: "ses-claude", agent_host: "claude-code", agent_name: "Claude Code" },
     })).structuredContent as { message_id: string; thread_id: string };
     // The owner's connection polls (it understands tags).
     await fetch(`${base(w.server)}${INBOX_BRIDGE_POLL_PATH}`, {
@@ -897,7 +897,7 @@ describe("a reply moved back to the Codex thread told to stop", () => {
     const w = await world({ sessionsNow: () => clock.now });
     const turn = Date.now() - 5_000;
     const toolCall = (body: string, at: number) =>
-      w.client.callTool({ name: "send_message", arguments: { body, project_path: w.project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex" }, _meta: codexMeta(THREAD, at) });
+      w.client.callTool({ name: "send_message", arguments: { body, informational: true, project_path: w.project, agent_session: THREAD, agent_host: "codex", agent_name: "Codex" }, _meta: codexMeta(THREAD, at) });
     const sent = (await toolCall("Which runner?", turn)).structuredContent as { message_id: string; thread_id: string };
     const poll = await fetch(`${base(w.server)}/api/inbox/bridge/poll`, {
       method: "POST",

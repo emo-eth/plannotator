@@ -39,7 +39,7 @@ async function world() {
   const client = new Client({ name: "assistant-relay-poll-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
   cleanups.push(() => client.close());
-  const sent = (await client.callTool({ name: "send_message", arguments: { body: "Which header should the client honour?", project_path: project, agent_session: SESSION, agent_host: "claude-code", agent_name: "Claude Code" } })).structuredContent as { thread_id: string };
+  const sent = (await client.callTool({ name: "send_message", arguments: { body: "Which header should the client honour?", informational: true, project_path: project, agent_session: SESSION, agent_host: "claude-code", agent_name: "Claude Code" } })).structuredContent as { thread_id: string };
   const poll = async (fields: Record<string, unknown>) => {
     const response = await fetch(`http://127.0.0.1:${server.port}${INBOX_BRIDGE_POLL_PATH}`, {
       method: "POST",

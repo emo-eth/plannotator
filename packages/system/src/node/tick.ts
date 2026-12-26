@@ -374,7 +374,8 @@ const commandAgent = (deps: TickDeps | undefined): RunAgent => async ({ setup, c
 
 /** The default note: `plannotator inbox call send_message`, the JSON on stdin. */
 const inboxNotify = (plannotator: string): Notify => async ({ project, subject, body, replyTo }) => {
-  const message = { body, project_path: project, ...(replyTo ? { reply_to: replyTo } : { subject }) };
+  // `informational`: a scheduled note asks nothing, whatever a landed PR's words look like (fork GRO-1006).
+  const message = { body, project_path: project, informational: true, ...(replyTo ? { reply_to: replyTo } : { subject }) };
   // it runs in the person's repo: what git it runs there takes no optional lock either
   const r = await runCommand([plannotator, 'inbox', 'call', 'send_message', '-'], { cwd: project, stdin: JSON.stringify(message), env: { GIT_OPTIONAL_LOCKS: '0' }, timeoutMs: TICK_TIMEOUTS_MS.note });
   if (r.code !== 0 || r.timedOut) throw new Error(failure('plannotator inbox call send_message', r, TICK_TIMEOUTS_MS.note));

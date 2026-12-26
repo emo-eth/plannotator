@@ -252,7 +252,7 @@ async function poll(server: InboxServer, host: string, session: string, body: Re
 async function asked(client: Client, project: string, session: string, host: string) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body: "Shipped it. Anything else?", project_path: project, agent_session: session, agent_host: host },
+    arguments: { body: "Shipped it. Anything else?", informational: true, project_path: project, agent_session: session, agent_host: host },
     _meta: { [INBOX_WAKES_META_KEY]: true },
   });
   return result.structuredContent as { message_id: string; thread_id: string };

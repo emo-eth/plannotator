@@ -49,7 +49,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
 async function claudeSends(client: Client, project: string, session: string, body: string, replyTo?: string) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_host: "claude-code", agent_name: "Claude Code", agent_session: session, ...(replyTo ? { reply_to: replyTo } : {}) },
+    arguments: { body, informational: true, project_path: project, agent_host: "claude-code", agent_name: "Claude Code", agent_session: session, ...(replyTo ? { reply_to: replyTo } : {}) },
     _meta: { [INBOX_WAKES_META_KEY]: true },
   });
   expect(result.isError).toBeFalsy();

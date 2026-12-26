@@ -581,7 +581,7 @@ describe("on", () => {
     const r1 = await w.sendReview("retries", "r1");
     expect((await w.verdict(r1.message_id, "v1", "approved")).status).toBe(200);
     // The agent asks something, the person says yes, then thanks it.
-    const asked = await w.call("send_message", { body: "Merge it now?", reply_to: r1.message_id });
+    const asked = await w.call("send_message", { body: "Merge it now?", informational: true, reply_to: r1.message_id });
     expect((await w.say(asked.message_id, "s1", "Yes.")).status).toBe(200);
     expect((await w.say(asked.message_id, "s2", "Thanks!")).status).toBe(200);
     expect(rowsOf(await w.reviews(), r1.thread_id)[0]).toMatchObject({ move: "ready", reason: "approved" });

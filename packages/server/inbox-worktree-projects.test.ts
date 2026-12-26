@@ -142,7 +142,7 @@ test("a linked worktree of another repository replying into a thread keeps the w
   git(other, "worktree", "add", "-q", otherTree, "-b", "feature");
   const server = await start(dataDir);
   const client = await agent(server);
-  const asked = await send(client, { project_path: main, body: "Which one?", agent_session: "ses_main" });
+  const asked = await send(client, { project_path: main, body: "Which one?", informational: true, agent_session: "ses_main" });
   const fromTree = await send(client, { project_path: otherTree, reply_to: asked.message_id, body: "From my worktree.", agent_session: "ses_wt" });
   const fromItsMain = await send(client, { project_path: other, reply_to: asked.message_id, body: "From its main checkout.", agent_session: "ses_other" });
   expect(server.store.message(fromTree.message_id)?.base_path).toBe(otherTree);

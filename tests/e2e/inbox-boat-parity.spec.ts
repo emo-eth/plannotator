@@ -181,7 +181,7 @@ async function agentSays(agent: Agent, args: Record<string, unknown>): Promise<R
   const res = await fetch(`${studio.url}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: agent.folder, agent_host: 'codex', agent_session: agent.session, reply_to: agent.thread, ...args } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: agent.folder, agent_host: 'codex', agent_session: agent.session, reply_to: agent.thread, informational: true, ...args } } }),
   });
   const text = await res.text();
   const json = JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent?: Record<string, any>; isError?: boolean; content?: { text: string }[] } };

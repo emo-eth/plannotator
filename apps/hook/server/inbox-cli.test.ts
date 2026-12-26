@@ -672,7 +672,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
     const tag = { PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}` };
 
     const first = await shim(box, project, tag);
-    const sent = (await first.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", idempotency_key: "tag-1" } })).structuredContent as {
+    const sent = (await first.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", informational: true, idempotency_key: "tag-1" } })).structuredContent as {
       message_id: string;
       thread_id: string;
     };
@@ -698,7 +698,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
 
     // A second process with the same tag (another command of the same session) writes as the same session.
     const second = await shim(box, join(project, "worker"), tag);
-    const again = (await second.callTool({ name: "send_message", arguments: { body: "And the migration?", reply_to: sent.message_id, idempotency_key: "tag-2" } })).structuredContent as {
+    const again = (await second.callTool({ name: "send_message", arguments: { body: "And the migration?", informational: true, reply_to: sent.message_id, idempotency_key: "tag-2" } })).structuredContent as {
       message_id: string;
       thread_id: string;
     };
@@ -773,7 +773,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
     expect(await author(registry.port, explicit.thread_id, 0)).toEqual({ kind: "agent", host: null, session: "my-own-session", name: null });
 
     const malformed = await shim(box, project, { PLANNOTATOR_SESSION_TAG: "claude-code:../../etc" });
-    const fresh = (await malformed.callTool({ name: "send_message", arguments: { body: "Who am I?", idempotency_key: "bad-1" } })).structuredContent as {
+    const fresh = (await malformed.callTool({ name: "send_message", arguments: { body: "Who am I?", informational: true, idempotency_key: "bad-1" } })).structuredContent as {
       thread_id: string;
     };
     const freshAuthor = await author(registry.port, fresh.thread_id, 0);
@@ -940,7 +940,7 @@ describe("plannotator inbox mcp: large messages", () => {
     const line = "The worker drains the queue — résumé ✓ 测试\n";
     const body = line.repeat(Math.ceil((4 * 1024 * 1024) / Buffer.byteLength(line)) + 1);
     expect(Buffer.byteLength(body)).toBeGreaterThan(4 * 1024 * 1024);
-    const sent = await client.callTool({ name: "send_message", arguments: { body, idempotency_key: "large-1" } }, { timeout: 30_000 });
+    const sent = await client.callTool({ name: "send_message", arguments: { body, informational: true, idempotency_key: "large-1" } }, { timeout: 30_000 });
     expect(sent.isError).toBeFalsy();
     const { thread_id } = sent.structuredContent as { thread_id: string };
     const { thread } = await (await fetch(`http://127.0.0.1:${registry.port}/api/inbox/threads/${thread_id}`)).json();
@@ -964,7 +964,7 @@ describe("plannotator inbox mcp: large messages", () => {
 
     const started = Date.now();
     const refused = await client
-      .callTool({ name: "send_message", arguments: { body: "x".repeat(INBOX_MAX_REQUEST_BYTES), idempotency_key: "huge-1" } }, { timeout: 30_000 })
+      .callTool({ name: "send_message", arguments: { body: "x".repeat(INBOX_MAX_REQUEST_BYTES), informational: true, idempotency_key: "huge-1" } }, { timeout: 30_000 })
       .then(
         () => null,
         (error: Error) => error,

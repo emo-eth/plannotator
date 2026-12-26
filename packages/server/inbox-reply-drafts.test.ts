@@ -45,7 +45,7 @@ async function setup() {
   const { server, client } = await start(dataDir);
   const send = async (body: string, session: string, extra: Record<string, unknown> = {}) =>
     (
-      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_name: "Claude Code", body, ...extra } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_name: "Claude Code", body, informational: true, ...extra } })) as {
         structuredContent: { thread_id: string; message_id: string };
       }
     ).structuredContent;

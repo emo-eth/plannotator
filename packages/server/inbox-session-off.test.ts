@@ -46,7 +46,7 @@ async function askAndReply(server: InboxServer, client: Client, project: string,
   const sent = (
     await client.callTool({
       name: "send_message",
-      arguments: { body: "The harbor build is green. Merge?", project_path: project, agent_session: session, agent_host: "claude-code" },
+      arguments: { body: "The harbor build is green. Merge?", informational: true, project_path: project, agent_session: session, agent_host: "claude-code" },
       _meta: { [INBOX_WAKES_META_KEY]: true },
     })
   ).structuredContent as { message_id: string; thread_id: string };
@@ -67,7 +67,7 @@ describe("a session with its Inbox turned off", () => {
     const sent = (
       await client.callTool({
         name: "send_message",
-        arguments: { body: "The harbor build is green. Merge?", project_path: project, agent_session: "ses-off", agent_host: "claude-code" },
+        arguments: { body: "The harbor build is green. Merge?", informational: true, project_path: project, agent_session: "ses-off", agent_host: "claude-code" },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string };

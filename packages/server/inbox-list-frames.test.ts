@@ -51,7 +51,7 @@ async function world() {
   const bridge = (path: string, body: object) =>
     fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${server.token}` }, body: JSON.stringify({ host: "claude-code", ...body }) });
   const send = async (session: string) =>
-    (await client.callTool({ name: "send_message", arguments: { body: "Shipped. Anything else?", project_path: project, agent_session: session, agent_host: "claude-code" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
+    (await client.callTool({ name: "send_message", arguments: { body: "Shipped. Anything else?", informational: true, project_path: project, agent_session: session, agent_host: "claude-code" }, _meta: { [INBOX_WAKES_META_KEY]: true } })).structuredContent as { message_id: string; thread_id: string };
   const poll = (session: string, busy: boolean) => bridge(INBOX_BRIDGE_POLL_PATH, { session, project_path: project, waitMs: 0, busy });
   const turn = (session: string, busy: boolean) => bridge(INBOX_BRIDGE_EVENT_PATH, { session, type: "state", busy });
   const reply = (message: string) =>

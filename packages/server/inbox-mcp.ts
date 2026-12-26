@@ -35,7 +35,7 @@ import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject, 
 import { INBOX_APPROVAL_FIELD_DESCRIPTION, INBOX_LOOK_DESCRIPTION, INBOX_LOOK_NAME_DESCRIPTION } from "@plannotator/shared/inbox/connection";
 import { INBOX_LOOK_WORDS, readInboxLook } from "@plannotator/core/inbox-looks";
 import { approvalReadLines, approvalRefusal, approvalSendLine, markApproval, withApprovalPath } from "./inbox-attachment-approval";
-import { INBOX_FOR_AGENT_FIELD, inboxBodyWithStyle, INBOX_BODY_GUIDE, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY, inboxStopNoticeReply, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_PEEK_META_KEY, INBOX_REPLY_TO_CHECK, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_SUBAGENT_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
+import { INBOX_FOR_AGENT_FIELD, INBOX_INFORMATIONAL_FIELD, inboxBodyWithStyle, INBOX_BODY_GUIDE, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY, inboxStopNoticeReply, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_PEEK_META_KEY, INBOX_REPLY_TO_CHECK, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_SUBAGENT_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
 import { inboxSectionOf } from "@plannotator/shared/inbox/list";
 import { inboxMcpInstructions, inboxMcpTierOf, type InboxMcpClient, type InboxMcpReminder } from "./inbox-mcp-instructions";
 import { withAntigravityLink, type AntigravityLinkNeeded } from "./inbox-mcp-antigravity-link";
@@ -55,6 +55,7 @@ import { readInboxAttachmentQuestions } from "@plannotator/shared/inbox/attachme
 import { readInboxPictureItPage } from "@plannotator/shared/inbox/picture-it-page";
 import { INBOX_TIDY_WITHDRAWN_HOST, inboxTidyBodyStepsOff, inboxTidyIsStepsOnly } from "@plannotator/shared/inbox/tidy";
 import { QUESTION_OPENERS_WITH_TEXT_MAX, questionOpenersWithText, questionOpenersWithTextText, type QuestionOpenerWithText } from "@plannotator/shared/inbox/question-openers";
+import { refuseInboxProseAsk } from "@plannotator/shared/inbox/prose-ask";
 import { InboxError } from "@plannotator/shared/inbox/schema";
 import { inboxFirstSendText } from "@plannotator/shared/inbox/send-same";
 import type { InboxSendResult, InboxStore } from "@plannotator/shared/inbox/store";
@@ -725,6 +726,8 @@ export type AgentSendInput = {
   answered_in_reply?: { question: string; reply?: string; quote?: string }[];
   /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority, or the agent's item in the ranking (inbox-mcp-priority.ts). */
   priority?: AgentPriorityInput | InboxPriorityItemInput;
+  /** send_message only: the body asks the person nothing, whatever its words look like (fork GRO-1006). */
+  informational?: boolean;
   /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
   for_agent?: InboxForAgent;
   agent_session?: string;
@@ -1068,6 +1071,8 @@ export async function sendAgentMessage(
   // The question blocks inside attached Markdown files (issue #2828): answerable in the window like the body's.
   // Only from a file that says to ask, or the one to approve; the others are just read.
   const { asked: attachmentQuestions, unasked } = await readInboxAttachmentQuestions(store.dir, attachments ?? []);
+  // Fork GRO-1006: send_message only. A file's own questions, and the file to approve, are cards.
+  if (!guide && !replayed && attachmentQuestions.length === 0 && !attachments?.some((file) => file.needs_approval)) refuseInboxProseAsk(input);
   const pictureIt = attachments && attachments.length > 0 ? await readInboxPictureItPage(store.dir, attachments) : null;
   const fromProject = senderProject(context, from, project);
   const basePath = await sendBasePath(context, here, project, from, working, fromProject?.root);
@@ -1563,6 +1568,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
           priority: context.rankingOn?.() ? PRIORITY_ITEM_FIELD.optional() : PRIORITY_FIELD.optional(),
           // Fork GRO-527: the paired cloud agent the person's replies to this message wake, instead of the sender.
           for_agent: z.string().optional().describe(INBOX_FOR_AGENT_FIELD),
+          // Fork GRO-1006: the way past the refusal of a prose ask with no card (shared inbox/prose-ask.ts).
+          informational: z.boolean().optional().describe(INBOX_INFORMATIONAL_FIELD),
           // Thread steps (approval "inbox-thread-steps"): a message and its list together, for every agent (not while code review only).
           ...(context.stepsOn?.() ? { steps: STEPS_FIELD.optional() } : {}),
           // Branch reviews (inbox-mcp-branch.ts): the agent reports its branch ready for review, only while it is on.
@@ -1573,6 +1580,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
     },
     async (input, ctx) =>
       guarded(async () => {
+        // A prose ask with no card (fork GRO-1006): refused before anything is written, or held for another computer.
+        // A file may hold the card, and an assistant may be passing on the person's own words: sendAgentMessage checks those.
+        if (!input.attachments?.length && !input.approval && !context.assistant) refuseInboxProseAsk(input);
         // A thread on another computer: the send runs there, with every field, by that computer's rules (inbox-mcp-far-reply.ts).
         const farSent = input.reply_to && !store.message(ownMessageId(store, input.reply_to)) && context.farReply ? await context.farReply(input, async () => replyNextStepText(await senderWakes(context, ctx, input), input.agent_host, false, false, noticeMissed(context, null)), callerWorkingFolder(ctx), context.noLocalReads ? (context.inlineImageFiles ?? []) : undefined) : null;
         if (farSent) {

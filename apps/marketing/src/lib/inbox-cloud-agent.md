@@ -97,7 +97,7 @@ Do what the person asked, with your own tools and repositories. Then answer in t
 
     plannotator inbox call send_message '{"reply_to":"<their message id>","body":"<your answer>"}'
 
-- A question for the person goes in the body as a card. They answer it in the Inbox, and the answer reaches you like any message:
+- Anything you ask of the person must be a card in the body. A body that asks in prose (a question, "let me know", "please confirm") with no card is refused with `validation_error` and nothing is sent. They answer the card in the Inbox, and the answer reaches you like any message:
 
       :::question
       Ship the fix tonight?
@@ -105,6 +105,8 @@ Do what the person asked, with your own tools and repositories. Then answer in t
       - No
       :::
 
+- A step only the person can do outside the Inbox (approve a deploy, sign in) is an `:::action` block: first line what to do, then why, closed with `:::`.
+- `"informational": true` sends words that only read like an ask, when you want nothing from the person. Never use it to get a real ask through.
 - If read_thread says `name_this_thread: true`, add `"thread": "<a few words>"` to that reply: it names the thread.
 - To have the person's answer wake another cloud agent paired with their Inbox instead of you, add `"for_agent": "<its name>"` (the name Settings -> Cloud agents shows, or its id `cloud.<hex>`). Their reply to that message, and their answers to its questions, go to that agent. A name no paired agent has is refused with `agent_not_paired` and nothing is sent.
 - When your message replaces another cloud agent's card (`supersedes`, or a card's `Replaces:` line) and has no `for_agent`, it is for that agent: the person's reply and answers wake the agent whose card you replaced, not you. To get them yourself, set `for_agent` to your own name.

@@ -318,7 +318,7 @@ describe("what a script gets", () => {
 
   test("a question opener with text after its name: sent, stdout still one JSON value, the warning on stderr", async () => {
     const box = await world();
-    const sent = await cli(box, ["send_message", JSON.stringify({ body: "Pick:\n:::question {#bar}\nWhich bar?\n- [ ] Top\n:::", thread: "Bars" })]);
+    const sent = await cli(box, ["send_message", JSON.stringify({ body: "Pick:\n:::question {#bar}\nWhich bar?\n- [ ] Top\n:::", thread: "Bars", informational: true })]);
     expect(sent.code).toBe(0);
     expect(JSON.parse(sent.stdout).question_openers_with_text).toEqual([{ line: 2, directive: ":::question" }]);
     expect(sent.stderr).toBe(`${questionOpenersWithTextText([{ line: 2, directive: ":::question" }]).trim()}\n`);
@@ -415,7 +415,7 @@ describe("who is calling", () => {
     const box = await world();
     const seen = await tool(box.client, "send_message", { body: "Outer.", subject: "Outer", thread: "Outer", project_path: box.project, agent_session: "ses-outer", agent_host: "claude-code" });
     const count = async () => (await threadOf(box.server, seen.thread_id)).messages.length;
-    const send = JSON.stringify({ reply_to: seen.message_id, body: "Whose is this?" });
+    const send = JSON.stringify({ reply_to: seen.message_id, body: "Whose is this?", informational: true });
     for (const env of [
       { PLANNOTATOR_SESSION_TAG: "claude-code:ses-outer", CODEX_THREAD_ID: CODEX_THREAD },
       { PLANNOTATOR_SESSION_TAG: "claude-code:ses-outer", OPENCODE: "1" },
@@ -549,7 +549,7 @@ describe("who is calling", () => {
     const answer = async (messageId: string, subject: string) =>
       ((await (await post(server, `/api/inbox/messages/${messageId}/reply`, { words: `${subject} yes.`, idempotency_key: subject })).json()) as { reply: { id: string } }).reply.id;
     const replied = async (subject: string, session: string | null = "ses-a") => {
-      const asked = await tool(client, "send_message", { body: `${subject}?`, subject, thread: subject, project_path: project, ...(session ? { agent_session: session, agent_host: "claude-code" } : {}) });
+      const asked = await tool(client, "send_message", { body: `${subject}?`, informational: true, subject, thread: subject, project_path: project, ...(session ? { agent_session: session, agent_host: "claude-code" } : {}) });
       return { thread: asked.thread_id as string, reply: await answer(asked.message_id, subject) };
     };
     const scripted = await replied("Scripted");
@@ -583,7 +583,7 @@ describe("who is calling", () => {
   test("a list with no session is what a raw MCP client gets, and is never an empty one that hides the project", async () => {
     const box = await world();
     const { client, project } = box;
-    await tool(client, "send_message", { body: "Still there?", subject: "Listed", thread: "Listed", project_path: project, agent_session: "ses-a", agent_host: "claude-code" });
+    await tool(client, "send_message", { body: "Still there?", informational: true, subject: "Listed", thread: "Listed", project_path: project, agent_session: "ses-a", agent_host: "claude-code" });
     const above = dirname(project);
 
     const listed = await cli(box, ["read_thread", "{}"], { cwd: above });
@@ -626,7 +626,7 @@ function scriptOf(box: Box) {
 describe("a Tidy run from one script", () => {
   async function seed(box: World) {
     const { client, project, clock, server } = box;
-    const agent = (session: string, args: Record<string, unknown>) => tool(client, "send_message", { project_path: project, agent_session: session, agent_host: "claude-code", ...args });
+    const agent = (session: string, args: Record<string, unknown>) => tool(client, "send_message", { project_path: project, agent_session: session, agent_host: "claude-code", informational: true, ...args });
     clock.behind = 3 * 24 * HOUR;
     await poll(server, "ses-a", project);
     await poll(server, "ses-b", project);
@@ -734,8 +734,8 @@ describe("a Tidy run from one script", () => {
     const box = await world();
     const { client, server, project } = box;
     const asker = { project_path: project, agent_session: "ses-a", agent_host: "claude-code" };
-    const question = await tool(client, "send_message", { ...asker, body: block("Ship the ledger?"), subject: "Ledger", thread: "Ledger" });
-    const item = await tool(client, "send_message", { ...asker, body: action("Approve the deploy"), reply_to: question.message_id });
+    const question = await tool(client, "send_message", { ...asker, body: block("Ship the ledger?"), informational: true, subject: "Ledger", thread: "Ledger" });
+    const item = await tool(client, "send_message", { ...asker, body: action("Approve the deploy"), informational: true, reply_to: question.message_id });
     const made = await tool(client, "card", { ...asker, op: "create", title: "Ledger lane", column: "in_progress" });
     const real = (json: string) => json.replaceAll("msg_1", question.message_id).replaceAll("msg_2", item.message_id).replaceAll("crd_1", made.card.id);
     const examples = [...INBOX_CALL_USAGE.matchAll(/plannotator inbox call (\w+) '(.+)'$/gm)].map(([, name, json]) => [name!, real(json!)] as const);
@@ -784,7 +784,7 @@ describe("a Tidy run from one script", () => {
     const box = await world();
     const { server, client, project, clock } = box;
     clock.behind = 3 * HOUR;
-    const asked = await tool(client, "send_message", { project_path: project, agent_session: "ses_mcp", agent_host: "cursor", subject: "Keys", thread: "Keys", body: block("Rebind keys?") });
+    const asked = await tool(client, "send_message", { project_path: project, agent_session: "ses_mcp", agent_host: "cursor", subject: "Keys", thread: "Keys", body: block("Rebind keys?"), informational: true });
     clock.behind = 0;
     await tool(client, "read_thread", { thread_id: asked.thread_id, agent_session: "ses_mcp" });
     expect((await post(server, "/api/inbox/tidy", { sessions: ["ses_mcp"], idempotency_key: "t1" })).status).toBe(200);
@@ -837,7 +837,7 @@ describe("a Codex thread's script and the reply wake (#2573)", () => {
   const queues = (fake: FakeAgents) => fake.calls().filter((call) => call.name === "codex" && call.args[0] === "queue");
   /** A send from the thread's shell, and whether the message it stored wakes. */
   async function scriptSends(w: CodexWorld, body: string) {
-    const sent = await cli(w, ["send_message", JSON.stringify({ body })], { env: { CODEX_THREAD_ID: CODEX_THREAD } });
+    const sent = await cli(w, ["send_message", JSON.stringify({ body, informational: true })], { env: { CODEX_THREAD_ID: CODEX_THREAD } });
     expect(sent.code).toBe(0);
     const { message_id, thread_id } = JSON.parse(sent.stdout) as { message_id: string; thread_id: string };
     const message = (await threadOf(w.server, thread_id)).messages.find((m) => m.id === message_id)!;
