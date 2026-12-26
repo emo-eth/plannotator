@@ -443,7 +443,9 @@ test('an Approve on its way is no draft: the foot stays as it was in every windo
     for (const one of [page, small]) {
       await expect(record(one, 'once')).toHaveCount(1, { timeout: 30_000 });
       expect(await feetOf(one)).toHaveLength(1);
-      expect((await feetOf(one))[0]).toMatch(/^Reply/);
+      // The fork's foot leads with View session and the open action items; Reply is there, with no pick counted.
+      expect((await feetOf(one))[0]).toMatch(/\bReply\b/);
+      expect((await feetOf(one))[0]).not.toMatch(/pick/);
     }
 
     // The person's own words wait beside the next one: they stay, and the answer is not counted with them.

@@ -19,7 +19,7 @@ import type { InboxArtifactPin, InboxArtifactsPage, InboxArtifactType } from '@p
 import type { CloudflareAccessSettings, TailscaleSettings } from './data/reach';
 import { isActionRecord, questionsOnly, splitThreadActions } from './actions';
 import { earlyLoad, listPath, readResponse } from './earlyList';
-import { object, readableRow, readableRows, text } from './listReadable';
+import { readableRow, readableRows, withReadableRow, withReadableRows } from './listReadable';
 import { listAsked, listGridAsked } from './listAsked';
 import { createListReader, LIST_READ_MS, type ListReadAnswer } from './listRead';
 import { readThread, type ThreadReadOptions } from './threadUpdates';
@@ -490,9 +490,8 @@ export interface LiveSessionsModel {
     session: string;
     live: boolean;
     /**
-     * How that session is connected now (no grace): null when its connection
-     * does not poll now. Absent from an older Inbox. The line under the
-     * person's message reads it ("Queued", "Sending", Send now).
+     * How that session is connected now (no grace): null when its connection does not poll now. Absent from an older
+     * Inbox. The line under the person's message reads it ("Queued", "Sending", Send now).
      */
     connection?: RecipientConnection | null;
     /** Items its connection took and will never deliver (its wake stopped mid-delivery): not delivered; they may move. */
@@ -501,9 +500,8 @@ export interface LiveSessionsModel {
     no_turn?: string[];
   };
   /**
-   * Asked for with `?recipients=a,b` (approval "inbox-tag-agents"): how each
-   * session a reply tags is connected now (null: its connection does not poll
-   * now). Absent from an older Inbox.
+   * Asked for with `?recipients=a,b` (approval "inbox-tag-agents"): how each session a reply tags is connected now
+   * (null: its connection does not poll now). Absent from an older Inbox.
    */
   recipients?: Record<string, RecipientConnection | null>;
 }
@@ -622,15 +620,6 @@ export interface InboxCommentDraftView {
   images: ImageRef[];
   updated_at: string;
 }
-
-/** A write's answer whose row goes into the list on screen. */
-const withReadableRow = (threadId?: string) => <T extends { thread: InboxListRow }>(answer: T): T => {
-  const row = object(answer.thread);
-  if (!row) return answer;
-  const named = text(row.thread_id) || !threadId ? answer.thread : { ...answer.thread, thread_id: threadId };
-  return { ...answer, thread: readableRow(named) ?? answer.thread };
-};
-const withReadableRows = <T extends { threads: InboxListRow[] }>(answer: T): T => ({ ...answer, threads: readableRows(answer.threads) });
 
 /** A read of a thread this window cannot read (components/ThreadWait.tsx says it once). */
 export const THREAD_UNREADABLE = "Couldn't load this thread.";
@@ -854,9 +843,8 @@ export function pageServerSession(): string | null {
 }
 
 /**
- * What a tag in the reply box does (approval "inbox-tag-handoff", A2): `ask`,
- * today's tag (this one reply); `add`, the session joins the thread; `handoff`,
- * it takes the thread over.
+ * What a tag in the reply box does (approval "inbox-tag-handoff", A2): `ask`, today's tag (this one reply); `add`,
+ * the session joins the thread; `handoff`, it takes the thread over.
  */
 export type TagMode = 'ask' | 'add' | 'handoff';
 
@@ -937,9 +925,8 @@ function seenThrough(messageId: string): { seen_through_seq: number } | Record<s
 export const FEEDBACK_WINDOW_TIMEOUT_MS = 10_000;
 
 /**
- * The Feedback dialog's Send. Fails with an Error whose message the dialog
- * shows as it is: the Worker's refusal or a validation line from the Inbox,
- * else (Inbox or service unreachable, too slow, failing) the one plain line
+ * The Feedback dialog's Send. Fails with an Error whose message the dialog shows as it is: the Worker's refusal or a
+ * validation line from the Inbox, else (Inbox or service unreachable, too slow, failing) the one plain line
  * FEEDBACK_UNAVAILABLE. Never a raw network or status message.
  */
 async function sendFeedback(input: { message: string; category: 'bug' | 'idea' | 'other' | null; contact: string | null }): Promise<{ ok: true }> {
@@ -1033,9 +1020,8 @@ export async function reuseAttachment(attachmentId: string, version: 'current' |
 }
 
 /**
- * Upload one file (compose): the raw bytes, streamed by the browser, with
- * progress. XHR because fetch reports no upload progress. `serverSession`
- * rides the query (the body is the file).
+ * Upload one file (compose): the raw bytes, streamed by the browser, with progress. XHR because fetch reports no
+ * upload progress. `serverSession` rides the query (the body is the file).
  */
 export function uploadFile(
   file: File,
@@ -1250,9 +1236,8 @@ export const inboxApi = {
   decisionsPostTo: async (): Promise<DecisionsPostTo> => (await get<{ post_to: DecisionsPostTo }>(inboxUrl('/settings/decisions-post'))).post_to,
   saveDecisionsPostTo: async (postTo: DecisionsPostTo): Promise<DecisionsPostTo> => (await post<{ post_to: DecisionsPostTo }>(inboxUrl('/settings/decisions-post'), { post_to: postTo })).post_to,
   /**
-   * The person looked at the thread. `throughSeq`: the seq of the newest
-   * message the window showed; the look stops there, so a message that landed
-   * after the window read the thread stays new (an older Inbox ignores it).
+   * The person looked at the thread. `throughSeq`: the seq of the newest message the window showed; the look stops
+   * there, so a message that landed after the window read the thread stays new (an older Inbox ignores it).
    */
   seen: (threadId: string, throughSeq?: number | null, opened?: boolean) =>
     post<{ thread: InboxListRow }>(
@@ -1370,9 +1355,8 @@ export const inboxApi = {
       heldReply,
     ),
   /**
-   * Re-ask (approval "inbox-reask"): a note asking the session that wrote this
-   * message for its open questions again, in one message. `to`: another live
-   * session, because the one that asked has ended.
+   * Re-ask (approval "inbox-reask"): a note asking the session that wrote this message for its open questions again,
+   * in one message. `to`: another live session, because the one that asked has ended.
    */
   reask: (messageId: string, input: { idempotency_key: string; to?: { host: string; session: string } }) =>
     post<ReplyResult>(messageUrl(messageId, `/reask`), input, SEND).then((result) => ({

@@ -452,12 +452,10 @@ function Inbox() {
   /** The first read of the agents is done (a run that opened the window has finished connecting): the agent-note dialog may decide. */
   const [agentsSettled, setAgentsSettled] = useState(false);
   /**
-   * The one-time agent-note dialog: open on this load (with the agents it
-   * asks about, fixed when it opens), or shown on it. Decided once per load,
-   * after the sound dialog and never on a load that showed it. Since the note
-   * is written by itself for the agents proven to load it (approval
-   * "inbox-agent-note-auto"), it asks only about the others (Qwen Code,
-   * Cursor's copy by hand).
+   * The one-time agent-note dialog: open on this load (with the agents it asks about, fixed when it opens), or shown
+   * on it. Decided once per load, after the sound dialog and never on a load that showed it. Since the note is
+   * written by itself for the agents proven to load it (approval "inbox-agent-note-auto"), it asks only about the
+   * others (Qwen Code, Cursor's copy by hand).
    */
   const [agentNote, setAgentNote] = useState<'none' | 'shown' | { rows: InboxAgentRow[] }>('none');
   /**

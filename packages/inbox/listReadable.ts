@@ -160,3 +160,12 @@ export function readableList<M extends InboxListDeltaModel>(model: M): M {
   if (lists.length === 0 && sections.every((section, index) => section === model.sections[index])) return model;
   return { ...model, sections, ...Object.fromEntries(lists) };
 }
+
+/** A write's answer whose row goes into the list on screen. */
+export const withReadableRow = (threadId?: string) => <T extends { thread: InboxListRow }>(answer: T): T => {
+  const row = object(answer.thread);
+  if (!row) return answer;
+  const named = text(row.thread_id) || !threadId ? answer.thread : { ...answer.thread, thread_id: threadId };
+  return { ...answer, thread: readableRow(named) ?? answer.thread };
+};
+export const withReadableRows = <T extends { threads: InboxListRow[] }>(answer: T): T => ({ ...answer, threads: readableRows(answer.threads) });

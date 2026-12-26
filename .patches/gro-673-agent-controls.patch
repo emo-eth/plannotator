@@ -3217,10 +3217,10 @@ index 5c18142fd6..25956b5472 100644
    } finally {
      rmSync(join(world.home, '.config', 'opencode'), { recursive: true, force: true });
 diff --git a/tests/e2e/inbox-launch-pi.spec.ts b/tests/e2e/inbox-launch-pi.spec.ts
-index 9aef41d18a..907387e791 100644
+index 9aef41d18a..a4c2be7f15 100644
 --- a/tests/e2e/inbox-launch-pi.spec.ts
 +++ b/tests/e2e/inbox-launch-pi.spec.ts
-@@ -29,6 +29,9 @@
+@@ -29,19 +29,23 @@
   *  5. A Pi that runs but never connected: Open in Terminal, with Stop not
   *     offered there, ends it only once the Terminal command runs, and that
   *     command waits for it; the Terminal's Pi then takes the message.
@@ -3230,7 +3230,13 @@ index 9aef41d18a..907387e791 100644
   *
   * Build the binary first (see inbox.spec.ts), then
   * `bunx playwright test -c tests/e2e/playwright.config.ts inbox-launch-pi.spec.ts`.
-@@ -41,7 +44,8 @@ import { join, resolve } from 'node:path';
+  */
+ import { expect, test, type Browser, type BrowserContext, type Page } from './inbox-test';
+-import { expectWorking } from './working-thread';
++import { expectWorking, openStop } from './working-thread';
+ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
  import { NO_BROWSER } from '../helpers/no-browser';
  import { markTourDecided } from '../helpers/tour-decided';
  import { installFakePi, type FakePi } from '../helpers/fake-pi';
@@ -3399,7 +3405,19 @@ index 9aef41d18a..907387e791 100644
  
    const start = await waitFor('pi --mode rpc', () => fake.starts()[0]);
    const session = start.argv[3]!;
-@@ -259,15 +278,14 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
+@@ -231,8 +250,9 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
+   expect(await menuItems(page)).toContain('Copy attach command');
+ 
+   // A reply continues it: the same session id, the same session file, delivered once.
+-  await reply(page, 'Also update the README.');
+-  await expect(p.locator('[data-run="starting"]')).toHaveText('Starting Pi again…');
++  // Watched on every frame from before the reply: the fake is up again so soon that a polling expect can miss the line.
++  const startingAgain = page.waitForFunction(() => document.querySelector('section.ib-pane [data-run="starting"]')?.textContent === 'Starting Pi again…', undefined, { polling: 'raf', timeout: 15_000 });
++  await Promise.all([startingAgain, reply(page, 'Also update the README.')]);
+   await expect(p.locator('article.ib-message[data-author="agent"]')).toHaveCount(2, { timeout: 30_000 });
+   await expect(p.locator('[data-run]')).toHaveCount(0, { timeout: 20_000 });
+   expect(fake.starts()).toHaveLength(2);
+@@ -259,15 +279,14 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
  test('the Inbox stops: Pi stops with it; after the restart the line says so plainly, and a reply continues it', async ({ browser }) => {
    const { fake } = world;
    fake.configure({ workMs: 300 });
@@ -3417,7 +3435,7 @@ index 9aef41d18a..907387e791 100644
    const page = world.page;
    await page.goto(`${world.url}#thread=${threadId}`);
    const p = pane(page);
-@@ -284,7 +302,7 @@ test('an extension dialog over RPC: answered Cancel at once, and the thread says
+@@ -284,7 +303,7 @@ test('an extension dialog over RPC: answered Cancel at once, and the thread says
    const title = 'Dangerous command:\n\n  rm -rf ./build\n\nAllow?';
    fake.configure({ dialog: { method: 'select', title, options: ['Yes', 'No'] } });
    try {
@@ -3426,7 +3444,7 @@ index 9aef41d18a..907387e791 100644
      const p = pane(page);
      // As the person reads it (the renderer curls the apostrophe; no backslash may show).
      const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'Pi asked something the Inbox can' });
-@@ -308,7 +326,7 @@ test('a turn that ends in a provider error: the thread shows Pi\'s own error in
+@@ -308,7 +327,7 @@ test('a turn that ends in a provider error: the thread shows Pi\'s own error in
    const error = "Codex error: The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.";
    fake.configure({ turnError: error, retries: 1 });
    try {
@@ -3435,7 +3453,7 @@ index 9aef41d18a..907387e791 100644
      const p = pane(page);
      const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'turn ended with an error: Codex error' });
      await expect(note).toBeVisible({ timeout: 30_000 });
-@@ -331,7 +349,7 @@ test('Stop, then Copy attach command: the Terminal\'s Pi takes the replies throu
+@@ -331,7 +350,7 @@ test('Stop, then Copy attach command: the Terminal\'s Pi takes the replies throu
    fake.configure({ hold: true });
    let shell: ChildProcess | null = null;
    try {
@@ -3444,7 +3462,7 @@ index 9aef41d18a..907387e791 100644
      const p = pane(page);
      await expectWorking(page);
      const start = fake.starts().at(-1)!;
-@@ -384,7 +402,7 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
+@@ -384,7 +403,7 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
    fake.configure({ noConnect: true });
    let shell: ChildProcess | null = null;
    try {
@@ -3453,10 +3471,14 @@ index 9aef41d18a..907387e791 100644
      const p = pane(page);
      await expect(p.locator('[data-run="failed"]')).toContainText('Started, but not connected', { timeout: 90_000 });
      const start = fake.starts().at(-1)!;
-@@ -413,3 +431,107 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
+@@ -413,3 +432,111 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
      shell?.kill();
    }
  });
++
++/** At work: a coordinator's chat has Stop in its line, an ordinary thread in its ⋯ alone. */
++const expectRunning = (page: Page, kind: 'thread' | 'coordinator') =>
++  kind === 'thread' ? expectWorking(page) : expect(page.locator('section.ib-pane [data-run-stop]')).toBeVisible({ timeout: 30_000 });
 +
 +test('session controls work both ways on linked computers, for a Pi thread and an Oh My Pi coordinator', async ({ browser }) => {
 +  const laptop = await createWorld(browser, 'Laptop');
@@ -3475,7 +3497,7 @@ index 9aef41d18a..907387e791 100644
 +      ] });
 +      const { threadId, launchId } = await launch(owner, words, kind === 'coordinator');
 +      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
++      await expectRunning(page, kind);
 +      const session = (await readThread(page, threadId)).thread.messages[0]!.launch!.session_ref!;
 +      expect(session).toMatch(/^[0-9a-f-]{36}$/);
 +      await waitFor('the session file', () => fake.sessionFiles().some((file) => file.endsWith(`_${session}.jsonl`)));
@@ -3502,7 +3524,7 @@ index 9aef41d18a..907387e791 100644
 +      await page.reload();
 +      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
 +      if (kind === 'coordinator') await expect(chat.locator('[data-co-head]')).toContainText('Release desk', { timeout: 30_000 });
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
++      await expectRunning(page, kind);
 +      const view = chat.locator('[data-view-session]');
 +      await expect(view).toBeVisible();
 +      await view.click();
@@ -3528,12 +3550,12 @@ index 9aef41d18a..907387e791 100644
 +      await page.reload();
 +      await expect(chat).toContainText('openrouter');
 +      await expect(chat).toContainText('llama-4');
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible();
++      await expectRunning(page, kind);
 +      expect(fake.alive(writer.pid)).toBe(true);
 +      expect(fake.starts()).toHaveLength(starts.length);
 +      expect(fake.osascript()).toHaveLength(handoffs);
 +
-+      await chat.locator('[data-run-stop]').click();
++      await (kind === 'coordinator' ? chat.locator('[data-run-stop]') : await openStop(page)).click();
 +      await expect(chat.locator('[data-run="stopped"]')).toBeVisible({ timeout: 30_000 });
 +      await waitFor('the original writer to exit', () => fake.exits().some((exit) => exit.pid === writer.pid));
 +      await view.click();

@@ -81,7 +81,7 @@ index 4508f6ce33..36e6405753 100644
  export type UsageListView = (typeof USAGE_LIST_VIEWS)[number];
  
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 9ca04db877..a86a2985e1 100644
+index 1c09e031e8..73f3ce1d9a 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -47,6 +47,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -109,7 +109,7 @@ index 9ca04db877..a86a2985e1 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1848,11 +1850,11 @@ function Inbox() {
+@@ -1846,11 +1848,11 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -123,7 +123,7 @@ index 9ca04db877..a86a2985e1 100644
        if (routeRef.current.thread || routeRef.current.page !== 'inbox') return;
        const to = closedFocusRow(closed, openSlot.current?.thread === closed ? openSlot.current.order : null, (id) => inList(body, id)) ?? listRowOrder(body)[0];
        if (to) focusRow(body, to);
-@@ -1869,9 +1871,9 @@ function Inbox() {
+@@ -1867,9 +1869,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -136,7 +136,7 @@ index 9ca04db877..a86a2985e1 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -4531,7 +4533,7 @@ function Inbox() {
+@@ -4529,7 +4531,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: readonly string[] } | null>(null);
    const focusAfterShow = useRef(false);

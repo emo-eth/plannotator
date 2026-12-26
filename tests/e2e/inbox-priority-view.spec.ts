@@ -192,24 +192,27 @@ test('Remove from Priority takes out a row that still asks at once, and Undo bri
 
 test('Add to Priority on a thread here and on a linked computer: each in its place, saying the person added it, through a reload, until Remove from Priority', async ({ browser }) => {
   const page = await open(browser);
-  const whole = [ids.stopped, ids.linked, ids.palette];
+  // The person's own come first, by level, then by place on their own computer: the linked one's first add is before this one's second.
+  const ranked = [ids.stopped, ids.linked, ids.palette];
+  const whole = [ids.pin, ...ranked];
   await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual(whole);
   await page.locator('[data-view-switch-new]').click();
   const added: string[] = [];
-  for (const id of [ids.pin, ids.waits]) {
+  for (const id of [ids.release, ids.waits]) {
+    // (The first test's pin has the first place here.)
     await page.locator(`.ib-lbody [data-thread-id="${id}"]`).click({ button: 'right' });
     await page.locator('[data-row-menu] [data-row-action="priority-add"]').click();
     await expect(page.locator('[data-inbox-toast]')).toContainText('Added to Priority');
-    added.push(id);
-    await expect.poll(ranking, { timeout: 15_000 }).toEqual([...whole, ...added]);
+    added.unshift(id);
+    await expect.poll(ranking, { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
   }
   await page.reload();
   await toPriority(page);
-  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([...whole, ...added]);
+  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
   for (const id of added) {
-    await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
+    await expect(listRow(page, id).locator('[data-priority-reason]')).toContainText('Pinned by you');
     await listRow(page, id).locator('[data-priority-open]').click();
-    await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('You added this thread.');
+    await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('Pinned by you.');
     await listRow(page, id).locator('[data-priority-open]').click();
   }
   // The linked computer's own window has it too: one copy, kept there.

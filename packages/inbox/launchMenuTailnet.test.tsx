@@ -180,7 +180,7 @@ async function runButtons(run: InboxRun): Promise<string[]> {
 
 test.skipIf(!hasDom)("the owner's run line over the tailnet has Stop waiting on a prompt, none while it works (it is in the ⋯), and Try again (failed)", async () => {
   expect(await runButtons(runOf({ state: 'working' }))).toEqual([]);
-  expect(await launchItems(LAUNCHED, runOf({ state: 'working' }))).toEqual(['stop', 'delete']);
+  expect(await launchItems(LAUNCHED, runOf({ state: 'working' }))).toEqual(['change-model', 'stop', 'delete']);
   expect(await runButtons(runOf({ state: 'waiting_terminal' }))).toEqual(['stop']);
   expect(await runButtons(runOf({ state: 'failed', cause: 'Claude Code exited.' }))).toEqual(['retry']);
 });

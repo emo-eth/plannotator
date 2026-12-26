@@ -102,7 +102,7 @@ index a31968a198..e9f076a668 100644
        : null;
    // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
 diff --git a/packages/inbox/launchMenuTailnet.test.tsx b/packages/inbox/launchMenuTailnet.test.tsx
-index fddbc941c7..856562d718 100644
+index fddbc941c7..002a6e5ac3 100644
 --- a/packages/inbox/launchMenuTailnet.test.tsx
 +++ b/packages/inbox/launchMenuTailnet.test.tsx
 @@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED, run: InboxRun | null
@@ -152,8 +152,17 @@ index fddbc941c7..856562d718 100644
  const runOf = (over: Partial<InboxRun>): InboxRun =>
    ({ state: 'working', launch_id: 'lch_a', agent: 'claude-code', project: 'app', folder: '/work/app', since: '2026-10-20T18:10:00.000Z', again: false, stopped_by_person: false, cause: null, untrusted: false, attach_command: null, ...over }) as InboxRun;
  
+@@ -156,7 +180,7 @@ async function runButtons(run: InboxRun): Promise<string[]> {
+ 
+ test.skipIf(!hasDom)("the owner's run line over the tailnet has Stop waiting on a prompt, none while it works (it is in the ⋯), and Try again (failed)", async () => {
+   expect(await runButtons(runOf({ state: 'working' }))).toEqual([]);
+-  expect(await launchItems(LAUNCHED, runOf({ state: 'working' }))).toEqual(['stop', 'delete']);
++  expect(await launchItems(LAUNCHED, runOf({ state: 'working' }))).toEqual(['change-model', 'stop', 'delete']);
+   expect(await runButtons(runOf({ state: 'waiting_terminal' }))).toEqual(['stop']);
+   expect(await runButtons(runOf({ state: 'failed', cause: 'Claude Code exited.' }))).toEqual(['retry']);
+ });
 diff --git a/tests/e2e/inbox-launch-permission.spec.ts b/tests/e2e/inbox-launch-permission.spec.ts
-index 3884a6a501..0f8cb508b8 100644
+index 3884a6a501..bc597580a6 100644
 --- a/tests/e2e/inbox-launch-permission.spec.ts
 +++ b/tests/e2e/inbox-launch-permission.spec.ts
 @@ -389,7 +389,7 @@ test('allow once: the question in the launch thread, the waiting line and the fo
@@ -165,3 +174,14 @@ index 3884a6a501..0f8cb508b8 100644
    await page.keyboard.press('Escape');
    // The answer went to the permission identity (the hook's call recorded it), never to the session's poll.
    const after = await readThread(page, threadId);
+@@ -443,7 +443,9 @@ test('an Approve on its way is no draft: the foot stays as it was in every windo
+     for (const one of [page, small]) {
+       await expect(record(one, 'once')).toHaveCount(1, { timeout: 30_000 });
+       expect(await feetOf(one)).toHaveLength(1);
+-      expect((await feetOf(one))[0]).toMatch(/^Reply/);
++      // The fork's foot leads with View session and the open action items; Reply is there, with no pick counted.
++      expect((await feetOf(one))[0]).toMatch(/\bReply\b/);
++      expect((await feetOf(one))[0]).not.toMatch(/pick/);
+     }
+ 
+     // The person's own words wait beside the next one: they stay, and the answer is not counted with them.

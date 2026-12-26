@@ -91,7 +91,7 @@ for (const scheme of ['light', 'dark'] as const)
     await page.goto(world.url);
     await expect(row(page, world.ask)).toBeVisible();
     await priorityView(page);
-    await expect(page.locator('[data-priority-view-empty]')).toHaveText('Nothing ranked here.');
+    await expect(page.locator('[data-priority-view-empty]')).toHaveText('Nothing in Priority. Add a thread from its menu.');
     await expect(row(page, world.ask)).toHaveCount(0);
     await plainList(page);
     await expect(row(page, world.news[0]!)).toBeVisible();
@@ -244,6 +244,7 @@ for (const scheme of ['light', 'dark'] as const)
         reloading = true;
         await page.reload();
         reloading = false;
+        await priorityView(page);
         await expect(pin(page, id)).toBeVisible();
         await hold(page, id);
         await menu(page).locator('[data-row-action="priority-remove"]').tap();
