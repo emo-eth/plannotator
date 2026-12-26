@@ -64,7 +64,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
 async function agentSends(client: Client, project: string, session: string, body: string, who: { host: string; name: string; wakes: boolean }) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: who.host, agent_name: who.name },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: who.host, agent_name: who.name },
     ...(who.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
   });
   return result.structuredContent as { message_id: string; thread_id: string };
@@ -375,7 +375,7 @@ describe("tags in a reply", () => {
     mkdirSync(docs);
     await agentSends(client, docs, "ses-codex", "Install page moved.", CODEX);
     // An agent message with no session: a reply to it has no owner.
-    const result = await client.callTool({ name: "send_message", arguments: { body: "Ship it?", project_path: project, agent_host: "codex", agent_name: "Codex" } });
+    const result = await client.callTool({ name: "send_message", arguments: { body: "Ship it?", informational: true, project_path: project, agent_host: "codex", agent_name: "Codex" } });
     const asked = result.structuredContent as { message_id: string; thread_id: string };
     expect((await reply(server, asked.message_id, { idempotency_key: "k1", words: "@Codex check.", tags: [{ session: "ses-codex" }] })).status).toBe(200);
     expect((await row(server, asked.thread_id)).section).toBe("sent");

@@ -46,7 +46,7 @@ async function setup(): Promise<{ server: InboxServer; client: Client; project: 
 async function agentSends(client: Client, project: string, session: string, body: string, replyTo?: string): Promise<{ message_id: string; thread_id: string }> {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", ...(replyTo ? { reply_to: replyTo } : {}) },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", ...(replyTo ? { reply_to: replyTo } : {}) },
   });
   return result.structuredContent as { message_id: string; thread_id: string };
 }

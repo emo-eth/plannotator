@@ -428,7 +428,8 @@ export const QUESTION_COMMANDS: readonly Command<Target>[] = [
       const f = await locate(ctx, a);
       if (f.question.kind !== "action") refuse("not_an_action", `${f.question.message_id}/${f.question.key} is a question; done is for action items. Nothing changed.`, "question");
       ownOnly(ctx, f, "mark done");
-      const note = a.words.join(" ") || `Saw it done: ${one(f.question.prompt, 200)}`;
+      // Quoted: the item's own words ask, and an ask in prose with no card is refused (fork GRO-1006).
+      const note = a.words.join(" ") || `Saw it done: "${one(f.question.prompt, 200).replace(/["“”]/g, "'")}"`;
       const { result, hint, ...wait } = await send(ctx, f.thread, { reply_to: f.question.message_id, body: note, done: [`${f.question.message_id}/${f.question.key}`] }, a.flags.get("--key"));
       return { text: `Marked ${f.question.message_id}/${f.question.key} seen done in ${labelOf(f.thread)}.\n`, json: { message_id: result.message_id ?? null, done: result.done ?? [questionShape(f).id] }, ...wait, subject: f.question.prompt };
     },

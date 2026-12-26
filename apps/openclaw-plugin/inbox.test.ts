@@ -85,7 +85,7 @@ function idsOf(text: string): { message_id: string; thread_id: string } {
 async function send(host: FakeOpenClaw, ctx: OpenClawToolContext, body: string) {
   const tool = host.toolsFor(ctx).find((t) => t.name === "plannotator_inbox");
   if (!tool) throw new Error("plannotator_inbox was not offered");
-  const result = await tool.execute("call-1", { action: "send_message", body });
+  const result = await tool.execute("call-1", { action: "send_message", body, informational: true });
   return idsOf(result.content[0]!.text);
 }
 

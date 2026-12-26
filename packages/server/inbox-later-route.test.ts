@@ -32,7 +32,7 @@ test("a scheduled reply: unseen by the agent until its time, then sent once as t
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
   clients.push(client);
   const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as Result;
-  const asked = await call("send_message", { project_path: folder, agent_session: "ses_fern", body: "Should I bump the API version?" });
+  const asked = await call("send_message", { project_path: folder, agent_session: "ses_fern", body: "Should I bump the API version?", informational: true });
   const messageId = asked.structuredContent.message_id as string;
   const threadId = (asked.structuredContent.thread_id as string) ?? messageId;
   const base = `http://127.0.0.1:${server.port}`;
@@ -79,7 +79,7 @@ test("archived while it waited: it is kept, and Try again brings the thread back
   const client = new Client({ name: "inbox-later-archived-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
   clients.push(client);
-  const asked = (await client.callTool({ name: "send_message", arguments: { project_path: folder, agent_session: "ses_fern", body: "Should I bump the API version?" } })) as Result;
+  const asked = (await client.callTool({ name: "send_message", arguments: { project_path: folder, agent_session: "ses_fern", body: "Should I bump the API version?", informational: true } })) as Result;
   const messageId = asked.structuredContent.message_id as string;
   const base = `http://127.0.0.1:${server.port}`;
   const post = async (path: string, body: Record<string, unknown>) =>
@@ -172,7 +172,7 @@ test("a scheduled reply's files survive the upload sweep for as long as it waits
   const client = new Client({ name: "inbox-later-files-test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${server.port}/mcp`)));
   clients.push(client);
-  const asked = (await client.callTool({ name: "send_message", arguments: { project_path: folder, agent_session: "ses_fern", body: "Which log should I read?" } })) as Result;
+  const asked = (await client.callTool({ name: "send_message", arguments: { project_path: folder, agent_session: "ses_fern", body: "Which log should I read?", informational: true } })) as Result;
   const messageId = asked.structuredContent.message_id as string;
   const upload = async (name: string) =>
     ((await (await fetch(`${base()}/api/inbox/uploads?name=${name}&serverSession=${server.serverSession}`, { method: "POST", body: "worker log, line 1" })).json()) as { upload: { upload_id: string } }).upload.upload_id;

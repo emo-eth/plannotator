@@ -109,7 +109,7 @@ async function send(args: Record<string, unknown>): Promise<{ message_id: string
       jsonrpc: '2.0',
       id: rpc++,
       method: 'tools/call',
-      params: { name: 'send_message', arguments: { agent_host: 'claude-code', agent_name: 'Claude Code', project_path: world.project, ...args }, _meta: { 'ai.plannotator/inbox-wakes': true } },
+      params: { name: 'send_message', arguments: { agent_host: 'claude-code', agent_name: 'Claude Code', project_path: world.project, informational: true, ...args }, _meta: { 'ai.plannotator/inbox-wakes': true } },
     }),
   });
   const text = await res.text();

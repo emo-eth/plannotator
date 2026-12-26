@@ -36,7 +36,7 @@ import { INBOX_CONTRACT_EXAMPLE, INBOX_MCP_TOOLS, INBOX_TRADEOFFS_EXAMPLE, inbox
 import { INBOX_BODY_CUT_BYTES, INBOX_HEADER_CHOICES_CHARS, INBOX_HEADER_PROMPT_CHARS, INBOX_LINE_MAX_CHARS, INBOX_THREAD_LINES, INBOX_THREAD_WINDOW, INBOX_UNREAD_LINES, sizeText } from "@plannotator/server/inbox-mcp-read";
 import { INBOX_AGENT_SEARCH_LIMIT } from "@plannotator/server/inbox-mcp-search";
 import { INBOX_TOOL_DEFAULTS, INBOX_TOOL_HOSTS, INBOX_TOOL_OMP_DEFAULT } from "@plannotator/shared/config";
-import { inboxAgentWords, INBOX_FOR_AGENT_DESCRIPTION, INBOX_PRIORITY_FIELD_DESCRIPTION, INBOX_PULLS_FIELD_DESCRIPTION, INBOX_SETUP_COMMAND, INBOX_STEPS_LEAD, INBOX_STEPS_START_WAKE_LINE, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
+import { inboxAgentWords, INBOX_ASK_CARD_RULE, INBOX_FOR_AGENT_DESCRIPTION, INBOX_INFORMATIONAL_FIELD, INBOX_PRIORITY_FIELD_DESCRIPTION, INBOX_PULLS_FIELD_DESCRIPTION, INBOX_SETUP_COMMAND, INBOX_STEPS_LEAD, INBOX_STEPS_START_WAKE_LINE, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
 import { INBOX_REVIEW_FIELD_DESCRIPTION, INBOX_WALKTHROUGH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-review";
 import { INBOX_BRANCH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-branch-reports";
 import { INBOX_CAPABILITY_AGENT_IDS } from "@plannotator/core/inbox-types";
@@ -133,9 +133,10 @@ const PRIORITY_HELP_LINE = `- \`priority\`: ${INBOX_PRIORITY_FIELD_DESCRIPTION}`
 /** One block per MCP tool, in INBOX_MCP_TOOLS order. */
 export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
   send_message: {
-    args: ["body", "subject", "thread", "reply_to", "supersedes", "reason", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "for_agent", "key", "archive", "idempotency_key"],
+    args: ["body", "subject", "thread", "reply_to", "supersedes", "reason", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "for_agent", "informational", "key", "archive", "idempotency_key"],
     lines: [
       "Post a markdown message to the person. `body` is required; question blocks in it render as answerable cards (see \"Asking the reviewer questions\").",
+      `- Required before you send: ${INBOX_ASK_CARD_RULE} A choice, a yes or no or an open answer is a question block; a step only the person can do outside this chat is an \`:::action\` block. The refusal is \`validation_error\` and shows both.`,
       "- `subject`: used when the message starts a thread; one line of plain text (a line break or leaked tool-call text such as `</subject>` is refused with `validation_error`). Default: the first question's prompt, else the first line.",
       `- \`thread\`, \`reply_to\`: where it lands (see "Threads"). \`thread\` is a name: a message id there (\`msg_…\`) is refused with \`validation_error\`. To write in an existing thread, pass its id as \`reply_to\`; beside \`reply_to\`, leave \`thread\` out unless you are naming a thread the person started. ${INBOX_THREAD_NEW_ISSUE_RULE}`,
       "- Name a thread the person started: on your reply into it (`reply_to`), pass `thread` with a few words saying what it is about. The first name you give sets it, once; later ones are ignored. Only the session the thread is addressed to may name it (or, once the person sent it to another session, also the first agent that replied). Until then read_thread says `name_this_thread: true`, and a reply without a name says so in its result. The result's `named_thread` is the name set, or null while the thread stays unnamed. A name another open thread of the project already has is refused (`naming_refused: \"thread_name_taken\"`, an invalid one `\"invalid_thread_name\"`): pick another name and reply again with it.",
@@ -147,6 +148,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
       `- \`pulls\`: ${INBOX_PULLS_FIELD_DESCRIPTION}`,
       PRIORITY_HELP_LINE,
       `- \`for_agent\`: ${INBOX_FOR_AGENT_DESCRIPTION}`,
+      `- \`informational\`: ${INBOX_INFORMATIONAL_FIELD}`,
       "- `idempotency_key`: any unique string. Sending again with the same key returns the first message instead of posting twice; the same key with another body, thread, `reply_to`, `supersedes`, `done` or `answered_in_reply` is refused.",
       `- ${INBOX_SHOWING_RULE}`,
       `- Pictures: ${INBOX_PICTURES_RULE}`,

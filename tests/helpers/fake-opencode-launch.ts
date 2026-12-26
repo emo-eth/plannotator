@@ -206,7 +206,7 @@ async function turn(session, text, command) {
     await fetch("http://127.0.0.1:" + command.registry.port + "/mcp", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Done: " + text.split("\n")[0].slice(0, 60), reply_to: command.id, project_path: process.cwd(), agent_session: session, agent_host: "opencode", agent_name: "OpenCode" } } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Done: " + text.split("\n")[0].slice(0, 60), informational: true, reply_to: command.id, project_path: process.cwd(), agent_session: session, agent_host: "opencode", agent_name: "OpenCode" } } }),
     }).catch(() => {});
   }
   s.busy = false;

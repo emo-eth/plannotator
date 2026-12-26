@@ -57,7 +57,7 @@ describe.skipIf(!released && !process.env.CI)("take back against a released plug
       const tools = await old.discoverInboxTools(dataDir);
       expect(tools?.length).toBeGreaterThan(0);
       const connection = new old.InboxAgentConnection({ dataDir, host: "pi", agentName: "Pi", tools: tools! });
-      const asked = await connection.callTool({ action: "send_message", body: "Which runner?" }, { sessionId: SESSION, cwd: project, wakes: true } as never);
+      const asked = await connection.callTool({ action: "send_message", body: "Which runner?", informational: true }, { sessionId: SESSION, cwd: project, wakes: true } as never);
       expect(asked).toMatchObject({ isError: false });
       const thread = server.store.listRows()[0]!.thread_id;
       const delivered: string[] = [];
@@ -115,7 +115,7 @@ describe.skipIf(!released && !process.env.CI)("take back against a released Clau
       const { ClaudeSession } = await releasedMod(tag, root);
       const session = await ClaudeSession.start({ env: { PATH: process.env.PATH ?? "", PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9", PLANNOTATOR_DATA_DIR: dataDir }, cwd: project, store: new Map(), sessionId: SESSION, dataDir });
       stops.push(() => session.quit());
-      expect(await session.callInbox({ action: "send_message", body: "Which runner?" }, project)).not.toHaveProperty("deny");
+      expect(await session.callInbox({ action: "send_message", body: "Which runner?", informational: true }, project)).not.toHaveProperty("deny");
       const thread = server.store.listRows()[0]!.thread_id;
       for (let t = 0; t < 250 && !session.host.fetches.some((url) => url.includes(INBOX_BRIDGE_POLL_PATH)); t++) await Bun.sleep(20);
       const post = (path: string, body: Record<string, unknown>) =>

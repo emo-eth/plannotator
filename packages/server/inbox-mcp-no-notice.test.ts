@@ -45,7 +45,7 @@ function world(wakes: boolean, reached: boolean) {
   return { store, asked, call };
 }
 
-const sent = (wakes: boolean, reached: boolean) => world(wakes, reached).call("send_message", { body: "Which colour scheme?" });
+const sent = (wakes: boolean, reached: boolean) => world(wakes, reached).call("send_message", { body: "Which colour scheme?", informational: true });
 
 test("a sender nothing wakes is told to tell the person in its chat; with no window and no phone push, to ask them to open the link", async () => {
   const unreached = await sent(false, false);

@@ -229,7 +229,7 @@ describe("read_thread reads a window", () => {
   test("a body over 16 KB is cut with a marker naming expand; expand shows it whole", async () => {
     const w = await world();
     const long = `Start of the report.\n\n${"The retry worker drains the queue in order. ".repeat(1200)}\n\nEnd of the report.`;
-    const sent = (await call(w.client, "send_message", { project_path: w.project, body: long, agent_session: "ses_big" })).structuredContent;
+    const sent = (await call(w.client, "send_message", { project_path: w.project, body: long, informational: true, agent_session: "ses_big" })).structuredContent;
     const read = (await call(w.client, "read_thread", { thread_id: sent.thread_id })).structuredContent;
     const message = read.thread.messages[0];
     expect(bytes(message.body)).toBeLessThan(INBOX_BODY_CUT_BYTES + 200);
@@ -426,7 +426,7 @@ describe("read_thread reads a window", () => {
   test("the header leaves the choices out past its budget, keeping every ref and prompt", async () => {
     const w = await world();
     const block = (i: number) => `:::question\nQuestion ${i}?\n\n${[1, 2, 3, 4].map((c) => `- [ ] Choice ${c}, ${"with a long explanation of what it means ".repeat(3)}`).join("\n")}\n:::`;
-    const sent = (await call(w.client, "send_message", { project_path: w.project, body: Array.from({ length: 12 }, (_, i) => block(i)).join("\n\n"), agent_session: "ses_ch" })).structuredContent;
+    const sent = (await call(w.client, "send_message", { project_path: w.project, body: Array.from({ length: 12 }, (_, i) => block(i)).join("\n\n"), informational: true, agent_session: "ses_ch" })).structuredContent;
     const text = (await call(w.client, "read_thread", { thread_id: sent.thread_id })).content[0]!.text;
     for (const [i, q] of (sent.questions as { key: string }[]).entries()) {
       expect(text).toContain(`- ${sent.message_id}/${q.key} (Q${i + 1}) open: Question ${i}? (4 choices; read_thread expand: ["${sent.message_id}"] shows them)`);
@@ -449,7 +449,7 @@ describe("read_thread reads a window", () => {
 describe("no question's state is ever lost from a windowed read", () => {
   /** A thread whose questions are in every state: sent, skipped by a reply, picked, replaced, withdrawn, open, and closed by Mark read. */
   async function richThreads(w: Awaited<ReturnType<typeof world>>) {
-    const send = async (args: Record<string, unknown>) => (await call(w.client, "send_message", { project_path: w.project, agent_session: "ses_rich", agent_name: "Claude Code", ...args })).structuredContent;
+    const send = async (args: Record<string, unknown>) => (await call(w.client, "send_message", { project_path: w.project, agent_session: "ses_rich", agent_name: "Claude Code", informational: true, ...args })).structuredContent;
     const block = (prompt: string) => `:::question\n${prompt}\n\n- [ ] Yes\n- [ ] No\n:::`;
     const answer = (q: { key: string; kind: string; prompt: string }, label: string) => ({ v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected: [label] });
     const one = await send({ body: `Round one.\n\n${block("Ship A?")}\n\n${block("Ship B?")}`, thread: "rich" });
@@ -566,7 +566,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
   test("finds messages in the caller's project only, unless all_projects; compact rows; refusals", async () => {
     const w = await world();
     const send = async (project: string, body: string, thread: string) =>
-      (await call(w.client, "send_message", { project_path: project, body, thread, agent_session: "ses_s", agent_name: "Claude Code" })).structuredContent;
+      (await call(w.client, "send_message", { project_path: project, body, informational: true, thread, agent_session: "ses_s", agent_name: "Claude Code" })).structuredContent;
     const a = await send(w.project, "The webhook retries use exponential backoff.", "retries");
     await send(w.project, "Unrelated: the dashboard colours.", "colours");
     const b = await send(w.other, "Web: exponential backoff for the uploader too.", "uploader");
@@ -600,7 +600,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
 
   test("a search writes nothing: no store line, no recent search, the reply stays unread", async () => {
     const w = await world();
-    const sent = (await call(w.client, "send_message", { project_path: w.project, body: "Which retry budget?", agent_session: "ses_s" })).structuredContent;
+    const sent = (await call(w.client, "send_message", { project_path: w.project, body: "Which retry budget?", informational: true, agent_session: "ses_s" })).structuredContent;
     await w.post(`/api/inbox/messages/${sent.message_id}/reply`, { idempotency_key: "q", words: "A budget of five retries." });
     const cursor = w.server.store.cursor();
     const checked = w.server.store.message(sent.thread_id)!.agent_checked_seq ?? null;
@@ -628,7 +628,7 @@ describe("a windowed read marks read only what it showed", () => {
       all.push(last);
     }
     await call(w.client, "read_thread", { thread_id: threadId, agent_session: "ses_m" });
-    const ask = (await call(w.client, "send_message", { project_path: w.project, body: "Ship it?", agent_session: "ses_m", reply_to: last })).structuredContent;
+    const ask = (await call(w.client, "send_message", { project_path: w.project, body: "Ship it?", informational: true, agent_session: "ses_m", reply_to: last })).structuredContent;
     const reply = (await w.post(`/api/inbox/messages/${ask.message_id}/reply`, { idempotency_key: "late", words: "No: the migration is unsafe." })).reply.id as string;
     return { threadId, all, reply };
   }

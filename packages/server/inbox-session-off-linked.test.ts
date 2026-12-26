@@ -87,7 +87,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
       const sent = (
         await client.callTool({
           name: "send_message",
-          arguments: { body: "The fern-api migration is ready. Run it tonight?", project_path: project, agent_session: "ses_laptop", agent_host: "pi" },
+          arguments: { body: "The fern-api migration is ready. Run it tonight?", informational: true, project_path: project, agent_session: "ses_laptop", agent_host: "pi" },
           _meta: { [INBOX_WAKES_META_KEY]: true },
         })
       ).structuredContent as { message_id: string; thread_id: string };
@@ -140,7 +140,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
       const sent = (
         await client.callTool({
           name: "send_message",
-          arguments: { body: "Run the migration tonight?", project_path: project, agent_session: "ses_cc", agent_host: "claude-code" },
+          arguments: { body: "Run the migration tonight?", informational: true, project_path: project, agent_session: "ses_cc", agent_host: "claude-code" },
           _meta: { [INBOX_WAKES_META_KEY]: true },
         })
       ).structuredContent as { message_id: string; thread_id: string };

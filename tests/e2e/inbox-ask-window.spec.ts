@@ -184,7 +184,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   const client = new Client({ name: 'inbox-ask-window', version: '1.0.0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${registry.port}/mcp`)));
   const send = async (project: string, session: string, host: string, name: string, subject: string, body: string) => {
-    const result = await client.callTool({ name: 'send_message', arguments: { subject, body, project_path: project, agent_session: session, agent_host: host, agent_name: name } });
+    const result = await client.callTool({ name: 'send_message', arguments: { subject, body, informational: true, project_path: project, agent_session: session, agent_host: host, agent_name: name } });
     return (result.structuredContent as { thread_id: string }).thread_id;
   };
   const threads = {

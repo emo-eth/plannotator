@@ -143,7 +143,7 @@ async function sessionThread(m: Machine, session: string, subject: string, body:
   const res = await fetch(`${base(m)}/mcp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: harbor(m), agent_host: 'claude-code', agent_session: session, body, ...(replyTo ? { reply_to: replyTo } : { subject }) } } }),
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: { project_path: harbor(m), agent_host: 'claude-code', agent_session: session, body, informational: true, ...(replyTo ? { reply_to: replyTo } : { subject }) } } }),
   });
   const text = await res.text();
   return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string } } }).result.structuredContent.thread_id;

@@ -143,7 +143,7 @@ describe("a file a message names, on a linked machine's thread, two real Inboxes
       await client.connect(new StreamableHTTPClientTransport(new URL(`${base(there)}/mcp`)));
       try {
         const sent = await client.callTool({ name: "send_message", arguments: {
-          body: "Please review the delivery path.", subject: "Delivery", attachments: ["delivery.diagram.json"],
+          body: "Please review the delivery path.", informational: true, subject: "Delivery", attachments: ["delivery.diagram.json"],
           project_path: there.w.project, agent_session: "diagram-author", agent_host: "codex",
         } });
         const thread = (sent.structuredContent as Json).thread_id;

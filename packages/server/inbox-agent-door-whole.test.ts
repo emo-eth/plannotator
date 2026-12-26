@@ -55,7 +55,7 @@ describe("a cloud agent uses the whole Inbox", () => {
     const w = await doorWorld(cleanups);
     const paired = await w.call("/api/inbox/cloud-agents", { name: "Poller", preset: "other" });
     const pairing = decodeInboxAgentPairing(paired.json.pairing)!;
-    const asked = (await w.door(pairing.token, "send_message", { project: "ledger", subject: "Runner", body: "Which runner?" })).result!.structuredContent as { thread_id: string; message_id: string };
+    const asked = (await w.door(pairing.token, "send_message", { project: "ledger", subject: "Runner", body: "Which runner?", informational: true })).result!.structuredContent as { thread_id: string; message_id: string };
     const replyIn = async (words: string, key: string) => {
       expect((await w.call(`/api/inbox/messages/${asked.message_id}/reply`, { words, idempotency_key: key })).status).toBe(200);
       return (await w.thread(asked.thread_id)).messages.filter((m) => m.author.kind === "person").at(-1)!.id;
@@ -119,11 +119,11 @@ describe("a cloud agent uses the whole Inbox", () => {
     const { pairing } = await w.pair();
     const page = Buffer.from("<!doctype html><title>Mock</title><p>New pricing</p>").toString("base64");
     const ask = (prototype: string) => `:::question\nShip the new pricing page?\n- [ ] Yes\n    Prototype: ${prototype}\n- [ ] No\n:::`;
-    const sent = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask("mock.html"), attachments: [{ name: "mock.html", data: page }] });
+    const sent = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask("mock.html"), informational: true, attachments: [{ name: "mock.html", data: page }] });
     expect(sent.error).toBeNull();
     const message = (await w.thread(sent.result!.structuredContent!.thread_id as string)).messages[0]!;
     expect(message.attachments!.map((a) => [a.name, a.kind])).toEqual([["mock.html", "html"]]);
-    const web = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask("https://preview.example.com/pricing") });
+    const web = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask("https://preview.example.com/pricing"), informational: true });
     expect(web.error).toBeNull();
     const webMessage = (await w.thread(web.result!.structuredContent!.thread_id as string)).messages[0]!;
     expect(webMessage.live_sites!.map((site) => [site.url, site.web])).toEqual([["https://preview.example.com/pricing", true]]);
@@ -132,7 +132,7 @@ describe("a cloud agent uses the whole Inbox", () => {
     const app = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => (asked++, new Response("<!doctype html><title>App</title><p>Pricing</p>", { headers: { "Content-Type": "text/html" } })) });
     cleanups.push(() => app.stop(true));
     const address = `http://localhost:${app.port}/`;
-    const running = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask(address) });
+    const running = await w.door(pairing.token, "send_message", { subject: "Pricing", body: ask(address), informational: true });
     expect(running.error).toEndWith(`The prototype ${address} cannot be shown: this Inbox shows no running app.`);
     expect(asked).toBe(0);
   });

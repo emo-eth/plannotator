@@ -103,7 +103,7 @@ async function seed(owner: Machine, scenario: Scenario, prefix = '') {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
-        name: 'send_message', arguments: { project_path: project, ...args },
+        name: 'send_message', arguments: { project_path: project, informational: true, ...args },
         ...(multi ? { _meta: { 'ai.plannotator/inbox-wakes': true } } : {}),
       } }),
     });

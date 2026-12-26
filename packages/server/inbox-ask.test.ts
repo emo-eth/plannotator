@@ -59,7 +59,7 @@ async function setup() {
 async function agentSends(client: Client, project: string, session: string | null, body: string, reply_to?: string): Promise<{ message_id: string; thread_id: string }> {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, ...(session ? { agent_session: session } : {}), agent_host: "claude-code", agent_name: "Claude Code", ...(reply_to ? { reply_to } : {}) },
+    arguments: { body, informational: true, project_path: project, ...(session ? { agent_session: session } : {}), agent_host: "claude-code", agent_name: "Claude Code", ...(reply_to ? { reply_to } : {}) },
   });
   if (session) {
     const server = servers.find((candidate) => clientsOf.get(client) === candidate)!;

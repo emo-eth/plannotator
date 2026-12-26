@@ -43,7 +43,7 @@ async function setup(extra: Partial<Parameters<typeof startInboxServer>[0]> = {}
   clients.push(client);
   const send = async (body: string, session: string, replyTo?: string) =>
     (
-      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_name: "Claude Code", body, ...(replyTo ? { reply_to: replyTo } : {}) } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: session, agent_name: "Claude Code", body, informational: true, ...(replyTo ? { reply_to: replyTo } : {}) } })) as {
         structuredContent: { thread_id: string; message_id: string };
       }
     ).structuredContent;
@@ -184,7 +184,7 @@ describe("the person's Priority", () => {
     const { dataDir, server, client } = await setup();
     const project = join(dataDir, "..", "docs");
     const send = async (body: string, extra: Record<string, unknown>) =>
-      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_r", agent_name: "Reviewer", body, ...extra } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_r", agent_name: "Reviewer", body, informational: true, ...extra } })) as {
         content: { text: string }[];
         structuredContent: { thread_id: string; priority?: boolean };
       };
@@ -292,7 +292,7 @@ describe("the person's Priority", () => {
     const { dataDir, server, client } = await setup();
     const project = join(dataDir, "..", "docs");
     const send = async (body: string, extra: Record<string, unknown>) =>
-      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, ...extra } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, informational: true, ...extra } })) as {
         content: { text: string }[];
         isError?: boolean;
         structuredContent: { thread_id: string; priority?: boolean; priority_level?: number };

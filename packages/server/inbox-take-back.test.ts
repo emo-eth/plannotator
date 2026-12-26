@@ -42,7 +42,7 @@ async function world(existing?: { root: string }) {
     (
       await client.callTool({
         name: "send_message",
-        arguments: { body, project_path: project, agent_session: session, agent_host: "pi", agent_name: "Pi" },
+        arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: "pi", agent_name: "Pi" },
         _meta: { [INBOX_WAKES_META_KEY]: true },
       })
     ).structuredContent as { message_id: string; thread_id: string };

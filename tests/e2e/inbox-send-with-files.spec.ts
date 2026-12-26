@@ -83,7 +83,7 @@ async function seed(owner: Machine, name: string, chat: boolean) {
   const response = await fetch(owner.base + '/mcp', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: {
-      project_path: project, agent_session: 'ses-' + name, agent_host: 'claude-code', subject: 'Release desk', body: 'Both builds are ready. What should I look at next?' } } }),
+      project_path: project, agent_session: 'ses-' + name, agent_host: 'claude-code', subject: 'Release desk', body: 'Both builds are ready. What should I look at next?', informational: true } } }),
   });
   const text = await response.text();
   const event = text.split('\n').find(line => line.startsWith('data:'));

@@ -297,6 +297,7 @@
     "./inbox/attachment-questions": "./inbox/attachment-questions.ts",
     "./inbox/picture-it-page": "./inbox/picture-it-page.ts",
     "./inbox/question-openers": "./inbox/question-openers.ts",
+    "./inbox/prose-ask": "./inbox/prose-ask.ts",
     "./inbox/long-message": "./inbox/long-message.ts",
     "./inbox/questions-to-check": "./inbox/questions-to-check.ts",
     "./inbox/markups": "./inbox/markups.ts",

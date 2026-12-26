@@ -108,7 +108,7 @@ class Connection {
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
-        params: { name: 'send_message', arguments: { body, reply_to: replyTo, project_path: this.projectPath, agent_session: this.session, agent_host: this.host } },
+        params: { name: 'send_message', arguments: { body, informational: true, reply_to: replyTo, project_path: this.projectPath, agent_session: this.session, agent_host: this.host } },
       }),
     });
     expect(response.status).toBe(200);

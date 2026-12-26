@@ -61,7 +61,7 @@ async function setup(extra: Partial<Parameters<typeof startInboxServer>[0]> = {}
   const { server, client } = await start(dataDir, extra);
   const send = async (body: string, session: string, path = project, replyTo?: string) =>
     (
-      (await client.callTool({ name: "send_message", arguments: { project_path: path, agent_session: session, agent_name: "Claude Code", body, ...(replyTo ? { reply_to: replyTo } : {}) } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: path, agent_session: session, agent_name: "Claude Code", body, informational: true, ...(replyTo ? { reply_to: replyTo } : {}) } })) as {
         structuredContent: { thread_id: string; message_id: string };
       }
     ).structuredContent;

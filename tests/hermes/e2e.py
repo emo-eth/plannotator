@@ -15,7 +15,7 @@ hermes = host.FakeHermes()
 host.load_plugin().register(hermes)
 say({"tools": sorted(hermes.tools)})
 with hermes.turn("ses_e2e", "tui", cwd=project):
-    sent = hermes.call_tool("plannotator_inbox", {"action": "send_message", "body": "Draft is ready. Ship it?"})
+    sent = hermes.call_tool("plannotator_inbox", {"action": "send_message", "body": "Draft is ready. Ship it?", "informational": True})
     say({"sent": sent})
     sys.stdin.readline()
 woken = hermes.injected_event.wait(30)

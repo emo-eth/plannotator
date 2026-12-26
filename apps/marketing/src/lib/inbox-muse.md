@@ -116,7 +116,7 @@ Do what the person asked, with your own tools. If you cannot, say so in the thre
 plannotator inbox call send_message '{"reply_to":"<their latest message id>","body":"<your answer>"}'
 ```
 
-- A question for the person goes in the body as a card. They answer it in the Inbox, and the answer reaches you like any message:
+- Anything you ask of the person must be a card in the body. A body that asks in prose (a question, "let me know", "please confirm") with no card is refused with `validation_error` and nothing is sent. They answer the card in the Inbox, and the answer reaches you like any message:
 
       :::question
       Book the 9:40 train?

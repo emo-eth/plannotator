@@ -52,7 +52,7 @@ async function agentAsks(m: Machine): Promise<{ id: string; thread: string }> {
   const client = new Client({ name: "inbox-reply-drafts-linked", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${base(m)}/mcp`)));
   try {
-    const sent = (await client.callTool({ name: "send_message", arguments: { body: `Retry the refund webhook on ${m.name}?`, project_path: m.w.project, agent_session: `ses-${m.name}`, agent_host: "claude-code" } })) as { structuredContent: { thread_id: string; message_id: string } };
+    const sent = (await client.callTool({ name: "send_message", arguments: { body: `Retry the refund webhook on ${m.name}?`, informational: true, project_path: m.w.project, agent_session: `ses-${m.name}`, agent_host: "claude-code" } })) as { structuredContent: { thread_id: string; message_id: string } };
     return { id: sent.structuredContent.message_id, thread: sent.structuredContent.thread_id };
   } finally {
     await client.close().catch(() => {});

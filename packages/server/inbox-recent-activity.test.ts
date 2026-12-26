@@ -39,7 +39,7 @@ async function start(dataDir: string) {
   clients.push(client);
   const send = async (body: string, session: string) =>
     (
-      (await client.callTool({ name: "send_message", arguments: { project_path: project(dataDir), agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", body } })) as {
+      (await client.callTool({ name: "send_message", arguments: { project_path: project(dataDir), agent_session: session, agent_host: "claude-code", agent_name: "Claude Code", body, informational: true } })) as {
         structuredContent: { thread_id: string; message_id: string; questions?: { key: string; kind: string; prompt: string }[] };
       }
     ).structuredContent;
@@ -268,7 +268,7 @@ describe("agents never read it", () => {
     const { pairing, hook } = await w.pair();
     const door = async (tool: string, args: Record<string, unknown>) => (await w.door(pairing.token, tool, args)).result!;
     // A wake: the door agent's own thread, which the person answers.
-    const asked = await door("send_message", { body: "Found the flaky test. Fix it now?", idempotency_key: "s1" });
+    const asked = await door("send_message", { body: "Found the flaky test. Fix it now?", informational: true, idempotency_key: "s1" });
     const askedId = asked.structuredContent!.thread_id as string;
     const posted = (await w.thread(askedId)).messages[0]!;
     expect((await w.call(`/api/inbox/messages/${posted.id}/reply`, { words: "Yes, fix it.", idempotency_key: "r1" })).status).toBe(200);

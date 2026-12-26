@@ -187,7 +187,7 @@ async function connect(server: InboxServer): Promise<Client> {
 async function qwenSends(client: Client, project: string, body: string, session = SESSION, meta?: Record<string, unknown>) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_session: session, agent_host: "qwen", agent_name: "Qwen Code" },
+    arguments: { body, informational: true, project_path: project, agent_session: session, agent_host: "qwen", agent_name: "Qwen Code" },
     ...(meta ? { _meta: meta } : {}),
   });
   const text = (result.content as { text: string }[])[0]!.text;

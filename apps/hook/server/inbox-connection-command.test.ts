@@ -111,7 +111,7 @@ test("a Hermes session's message is signed as that session, and the person's rep
 
   pipe.send({ type: "open", session: "ses_owner1", cwd: w.project });
   pipe.send({ type: "state", session: "ses_owner1", busy: true });
-  pipe.send({ type: "call", id: 1, session: "ses_owner1", cwd: w.project, wakes: true, input: { action: "send_message", body: "Draft is ready. Ship it?" } });
+  pipe.send({ type: "call", id: 1, session: "ses_owner1", cwd: w.project, wakes: true, input: { action: "send_message", body: "Draft is ready. Ship it?", informational: true } });
   const result = await pipe.next("result");
   expect(result.is_error).toBe(false);
   const messageId = /"message_id":"([^"]+)"/.exec(String(result.text))![1]!;
@@ -200,7 +200,7 @@ test("a reply the host refused stays the person's to send again after the next o
   const done = run(w.dataDir, pipe, ["--host", "amp", "--plugin-version", "0.1.0"]);
   await pipe.next("ready");
   pipe.send({ type: "open", session: "ses_owner1", cwd: w.project });
-  pipe.send({ type: "call", id: 1, session: "ses_owner1", cwd: w.project, wakes: true, input: { action: "send_message", body: "Ship it?" } });
+  pipe.send({ type: "call", id: 1, session: "ses_owner1", cwd: w.project, wakes: true, input: { action: "send_message", body: "Ship it?", informational: true } });
   const messageId = /"message_id":"([^"]+)"/.exec(String((await pipe.next("result")).text))![1]!;
   pipe.send({ type: "state", session: "ses_owner1", busy: false });
   const first = await reply(w.server, messageId, "FIRST");

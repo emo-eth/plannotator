@@ -482,7 +482,7 @@ describe("the Board page's routes: New card and the look", () => {
   test("an agent's create on a thread the person tagged: the answer names the tagged initiative and why; none made", async () => {
     const { card, call, server, project } = await world();
     const shape = server.store.createInitiative({ name: "Shape", by: { kind: "person" } });
-    const asked = await call("send_message", { project_path: project, agent_session: "ses_a", agent_host: "claude-code", agent_name: "Claude Code", body: "Take the empty states?" });
+    const asked = await call("send_message", { project_path: project, agent_session: "ses_a", agent_host: "claude-code", agent_name: "Claude Code", body: "Take the empty states?", informational: true });
     server.store.sendReply(asked.structuredContent.message_id, { words: "Yes, #Shape work.", idempotency_key: "k1" });
 
     const made = await card({ op: "create", title: "Empty states", thread_id: asked.structuredContent.thread_id, initiative: "Billing" });

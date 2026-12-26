@@ -54,7 +54,7 @@ const ARRIVES = /reply arrives in this session by itself/;
 describe("the send tools' next step follows the caller's wake", () => {
   test("send_message through a connection whose wake runs: end the turn, never read the thread", async () => {
     const { connection, project } = await setup();
-    const result = await connection.callTool({ action: "send_message", body: "Which retry policy?" }, { sessionId: "ses_wakes", cwd: project, wakes: true });
+    const result = await connection.callTool({ action: "send_message", body: "Which retry policy?", informational: true }, { sessionId: "ses_wakes", cwd: project, wakes: true });
     expect(result.isError).toBe(false);
     expect(result.text).toMatch(ARRIVES);
     expect(result.text).not.toMatch(READ_LATER);
@@ -65,7 +65,7 @@ describe("the send tools' next step follows the caller's wake", () => {
   test("send_message through a connection without a wake (OpenCode 1, an older connection): read the thread later, no wait", async () => {
     const { connection, project } = await setup();
     for (const at of [{ sessionId: "ses_a", cwd: project }, { sessionId: "ses_b", cwd: project, wakes: false }]) {
-      const result = await connection.callTool({ action: "send_message", body: "Which retry policy?" }, at);
+      const result = await connection.callTool({ action: "send_message", body: "Which retry policy?", informational: true }, at);
       expect(result.isError).toBe(false);
       expect(result.text).toMatch(READ_LATER);
       expect(result.text).not.toMatch(ARRIVES);

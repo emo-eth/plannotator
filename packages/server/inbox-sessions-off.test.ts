@@ -65,7 +65,7 @@ describe("a CLI agent's session with its Inbox turned off", () => {
       expect(await answer.json()).toEqual({ off: value });
     };
     const send = () =>
-      client.callTool({ name: "send_message", arguments: { body: "The harbor build is green. Merge?", project_path: project, agent_session: CODEX, agent_host: "codex" } }) as Promise<{
+      client.callTool({ name: "send_message", arguments: { body: "The harbor build is green. Merge?", informational: true, project_path: project, agent_session: CODEX, agent_host: "codex" } }) as Promise<{
         isError?: boolean;
         content: { text: string }[];
         structuredContent?: { thread_id: string };
@@ -100,7 +100,7 @@ describe("a CLI agent's session with its Inbox turned off", () => {
     });
     const refused = (await client.callTool({
       name: "send_message",
-      arguments: { body: "The harbor build is green. Merge?", project_path: project, agent_session: "ses-off", agent_host: "claude-code" },
+      arguments: { body: "The harbor build is green. Merge?", informational: true, project_path: project, agent_session: "ses-off", agent_host: "claude-code" },
       _meta: { [INBOX_WAKES_META_KEY]: true },
     })) as { isError?: boolean; content: { text: string }[] };
     expect(refused.content[0]!.text).toBe(INBOX_OFF_TOOL_TEXT);
@@ -127,7 +127,7 @@ describe("a CLI agent's session with its Inbox turned off", () => {
     expect(await said.json()).toEqual({ off: false, polls: true });
     const sent = (await client.callTool({
       name: "send_message",
-      arguments: { body: "The harbor build is green. Merge?", project_path: project, agent_session: "ses-own", agent_host: "claude-code" },
+      arguments: { body: "The harbor build is green. Merge?", informational: true, project_path: project, agent_session: "ses-own", agent_host: "claude-code" },
       _meta: { [INBOX_WAKES_META_KEY]: true },
     })) as { isError?: boolean };
     expect(sent.isError).not.toBe(true);

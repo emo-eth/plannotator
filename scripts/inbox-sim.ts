@@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { INBOX_WAKES_META_KEY } from '../packages/shared/inbox/connection';
+import { inboxProseAskRefusal } from '../packages/shared/inbox/prose-ask';
 import { refuseRealHome } from '../tests/helpers/inbox-process';
 import { refuseRealDataDir } from '../tests/helpers/real-data-dir';
 
@@ -38,6 +39,9 @@ export interface SimAgentOptions {
 }
 
 type Structured = Record<string, any>;
+
+/** A simulated agent may ask in prose, which send_message refuses without a card (fork GRO-1006): only then the way past it, so an older binary takes the rest. */
+const past = (input: { body: string }) => (inboxProseAskRefusal(input) === null ? {} : { informational: true });
 
 export class SimAgent {
   private constructor(
@@ -93,12 +97,12 @@ export class SimAgent {
   }, options: { wakes?: boolean } = {}): Promise<Structured> {
     // `wakes`: send as a connection whose session the person's reply wakes
     // would (the mod, Pi, OpenCode 2), so the Inbox may call it ended later.
-    return this.call('send_message', { ...input, agent_name: this.name, agent_host: this.host }, options.wakes ? { [INBOX_WAKES_META_KEY]: true } : undefined);
+    return this.call('send_message', { ...past(input), ...input, agent_name: this.name, agent_host: this.host }, options.wakes ? { [INBOX_WAKES_META_KEY]: true } : undefined);
   }
 
   /** send_message's answer as the agent reads it: its text, and the structured result. */
   async sendRead(input: Parameters<SimAgent['send']>[0]): Promise<{ text: string; structured: Structured }> {
-    const result = (await this.client.callTool({ name: 'send_message', arguments: { ...input, agent_name: this.name, agent_host: this.host } })) as { isError?: boolean; content?: { text?: string }[]; structuredContent?: Structured };
+    const result = (await this.client.callTool({ name: 'send_message', arguments: { ...past(input), ...input, agent_name: this.name, agent_host: this.host } })) as { isError?: boolean; content?: { text?: string }[]; structuredContent?: Structured };
     const text = result.content?.map((c) => c.text ?? '').join('\n') ?? '';
     if (result.isError) throw new Error(`send_message: ${text}`);
     return { text, structured: result.structuredContent ?? {} };

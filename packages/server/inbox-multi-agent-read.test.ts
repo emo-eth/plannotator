@@ -57,7 +57,7 @@ const CURSOR = { host: "cursor", name: "Cursor", wakes: false };
 async function agentSends(client: Client, project: string, session: string | null, who: { host: string; name: string; wakes: boolean }, body: string, replyTo?: string) {
   const result = await client.callTool({
     name: "send_message",
-    arguments: { body, project_path: project, agent_host: who.host, agent_name: who.name, ...(session ? { agent_session: session } : {}), ...(replyTo ? { reply_to: replyTo } : {}) },
+    arguments: { body, informational: true, project_path: project, agent_host: who.host, agent_name: who.name, ...(session ? { agent_session: session } : {}), ...(replyTo ? { reply_to: replyTo } : {}) },
     ...(who.wakes ? { _meta: { [INBOX_WAKES_META_KEY]: true } } : {}),
   });
   expect(result.isError).toBeFalsy();

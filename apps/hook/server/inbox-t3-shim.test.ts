@@ -162,14 +162,14 @@ describe("the T3 thread as the shim's session", () => {
       label: "Codex thread on a computer without T3's command",
       clientInfo: { name: "codex-mcp-client", version: "0.160.0" },
       env: { T3CODE_THREAD_ID: THREAD, PATH: NO_T3_PATH },
-      args: { body: "Ship the Codex change?", agent_host: "codex", idempotency_key: "t3-codex-1" },
+      args: { body: "Ship the Codex change?", informational: true, agent_host: "codex", idempotency_key: "t3-codex-1" },
       meta: CODEX_META,
     },
     {
       label: "Pi thread",
       clientInfo: { name: "pi-mcp", version: "1.0.0" },
       env: { T3CODE_THREAD_ID: THREAD, PI_SESSION_ID: "pi-session-1" },
-      args: { body: "Ship the Pi change?", agent_host: "pi", idempotency_key: "t3-pi-1" },
+      args: { body: "Ship the Pi change?", informational: true, agent_host: "pi", idempotency_key: "t3-pi-1" },
     },
   ])("a T3 $label (--t3) sends as its T3 thread and wakes on Inbox reply with the same grant checks as Claude", async ({ clientInfo, env, args, meta }) => {
     const box = scratch();
@@ -212,7 +212,7 @@ describe("the T3 thread as the shim's session", () => {
     servers.push(server);
 
     const client = await shim(box.dataDir, box.project, ["--t3"], { T3CODE_THREAD_ID: THREAD, PATH: NO_T3_PATH }, { name: "codex-mcp-client", version: "0.160.0" });
-    const result = await client.callTool({ name: "send_message", arguments: { body: "Check read-only grant?", idempotency_key: "t3-ro-1" }, _meta: CODEX_META });
+    const result = await client.callTool({ name: "send_message", arguments: { body: "Check read-only grant?", informational: true, idempotency_key: "t3-ro-1" }, _meta: CODEX_META });
     expect((result.content as { text: string }[])[0]!.text).toContain(INBOX_REPLY_READ_LATER_TEXT);
     const sent = result.structuredContent as { thread_id: string };
     const thread = ((await (await fetch(`http://127.0.0.1:${server.port}/api/inbox/threads/${sent.thread_id}`)).json()) as { thread: InboxThread }).thread;
@@ -232,7 +232,7 @@ describe("the T3 thread as the shim's session", () => {
     const client = await shim(box.dataDir, box.project, ["--t3"], { ...T3_CLAUDE, T3CODE_THREAD_ID: THREAD, CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION });
     expect((await client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(await serverTools(server));
     // The agent names itself claude-code, as Claude in T3 may: still the thread.
-    const result = await client.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", agent_host: "claude-code", idempotency_key: "t3-1" } });
+    const result = await client.callTool({ name: "send_message", arguments: { body: "Ship the worker today?", informational: true, agent_host: "claude-code", idempotency_key: "t3-1" } });
     expect((result.content as { text: string }[])[0]!.text).toContain(INBOX_REPLY_ARRIVES_TEXT);
     const sent = result.structuredContent as { message_id: string; thread_id: string };
     const base = `http://127.0.0.1:${server.port}`;

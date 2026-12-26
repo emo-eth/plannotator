@@ -121,7 +121,7 @@ async function agentOn(m: Machine) {
       (
         (await client.callTool({
           name: "send_message",
-          arguments: { project_path: m.w.project, agent_session: SESSION, agent_name: "Claude Code", agent_host: "claude-code", body, ...extra },
+          arguments: { project_path: m.w.project, agent_session: SESSION, agent_name: "Claude Code", agent_host: "claude-code", body, informational: true, ...extra },
         })) as { structuredContent: { thread_id: string; message_id: string } }
       ).structuredContent,
     /** The person's newest message in the thread, as this session reads it. */
@@ -470,7 +470,7 @@ describe("linked machines, on three real Inboxes", () => {
       const sent = (
         (await agent.client.callTool({
           name: "send_message",
-          arguments: { project_path: B.w.project, agent_session: "ses_machines_wakes", agent_name: "Claude Code", agent_host: "claude-code", body: "Shipped. Anything else?", thread: "case-wakes" },
+          arguments: { project_path: B.w.project, agent_session: "ses_machines_wakes", agent_name: "Claude Code", agent_host: "claude-code", body: "Shipped. Anything else?", informational: true, thread: "case-wakes" },
           _meta: { [INBOX_WAKES_META_KEY]: true },
         })) as { structuredContent: { thread_id: string; message_id: string } }
       ).structuredContent;
@@ -1988,7 +1988,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine 
       client = new Client({ name: "inbox-machines-star", version: "1.0.0" });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
       const project = scratch("plannotator-star-linked-project-");
-      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
+      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body, informational: true } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
       const one = await send("First news");
       const two = await send("Second news");
       await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
@@ -2051,7 +2051,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine 
       client = new Client({ name: "inbox-machines-priority", version: "1.0.0" });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
       const project = scratch("plannotator-priority-linked-project-");
-      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
+      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body, informational: true } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
       const one = await send("First news");
       const two = await send("Second news");
       await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
@@ -2138,7 +2138,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine 
       client = new Client({ name: "inbox-machines-tags", version: "1.0.0" });
       await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
       const project = scratch("plannotator-tags-linked-project-");
-      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
+      const send = async (body: string) => ((await client!.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_b", body, informational: true } })) as { structuredContent: { thread_id: string } }).structuredContent.thread_id;
       const one = await send("First news");
       const two = await send("Second news");
       await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
@@ -2719,7 +2719,7 @@ describe("linked machines through the forward, over the tailnet", () => {
       const asked = (
         (await client.callTool({
           name: "send_message",
-          arguments: { project_path: root, agent_session: "ses_forward_owner", agent_name: "Claude Code", agent_host: "claude-code", body: QUESTION(1) },
+          arguments: { project_path: root, agent_session: "ses_forward_owner", agent_name: "Claude Code", agent_host: "claude-code", body: QUESTION(1), informational: true },
         })) as { structuredContent: { thread_id: string; message_id: string } }
       ).structuredContent;
       await waitFor("B's thread in A's merged list", async () => {

@@ -58,7 +58,7 @@ async function world() {
   clients.push(client)
   const sent = await client.callTool({
     name: 'send_message',
-    arguments: { body: 'Ship it?', project_path: project, agent_session: SESSION, agent_host: 'claude-code', agent_name: 'Claude Code' },
+    arguments: { body: 'Ship it?', informational: true, project_path: project, agent_session: SESSION, agent_host: 'claude-code', agent_name: 'Claude Code' },
   })
   const { thread_id: threadId, message_id: messageId } = sent.structuredContent as { thread_id: string; message_id: string }
   const store = new Map<string, unknown>()
