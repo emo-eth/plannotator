@@ -498,7 +498,7 @@ index 0000000000..e241134dcd
 +  return true;
 +}
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 09e2c99560..852e8bda37 100644
+index 553a2b6cc3..af475217b7 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -136,6 +136,7 @@ packages/inbox/coordinator/coordinatorPassedUp.test.tsx

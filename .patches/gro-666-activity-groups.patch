@@ -48,10 +48,10 @@ index af447f0838..a0a805a1f4 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 548e289fce..2691e8bd12 100644
+index 3fa2370dcd..6febd62636 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3337,12 +3337,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3344,12 +3344,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -81,7 +81,7 @@ index 4508f6ce33..36e6405753 100644
  export type UsageListView = (typeof USAGE_LIST_VIEWS)[number];
  
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 1c09e031e8..73f3ce1d9a 100644
+index 205ec43810..3d129dced1 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -47,6 +47,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -92,7 +92,7 @@ index 1c09e031e8..73f3ce1d9a 100644
  import { usePageReload } from './app/usePageReload';
  import { cardById, takeBoardChanged } from './board/boardChanged';
  import { WarmWindowParts } from './lazyParts';
-@@ -233,7 +234,7 @@ import type { PinnedAction } from './components/PinnedRow';
+@@ -234,7 +235,7 @@ import type { PinnedAction } from './components/PinnedRow';
  import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
  import { newBatchId, projectAllArchived, projectBatchToast, type ProjectAction } from './projectMenu';
  import { latestAgentSeq, loadLook, personOpened } from './seenOnSight';
@@ -101,7 +101,7 @@ index 1c09e031e8..73f3ce1d9a 100644
  import { installPasteFollowsField } from './pasteTarget';
  import { installPlainTextPaste } from '@plannotator/ui/utils/pasteInsert';
  import { useStack } from './stack';
-@@ -390,6 +391,7 @@ function Inbox() {
+@@ -391,6 +392,7 @@ function Inbox() {
    const setShown = useCallback<Dispatch<SetStateAction<InboxListSection[] | null>>>((next) => setShownState((current) => keepLeft(typeof next === 'function' ? next(current) : next, leaving)), [leaving]);
    const shownRef = useRef(shown);
    shownRef.current = shown;
@@ -136,7 +136,7 @@ index 1c09e031e8..73f3ce1d9a 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -4529,7 +4531,7 @@ function Inbox() {
+@@ -4528,7 +4530,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: readonly string[] } | null>(null);
    const focusAfterShow = useRef(false);

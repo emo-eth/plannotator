@@ -780,10 +780,10 @@ index 0000000000..1f3f76cac0
 +  return 0;
 +}
 diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
-index e081100b9e..a894d0610e 100644
+index c4bfef9365..e9305f4f81 100644
 --- a/apps/hook/server/index.ts
 +++ b/apps/hook/server/index.ts
-@@ -265,6 +265,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
+@@ -267,6 +267,8 @@ import { ensureInboxRunning, runInboxCommand, selfCommand as inboxSelfCommand }
  import { runCardCommand } from "./card-command";
  import { inboxHelpTopic } from "./inbox-help-before-after";
  import { inboxPairedRouteFetch, runInboxCallCommand } from "./inbox-call-command";
@@ -792,7 +792,7 @@ index e081100b9e..a894d0610e 100644
  import { isInboxTurnedOn } from "@plannotator/shared/inbox/turned-on";
  import { runRoutineCommand } from "./routine-command";
  import { runInboxStepsCommand } from "./inbox-steps-command";
-@@ -363,7 +365,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
+@@ -365,7 +367,33 @@ const modPlanReviewSwitch = scrubModSessionEnv();
  // environment are not the shell's; it also works on Windows without a POSIX
  // env prefix. Read only in the first position, and removed before every
  // subcommand parser sees the arguments.
@@ -863,7 +863,7 @@ index 63627c57e0..c548eb0d70 100644
  ## 3. Check the setup
  
 diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
-index ca1ee5e6ed..b52f38dfd6 100644
+index 358bb6ae09..459190504a 100644
 --- a/docs/agent-guides/environment.md
 +++ b/docs/agent-guides/environment.md
 @@ -63,10 +63,11 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
@@ -879,7 +879,7 @@ index ca1ee5e6ed..b52f38dfd6 100644
  | `PLANNOTATOR_PAIRING_DOOR` | With `PLANNOTATOR_PAIRING`: the Inbox's address on this computer, `http://127.0.0.1:<port>` (localhost and `[::1]` too, nothing after the port). Anything else is refused (`pairing_door_needed`). Set, it wins over the relay. For tests and a local stand-in routine. |
  | `PLANNOTATOR_PORT` | Fixed port to use. Default: random locally, `19432` for remote sessions. The Plannotator Inbox ignores it (and `PLANNOTATOR_REMOTE`): it always binds `127.0.0.1`, on `PLANNOTATOR_INBOX_PORT` / `inboxPort` when set, else the port it kept, else a random one; to reach it from your other devices use `plannotator inbox --tailscale` / `PLANNOTATOR_INBOX_TAILSCALE`; see "Plannotator Inbox". |
  | `PLANNOTATOR_LIVE_PORT` | Live app proxy port or inclusive range, such as `19440-19447` (live app annotation, see "Live app annotation" under the Annotate Flow). Uses the first available port and always binds to `127.0.0.1`. For SSH forwarding, set `PLANNOTATOR_REMOTE=0`, fix the editor's port with `PLANNOTATOR_PORT` (it is random in local mode), and forward both the editor and proxy ports, keeping the same port numbers on each side. A range moves past ports that are in use or that this user may not bind (`EACCES`, a port below 1024 when not root); when none can be used the session fails to start with one line (`LiveProxyPortError` / `LiveProxyPortInUseError` in `packages/shared/live-proxy-port.ts`, vendored to Pi: the CLI exits 1, or 2 under a strict annotate gate, and the annotate server closes its editor listener first). An invalid value warns on stderr and uses a random port. Read by both transports (`packages/server/live-proxy.ts`, `packages/shared/live-proxy-node.ts`); never follows `PLANNOTATOR_PORT` or `PLANNOTATOR_REMOTE`. Default: random. |
-@@ -282,7 +283,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
+@@ -283,7 +284,7 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
  - `inboxCapabilityFlips` (`{ <switch>: { at, by } }`; unset until a switch is first flipped): when the person last flipped each Settings → Capabilities switch (`board`, `steps`, `scheduled_threads`, `code_review`, `chapter_diagrams`, `bro`, `float_drafts`, `decision_mode`, `grid`; `at` in ms, `by` the Inbox id) and so which flip wins across linked computers ("One set of capabilities" in `inbox-machines.md`). Written by the server only, merged key by key (a save names only the switches it stamps): `POST /api/inbox/settings` stamps each switch it saves, and taking a linked computer's newer flip copies that flip's time as it came (a time more than a day past the reading computer's clock is not trusted there and counts as a choice at 0; it is still stored and given on unchanged). The switches stay in their own keys. A switch with no entry counts as flipped at time 0 when its own key is set (chosen before this was kept) and as never flipped at its untouched default, so a choice beats a default; two choices with no entry settle on on.
  - `inboxTour` (`{ version, seen_at, finished_at, skipped_at, notify_again }`, default all unset): the Plannotator Inbox's onboarding tour, per machine (see "The onboarding tour" under "Plannotator Inbox"). Written by the server only, through `POST /api/inbox/settings` `{ tour: { seen?, finished?, skipped?, notify_again? } }` (each `true` stamps now; anything else `422`). No env-var equivalent.
  - `inboxSound` (`{ enabled?, volume?, when?, dialogDueFor?, dialogShownFor? }`, default: on, volume 60, `when` `"messages"`) — the Plannotator Inbox's sound (see "The Inbox's sound" in `inbox-notifications-and-agents.md`). `enabled`, `volume` (a whole number from 10 to 100) and `when` (`"messages"`: any new agent message rings it; `"asks"`: only an agent asking) are written by the Inbox's Settings row and its one-time dialog through `POST /api/inbox/settings` `{ sound: { enabled?, volume?, when? } }`; anything else is refused with `422`. `when` absent reads as `"messages"` and is never written by itself (the owner, 2026-11-18: the default for everyone who has not chosen, existing users included; `enabled: false` stays off). The two dialog marks are the server's own: `dialogDueFor` is set at the first start of a release version that finds someone who used an earlier Inbox, and stays until a page claims it; the compare-and-set on `POST /api/inbox/sound/dialog` turns it into `dialogShownFor`, which a fresh install gets at its first start instead. Once `dialogShownFor` is set the dialog never shows again. Kept in config.json for the same reason as `inboxNotifications`. No env-var equivalent.

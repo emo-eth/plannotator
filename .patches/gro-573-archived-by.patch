@@ -1,5 +1,5 @@
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index aa92aa16e6..548e289fce 100644
+index df9ca39b91..3fa2370dcd 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -730,6 +730,13 @@ export interface InboxReplyViewing {
@@ -26,7 +26,7 @@ index aa92aa16e6..548e289fce 100644
     * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
     * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press
 diff --git a/packages/inbox/threadReadable.ts b/packages/inbox/threadReadable.ts
-index d7477f5123..692089a766 100644
+index df4e69b22f..70dbedd013 100644
 --- a/packages/inbox/threadReadable.ts
 +++ b/packages/inbox/threadReadable.ts
 @@ -234,6 +234,7 @@ const messageFields = record<InboxMessageWire>({
@@ -267,10 +267,10 @@ index 9433d0ef96..117b93e4f9 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index ff16558e74..2de99ae859 100644
+index ea7fe68312..72ab228e95 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -13407,7 +13407,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -13557,7 +13557,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
              // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
              const resolvedBy = lineByOf(req, body);
@@ -280,10 +280,10 @@ index ff16558e74..2de99ae859 100644
              if (body.resolved === false) {
                scheduleSetAside(thread.thread_id);
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index cddcdaec97..197602df24 100644
+index c0899b56b6..d2c00ea49b 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -118,6 +118,7 @@ import {
+@@ -119,6 +119,7 @@ import {
    type InboxListSection,
    type InboxSuperEventMeta,
    type InboxMovedTo,
@@ -291,7 +291,7 @@ index cddcdaec97..197602df24 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -10209,9 +10210,11 @@ export class InboxStore {
+@@ -10270,9 +10271,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -304,7 +304,7 @@ index cddcdaec97..197602df24 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -10224,7 +10227,7 @@ export class InboxStore {
+@@ -10285,7 +10288,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -313,7 +313,7 @@ index cddcdaec97..197602df24 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -10238,6 +10241,8 @@ export class InboxStore {
+@@ -10299,6 +10302,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -322,7 +322,7 @@ index cddcdaec97..197602df24 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -10354,6 +10359,19 @@ export class InboxStore {
+@@ -10415,6 +10420,19 @@ export class InboxStore {
      );
    }
  
