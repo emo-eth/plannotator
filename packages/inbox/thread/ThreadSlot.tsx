@@ -17,7 +17,7 @@ import { drawnSection } from '../held';
 import { machineOf } from '../inboxUrl';
 import { threadStepsRead } from '../linkedReads';
 import { useFarStepsReread } from './useFarStepsReread';
-import { machineTakes, rowSnoozes, snoozeBlockedBy, threadAwayLine, threadOutbox } from '../machines';
+import { machineTakes, rowSnoozes, snoozeBlockedBy, takesPriority, threadAwayLine, threadOutbox } from '../machines';
 import { VISIT_PANE } from '../panes/coordinatorPane';
 import { MAIN_PANE } from '../panes/model';
 import type { PaneOnScreen } from '../panes/onScreen';
@@ -190,7 +190,7 @@ function ThreadSlotOf({ paneId, threadId, active, shown: onPage = true, held: gi
           onArchive={(next) => void host.archive(thread.thread_id, thread.messages[0]!.id, next)}
           pinned={host.pinnedIds.has(thread.thread_id)}
           onPin={host.pinsOn && machineTakes({ machine: machineOf(thread.thread_id) ?? undefined }, machines, 'star') ? (next) => host.setPin(thread, next) : undefined}
-          priority={threadPriorityItems(host.openThreadRow, host.shown, (mark) => !!host.openThreadRow && machineTakes(host.openThreadRow, machines, mark), {
+          priority={threadPriorityItems(host.openThreadRow, host.shown, (mark) => !!host.openThreadRow && (mark === 'priority' ? takesPriority(host.openThreadRow, machines) : machineTakes(host.openThreadRow, machines, mark)), {
             set: (on) => void host.setPriority(thread, on), level: (level) => void host.setPriorityLevel(thread, level),
             move: (place) => void host.movePriority(thread, place),
           })}

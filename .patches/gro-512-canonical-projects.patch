@@ -271,7 +271,7 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index ab3596550b..d8f1d7249d 100644
+index b5dd5a971c..ff16558e74 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
 @@ -332,6 +332,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
@@ -282,7 +282,7 @@ index ab3596550b..d8f1d7249d 100644
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -1060,6 +1061,8 @@ export interface InboxServerOptions {
+@@ -1063,6 +1064,8 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
@@ -291,7 +291,7 @@ index ab3596550b..d8f1d7249d 100644
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -1225,6 +1228,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1228,6 +1231,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -299,7 +299,7 @@ index ab3596550b..d8f1d7249d 100644
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2622,6 +2626,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2629,6 +2633,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -321,7 +321,7 @@ index ab3596550b..d8f1d7249d 100644
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2674,7 +2693,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2681,7 +2700,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      subagentThread: (session, id) => subagents.threadOf(session, id),
      subagentDirect: (session) => subagents.direct(session),
      baseUrl: agentBaseUrl,
@@ -330,7 +330,7 @@ index ab3596550b..d8f1d7249d 100644
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2806,7 +2825,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2813,7 +2832,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
@@ -339,7 +339,7 @@ index ab3596550b..d8f1d7249d 100644
      here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
      cloud: () => (cloudAgentsOn() ? cloudAccounts.linked().linked.map((one) => one.provider) : null),
      set: async (key, on) => {
-@@ -10517,6 +10536,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -10630,6 +10649,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          const far = machines.projects().filter((project) => typeof project.id !== "string" || !store.project(project.id));
          return json({ serverSession, cursor: store.cursor(), projects: [...projectFolders().map((project) => ({ ...project, machine: machines.selfId })), ...far], self: machines.selfId, machines: machines.machinesView() });
        }

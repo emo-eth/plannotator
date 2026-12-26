@@ -13,7 +13,7 @@ index 02971fbe48..54e305db1b 100644
    // never an agent's, which would turn off its own approvals.
    "POST launch/settings": "person",
 diff --git a/docs/agent-guides/inbox-launch.md b/docs/agent-guides/inbox-launch.md
-index 16ec7a45b7..48f9ab92c8 100644
+index eb5ed65ebc..330a21a5fb 100644
 --- a/docs/agent-guides/inbox-launch.md
 +++ b/docs/agent-guides/inbox-launch.md
 @@ -68,6 +68,14 @@ Approval "inbox-launched-agent-note" (the words are the owner's, byte for byte).
@@ -31,7 +31,7 @@ index 16ec7a45b7..48f9ab92c8 100644
  ### The run line
  
  `inboxRunOf` maps the launch record, the mod's poll (`runStateOf` in `inbox-sessions.ts`: busy, busy since, poll count) and the host's status to one of:
-@@ -224,15 +232,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
+@@ -226,15 +234,17 @@ Owner's decision (2026-12-08): a session the Inbox started uses the Inbox's own
  
  ### Model and effort
  
@@ -52,7 +52,7 @@ index 16ec7a45b7..48f9ab92c8 100644
  
  ### Claude settings file
  
-@@ -308,7 +318,7 @@ A linked machine starts, stops and trusts agents here as this computer's window
+@@ -310,7 +320,7 @@ A linked machine starts, stops and trusts agents here as this computer's window
  
  ### Pi
  
@@ -61,7 +61,7 @@ index 16ec7a45b7..48f9ab92c8 100644
  
  - **The stopped line** (the host's `stoppedNote`, per launch; the person's own Stop keeps "You stopped Pi at …"):
    - after an Inbox restart: "Pi stopped. A Pi session runs only while the Inbox runs. Your reply continues it.";
-@@ -492,8 +502,8 @@ Same origin and `serverSession`, like every window write (`serverSession` requir
+@@ -494,8 +504,8 @@ Same origin and `serverSession`, like every window write (`serverSession` requir
  - No route: the Inbox's wake of a coordinator whose own session ended (experimental switch `coordinator`, `inbox-coordinator.md`, "Waking an ended coordinator") is its watch note to that session (`store.tellAsCoordinator`, `coordinator_note.kind: "watch"`): a person-authored message waiting for a launched session that is not live, so `personPending` counts it and `maybeRespawn` resumes the same session (`respawn`, never a second start), once per note. The watch never writes one while the chat's line says the person stopped it (`stopped_by_person`), its CLI is gone (`missing`) or it is starting or at work, so a wake never clears the person's Stop; only their own Restart (`POST /api/inbox/coordinators/:id/restart`) does, as their reply would. A wake whose respawn fails reads on the chat's line as a failed restart ("<agent> didn't start. <cause>") with Try again, as for a reply. Test: `packages/server/inbox-launch-coordinator.test.ts` (a session that ended by itself resumed by the note; the person's Stop: nothing written, nothing resumed, until their Restart).
  - No route: a coordinator's `stop` and `restart` (experimental switch `coordinator`, `inbox-coordinator.md`) call the engine's `stopThread` (the Stop above, its line reading "<agent> stopped." rather than "You stopped"; a coordinator's stop after the person's leaves it theirs) and `retryThread` (the Try again above), on the thread root's own launch (`rootRun`, with `taken_over` when a later launch in the thread is its newest, and `to`, the root's own session), and read `threadRun` (the newest launch) for `tell`.
  - A Stop is kept on the launch record: the person's as `stopped_by_person_at`, a coordinator's (when the person had not stopped it) as `stopped_by_coordinator_at`, and with either `held_reply`, the newest reply that waited at the Stop, held for the person's next reply; so is every reply written before it (`heldBy`), so the person taking the newest back leaves the older ones held, never starting the session. A delivery the Stop or an Open in Terminal cut off answers the wake `hold` (never a failure tried again on its own clock), so it goes in order with what waits once the person's next reply starts the session. A respawn, and an Open in Terminal whose Terminal did not open, call the engine's `lookAgain` (the Inbox sweeps every wake that delivers through it), so what waits goes in even when no new line was written. Cleared whenever the session starts again (a start, a respawn, a poll anew). The engine's memory is seeded from it, with no poll count seen yet (`quietPolls` 0: poll counts start again with each Inbox, so any poll of the session after a restart means it started again); so after an Inbox restart the line still reads "You stopped" (or "<agent> stopped." for a coordinator's), the held reply still waits, and for the person's a coordinator's `tell` or `restart` is still refused. Hosts that read a constant `polls: 0` while nothing polls (Orca, T3 Code) still read stopped; Pi's session open in a terminal (`heldElsewhere`) reads as started again. An older record has none of these fields: read as not stopped.
@@ -73,7 +73,7 @@ index 16ec7a45b7..48f9ab92c8 100644
  ### The window
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index edd2fc5bb1..e7198685b1 100644
+index 0493619ec2..0e7de471db 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -397,7 +397,10 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -129,10 +129,10 @@ index c59e31194a..a2ab06b02a 100644
  
  export function initialLaunchChoice(choices: InboxLaunchChoices | null | undefined): InboxLaunchChoice {
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 993f780b2e..7379b6c4f7 100644
+index 2691e8bd12..a65a2469c0 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -1973,7 +1973,7 @@ export interface InboxLaunchRecord {
+@@ -1975,7 +1975,7 @@ export interface InboxLaunchRecord {
     * too): no Full permissions.
     */
    bypass_available?: true;
@@ -141,7 +141,7 @@ index 993f780b2e..7379b6c4f7 100644
    model?: string;
    effort?: string;
    /** Started in T3 Code: the agent and model T3 runs its thread on (T3's own pick, not `model`). Absent otherwise. */
-@@ -2208,6 +2208,8 @@ export interface InboxRun {
+@@ -2210,6 +2210,8 @@ export interface InboxRun {
    state: InboxRunState;
    launch_id: string;
    agent: InboxLaunchAgent;
@@ -617,7 +617,7 @@ index 0000000000..8442fc99bd
 +  );
 +}
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 01b31ca922..ce4cc1c68b 100644
+index 22aa40d9db..a31968a198 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -27,6 +27,7 @@ import type { QuestionAnswer } from '@plannotator/core/question-block';
@@ -628,14 +628,6 @@ index 01b31ca922..ce4cc1c68b 100644
  import { EarlierMessages, useEarlierUsage } from '../thread/EarlierMessages';
  import { ThreadMetaLine } from '../thread/ThreadMetaLine';
  import { commentGroups } from '../thread/sentFeedbackRows';
-@@ -313,7 +314,6 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
-   // Launch: the person started this agent from New message, or a reply started a new session (packages/server/inbox-launch.ts). A saved reply's Resume not taken yet is no launch here: the saved line speaks for it.
-   const { launchedAt, switched, otherPrompts } = launchedAtOf(thread.messages);
-   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
--  // Launch is on for this thread (a launched thread whose read carries a run line).
-   const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
-   const [confirmDelete, setConfirmDelete] = useState(false);
-   const [launchError, setLaunchError] = useState<string | null>(null);
 diff --git a/packages/inbox/components/launchDefaults.css b/packages/inbox/components/launchDefaults.css
 new file mode 100644
 index 0000000000..5f93be5efb
@@ -928,10 +920,10 @@ index 0000000000..40b67c2344
 +/** `{}` clears the agent's entry: New message starts it on the agent's own default again. Answers the launch settings as they stand. */
 +export const launchDefaults = (agent: string, defaults: InboxLaunchDefault) => post<{ launch: InboxLaunchSettings }>(inboxUrl('/launch/settings'), { agent, defaults });
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index b200fb5178..077a61bfc1 100644
+index 475768b77d..35174c9237 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14082,6 +14082,24 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
+@@ -14085,6 +14085,24 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
  .ib-rsl-list li[data-failed] .ib-rsl-label { color: var(--destructive); }
  .ib-rsl-list .ib-rsl-detail { order: 3; flex: 1 0 100%; padding-left: 12px; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
  .ib-rsl-list .ib-rsl-more { opacity: .7; }
@@ -1179,10 +1171,10 @@ index da65ae86a3..02fe6e503b 100644
  export const LAUNCH_CHOICES_WAIT_MS = 250;
  export const LAUNCH_CHOICES_RUN_MS = 5_000;
 diff --git a/packages/server/inbox-launch-codex.test.ts b/packages/server/inbox-launch-codex.test.ts
-index b55311fa50..7379d06e05 100644
+index c084115f17..97914fca27 100644
 --- a/packages/server/inbox-launch-codex.test.ts
 +++ b/packages/server/inbox-launch-codex.test.ts
-@@ -379,6 +379,35 @@ describe("Codex through the launch engine, against the fake codex", () => {
+@@ -390,6 +390,35 @@ describe("Codex through the launch engine, against the fake codex", () => {
      await until("the command exited", () => rowOf().waiting_on === undefined);
    }, 30_000);
  
@@ -1219,10 +1211,10 @@ index b55311fa50..7379d06e05 100644
      const t = setup();
      const choices = await until("the lists", async () => (await t.launch.composeBlock())!.agents.find((a) => a.agent === "codex")?.choices);
 diff --git a/packages/server/inbox-launch-codex.ts b/packages/server/inbox-launch-codex.ts
-index bdf52bb4e8..3d5ffea4a2 100644
+index c0db134ffc..16a4a96a94 100644
 --- a/packages/server/inbox-launch-codex.ts
 +++ b/packages/server/inbox-launch-codex.ts
-@@ -555,6 +555,10 @@ type Rpc = Record<string, any>;
+@@ -556,6 +556,10 @@ type Rpc = Record<string, any>;
  interface CodexProcess {
    launchId: string;
    thread: string;
@@ -1233,16 +1225,16 @@ index bdf52bb4e8..3d5ffea4a2 100644
    proc: LaunchChild;
    exited: boolean;
    /** Its boat machine fell asleep between turns: still this idle agent, and the next turn wakes it (`deliver`). */
-@@ -1147,6 +1151,8 @@ export function createCodexLaunchHost(
+@@ -1155,6 +1159,8 @@ export function createCodexLaunchHost(
            ctx.startLog(launch.id, `thread/name/set: ${error instanceof Error ? error.message : String(error)}`);
          });
        }
 +      if (typeof opened?.model === "string" && opened.model) p.model = opened.model;
 +      if (typeof opened?.modelProvider === "string" && opened.modelProvider) p.provider = opened.modelProvider;
        p.ready = true;
+       ctx.hostFacts?.(id, { model: opened?.model, effort: opened?.reasoningEffort });
        if (!launch.boat && home) {
-         p.store = join(home, "sessions");
-@@ -1360,6 +1366,27 @@ export function createCodexLaunchHost(
+@@ -1369,6 +1375,27 @@ export function createCodexLaunchHost(
  
      choices: () => choiceLists(choiceKey),
  
@@ -1270,7 +1262,7 @@ index bdf52bb4e8..3d5ffea4a2 100644
      /** Settings → Agents' full permissions switch, once the person turned it on (never set: Codex's own config). */
      startOf: () => launchSettingStartOf(ctx),
      /** An app-server never refuses a folder: its trust only decides Codex's own defaults there. */
-@@ -1489,7 +1516,9 @@ export function createCodexLaunchHost(
+@@ -1498,7 +1525,9 @@ export function createCodexLaunchHost(
          else if (p.failed?.item === null) p.failed = { ...p.failed, item: item ?? null };
        };
        try {
@@ -1331,7 +1323,7 @@ index 5849d020da..45f6d54da2 100644
      const { store, clock, project, fake, launch, post } = setup();
      const target = launch.target({ launch: { agent: FAKE, project_id: project.id } })!;
 diff --git a/packages/server/inbox-launch-host.ts b/packages/server/inbox-launch-host.ts
-index d164b2231b..43fdeb7a7e 100644
+index 7b1393e55c..ec88cb1017 100644
 --- a/packages/server/inbox-launch-host.ts
 +++ b/packages/server/inbox-launch-host.ts
 @@ -30,7 +30,7 @@ import type { INBOX_ORCA_HOST } from "@plannotator/core/inbox-launch-choice";
@@ -1343,7 +1335,7 @@ index d164b2231b..43fdeb7a7e 100644
  import { inboxDir } from "@plannotator/shared/inbox/schema";
  import type { InboxStore } from "@plannotator/shared/inbox/store";
  import { INBOX_UPLOADS_DIR } from "@plannotator/shared/inbox/uploads";
-@@ -312,7 +312,7 @@ export interface LaunchHostContext {
+@@ -313,7 +313,7 @@ export interface LaunchHostContext {
     */
    loginEnv: () => Promise<LaunchEnv>;
    /** config.json's `inboxLaunch`. */
@@ -1352,7 +1344,7 @@ index d164b2231b..43fdeb7a7e 100644
    /** `<dataDir>/inbox/launch/<id>`: the launch's own files. */
    launchDir: (id: string) => string;
    /** One entry in `launch/<id>/start.log`, for the person reading it by hand. */
-@@ -457,6 +457,14 @@ export interface LaunchHost {
+@@ -462,6 +462,14 @@ export interface LaunchHost {
     * running anything there); absent, none.
     */
    choices?(options?: { defaultIn?: string | null }): Promise<Omit<InboxLaunchChoices, "last"> | null>;
@@ -2497,7 +2489,7 @@ index cea5e91060..fbb0628171 100644
      const t = setup({ state: { signedOut: true } });
      const root = await t.send("Hello");
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index f7ac794ea4..2e4ea3e65d 100644
+index 91f02b7f55..81948b113d 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
 @@ -56,7 +56,7 @@
@@ -2555,7 +2547,7 @@ index f7ac794ea4..2e4ea3e65d 100644
    /** Whether a turn runs in a T3 Code thread, as T3's own state says (inbox-t3-turns.ts): a launch in T3 Code's. */
    t3BusyOf?: (thread: string) => boolean | null;
    runSteps?: RunSteps;
-@@ -564,7 +565,7 @@ export function createInboxLaunch(options: {
+@@ -568,7 +569,7 @@ export function createInboxLaunch(options: {
    const bootAt = now();
    const log = options.log ?? (() => {});
    // config.json, parsed again only when the file changed: the list, the sweep and every route ask, flag off included.
@@ -2564,7 +2556,7 @@ index f7ac794ea4..2e4ea3e65d 100644
    const config = () => {
      let key = "absent";
      try {
-@@ -574,7 +575,8 @@ export function createInboxLaunch(options: {
+@@ -578,7 +579,8 @@ export function createInboxLaunch(options: {
        // No config.json: the defaults.
      }
      if (configCache?.key !== key) {
@@ -2574,7 +2566,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      }
      return configCache.value;
    };
-@@ -1493,7 +1495,7 @@ export function createInboxLaunch(options: {
+@@ -1502,7 +1504,7 @@ export function createInboxLaunch(options: {
        // On boat the agent's CLI is the machine's: whether it is installed here says nothing of it.
        cliAvailable: launch.boat || last === null ? null : !(last.ok === false && last.missing),
        live: withOutput(host, root, live, at),
@@ -2583,7 +2575,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        seenLive: heard ?? !!root.delivery,
        host: hostState,
        waitingSince: memo.waitingSince,
-@@ -1732,6 +1734,7 @@ export function createInboxLaunch(options: {
+@@ -1741,6 +1743,7 @@ export function createInboxLaunch(options: {
    const trusting = new Map<string, Promise<Record<string, unknown>>>();
    /** A Stop under way, by launch id: no reply starts the session again until it is done. */
    const stopping = new Set<string>();
@@ -2591,7 +2583,7 @@ index f7ac794ea4..2e4ea3e65d 100644
    const limits = createLimitWaits({
      store, now, changed: options.onChange,
      latest: options.limitLatest,
-@@ -2289,7 +2292,7 @@ ${result.text}`);
+@@ -2298,7 +2301,7 @@ ${result.text}`);
    };
  
    /** The host's `resume` once; a failure is kept (and the CLI looked at again, for screen 15). */
@@ -2600,7 +2592,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      const launch = root.launch!;
      // T3 Code runs it: never "started again" here, and its polls never counted as quiet (that would read it stopped
      // while it runs).
-@@ -2304,9 +2307,9 @@ ${result.text}`);
+@@ -2313,9 +2316,9 @@ ${result.text}`);
      memo.stoppedByCoordinator = false;
      forgetStop(root.id);
      memo.quietPolls = host.live(root.to!.session)?.polls ?? memo.quietPolls;
@@ -2612,7 +2604,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      memo.heldReply = null;
      memo.openReply = null;
      memo.paneClosed = false;
-@@ -2518,7 +2521,7 @@ ${result.text}`);
+@@ -2527,7 +2530,7 @@ ${result.text}`);
        }
        return;
      }
@@ -2621,7 +2613,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      // T3 Code runs it: a reply goes in through the T3 wake, and nothing here starts it again.
      if (isAppOwned(launch)) return;
      // Only a session that connected once: one that never did is "not connected", and respawning it would not help.
-@@ -2788,6 +2791,83 @@ ${result.text}`);
+@@ -2797,6 +2800,83 @@ ${result.text}`);
  
    // ── Routes ──
  
@@ -2705,7 +2697,7 @@ index f7ac794ea4..2e4ea3e65d 100644
    /**
     * Settings → Agents: the "Start agents from New message" switch (`enabled`), and while it is on the full-permissions
     * switch (Claude Code's words, `settingsState`) and the scratch root. Off, those rows are hidden, so nothing else is
-@@ -2798,6 +2878,7 @@ ${result.text}`);
+@@ -2807,6 +2887,7 @@ ${result.text}`);
        ? {
            enabled: true,
            ...claude.settingsState(),
@@ -2713,7 +2705,7 @@ index f7ac794ea4..2e4ea3e65d 100644
            // Settings → Agents' "Scratch folders": where new ones go.
            scratch_dir: scratchRoot(),
            scratch_dir_shown: options.displayFolder(scratchRoot()),
-@@ -3007,7 +3088,39 @@ ${result.text}`);
+@@ -3016,7 +3097,39 @@ ${result.text}`);
      const stepsOf = /^\/api\/inbox\/launch\/((?:lch|msg)_[0-9A-HJKMNP-TV-Z]{26})\/steps$/.exec(path);
      if (stepsOf && req.method === "GET") {
        if (isCrossSiteRequest(req)) return json(INBOX_CROSS_SITE_BODY, 403);
@@ -2754,7 +2746,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      }
      const match = /^\/api\/inbox\/launch\/(settings|lch_[0-9A-HJKMNP-TV-Z]{26})(?:\/(stop|open|delete|retry|trust))?$/.exec(path);
      if (!match) return null;
-@@ -3050,6 +3163,12 @@ ${result.text}`);
+@@ -3059,6 +3172,12 @@ ${result.text}`);
          return json({ launch: settingsState() });
        }
        if (!enabled()) return json({ error: "Launch is off.", code: "launch_off" }, 404);
@@ -2767,7 +2759,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        if ("scratch_dir" in body) {
          // Settings → Agents' "Scratch folders": a full path (`~/` is the person's home); empty or null is the default.
          const raw = body.scratch_dir;
-@@ -3320,6 +3439,7 @@ ${result.text}`);
+@@ -3329,6 +3448,7 @@ ${result.text}`);
    const retryLaunch = async (root: InboxMessage, host: LaunchHost): Promise<InboxRun | null> => {
      const launch = root.launch!;
      if (starting.has(launch.id) || respawning.has(launch.id) || trusting.has(launch.id)) throw new InboxError("validation_error", "It is starting already.");
@@ -2775,7 +2767,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      // A clone that failed or was cancelled (or cut off by a restart): clone again, then start.
      if (launch.clone && (launch.clone.state === "failed" || launch.clone.state === "cancelled" || (launch.clone.state === "cloning" && !clones.has(launch.id)))) {
        cloneAgain(root, host);
-@@ -3355,9 +3475,12 @@ ${result.text}`);
+@@ -3364,9 +3484,12 @@ ${result.text}`);
        if (memo.turnError.item !== null) sendAgain(root, memo);
        return;
      }
@@ -2790,7 +2782,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        return;
      }
      if (!launch.error) {
-@@ -3715,16 +3838,20 @@ ${result.text}`);
+@@ -3724,16 +3847,20 @@ ${result.text}`);
        // Lists not read yet (a slow CLI) check the tokens only: a slow CLI never refuses the start.
        const lists = host.choices ? launchChoicesReadable(await withinLaunchWait(host.choices())) : null;
        if (target.choice && !host.choices) throw new InboxError("validation_error", `${host.name} takes no model or effort from the Inbox. Nothing was sent.`, { field: "to.launch.model" });
@@ -2821,7 +2813,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        }
        // OpenCode's own agent (build, plan, …): one it lists, and only for an agent CLI that lists them.
        const primaryAgent = target.choice?.primary_agent;
-@@ -3732,8 +3859,6 @@ ${result.text}`);
+@@ -3741,8 +3868,6 @@ ${result.text}`);
        if (primaryAgent && lists?.primary_agents && !lists.primary_agents.includes(primaryAgent)) {
          throw new InboxError("validation_error", `${host.name} has no agent ${primaryAgent}: ${lists.primary_agents.join(", ") || "none listed"}. Nothing was sent.`, { field: "to.launch.primary_agent" });
        }
@@ -2830,7 +2822,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        const id = inboxId("lch");
        // How it starts, fixed for this launch (the host's `startOf`: for Claude Code the switch, the person's own
        // setup with this folder's settings, and the last finished shell read, however old; the start reads the
-@@ -3990,18 +4115,20 @@ ${result.text}`);
+@@ -3999,18 +4124,20 @@ ${result.text}`);
        // boat linked here: Claude Code and Codex start on its machines also when they aren't installed or signed in here.
        const boatHere = !!options.boat && options.boatLinked?.() === true;
        const boatOnly = (host: AgentHost, i: number) => boatHere && !answers[i]!.ok && startInTakes("boat", host);
@@ -2853,7 +2845,7 @@ index f7ac794ea4..2e4ea3e65d 100644
            const namedProject =
              namedHere && namedHere !== INBOX_SCRATCH_PICK
                ? projects.find((p) => p.id === namedHere && p.exists && !p.slow && !onNetworkDrive(p.root, mounted) && !outsideHome(options.homeDir, p.root))
-@@ -4010,10 +4137,7 @@ ${result.text}`);
+@@ -4019,10 +4146,7 @@ ${result.text}`);
            // A list still being read past the wait, or one that could not be read: compose has Default and says so
            // (OpenCode), with no last pick (Default stays picked).
            const lists = host.choices ? await withinLaunchWait(host.choices(defaultIn === undefined ? {} : { defaultIn }), undefined, host.choicesWhileReading ?? null) : null;
@@ -2865,7 +2857,7 @@ index f7ac794ea4..2e4ea3e65d 100644
            return [{ agent: host.agent, name: host.name, scratch_trusted: host.trusts(root), ...(owner ? { untrusted: untrustedOf(host, owner.pick) } : {}), ...(choices ? { choices } : {}), ...(host.adopts && adoptable ? { adopts: true as const } : {}) }];
          }),
        );
-@@ -4074,7 +4198,12 @@ ${result.text}`);
+@@ -4083,7 +4207,12 @@ ${result.text}`);
          await Promise.race([Promise.all(reads), new Promise<void>((done) => (timer = setTimeout(done, RUN_FIRST_READ_WAIT_MS)))]);
          clearTimeout(timer);
        }
@@ -2879,7 +2871,7 @@ index f7ac794ea4..2e4ea3e65d 100644
        // Trust that would cover home, or `/`: the how-to says to start in a project with its own repository.
        // The home folder is never trusted: the how-to says to start in a folder inside it. Home in a repository rooted
        // there carries both: this window reads the first, and a window from before it, which knows only the second, keeps
-@@ -4400,6 +4529,12 @@ ${result.text}`);
+@@ -4409,6 +4538,12 @@ ${result.text}`);
      launchOfThread(threadId: string): InboxLaunchRecord | null {
        return threadLaunch(threadId)?.launch ?? null;
      },
@@ -2892,7 +2884,7 @@ index f7ac794ea4..2e4ea3e65d 100644
      /** Try again for the launch the thread's run line follows (a coordinator's chat after a switch: its agent now), not its root's. */
      async retryLatest(threadId: string): Promise<InboxRun | null> {
        const message = threadLaunch(threadId);
-@@ -4645,8 +4780,10 @@ ${result.text}`);
+@@ -4655,8 +4790,10 @@ ${result.text}`);
            const run = runOfRoot(root);
            if (!run) return { thread_id: root.thread_id, line: `${id}:-` };
            const { last_output_at: _, clone, ...line } = run;
@@ -2904,10 +2896,10 @@ index f7ac794ea4..2e4ea3e65d 100644
              ...(run.state === "waiting_limit" ? { waiting_agents: waits(run.agent) } : {}),
              ...(run.state === "working" && options.quiet?.(root.thread_id) ? { quiet: true } : {}),
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
-index 5a92257b8c..9bd491090b 100644
+index 6855472a1b..95500b799c 100644
 --- a/packages/server/inbox-machines.ts
 +++ b/packages/server/inbox-machines.ts
-@@ -551,7 +551,7 @@ const WINDOW_FILE_READS: readonly RegExp[] = [FILE_READ_ROUTE, COORDINATOR_FILE_
+@@ -548,7 +548,7 @@ const WINDOW_FILE_READS: readonly RegExp[] = [FILE_READ_ROUTE, COORDINATOR_FILE_
  /** How long telling a machine which of its launches the windows show may take; a failed tell is made again on reconnect. */
  const RUN_STEPS_TELL_MS = 10_000;
  /** The reads a linked machine's window makes of this mark (`linked-reads`): steps, a review's files, a hover, a file check. */
@@ -2916,7 +2908,7 @@ index 5a92257b8c..9bd491090b 100644
  /** A forwarded file read that is not a press in this Inbox's window. */
  export const INBOX_MACHINE_FILE_WINDOW_ONLY_BODY = { error: "A file on another machine opens from the Inbox window only.", code: "window_only" } as const;
  
-@@ -576,7 +576,7 @@ export function forwardedFileReadRefusal(route: string, req: Request): { status:
+@@ -573,7 +573,7 @@ export function forwardedFileReadRefusal(route: string, req: Request): { status:
    return window ? null : { status: 403, body: INBOX_MACHINE_FILE_WINDOW_ONLY_BODY };
  }
  /** A launched agent's buttons on another machine (remote launch): Stop, Try again, Trust folder, Delete; a subagent's Stop; the saved line's Resume. */
@@ -3062,10 +3054,10 @@ index 8311df754e..8adf5e817d 100644
    const w = setup(false, [codexHost()]);
    w.reviewOn(CODEX, "2026-11-18T09:00:00.000Z");
 diff --git a/packages/server/inbox-sessions.ts b/packages/server/inbox-sessions.ts
-index d2524768af..03cc3940f4 100644
+index 423feeb6b7..c0c7dd1a85 100644
 --- a/packages/server/inbox-sessions.ts
 +++ b/packages/server/inbox-sessions.ts
-@@ -2008,6 +2008,12 @@ export function createInboxLiveSessions(options: {
+@@ -2055,6 +2055,12 @@ export function createInboxLiveSessions(options: {
      /** The sessions' clock (ms): "today" for the Agents section is by it. */
      clock: now,
      isSessionLive,
@@ -3079,10 +3071,10 @@ index d2524768af..03cc3940f4 100644
      tookItem,
      pollsNow,
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 8593f9ca43..e91b263f25 100644
+index 2de99ae859..9b80bcfac6 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -1344,6 +1344,9 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1347,6 +1347,9 @@ const ERROR_STATUS: Record<string, number> = {
    // … or that runtime couldn't list its places in time: nothing was sent, and the pick stays for the next Send.
    place_unread: 409,
    launch_not_found: 404,
@@ -3092,7 +3084,7 @@ index 8593f9ca43..e91b263f25 100644
    // Stop of a session that runs in Rex: Rex owns it.
    launch_in_rex: 409,
    // Stop, Open or Try again of an agent that runs in T3 Code: T3 Code owns it.
-@@ -8267,6 +8270,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -8364,6 +8367,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      // The person's Restart: a start that never ran is Try again (the run line's own); else the watch's note starts it again.
      restart: async (c) => {
        const run = launch.threadRun(c.thread_id)?.run ?? null;
@@ -3160,10 +3152,10 @@ index d7152e4ddf..2b8ff471e5 100644
    const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as NonNullable<PlannotatorConfig["inboxLaunch"]>) : {};
    // `"inboxLaunch": false` (or "off") by hand: the whole feature off.
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index d40e994510..fb5889af5e 100644
+index 197602df24..c1f03f29ef 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
-@@ -13286,6 +13286,7 @@ export class InboxStore {
+@@ -13316,6 +13316,7 @@ export class InboxStore {
        | { error: InboxLaunchError | null; rex?: InboxLaunchRecord["rex"]; t3?: InboxLaunchRecord["t3"]; orca?: InboxLaunchRecord["orca"] }
        | { deleted_at: string }
        | { also_folders: string[] }
@@ -3171,7 +3163,7 @@ index d40e994510..fb5889af5e 100644
        | { skip_rm_prompts: boolean }
        | { clone: InboxLaunchClone; made_inode?: string | null }
        | { limit_pause: InboxLaunchRecord["limit_pause"] | null; resumed?: InboxLaunchRecord["limit_resumed"] }
-@@ -13294,6 +13295,12 @@ export class InboxStore {
+@@ -13324,6 +13325,12 @@ export class InboxStore {
      const message = this.messages.get(messageId);
      if (!message?.launch) throw new InboxError("message_not_found", `No launched thread ${messageId}.`);
      if ("to" in outcome) return this.settleLaunchStarted(message, outcome);
@@ -3185,10 +3177,10 @@ index d40e994510..fb5889af5e 100644
        const next: InboxMessage = { ...message, launch: { ...message.launch, also_folders: outcome.also_folders } };
        this.appendMessage(next, this.stamp());
 diff --git a/tests/e2e/inbox-launch-claude.spec.ts b/tests/e2e/inbox-launch-claude.spec.ts
-index dca5b2a1f0..f955161649 100644
+index 5c18142fd6..25956b5472 100644
 --- a/tests/e2e/inbox-launch-claude.spec.ts
 +++ b/tests/e2e/inbox-launch-claude.spec.ts
-@@ -416,7 +416,7 @@ test('the journey: To rows, the To sentence, the folder menu; Send writes the th
+@@ -417,7 +417,7 @@ test('the journey: To rows, the To sentence, the folder menu; Send writes the th
    // 07: the ⋯ menu's items on top. A healthy session has no Open in Terminal, there or on its line.
    await p.locator('[data-thread-more]').click();
    const items = page.locator('[data-thread-menu] [data-launch-item]');
@@ -3197,7 +3189,7 @@ index dca5b2a1f0..f955161649 100644
    await expect(p.locator('[data-run-open]')).toHaveCount(0);
    await shot(page, '07-working-thread-menu');
    await page.keyboard.press('Escape');
-@@ -911,7 +911,7 @@ test('phone: the To picker, the To sentence, the working line, the permission pr
+@@ -912,7 +912,7 @@ test('phone: the To picker, the To sentence, the working line, the permission pr
      await shot(page, '08-permission-prompt-v1-phone');
      // ⋯ on a phone: no Open in Terminal (it would open on the Mac's screen); Delete as on the computer.
      await page.locator('[data-thread-more]').click();
@@ -3206,7 +3198,7 @@ index dca5b2a1f0..f955161649 100644
    } finally {
      fake.configure({ hold: false, waiting: false });
      await phone.close();
-@@ -1013,7 +1013,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
+@@ -1014,7 +1014,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
      await d.locator('[data-compose-choice-menu="model"] [data-compose-choice-value="opencode/flint-40b-free"]').click();
      await d.locator('[data-compose-choice-menu="effort"] [data-compose-choice-value="high"]').click();
      await page.keyboard.press('Escape');
@@ -3215,7 +3207,7 @@ index dca5b2a1f0..f955161649 100644
      await d.getByRole('textbox', { name: 'Message' }).fill('Bump the parser.');
      const answer = await nextPostAnswer<{ thread_id: string }>(page, '/api/inbox/messages');
      await d.locator('[data-compose-send]').click();
-@@ -1021,7 +1021,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
+@@ -1022,7 +1022,7 @@ test('OpenCode: the picked model and variant go on the new session, its plugin t
      const created = await waitFor('the session', () => opencode.http('POST', /^\/api\/session$/)[0]);
      expect(created.body.model).toEqual({ providerID: 'opencode', id: 'flint-40b-free', variant: 'high' });
      await openThread(page, thread_id);
@@ -3225,10 +3217,10 @@ index dca5b2a1f0..f955161649 100644
    } finally {
      rmSync(join(world.home, '.config', 'opencode'), { recursive: true, force: true });
 diff --git a/tests/e2e/inbox-launch-pi.spec.ts b/tests/e2e/inbox-launch-pi.spec.ts
-index cfa17fed22..0858da6d37 100644
+index 9aef41d18a..a4c2be7f15 100644
 --- a/tests/e2e/inbox-launch-pi.spec.ts
 +++ b/tests/e2e/inbox-launch-pi.spec.ts
-@@ -29,6 +29,9 @@
+@@ -29,19 +29,23 @@
   *  5. A Pi that runs but never connected: Open in Terminal, with Stop not
   *     offered there, ends it only once the Terminal command runs, and that
   *     command waits for it; the Terminal's Pi then takes the message.
@@ -3238,7 +3230,13 @@ index cfa17fed22..0858da6d37 100644
   *
   * Build the binary first (see inbox.spec.ts), then
   * `bunx playwright test -c tests/e2e/playwright.config.ts inbox-launch-pi.spec.ts`.
-@@ -40,7 +43,8 @@ import { join, resolve } from 'node:path';
+  */
+ import { expect, test, type Browser, type BrowserContext, type Page } from './inbox-test';
+-import { expectWorking } from './working-thread';
++import { expectWorking, openStop } from './working-thread';
+ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+ import { join, resolve } from 'node:path';
  import { NO_BROWSER } from '../helpers/no-browser';
  import { markTourDecided } from '../helpers/tour-decided';
  import { installFakePi, type FakePi } from '../helpers/fake-pi';
@@ -3248,7 +3246,7 @@ index cfa17fed22..0858da6d37 100644
  import { nextPostAnswer } from './page-answer';
  
  const repo = resolve(__dirname, '../..');
-@@ -65,22 +69,22 @@ interface World {
+@@ -66,23 +70,23 @@ interface World {
  }
  let world: World;
  
@@ -3274,16 +3272,17 @@ index cfa17fed22..0858da6d37 100644
 -  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(world.url).origin });
 +  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(machine.url).origin });
    const page = await context.newPage();
--  page.on('pageerror', (error) => world.errors.push(error.message));
+   // WebKit reports what a reload cuts off as these two: not an error of the page.
+-  page.on('pageerror', (error) => void (/due to access control checks|^Importing a module script failed/.test(error.message) || world.errors.push(error.message)));
 -  world.context = context;
 -  world.page = page;
-+  page.on('pageerror', (error) => machine.errors.push(error.message));
++  page.on('pageerror', (error) => void (/due to access control checks|^Importing a module script failed/.test(error.message) || machine.errors.push(error.message)));
 +  machine.context = context;
 +  machine.page = page;
  }
  
  async function waitFor<T>(what: string, check: () => T | null | undefined | false, timeoutMs = 20_000): Promise<T> {
-@@ -96,30 +100,37 @@ async function waitFor<T>(what: string, check: () => T | null | undefined | fals
+@@ -98,30 +102,37 @@ async function waitFor<T>(what: string, check: () => T | null | undefined | fals
  const dialog = (page: Page) => page.locator('dialog[data-compose]');
  const pane = (page: Page) => page.locator('section.ib-pane');
  
@@ -3330,7 +3329,7 @@ index cfa17fed22..0858da6d37 100644
      run?: { state: string; cause: string | null } | null;
    };
  }
-@@ -141,22 +152,27 @@ async function menuItems(page: Page): Promise<string[]> {
+@@ -143,22 +154,27 @@ async function menuItems(page: Page): Promise<string[]> {
  
  test.describe.configure({ mode: 'serial' });
  
@@ -3363,7 +3362,7 @@ index cfa17fed22..0858da6d37 100644
      PLANNOTATOR_BROWSER: NO_BROWSER,
      NO_BROWSER,
      PLANNOTATOR_INBOX_CONNECT: '0',
-@@ -166,20 +182,23 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
+@@ -168,20 +184,23 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
      PLANNOTATOR_UPDATE_CHECK: '0',
      PLANNOTATOR_RELAY_URL: 'http://127.0.0.1:9',
    };
@@ -3394,7 +3393,7 @@ index cfa17fed22..0858da6d37 100644
  });
  
  test.afterAll(async () => {
-@@ -194,9 +213,9 @@ test.afterAll(async () => {
+@@ -196,9 +215,9 @@ test.afterAll(async () => {
  test('the journey: the Pi row, one RPC process per session, Working → answered, Stop, a reply continues it on the same session, Delete', async () => {
    const { page, fake } = world;
    fake.configure({ workMs: 2_500 });
@@ -3406,7 +3405,19 @@ index cfa17fed22..0858da6d37 100644
  
    const start = await waitFor('pi --mode rpc', () => fake.starts()[0]);
    const session = start.argv[3]!;
-@@ -257,15 +276,14 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
+@@ -231,8 +250,9 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
+   expect(await menuItems(page)).toContain('Copy attach command');
+ 
+   // A reply continues it: the same session id, the same session file, delivered once.
+-  await reply(page, 'Also update the README.');
+-  await expect(p.locator('[data-run="starting"]')).toHaveText('Starting Pi again…');
++  // Watched on every frame from before the reply: the fake is up again so soon that a polling expect can miss the line.
++  const startingAgain = page.waitForFunction(() => document.querySelector('section.ib-pane [data-run="starting"]')?.textContent === 'Starting Pi again…', undefined, { polling: 'raf', timeout: 15_000 });
++  await Promise.all([startingAgain, reply(page, 'Also update the README.')]);
+   await expect(p.locator('article.ib-message[data-author="agent"]')).toHaveCount(2, { timeout: 30_000 });
+   await expect(p.locator('[data-run]')).toHaveCount(0, { timeout: 20_000 });
+   expect(fake.starts()).toHaveLength(2);
+@@ -259,15 +279,14 @@ test('the journey: the Pi row, one RPC process per session, Working → answered
  test('the Inbox stops: Pi stops with it; after the restart the line says so plainly, and a reply continues it', async ({ browser }) => {
    const { fake } = world;
    fake.configure({ workMs: 300 });
@@ -3424,7 +3435,7 @@ index cfa17fed22..0858da6d37 100644
    const page = world.page;
    await page.goto(`${world.url}#thread=${threadId}`);
    const p = pane(page);
-@@ -282,7 +300,7 @@ test('an extension dialog over RPC: answered Cancel at once, and the thread says
+@@ -284,7 +303,7 @@ test('an extension dialog over RPC: answered Cancel at once, and the thread says
    const title = 'Dangerous command:\n\n  rm -rf ./build\n\nAllow?';
    fake.configure({ dialog: { method: 'select', title, options: ['Yes', 'No'] } });
    try {
@@ -3433,7 +3444,7 @@ index cfa17fed22..0858da6d37 100644
      const p = pane(page);
      // As the person reads it (the renderer curls the apostrophe; no backslash may show).
      const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'Pi asked something the Inbox can' });
-@@ -306,7 +324,7 @@ test('a turn that ends in a provider error: the thread shows Pi\'s own error in
+@@ -308,7 +327,7 @@ test('a turn that ends in a provider error: the thread shows Pi\'s own error in
    const error = "Codex error: The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account.";
    fake.configure({ turnError: error, retries: 1 });
    try {
@@ -3442,16 +3453,16 @@ index cfa17fed22..0858da6d37 100644
      const p = pane(page);
      const note = p.locator('article.ib-message[data-author="agent"]').filter({ hasText: 'turn ended with an error: Codex error' });
      await expect(note).toBeVisible({ timeout: 30_000 });
-@@ -329,7 +347,7 @@ test('Stop, then Copy attach command: the Terminal\'s Pi takes the replies throu
+@@ -331,7 +350,7 @@ test('Stop, then Copy attach command: the Terminal\'s Pi takes the replies throu
    fake.configure({ hold: true });
    let shell: ChildProcess | null = null;
    try {
 -    await launch(page, 'Profile the startup.');
 +    await launch(world, 'Profile the startup.');
      const p = pane(page);
-     await expect(p.locator('[data-work-strip]')).toBeVisible({ timeout: 20_000 });
+     await expectWorking(page);
      const start = fake.starts().at(-1)!;
-@@ -382,7 +400,7 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
+@@ -384,7 +403,7 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
    fake.configure({ noConnect: true });
    let shell: ChildProcess | null = null;
    try {
@@ -3460,10 +3471,14 @@ index cfa17fed22..0858da6d37 100644
      const p = pane(page);
      await expect(p.locator('[data-run="failed"]')).toContainText('Started, but not connected', { timeout: 90_000 });
      const start = fake.starts().at(-1)!;
-@@ -411,3 +429,107 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
+@@ -413,3 +432,111 @@ test('a Pi that runs but never connected: Open in Terminal ends it only once the
      shell?.kill();
    }
  });
++
++/** At work: a coordinator's chat has Stop in its line, an ordinary thread in its ⋯ alone. */
++const expectRunning = (page: Page, kind: 'thread' | 'coordinator') =>
++  kind === 'thread' ? expectWorking(page) : expect(page.locator('section.ib-pane [data-run-stop]')).toBeVisible({ timeout: 30_000 });
 +
 +test('session controls work both ways on linked computers, for a Pi thread and an Oh My Pi coordinator', async ({ browser }) => {
 +  const laptop = await createWorld(browser, 'Laptop');
@@ -3482,7 +3497,7 @@ index cfa17fed22..0858da6d37 100644
 +      ] });
 +      const { threadId, launchId } = await launch(owner, words, kind === 'coordinator');
 +      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
++      await expectRunning(page, kind);
 +      const session = (await readThread(page, threadId)).thread.messages[0]!.launch!.session_ref!;
 +      expect(session).toMatch(/^[0-9a-f-]{36}$/);
 +      await waitFor('the session file', () => fake.sessionFiles().some((file) => file.endsWith(`_${session}.jsonl`)));
@@ -3509,7 +3524,7 @@ index cfa17fed22..0858da6d37 100644
 +      await page.reload();
 +      const chat = page.locator(`section.ib-pane[data-thread-id="${threadId}"]`);
 +      if (kind === 'coordinator') await expect(chat.locator('[data-co-head]')).toContainText('Release desk', { timeout: 30_000 });
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible({ timeout: 30_000 });
++      await expectRunning(page, kind);
 +      const view = chat.locator('[data-view-session]');
 +      await expect(view).toBeVisible();
 +      await view.click();
@@ -3535,12 +3550,12 @@ index cfa17fed22..0858da6d37 100644
 +      await page.reload();
 +      await expect(chat).toContainText('openrouter');
 +      await expect(chat).toContainText('llama-4');
-+      await expect(chat.locator('[data-run-stop]')).toBeVisible();
++      await expectRunning(page, kind);
 +      expect(fake.alive(writer.pid)).toBe(true);
 +      expect(fake.starts()).toHaveLength(starts.length);
 +      expect(fake.osascript()).toHaveLength(handoffs);
 +
-+      await chat.locator('[data-run-stop]').click();
++      await (kind === 'coordinator' ? chat.locator('[data-run-stop]') : await openStop(page)).click();
 +      await expect(chat.locator('[data-run="stopped"]')).toBeVisible({ timeout: 30_000 });
 +      await waitFor('the original writer to exit', () => fake.exits().some((exit) => exit.pid === writer.pid));
 +      await view.click();
@@ -3569,15 +3584,15 @@ index cfa17fed22..0858da6d37 100644
 +  }
 +});
 diff --git a/tests/helpers/fake-codex-launch.ts b/tests/helpers/fake-codex-launch.ts
-index c267dcf850..53c902c54d 100644
+index 0a0c022df8..c9905d7d80 100644
 --- a/tests/helpers/fake-codex-launch.ts
 +++ b/tests/helpers/fake-codex-launch.ts
-@@ -341,12 +341,12 @@ function handle(msg) {
+@@ -343,12 +343,12 @@ function handle(msg) {
        return setTimeout(() => reply({ outcome: "reset" }), now.consumeMs || 0);
      }
      case "thread/start": if (now.refuseNever && p.approvalPolicy === "never") return fail("approval policy never is not allowed here");
--      config = p.config || {}; thread = uuid7(); fs.writeFileSync(writerOf(thread), String(process.pid)); reply({ thread: { id: thread, cwd: p.cwd } }); return send({ method: "thread/started", params: { thread: { id: thread } } });
-+      config = p.config || {}; thread = uuid7(); fs.writeFileSync(writerOf(thread), String(process.pid)); reply({ thread: { id: thread, cwd: p.cwd }, model: p.model || "gpt-6.1-sol", modelProvider: "openai" }); return send({ method: "thread/started", params: { thread: { id: thread } } });
+-      config = p.config || {}; thread = uuid7(); fs.writeFileSync(writerOf(thread), String(process.pid)); reply({ thread: { id: thread, cwd: p.cwd }, ...now.runsOn }); return send({ method: "thread/started", params: { thread: { id: thread } } });
++      config = p.config || {}; thread = uuid7(); fs.writeFileSync(writerOf(thread), String(process.pid)); reply({ thread: { id: thread, cwd: p.cwd }, model: p.model || "gpt-6.1-sol", modelProvider: "openai", ...now.runsOn }); return send({ method: "thread/started", params: { thread: { id: thread } } });
      case "thread/resume": if (now.refuseNever && p.approvalPolicy === "never") return fail("approval policy never is not allowed here");
        if (now.noThread) return fail("no rollout found for thread id " + p.threadId);
        if (now.heldElsewhere || otherWriter(p.threadId)) return fail("thread " + p.threadId + " already has an active writer"); config = p.config || {}; thread = p.threadId; fs.writeFileSync(writerOf(thread), String(process.pid));

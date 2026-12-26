@@ -7,13 +7,13 @@ import type { InboxListDeltaModel } from '@plannotator/core/inbox-list-delta';
 import { INBOX_SECTIONS, type InboxListRow } from '@plannotator/core/inbox-types';
 import { debugNote } from './debugLog';
 
-type Said = Record<string, unknown>;
+export type Said = Record<string, unknown>;
 type Fine = (value: unknown) => boolean;
 /** What reads well, and what stands in for a value that does not. */
 type Rule = readonly [fine: Fine, absent: (value: unknown, row: Said) => unknown];
 
-const object = (value: unknown): Said | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Said) : null);
-const text = (value: unknown): value is string => typeof value === 'string';
+export const object = (value: unknown): Said | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Said) : null);
+export const text = (value: unknown): value is string => typeof value === 'string';
 const number = (value: unknown): value is number => typeof value === 'number';
 const listOf = (value: unknown, each: Fine) => Array.isArray(value) && value.every(each);
 const maybe = (fine: Fine): Fine => (value) => value == null || fine(value);
@@ -160,3 +160,12 @@ export function readableList<M extends InboxListDeltaModel>(model: M): M {
   if (lists.length === 0 && sections.every((section, index) => section === model.sections[index])) return model;
   return { ...model, sections, ...Object.fromEntries(lists) };
 }
+
+/** A write's answer whose row goes into the list on screen. */
+export const withReadableRow = (threadId?: string) => <T extends { thread: InboxListRow }>(answer: T): T => {
+  const row = object(answer.thread);
+  if (!row) return answer;
+  const named = text(row.thread_id) || !threadId ? answer.thread : { ...answer.thread, thread_id: threadId };
+  return { ...answer, thread: readableRow(named) ?? answer.thread };
+};
+export const withReadableRows = <T extends { threads: InboxListRow[] }>(answer: T): T => ({ ...answer, threads: readableRows(answer.threads) });

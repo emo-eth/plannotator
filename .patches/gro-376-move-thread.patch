@@ -1,5 +1,5 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index 81e631cbf6..4f507d5055 100644
+index 5cd6ae16e6..aa61aa947a 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
 @@ -22,6 +22,7 @@ export const INBOX_TOOL_ACTIONS = [
@@ -20,7 +20,7 @@ index 81e631cbf6..4f507d5055 100644
  /**
   * Before saying something was never discussed (approved 2026-11-15): the MCP search tool's description and --help's
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index ce4ee4c004..a93accdf4c 100644
+index b63ab5e537..252f61cfbd 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -419,6 +419,37 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -62,7 +62,7 @@ index ce4ee4c004..a93accdf4c 100644
      "name": "add_rule",
      "description": "Save one short rule to the person's rules for every agent: what they told you they want from now on, or how they keep deciding the same kind of question. When it came from a pattern you noticed, tell them once that you saved it; they can remove it in Settings.",
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 07674126bb..3d71afb5cd 100644
+index d0277d2aa7..05e374dea5 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
 @@ -803,7 +803,7 @@ export const INBOX_COMMAND_USAGE = [
@@ -427,10 +427,10 @@ index 16507a66b7..dda6b3bb51 100644
      expect([...w.files.keys()].filter((path) => path.includes('/inbox') && path !== TURNED_ON)).toEqual([])
      expect(w.runs.filter((argv) => argv.includes('inbox'))).toEqual([])
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index a2a916ea0f..bf92bd02d9 100644
+index 349fb178d0..58e7335914 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -159,6 +159,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
+@@ -160,6 +160,7 @@ The picks' **Tidy…** and **Combine…** (approval "inbox-multi-select", 4A "On
  - Tests: `packages/inbox/reactEveryMessage.test.tsx` (DOM: the face on an earlier message, the strip in its slot reacting on that message, the right-click menu emoji first, a link and selected text keeping the browser's menu, a skill emoji's reply words and `skill_reaction`, its row drawn as a typed reply's on a desktop and a phone); `packages/core/inbox-skill-reaction.test.ts` (the shown body, the folded line, the list's preview); `packages/server/inbox-search-shown.test.ts` (the window's search row "🦃 /bro", the agents' index and read the body); `packages/inbox/copyMessage.test.tsx` (its copy).
  
  **Rename a thread** (the owner's decision, 2026-11-29; the item reads "Rename thread…", the owner's words). "Rename thread…" leads the Copy thread group in the thread's ⋯ (desktop and the phone's sheet, `components/CopyMenus.tsx`) and in its row's menu (`components/RowMenu.tsx`, which opens the thread first), wherever the thread's machine takes it (this Inbox, or a linked one with the mark `thread-name`; `data/actions/renameThread.ts`). It turns the bar's title into the project rename field (`ProjectNameField`, `thread/ThreadNameField.tsx`, the ask kept in `thread/threadRename.ts`): it holds the name (the heading when the thread has none), all selected; Enter saves, Escape or leaving the field cancels, an empty name is refused, the cap is a thread name's 120 characters; Enter and Escape put focus back on ⋯. A refused save (another open thread's name) keeps the field open and says why in the window's toast. Every reader of the name reads the root's `thread_name` and follows it, live through the stream (`data/apply/list.ts`): the row, the bar, Pinned, the Archived group, search, mentions, an agent's `read_thread` ("Name: …"), its thread list and its wake title. Notifications, the tab title and Decision mode's title show the subject, not the name. An agent's sidebar name does not follow (it is the agent's: its host label, which a launch set from the thread's name, or the thread name it first got). Routing: `inbox-compose.md`. Tests: `packages/shared/inbox/store-thread-rename.test.ts`, `packages/server/inbox-thread-rename-route.test.ts`, `packages/inbox/threadRename.test.tsx`.
@@ -439,7 +439,7 @@ index a2a916ea0f..bf92bd02d9 100644
  **An agent renames a thread** (`rename_thread`, `packages/server/inbox-mcp-rename.ts`; the `plannotator_inbox` action, no line in that tool's description). Any agent may rename any thread (the owner's decision), its `name`, its `subject`, or both, by a thread or message id (`InboxStore.renameThreadByAgent`): the root written again, with `named_by` the agent and `message_id` the root's own id (`agentToolNamed`, so a replay tells it from a reply's naming). The same name rules and `thread_name_taken` as Rename thread…; the same values write nothing. Routing: the new name routes where a reply's naming would have made it route, no further: an agent's thread, a thread that routes already, or a thread the person started that this session may still name (`canNameThread`, judged at that line on replay). A name the person typed, or another session's thread the person started, only keeps other threads from taking the name, as the person's rename does. A retry of the first send does not compare names after it (`renamedSince`). A thread only a linked machine holds goes there, as `snooze_thread` does (`InboxMachines.renameThread`, mark `agent-rename`; inbox-machines.md), by its thread id only; a bad name or subject is refused here first, in the store's words (`packages/shared/inbox/agent-rename-check.ts`), never held for a machine that is away. The `plannotator inbox mcp` shim and `plannotator inbox call` fill the caller's `agent_session` on it (no project, no author). The agent tool's shared `subject` field, and `name` with Routines on, give each action's own words (`INBOX_AGENT_FIELDS_PER_ACTION`). Tests: `packages/server/inbox-mcp-rename.test.ts`, `packages/shared/inbox/store-agent-rename.test.ts`, `packages/server/inbox-machines.test.ts`, `apps/hook/server/inbox-call-caller.test.ts`, `packages/shared/inbox/connection-name-field.test.ts`.
  
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index c6815b20b8..edd2fc5bb1 100644
+index 627b6a47a9..0493619ec2 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -362,6 +362,7 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -454,7 +454,7 @@ index c6815b20b8..edd2fc5bb1 100644
  | `/api/inbox/projects/:id/tags` | POST | `{ serverSession?, tag: "ini_…", on: boolean }` or `{ name, on }`: put the project in a live tag or take it out (project tags, `packages/server/inbox-project-tags.ts`; "Project tags" in `inbox-messages.md`). Answers `{ tags }`, the project's. Kept in `inbox/project-tags.json`; read only by the list's and the Board's filters. A linked machine reaches it through the door (mark `project-tags`). |
  | `/api/inbox/tag-colours` | POST | `{ serverSession?, tag: "ini_…", colour, at, kept_colour? }`: a tag's row colour (a lowercase `#rrggbb`, which the window always writes; one of an earlier Inbox's names `accent`/`green`/`amber`/`red`/`grey`, still taken; or `null`: Highlight rows off, with `kept_colour` the colour it keeps for when it is on again, which an older Inbox ignores and reads as None; a quick swatch's code is not kept among the own colours) as of `at`, the time the person chose; `{ look, tag_colours }`. `{ show, at }`: "Show tag colors"; `{ tag_colours }`. Kept in `inbox/tags.json` (`looks`, `show`, `recent`); every window hears `event: tags`. The list model carries each tag's `look` and `tag_colours` (merged over linked machines). `404 initiative_not_found`, `422` a bad body, `409 tags_newer`. Window guards; on the device door for a linked machine and a phone (a `set` write) (inbox-messages.md "Thread tags", "Row colours") |
  | `/api/inbox/threads/:id/snooze` | POST | `{ serverSession?, until: iso \| null, at?, undo? }`: snooze the thread until `until` (UTC), move its snooze, or end it with `null` (approval "inbox-snooze"; `at` keeps an earlier snooze's own time, for Undo; `undo` with `null`: as if it was never snoozed, so the thread keeps its old place); `{ snoozed: { until, at } \| null }`. `404 thread_not_found`, `409 thread_resolved` (archived), `409 snooze_past`, `409 snoozes_newer`, `422` a bad `until` or one more than 366 days out. Writes `inbox/snoozes.json`, no store line; sends `event: snoozes` to windows and to linked machines' streams that ask `snoozes=1`. On the device door's allowlist and in `DOOR_WRITES` (a set): it goes through the forward and the outbox |
--| `/api/inbox/threads/:id/priority` | POST | `{ serverSession?, priority: boolean }` (`false` clears the thread's ranking; `true`, an older window's Add to Priority, ends a Clear and writes no mark) or `{ serverSession?, restore: { at, off_at } }` (its Undo): `{ before: { at, off_at } }`, the entry before the write (`at` is null). Or `{ item: true, priority: { why?, urgency?, blocks?, blocked_by? } \| boolean, by? }`, an agent's item in the Priority ranking (`inbox-messages.md`): `{ ranked }` (taken back: `had`, there was one), `409 priority_nothing_waits`, `409 priority_taken_out`, `409 priority_not_yours`. `404 thread_not_found` (a reply's id too), `409 thread_resolved` (an add on an archived thread), `409 priority_newer`, `422` a bad body or both or neither of `priority` and `restore`. Kept in `inbox/priority.json`, outside the event log; a change sends `event: priority`. Bun only. Window guards; on the device door, and sent to the thread's own machine through the forward (`set`; approval "inbox-linked-marks") (`inbox-messages.md`, "Marks from before") |
+-| `/api/inbox/threads/:id/priority` | POST | `{ serverSession?, priority: boolean }` (`true`: the person's Add to Priority; `false`: their Remove from Priority) or `{ serverSession?, restore: { at, off_at } }` (its Undo): `{ before: { at, off_at } }`, both as they were before the write (`at`: when the person added it). Or `{ item: true, priority: { why?, urgency?, blocks?, blocked_by? } \| boolean, by? }`, an agent's item in the Priority ranking (`inbox-messages.md`): `{ ranked }` (taken back: `had`, there was one; `added`, it stays in because the person added it), `409 priority_nothing_waits`, `409 priority_taken_out`, `409 priority_not_yours`. `404 thread_not_found` (a reply's id too), `409 thread_resolved` (an add on an archived thread), `409 priority_newer`, `422` a bad body or both or neither of `priority` and `restore`. Kept in `inbox/priority.json`, outside the event log; a change sends `event: priority`. Bun only. Window guards; on the device door, and sent to the thread's own machine through the forward (`set`; approval "inbox-linked-marks") (`inbox-messages.md`, "The person's adds") |
 +| `/api/inbox/threads/:id/priority` | POST | `{ serverSession?, priority: boolean }` (Add to Priority, Remove from Priority) or `{ serverSession?, restore: { at, off_at } }` (their Undo, and Archive's): `{ before: { at, off_at } }`, the entry before the write. Or `{ item: true, priority: { why?, urgency?, blocks?, blocked_by? } \| boolean, by? }`, an agent's item in the Priority ranking (`inbox-messages.md`): `{ ranked }` (taken back: `had`, there was one; `pinned`, a pin keeps the thread there), `409 priority_nothing_waits`, `409 priority_taken_out`, `409 priority_not_yours`. Adding keeps the first `at`; an archive ends it. `404 thread_not_found` (a reply's id too), `409 thread_resolved` (an add on an archived thread), `409 priority_newer`, `422` a bad body or both or neither of `priority` and `restore`. Kept in `inbox/priority.json`, outside the event log; a change sends `event: priority`. Bun only. Window guards; on the device door, and sent to the thread's own machine through the forward (`set`; approval "inbox-linked-marks") (`inbox-messages.md`, "Thread priority") |
  | `/api/inbox/pins` | POST | `{ serverSession?, order: [thread ids] }` (Move up, Move down): a permutation of the pins now; pins it does not name keep their place after them, a named thread that is not pinned is skipped; never pins or unpins. Or `{ serverSession?, restore: { thread_id, index, pinned_at } }` (Unpin's Undo): pins that one thread again at `index` (clamped) with its original `pinned_at`; a thread pinned already keeps its place; `404 thread_not_found` when gone. `{ pins }`; `422` a bad or repeated id, a bad restore, or both or neither of `order` and `restore`. Window guards; not on the device door |
  | `/api/inbox/agent-faces` | GET / POST | Agent faces: the face each agent's icon shows in every window (`inbox/agent-faces.json`, `{ v: 1, rev, faces: { [agent id]: { face, tile?, sessions, name? } } }`, 0600, outside the event log and config.json; `packages/shared/inbox/agent-faces.ts`, core `inbox-types.ts` ("Agent faces")). `GET`: `{ faces, rev }`. `POST { agent, sessions?, face }`: one agent's face, kept as its latest (at most 200 agents, the oldest unnamed choice goes first, a named one only when named ones alone pass 200; `face: "agent"` forgets it; an entry kept for one of `sessions` is taken over); `POST { adopt: { [agent id]: face } }`: a browser's faces from before, never over a kept choice. `POST { agent, sessions?, name }`: the name the person gave the agent (Rename… on its sidebar row; `null` or blank is Reset name), kept in the same entry so a continued session keeps it as it keeps its face; a project name's rules (`checkInboxProjectName`, 1 to 64 characters), `validation_error` otherwise. A face change keeps the name and a name change keeps the face; an entry with a name and no face keeps `face: "agent"` (an older Plannotator drops it when it reads the file). Display only: never sent to an agent. Either answers `{ faces, rev }` and tells every window (`event: agent-faces`, the same body). A poll links a session to the agent whose entry names one of its `continues` or its launch (one map lookup when there is nothing to link). Same-site reads, the page's `serverSession` on a write. A linked machine's window sets them for this Inbox's agents through its forward (the door's `agent-faces`, machines only; `set` in `DOOR_WRITES`), and a linked machine's list read carries them in this Inbox's agents group (`faces`, `faces_rev`; `inbox-machines.md`); never the phone's door, agents or search. `packages/server/inbox-agent-faces.ts`. Every answer and event also carries `icons` (the uploaded pictures, newest first, `InboxAgentIcon`); a face may be `own:<sha256>` or `mark:<host>` (another host's mark, `InboxMarkFace`: set through this route only, never offered by the picker; a host the window has no mark for draws the neutral mark), and the file stays `v: 1` so an older Plannotator drops those entries instead of refusing the file. A tile choice rides beside `face: "agent"` in its own field, never as a face (approval "inbox-generated-agent-icons"): `POST { agent, sessions?, face: "agent", tile }` with `tile` `project` ("From the project name", the agent's project tile) or `mark` (the agent's own mark picked while Settings → Rows' Agent icons is "From the project name"); another `tile` is `422`, and a `tile` beside any other face is dropped. A name change keeps the tile, a face change clears it. An older Plannotator (0.28.66) passes over the field: it keeps an entry with a name (the tile lost), and drops one with only a tile (the agent shows its own mark there). This Inbox's group on a linked machine's list read also says `face_tiles: true`; a machine whose group lacks it is never sent a tile (`inbox-window.md`, "From the project name"). |
@@ -473,7 +473,7 @@ index ae9e729077..d2b3cd2efb 100644
  /** The `routine` ops that only read; every other op (create, update, on, off, run, delete, or one the Inbox refuses) writes. */
  const ROUTINE_READ_OPS: readonly unknown[] = ["list", "get"];
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 8c7e87d540..450e91566e 100644
+index 758b75f22c..b2a8b85479 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -315,6 +315,19 @@ export interface InboxProject {
@@ -496,17 +496,17 @@ index 8c7e87d540..450e91566e 100644
  /**
   * The repository a project's git `origin` names (#1840): its path on the
   * forge (`owner/repo`, or a GitLab `group/sub/project`) and the remote's host,
-@@ -5106,6 +5119,8 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
+@@ -5112,6 +5125,8 @@ export const INBOX_DRAFT_PASTED_LEAD_MAX = 2;
   * and marks it as that agent's, never the person's. An older one would store it as the person's, so a command refuses it.
   * `pulls-by`: it records a command's Add PR or Remove on a thread (`threads/:id/pulls` with `by`) as that agent's, never
   * the person's. An older one would store it as the person's, so a command refuses it.
 + * `thread-project`: its threads are moved to another project from a linked machine's window (`threads/:id/project`),
 + * so that window offers Move to project… on them.
   */
- export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items", "ranking", "card-create", "card-take", "thread-project", "session-controls"] as const;
+ export const INBOX_LINKED_MARKS = ["star", "priority", "agent-face", "agent-name", "take-back", "tags", "cards", "pulls", "tag-colours", "file-refs", "tidy", "combine", "pulls-looked", "branches", "project-tags", "agent-read", "agent-search", "combine-across", "remove-agent", "artifact-pins", "routines", "capabilities", "capability-note", "ships", "tag-across", "capability-set", "link-through", "linked-reads", "reply-drafts", "decisions", "decided", "answered-in-reply", "canvas", "thread-name", "unread-ends-read", "card-priority", "priority-levels", "agent-rename", "cards-move", "plan-decisions", "coordinators", "cloud-move", "run-steps", "rules", "cloud-linked", "side-chat", "artifact-thumbnails", "artifact-previews", "super", "subagents", "subagents-placed", "looks", "looks-seen", "approvals", "project-writes", "command-by", "agent-command", "pulls-by", "send-later", "artifact-marks", "priority-items", "ranking", "priority-add", "card-create", "card-take", "thread-project", "session-controls"] as const;
  export type InboxLinkedMark = (typeof INBOX_LINKED_MARKS)[number];
 diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
-index d45a7f8fc1..3468ba7576 100644
+index d590e470b1..cfeb789966 100644
 --- a/packages/inbox/components/CopyMenus.tsx
 +++ b/packages/inbox/components/CopyMenus.tsx
 @@ -47,7 +47,7 @@ import { useSharedAuthorName } from '../thread/authorNameContext';
@@ -727,10 +727,10 @@ index 0000000000..e76401dee6
 +  );
 +}
 diff --git a/packages/inbox/components/RowMenu.tsx b/packages/inbox/components/RowMenu.tsx
-index 9a4e15a84a..37a8e0469c 100644
+index ea82bade19..3299cb8768 100644
 --- a/packages/inbox/components/RowMenu.tsx
 +++ b/packages/inbox/components/RowMenu.tsx
-@@ -484,8 +484,9 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -483,8 +483,9 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
                  {(pinning.length > 0 || levels || (target && !tags?.unused && tags?.can(target.thread_id))) && <Menu.Separator className="ib-pm-sep" />}
                  {/* Mention in reply (approval "inbox-drag-threads"): first in the group on a phone's sheet, last on a computer. */}
                  {props.phone && target && <MentionMenuItem rows={[target]} phone />}
@@ -741,7 +741,7 @@ index 9a4e15a84a..37a8e0469c 100644
                  {copies.map(item)}
                  {!props.phone && target && <MentionMenuItem rows={[target]} phone={false} />}
                  {writes.length > 0 && <Menu.Separator className="ib-pm-sep" />}
-@@ -495,6 +496,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
+@@ -494,6 +495,7 @@ export const ThreadRowMenu = forwardRef<HTMLDivElement, ThreadRowMenuProps>(func
            </ContextMenu.Popup>
          </ContextMenu.Positioner>
        </ContextMenu.Portal>
@@ -799,10 +799,10 @@ index 5cdea0af86..917d5e96e7 100644
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index d3965adbb4..8aec43caa3 100644
+index 553b28d92f..fb9bb14324 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -14003,6 +14003,47 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
+@@ -14006,6 +14006,47 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklch, var(-
  .ib-sknf > .ib-namer-in { width: 100%; }
  .pn-inbox .ib-namer-in[data-skill] { color: var(--primary); }
  
@@ -1022,19 +1022,10 @@ index 0000000000..da6900de41
 +  for (const listener of drawerListeners) listener();
 +}
 diff --git a/packages/inbox/threadHeader.test.tsx b/packages/inbox/threadHeader.test.tsx
-index d0fb6726dd..5039cad9a1 100644
+index 4e19607b62..623e7a5d5c 100644
 --- a/packages/inbox/threadHeader.test.tsx
 +++ b/packages/inbox/threadHeader.test.tsx
-@@ -98,7 +98,7 @@ const restore: (() => void)[] = [];
- const snoozed: string[] = [];
- const calls: string[] = [];
- /** The ⋯ menu's Priority item for the next render; none, as from an older Inbox, unless a test sets it. */
--let priority: { label: string; onToggle: () => void } | undefined;
-+let priority: { on: boolean; label: string; onToggle: () => void } | undefined;
- /** The thread's files for the next render: the six, unless a test empties it. */
- let attachments: unknown[] = ATTACHMENTS;
- 
-@@ -328,7 +328,7 @@ for (const phone of [false, true]) {
+@@ -330,7 +330,7 @@ for (const phone of [false, true]) {
  
    test.skipIf(!hasDom)(`${where} leads with the read action, then Snooze, a divider, Pin, and the rest`, async () => {
      await render(OPENED, phone);
@@ -1043,22 +1034,13 @@ index d0fb6726dd..5039cad9a1 100644
      await press(threadMenu()!.querySelector('[data-thread-unread-item]')!);
      expect(calls).toEqual(['mark unread']);
      act(() => root!.unmount());
-@@ -340,12 +340,17 @@ for (const phone of [false, true]) {
-     expect(calls).toEqual(['mark read']);
-   });
- 
--  test.skipIf(!hasDom)(`${where} offers Clear its ranking right after Star thread`, async () => {
--    priority = { label: 'Clear its ranking', onToggle: () => calls.push('priority') };
-+  test.skipIf(!hasDom)(`${where} offers Add to Priority right after Star thread, and Remove from Priority for a thread in it`, async () => {
-+    priority = { on: false, label: 'Add to Priority', onToggle: () => calls.push('priority') };
-     await render(OPENED, phone);
--    expect(menuItems(await openMore()).slice(0, 6)).toEqual(['Mark unread', 'Snooze', '—', 'Star thread', 'Clear its ranking', '—']);
-+    expect(menuItems(await openMore()).slice(0, 6)).toEqual(['Mark unread', 'Snooze', '—', 'Star thread', 'Add to Priority', '—']);
+@@ -348,6 +348,11 @@ for (const phone of [false, true]) {
+     expect(menuItems(await openMore()).slice(0, 6)).toEqual(['Mark unread', 'Snooze', '—', 'Star thread', 'Add to Priority', '—']);
      await press(threadMenu()!.querySelector('[data-thread-priority-item]')!);
      expect(calls).toEqual(['priority']);
 +    act(() => root!.unmount());
 +    host!.remove();
-+    priority = { on: true, label: 'Remove from Priority', onToggle: () => {} };
++    priority = { ...PRIORITY_ITEMS['priority-remove'], onToggle: () => {} };
 +    await render(OPENED, phone);
 +    expect(menuItems(await openMore()).slice(3, 5)).toEqual(['Star thread', 'Remove from Priority']);
    });
@@ -1351,7 +1333,7 @@ index d7b33762a0..e90d98d6de 100644
    { method: "POST", route: /^cloud-moves\/([^/]+)\/(move|move-cancel|bring-back)$/, window: (m) => `/api/inbox/cloud-moves/${m[1]}/${m[2]}` },
    // Remove an agent from a thread, and its Undo (approval "inbox-remove-agent-from-thread", mark `remove-agent`).
 diff --git a/packages/server/inbox-machines.test.ts b/packages/server/inbox-machines.test.ts
-index ad38b2ce6d..2b80316625 100644
+index e4af42675d..3a73c37318 100644
 --- a/packages/server/inbox-machines.test.ts
 +++ b/packages/server/inbox-machines.test.ts
 @@ -3139,3 +3139,97 @@ describe("linked machines through the forward, over the tailnet", () => {
@@ -1453,7 +1435,7 @@ index ad38b2ce6d..2b80316625 100644
 +  }, 60_000);
 +});
 diff --git a/packages/server/inbox-machines.ts b/packages/server/inbox-machines.ts
-index 838cb3e82c..5a92257b8c 100644
+index e921c29925..6855472a1b 100644
 --- a/packages/server/inbox-machines.ts
 +++ b/packages/server/inbox-machines.ts
 @@ -29,7 +29,7 @@ import type { InboxMoved } from "@plannotator/core/inbox-types";
@@ -1465,7 +1447,7 @@ index 838cb3e82c..5a92257b8c 100644
  import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
  import { InboxError, inboxDir } from "@plannotator/shared/inbox/schema";
  import { inboxSnoozeRefusal, inboxSnoozeRunning } from "@plannotator/core/inbox-snooze";
-@@ -432,6 +432,14 @@ export interface MachineRenameAnswer {
+@@ -429,6 +429,14 @@ export interface MachineRenameAnswer {
    held: string | null;
  }
  
@@ -1480,7 +1462,7 @@ index 838cb3e82c..5a92257b8c 100644
  /** An agent's archive (or unarchive) of a linked machine's thread: its summary there, or `held`. */
  export interface MachineResolveAnswer {
    machine: string;
-@@ -1660,6 +1668,24 @@ export function createInboxMachines(context: InboxMachinesContext) {
+@@ -1657,6 +1665,24 @@ export function createInboxMachines(context: InboxMachinesContext) {
      return { machine, name, thread_name: held ? null : text(body.thread_name), subject: held ? null : text(body.subject), changed: held ? false : body.changed !== false, held };
    };
  
@@ -1504,8 +1486,8 @@ index 838cb3e82c..5a92257b8c 100644
 +
    /**
     * An agent's `resolve_message` of a linked machine's thread: the window's Archive route there, carrying the agent
-    * (`by`), so that machine writes it as the agent's archive. Null: no linked machine lists the thread.
-@@ -2334,6 +2360,7 @@ export function createInboxMachines(context: InboxMachinesContext) {
+    * (`by`), so that machine writes it as the agent's archive. `agent` null: the person's own press (Stop coordinator),
+@@ -2332,6 +2358,7 @@ export function createInboxMachines(context: InboxMachinesContext) {
      farCard,
      snoozeThread,
      renameThread,
@@ -1743,7 +1725,7 @@ index 9886c49bc2..dd5b1259fe 100644
  const LOGGED: ReadonlySet<string> = new Set([...INBOX_MCP_TOOLS, "inbox_help"]);
  
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index f1df3024f2..a9c3113f58 100644
+index c97ce8f4e5..6046434fde 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -80,6 +80,7 @@ import type { InboxSearchIndex } from "@plannotator/shared/inbox/search";
@@ -1763,7 +1745,7 @@ index f1df3024f2..a9c3113f58 100644
    /** The send-time check (inbox-asked-before.ts): what a question about to be sent was already answered by. */
    askedBefore?: (threadId: string | null, body: string, base: string) => Promise<import("./inbox-asked-before").AskedBefore | null>;
    /** Key, archive and trash (inbox-artifact-marks.ts): send_message's `key` and `archive`. */
-@@ -1974,6 +1975,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1977,6 +1978,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
    // Rename / subject update for agents: packages/server/inbox-mcp-rename.ts.
    registerInboxRenameTool(server, context);
  
@@ -1973,10 +1955,10 @@ index 0000000000..3026b4b6b8
 +  });
 +});
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 57a9be40e8..3be0eb23f5 100644
+index 173a42e073..dbfbce3070 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2763,6 +2763,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2770,6 +2770,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      snoozeOnMachine: async (id, until) => (machines ? machines.snoozeThread(await farThreadIdOf(id), until) : null),
      renameOnMachine: async (id, input) => (machines ? machines.renameThread(await farThreadIdOf(id), input) : null),
      resolveOnMachine: async (id, resolved, agent) => (machines ? machines.resolveThread(await farThreadIdOf(id), resolved, agent) : null),
@@ -1984,7 +1966,7 @@ index 57a9be40e8..3be0eb23f5 100644
      readOnMachine: async (ask) => (machines ? machines.readThread(ask) : null),
      filePieceOnMachine: async (args, offset) => (machines ? machines.filePiece(args, offset) : null),
      farThreadMachine: (threadId) => machines?.farThreadMachine(threadId) ?? null,
-@@ -12515,6 +12516,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -12628,6 +12629,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
          return json(renameForPerson(threadId, body.name));
        }
  
@@ -2008,7 +1990,7 @@ index 57a9be40e8..3be0eb23f5 100644
        // linked machine's window sends its look at this Inbox's threads here (rule 8's `set`), a phone through the door.
        if (path === "/api/inbox/grid/seen") {
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 52a38e8aa7..a059239f64 100644
+index 27fb171eb3..77ee6f6e7e 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
 @@ -67,6 +67,7 @@ export const INBOX_TOOL_ACTIONS = [
@@ -2797,7 +2779,7 @@ index 0000000000..f11fd59c55
 +  });
 +});
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index af37328f74..cd353b4b60 100644
+index f9e06bf515..8c79c0557a 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -299,7 +299,7 @@ import {
@@ -2809,7 +2791,7 @@ index af37328f74..cd353b4b60 100644
  import type { InboxGridNudgeRow } from "@plannotator/core/inbox-types";
  import { gridNudgeNeverStale, gridNudgeOfThread } from "./grid-nudge-row";
  import {
-@@ -1895,6 +1895,12 @@ export class InboxStore {
+@@ -1900,6 +1900,12 @@ export class InboxStore {
    private forgets = 0;
    /** A deletion since this start removed every file nothing uses: later ones remove only their own. */
    private filesSwept = false;
@@ -2822,7 +2804,7 @@ index af37328f74..cd353b4b60 100644
    /**
     * Counts the changes that can reach any row: a project's or a routine's line (rows carry their names), a deletion, a
     * re-read, a question put back, the live sessions handed in. `listRows()` then works out every row again. Every other
-@@ -2205,7 +2211,11 @@ export class InboxStore {
+@@ -2210,7 +2216,11 @@ export class InboxStore {
          // Best effort (Windows, a filesystem without modes).
        }
      }
@@ -2835,7 +2817,7 @@ index af37328f74..cd353b4b60 100644
      this.replyDrafts.clear();
      this.replyDraftRemovals.clear();
      this.replyDraftSentAs.clear();
-@@ -7921,11 +7931,90 @@ export class InboxStore {
+@@ -7946,11 +7956,90 @@ export class InboxStore {
      return this.now().toISOString();
    }
  
@@ -2927,7 +2909,7 @@ index af37328f74..cd353b4b60 100644
    private applyAndTell(line: InboxLine, place?: InboxLinePlace): void {
      this.apply(line, place);
      for (const listener of this.listeners) {
-@@ -11174,6 +11263,8 @@ export class InboxStore {
+@@ -11204,6 +11293,8 @@ export class InboxStore {
     * matches the disk; the caller tells what went by which ids are gone (`thread(id)` null).
     */
    deleteThreads(threadIds: readonly string[]): void {
@@ -2936,7 +2918,7 @@ index af37328f74..cd353b4b60 100644
      const doomed = threadIds.map((threadId) => {
        const root = this.messages.get(threadId);
        if (!root || root.thread_id !== threadId) throw new InboxError("thread_not_found", `No thread ${threadId}.`);
-@@ -11458,6 +11549,9 @@ export class InboxStore {
+@@ -11488,6 +11579,9 @@ export class InboxStore {
  
    /** Delete a project: its whole folder, then every blob no other record uses. */
    deleteProject(projectId: string): void {
@@ -2946,7 +2928,7 @@ index af37328f74..cd353b4b60 100644
      const project = this.projectsById.get(projectId);
      if (!project) throw new InboxError("project_not_found", `No project ${projectId}.`);
      const markups = this.markupsOf((record) => record.project_id === projectId);
-@@ -11467,6 +11561,56 @@ export class InboxStore {
+@@ -11497,6 +11591,56 @@ export class InboxStore {
      this.reload(markups);
    }
  
@@ -3003,7 +2985,7 @@ index af37328f74..cd353b4b60 100644
    /**
     * Settings -> Decision data keeps its numbers when a thread goes (the owner, round 2): one line per question, no
     * words, written before the delete. A crash in between leaves a line beside a question still stored, which the count
-@@ -11719,7 +11863,7 @@ export class InboxStore {
+@@ -11749,7 +11893,7 @@ export class InboxStore {
    private reload(deletedMarkups: ReadonlySet<string> = new Set()): void {
      this.reloads += 1;
      this.changes += 1;
@@ -3025,7 +3007,7 @@ index 93d77f0453..6332ad9277 100644
  }
  
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 8e470701d9..a1c97aa7e6 100644
+index 8b6ab93b9f..11262159fc 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
 @@ -228,6 +228,7 @@ packages/inbox/components/questionCardLabels.test.tsx
@@ -3037,27 +3019,27 @@ index 8e470701d9..a1c97aa7e6 100644
  packages/inbox/launchMenuTailnet.test.tsx
  packages/inbox/remoteLaunchThread.test.tsx
 diff --git a/tests/e2e/inbox-copy-message.spec.ts b/tests/e2e/inbox-copy-message.spec.ts
-index af253d1565..e66dc928dd 100644
+index 56dc11ea1e..e66dc928dd 100644
 --- a/tests/e2e/inbox-copy-message.spec.ts
 +++ b/tests/e2e/inbox-copy-message.spec.ts
 @@ -224,7 +224,7 @@ test("the header's ⋯: Copy thread copies every message, the answer on its ques
    // Off a phone Snooze is the header's clock (approval "inbox-thread-header"), not in this menu.
    // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
    // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Details', 'Archive thread']);
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Details', 'Archive thread']);
 +  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Export decisions', 'Request guided review', 'Details', 'Archive thread']);
    await shot(page, 'desktop-light-thread-menu-open.png');
    await threadMenu(page).locator('[data-copy-item="thread"]').click();
    await expect(toast(page)).toContainText('Thread copied');
 diff --git a/tests/e2e/inbox-request-guide.spec.ts b/tests/e2e/inbox-request-guide.spec.ts
-index 26642013c2..843da84134 100644
+index 10763fe2b1..843da84134 100644
 --- a/tests/e2e/inbox-request-guide.spec.ts
 +++ b/tests/e2e/inbox-request-guide.spec.ts
 @@ -137,7 +137,7 @@ test('the item sits above Details and Archive; a click puts the request in the t
    await expect(threadMenu(page)).toBeVisible();
    // The read action and Snooze lead the menu (the owner, 2026-11-11); the rest follows in this order. The message
    // rail's Hide/Show (only where the rail would draw, which depends on the window's height) is left out here.
--  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Details', 'Archive thread']);
+-  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Add tag', 'Rename thread…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Details', 'Archive thread']);
 +  await expect(threadMenu(page).locator('[role="menuitem"]:not(:is([data-thread-read-item], [data-thread-unread-item], [data-thread-snooze-item], [data-thread-unsnooze-item], [data-thread-ticks-item]))')).toHaveText(['Star thread', 'Add to Priority', 'Priority level', 'Add tag', 'Rename thread…', 'Move to project…', 'Copy thread', 'Copy link', 'Copy thread ID', 'Add a pull request…', 'Request guided review', 'Details', 'Archive thread']);
    await requestItem(page).hover();
    await shot(page, 'desktop-light-menu-open.png');
@@ -3224,10 +3206,10 @@ index 0000000000..4ea6838486
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 4086e7fcee..f831725094 100644
+index 15e57fd56d..9b529036b8 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -400,6 +400,7 @@
+@@ -402,6 +402,7 @@
    "inbox-thread-head-align.spec.ts": 1,
    "inbox-thread-header.spec.ts": 24,
    "inbox-thread-links.spec.ts": 78,

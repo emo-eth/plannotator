@@ -76,14 +76,14 @@ import { takeArrivalFocus } from '../threadStep';
 import { AnnotationsChip, AnnotationsList, type AnnotationsListProps, type CommentEdit, type CommentsListAt } from './AnnotationsChip';
 import { agentName, formatCount, fullTime, plural, whenTime } from '../format';
 import { inboxRowSnoozed, inboxSnoozeWhen } from '@plannotator/core/inbox-snooze';
-import { foldSnippet, holdingsOf, isDelivered, isPersonLook, isPersonReply, keptFirstWords, lastNonNote, lookBoundary, newSinceLook, planFolds, snippetText, startWithdrawn } from '../folding';
+import { foldSnippet, holdingsOf, isDelivered, isPersonReply, keptFirstWords, lastNonNote, lookBoundary, newSinceLook, personLookSeq, planFolds, snippetText, startWithdrawn } from '../folding';
 import { highlightSearchHits } from '../search/highlight';
 import { HostMark, Icon } from '../icons';
 import { createCountStore, NewPill } from '../parts/NewPill';
 import { HoldingChips, SnippetText } from '../parts/FoldLine';
 import { useOpenNewLast, waitTogether, waitingWith } from '../waitingTogether';
 import { useFollowEnd } from '../followEnd';
-import { atEnd, followBy, lookThrough, measureFirstLines, unseenArrivals, useSeenOnSight } from '../seenOnSight';
+import { endHere, followBy, lookThrough, measureFirstLines, stillAtEnd, unseenArrivals, useSeenOnSight } from '../seenOnSight';
 import { GuideCard } from './GuideCard';
 import { ReviewCard } from './ReviewCard';
 import { ReviewViewNote, reviewOpenPlan } from '../pulls/reviewsModel';
@@ -141,7 +141,7 @@ import { labelOf, useSessionLabels } from '../sessionLabels';
 import { useAgentPlaces } from '../agents/placeMark';
 import { placeSaid, pickedIn } from '../thread/foldedLine';
 import { givenName, useAgentNames } from '../agents/agentNames';
-import { pickAs, usePickSave } from '../data/actions/picks';
+import { pickAs, usePickSave } from '../data/actions/picks'; import { pickAwayWords, pickFailedWords, pickKept } from '../data/actions/keptPicks';
 import { sameThreadFiles, useThreadAttachments } from '../data/queries/files';
 import { MessageView } from '../parts/MessageView';
 import { drawMessageHead, HeadMark } from '../parts/MessageHead';
@@ -258,7 +258,7 @@ import { useChatSendLine } from '../coordinator/useChatSendLine';
 import { useThreadWork } from '../parts/ThreadWork';
 import '../parts/workFoot.css'; import { useThreadBrowser } from '../browser/useThreadBrowser'; import { OpenBesideContext } from '../linkCards';
 import { stepsButtonSig, stepsWaitTarget } from '../steps/model';
-import { useThreadSteps } from '../steps/useThreadSteps';
+import { useStepsAfterStop, useThreadSteps } from '../steps/useThreadSteps';
 import { sentCommentWordsOf, useSentReplies } from '../thread/useSentReplies';
 import { useKeptScroll } from '../thread/keptScroll';
 import { paneOverThread, useThreadSidePane } from '../threadPane/useThreadSidePane';
@@ -267,7 +267,7 @@ import { answersItself, replyKeysToRenew, routeReplyContents, routeSendAnnotatio
 import { carriedFile, FilePanePending, fileNamedIn, inFileHost } from '../thread/filePending';
 import { FOLD_STEP, isSuperseded, NO_ANNOTATIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, emptyAnswerFor, inView, isOtherAgent, isScriptPost, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
 import { ThreadTickRail } from '../parts/ThreadTickRail';
-import { drawnMessages, isPermissionPrompt, permissionAnswerReplies, withoutUndrawnNotes } from '../thread/drawnMessages';
+import { drawnMessages, isPermissionPrompt, permissionAnswerReplies, withoutUndrawnNotes } from '../thread/drawnMessages'; import { promptsAsCards, useWithoutPromptPicks } from '../thread/promptAnswers';
 import { isQuietNote, QuietNote } from '../parts/QuietNote'; import { formerAgents, isOthersPrompt, launchedAtOf } from '../thread/switchNotes';
 import { NO_SKILLS_HINT_MS, SHOW_NEW_MESSAGE_BUTTON, THREAD_GONE_TEXT, useCanvasReply, type SendOptions } from '../thread/replyBox';
 import { useSideCommand } from '../ask/sideCommand';
@@ -297,11 +297,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   if (keptRead.current?.read !== threadRead || keptRead.current.saves !== savesLanded.current) {
     keptRead.current = { read: threadRead, saves: savesLanded.current, thread: keepSavedQuestions(withoutUndrawnNotes(threadRead), savedQuestions.current) };
   }
-  const thread = keptRead.current.thread;
+  const thread = useWithoutPromptPicks(keptRead.current.thread, runLine !== undefined);
   // "Open in" (OpenIn.tsx): apps on this computer; a new tab only through the tailnet or on a phone.
   const openIn: OpenInSurface | undefined = phone || remote === true ? 'tab' : remote === null ? undefined : 'apps';
-  // Thread steps (approval "inbox-thread-steps"): the lists with steps, newest first; none while the switch is off.
-  const stepLists = useThreadSteps(thread.thread_id, threadSteps?.on ?? false, threadSteps?.subscribe ?? null, undefined, parked);
   // The person answered since a list (a reply or a 👍): that list no longer waits, by the row's rule (`steps_waiting`).
   const stepsAnswered = (since: string) => inboxPersonAnsweredSince(thread.messages, since);
   const root = thread.messages[0]!;
@@ -314,7 +312,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   // Launch: the person started this agent from New message, or a reply started a new session (packages/server/inbox-launch.ts). A saved reply's Resume not taken yet is no launch here: the saved line speaks for it.
   const { launchedAt, switched, otherPrompts } = launchedAtOf(thread.messages);
   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
-  const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
+  // Thread steps (approval "inbox-thread-steps"): the lists with steps, newest first; none while the switch is off.
+  const stepLists = useStepsAfterStop(useThreadSteps(thread.thread_id, threadSteps?.on ?? false, threadSteps?.subscribe ?? null, undefined, parked), !coordinatorChat && runLine?.state === 'stopped' ? inboxLaunchedSession(launchedAt) : null);
+  // Launch is on for this thread (a launched thread whose read carries a run line).
+  const launchOn = !!launched && runLine !== undefined, promptsOn = promptsAsCards({ launchedAt, otherPrompts }, runLine !== undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sessionOpen, setSessionOpen] = useState(0);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -641,7 +642,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   // A reply the person sends during this visit is a look at everything before
   // it (the list's rule), so what it answers stops being new at once.
   const boundary = useMemo(
-    () => (opened === null ? null : Math.max(opened, ...thread.messages.filter(isPersonLook).map((m) => m.seq ?? 0))),
+    () => (opened === null ? null : Math.max(opened, personLookSeq(thread.messages))),
     [opened, thread.messages],
   );
   const fresh = useMemo(() => newSinceLook(thread.messages, boundary), [thread.messages, boundary]);
@@ -1762,7 +1763,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
 
   // Agent arrivals are announced and enter with their first lines in view when the reader is at the end.
   const known = useRef<{ threadId: string; ids: Set<string> } | null>(null);
-  const atEndRef = useRef(false);
+  const endRef = useRef<number | null>(null);
+  const atEndBefore = useMemo(() => stillAtEnd(bodyRef.current, endRef.current), [thread.messages]);
   const openedOn = useRef<{ threadId: string; ids: ReadonlySet<string> } | null>(null);
   if (openedOn.current?.threadId !== thread.thread_id) openedOn.current = { threadId: thread.thread_id, ids: new Set(thread.messages.map((m) => m.id)) };
   const { ids: openedIds } = openedOn.current;
@@ -1784,7 +1786,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     shrinkRoom();
     const body = bodyRef.current;
     const article = articleOf(first.id);
-    if (!body || !article || followEnd.arrived(article) || !atEndRef.current) return;
+    if (!body || !article || followEnd.arrived(article) || !atEndBefore) return;
     const by = followBy(measureFirstLines(article), shownFeed(body));
     if (by > 0) {
       stopHold();
@@ -1797,9 +1799,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   useEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
-    const trackEnd = () => {
-      atEndRef.current = atEnd(body);
-    };
+    const trackEnd = () => void (endRef.current = endHere(body));
     trackEnd();
     // A shorter view (the reply box opening, a smaller window) trims a fold step's borrowed room to what is
     // still in view, so the person can never scroll down into it.
@@ -2270,7 +2270,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   /** An answer left unsaved with no pane to show why: the toast outlives it. Names the thread, as the pane is gone. */
   const unsavedWhenGone = () => {
     const subject = threadRef.current.subject ?? 'this thread';
-    onToastNow.current?.({ icon: 'warn', lead: `Pick not saved. Your answer in "${subject}" did not reach the Inbox.`, wrap: true });
+    onToastNow.current?.({ icon: 'warn', lead: pickAwayWords(subject, threadRef.current.messages.some((m) => pickKept(m.id))), wrap: true });
   };
   useEffect(() => {
     paneGone.current = false;
@@ -2377,7 +2377,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         kept = true;
         if (!newer) {
           if (paneGone.current) unsavedWhenGone();
-          else setError(cause instanceof InboxApiError ? cause.message : 'The pick was not saved.');
+          else setError(pickFailedWords(cause, messageId, key));
         }
         await onChanged();
         return false;
@@ -2563,7 +2563,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     // A draft's words come back as they were; the picks are listed beside them, never written in.
     const kept = replyDraft.wordsNow();
     const text = kept.trim() ? kept : '';
-    setBox({ open: true, text });
+    setBox({ open: true, text }); boxRef.current = liveBox(true); // Open now: a draft read answered before the next draw goes in the box.
     // Its files come back as tiles (Cancel, another thread or a reload took them out of the box, never the draft), with
     // this window's changes not saved yet; the box's next save counts from them. With a conflict too: a file whose save
     // waits on the person's choice shows, so Keep mine keeps it (an empty box would send its removal).
@@ -3327,9 +3327,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
   const wakingSession = askedSession && repliedTo?.wakes === true ? askedSession : null;
   const replySession = lastTo?.session ?? askedSession;
   const shownRun = runLineSpeaks(runLine, replySession ?? root.to?.session ?? null, launchedAt) ? runLine : null;
-  // When an active turn and the checklist share the foot, the run still owns Stop and its notices.
   const listHome = !resolved && !(guard && staleQuestions.length > 0) && newMessage?.kind !== 'compose' && (box.open || !(route.open && asking));
-  const footWork = listHome && shownRun?.state === 'working' && !shownRun.own;
+  // An ordinary thread draws no line for it (parts/ThreadWork.tsx): only the run's notices.
+  const footWork = (listHome || !coordinatorChat) && shownRun?.state === 'working' && !shownRun.own;
   const work = useThreadWork({
     threadId: thread.thread_id, machine: machine?.id ?? null, feed, hidden: parked || covered || questionsOnly.on,
     inFoot: listHome, launched: !!shownRun, coordinator: coordinatorChat, onJump: messageId => jumpTo({ kind: 'message', messageId }), onPanel: showSubagents,
@@ -4287,7 +4287,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
     />
   );
   // The same controls beside the field in chats and beside Reply in ordinary threads.
-  const stepsButton = !footWork && !chatSend && !work.active ? work.steps(stepsProps) : null;
+  const stepsButton = !chatSend && !work.active ? work.steps(stepsProps, footWork ? shownRun : null) : null;
   const footTools = (
     <>
       {phone && !coordinatorChat && <ShipItPill thread={thread} />}
@@ -4312,7 +4312,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
       <PlanWaitingChip messages={thread.messages} closed={resolved && !cameBack} onJump={(messageId) => jumpTo({ kind: 'message', messageId })} />
       {/* The session ended (the note above says so): what the person can do about it; one line on a phone too (thread/phoneFootFit.ts). */}
       {endedActions}
-      {!coordinatorChat && stepsButton}
+      {!phone && !coordinatorChat && <ScheduledFoot messages={thread.messages} machine={machine} />}{!coordinatorChat && stepsButton}
     </>
   );
   /** What the open box shows and does (components/reply/ReplyBox.tsx), read by its controller as the box is drawn. */
@@ -4594,7 +4594,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         {handedOff && (
           // The thread was handed to another session (approval "inbox-tag-handoff"): who has it now.
           <div className="ib-tmeta" data-thread-owner="">
-            <HostMark host={handedOff.to!.host} agent={handedOff.to!.session} noStatus />
+            <HostMark host={handedOff.to!.host} agent={handedOff.to!.session} />
             <span>
               Now with <b>{handoffName(handedOff)}</b>
             </span>
@@ -4899,7 +4899,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                     {delivered && <OwnerLine host={ownerHost} session={replySession} name={ownerLineName} delivered={delivered} takeBackLast={takeBackLast} takingBack={takingBack} sendingNow={sendingNow} sendNow={sendNow} />}
                     {tagLines.map(({ tag, name, line }) => (
                       <li key={tag.session} data-tag-line={tag.session} data-delivery={line.state}>
-                        <HostMark host={tag.host} agent={tag.session} noStatus />
+                        <HostMark host={tag.host} agent={tag.session} />
                         {line.wait ? <UndeliveredText wait={line.wait} name={name} /> : <DeliveryLineText line={line} />}
                         {(line.sendNow || line.noTurn) && (
                           <button
@@ -4965,7 +4965,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         })())).concat(work.markersAt(feed.length) ?? [])}
         </ChatHistory>
         {threadMoves.end.map((move) => moveLine(move))}<CloudMoveLive threadId={thread.thread_id} />
-        {(coordinatorChat || footWork) && shownRun && !runInCard && <RunStopPlace value={coordinatorChat && footWork && !chatStop ? false : stopSlot}><div className="ib-co-runfoot" data-co-run-foot={coordinatorChat ? '' : undefined}><RunLine coordinatorChat={coordinatorChat} footWork={footWork} run={shownRun} canOpen={!!openTerminal} canReaddress={waitingCanMove && anotherCanTake} machine={machine?.id ?? null} machineName={machine?.name ?? null} onChanged={() => onRunChanged?.()} onChangeUrl={changeCloneUrl} /></div></RunStopPlace>}
+        {(coordinatorChat || footWork) && shownRun && !runInCard && <RunStopPlace value={!coordinatorChat || (footWork && !chatStop) ? false : stopSlot}><div className="ib-co-runfoot" data-co-run-foot={coordinatorChat ? '' : undefined}><RunLine coordinatorChat={coordinatorChat} footWork={footWork} run={shownRun} canOpen={!!openTerminal} canReaddress={waitingCanMove && anotherCanTake} machine={machine?.id ?? null} machineName={machine?.name ?? null} onChanged={() => onRunChanged?.()} onChangeUrl={changeCloneUrl} /></div></RunStopPlace>}
         {reviewView && <ReviewViewNote view={reviewView} />}
         {/* Held replies, "Sending…", the live regions (thread/SendStrip.tsx, the foot's held status): at the questions view's end while it is on. */}
         {!questionsOnly.on && sendStrip}
@@ -5031,7 +5031,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           </div>
         )}
         {work.strip({ ...stepsProps, pending: chatSend, run: footWork ? shownRun : null,
-          stop: coordinatorChat ? undefined : setStopSlot, empty: coordinatorChat && !resolved ? <div className="ib-work-room" aria-hidden="true" /> : null })}
+          empty: coordinatorChat && !resolved ? <div className="ib-work-room" aria-hidden="true" /> : null })}
         {nextChat.choice}
         {listHome && box.open && (
           <ReplyBox
@@ -5106,7 +5106,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                 />
               </div>
             )}
-            <ScheduledFoot messages={thread.messages} machine={machine} />{!phone && <ShipItFoot thread={thread} />}
+            {phone ? <ScheduledFoot messages={thread.messages} machine={machine} /> : <ShipItFoot thread={thread} />}
             <FootDescriptions draftId={draftNoteId} skipId={skipNoteId} draft={(waiting || draftKept) && phone ? draftWords : null} open={waiting ? unanswered.length : 0} skipped={skipIds.size} keepOpen={keepOpen} />
             {/* A phone has no room to float the pill over the messages (it sat on a sender's row): it sits in this
                 row's empty middle, laid over it, so the foot and the thread's view keep their size and Reply stays put.

@@ -23,6 +23,8 @@
  */
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
+import { PRIORITY_ITEMS } from './priority';
+import type { IconName } from './icons';
 import { createRoot, type Root } from 'react-dom/client';
 import type { InboxAuthor, InboxListRow, InboxMessageWire, InboxProject, InboxReviewRow, InboxThread } from '@plannotator/core/inbox-types';
 import { inboxSnoozeChoices } from '@plannotator/core/inbox-snooze';
@@ -98,7 +100,7 @@ const restore: (() => void)[] = [];
 const snoozed: string[] = [];
 const calls: string[] = [];
 /** The ⋯ menu's Priority item for the next render; none, as from an older Inbox, unless a test sets it. */
-let priority: { on: boolean; label: string; onToggle: () => void } | undefined;
+let priority: { label: string; icon: IconName; onToggle: () => void } | undefined;
 /** The thread's files for the next render: the six, unless a test empties it. */
 let attachments: unknown[] = ATTACHMENTS;
 
@@ -340,15 +342,15 @@ for (const phone of [false, true]) {
     expect(calls).toEqual(['mark read']);
   });
 
-  test.skipIf(!hasDom)(`${where} offers Add to Priority right after Star thread, and Remove from Priority for a thread in it`, async () => {
-    priority = { on: false, label: 'Add to Priority', onToggle: () => calls.push('priority') };
+  test.skipIf(!hasDom)(`${where} offers its Priority item right after Star thread`, async () => {
+    priority = { ...PRIORITY_ITEMS['priority-add'], onToggle: () => calls.push('priority') };
     await render(OPENED, phone);
     expect(menuItems(await openMore()).slice(0, 6)).toEqual(['Mark unread', 'Snooze', '—', 'Star thread', 'Add to Priority', '—']);
     await press(threadMenu()!.querySelector('[data-thread-priority-item]')!);
     expect(calls).toEqual(['priority']);
     act(() => root!.unmount());
     host!.remove();
-    priority = { on: true, label: 'Remove from Priority', onToggle: () => {} };
+    priority = { ...PRIORITY_ITEMS['priority-remove'], onToggle: () => {} };
     await render(OPENED, phone);
     expect(menuItems(await openMore()).slice(3, 5)).toEqual(['Star thread', 'Remove from Priority']);
   });

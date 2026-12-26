@@ -35,6 +35,7 @@ import { inboxDir } from "@plannotator/shared/inbox/schema";
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { INBOX_UPLOADS_DIR } from "@plannotator/shared/inbox/uploads";
 import type { AgentEnvironment, AgentRunResult } from "./inbox-agents";
+import type { HostFactsSaid } from "./inbox-host-facts";
 import type { LaunchEnv } from "./inbox-launch-env";
 
 /**
@@ -326,6 +327,8 @@ export interface LaunchHostContext {
   steps?: RunStepFeeds;
   /** Codex said how full its plan is (`account/rateLimits/updated`), on this computer's login (inbox-plan-limits.ts). */
   codexLimits?: (params: unknown) => void;
+  /** What an agent's program said of its own session: model, effort, context (inbox-host-facts.ts). */
+  hostFacts?: (session: string, said: HostFactsSaid) => void;
   /** Where a launch with `boat` runs its process. Absent: no launch has it. */
   boat?: LaunchBoat;
   /** Keeps how full an agent's conversation is (inbox-cloud-facts.ts). */
@@ -374,6 +377,8 @@ export interface LaunchPermissionContext {
    * or the turn moving on, and left the hook polling) is stale. Absent: the host has no such poll.
    */
   sessionIdle?: (launchId: string) => boolean | null;
+  /** When a subagent of the launch's session ended (ms), as its connection's list says; null while it goes on or is not known. */
+  subagentEndedAt?: (launchId: string, subagent: string) => number | null;
   onChange: () => void;
   /** A session's turn is over and it can take its next one. */
   turnOver?: () => void;

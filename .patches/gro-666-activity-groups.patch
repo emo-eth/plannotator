@@ -12,7 +12,7 @@ index bda212308a..f49c3ef448 100644
      {
        "thread_id": "msg_R0000000000000000000000021",
 diff --git a/apps/mobile/contract/flows/03-list.md b/apps/mobile/contract/flows/03-list.md
-index fc7638c386..9027058aea 100644
+index 673d1ac1f1..927b7a1676 100644
 --- a/apps/mobile/contract/flows/03-list.md
 +++ b/apps/mobile/contract/flows/03-list.md
 @@ -1,6 +1,6 @@
@@ -35,7 +35,7 @@ index fc7638c386..9027058aea 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index 006a36e57a..3c94b14ad0 100644
+index af447f0838..a0a805a1f4 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
 @@ -243,6 +243,8 @@ More rules:
@@ -48,10 +48,10 @@ index 006a36e57a..3c94b14ad0 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index d12f0fd980..993f780b2e 100644
+index 548e289fce..2691e8bd12 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3335,12 +3335,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3337,12 +3337,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
@@ -81,7 +81,7 @@ index 4508f6ce33..36e6405753 100644
  export type UsageListView = (typeof USAGE_LIST_VIEWS)[number];
  
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 78081f269f..c051edbe52 100644
+index 1c09e031e8..73f3ce1d9a 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
 @@ -47,6 +47,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
@@ -109,7 +109,7 @@ index 78081f269f..c051edbe52 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1848,11 +1850,11 @@ function Inbox() {
+@@ -1846,11 +1848,11 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -123,7 +123,7 @@ index 78081f269f..c051edbe52 100644
        if (routeRef.current.thread || routeRef.current.page !== 'inbox') return;
        const to = closedFocusRow(closed, openSlot.current?.thread === closed ? openSlot.current.order : null, (id) => inList(body, id)) ?? listRowOrder(body)[0];
        if (to) focusRow(body, to);
-@@ -1869,9 +1871,9 @@ function Inbox() {
+@@ -1867,9 +1869,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -136,7 +136,7 @@ index 78081f269f..c051edbe52 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -4530,7 +4532,7 @@ function Inbox() {
+@@ -4529,7 +4531,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: readonly string[] } | null>(null);
    const focusAfterShow = useRef(false);
@@ -224,7 +224,7 @@ index 93638aae2f..3ef510dea0 100644
  
    return (
 diff --git a/packages/inbox/components/listDrops.test.tsx b/packages/inbox/components/listDrops.test.tsx
-index 8b0a6932a3..fb76c3b9ad 100644
+index e7a7fdce22..26780b9cfe 100644
 --- a/packages/inbox/components/listDrops.test.tsx
 +++ b/packages/inbox/components/listDrops.test.tsx
 @@ -1,7 +1,7 @@
@@ -236,7 +236,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
   * another row, or onto the empty panel.
   *
   * What regresses: a place showing when nothing is carried, or staying after; a drop that two places take, or that
-@@ -205,7 +205,8 @@ const live = () => document.querySelector('[data-thread-drag-live]')?.textConten
+@@ -206,7 +206,8 @@ const live = () => document.querySelector('[data-thread-drag-live]')?.textConten
  const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
  
  /**
@@ -246,7 +246,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
   */
  function standIn() {
    ALL.forEach((row, i) => {
-@@ -213,6 +214,7 @@ function standIn() {
+@@ -214,6 +215,7 @@ function standIn() {
    });
    setThreadDragHitTestForTests((x, y) => {
      if (x > 1000) return document.querySelector('.ib-pempty');
@@ -254,7 +254,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
      if (y > 2000) return x < 200 ? slot('archive') : slot('quiet');
      const row = ALL[Math.floor(y / 100)];
      return row ? rowEl(row.thread_id).querySelector('.ib-title') : null;
-@@ -250,14 +252,32 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -251,14 +253,32 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      expect(document.querySelector('.ib-tedge')).toBeNull();
      pickUp(RATE.thread_id);
      expect(threadDragging()).toBe(true);
@@ -288,7 +288,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
    test('Archive and Mark read: each drop runs its menu action once; Archive is red only under the pointer', async () => {
      draw();
      pickUp(SEARCH.thread_id);
-@@ -292,17 +312,24 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -293,17 +313,24 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
  
    test('a place that cannot take the thread shows greyed and says why; a drop there changes nothing and says so', async () => {
      draw();
@@ -318,7 +318,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
      expect(actions).toEqual([]);
    });
  
-@@ -312,16 +339,21 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -313,16 +340,21 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      cmdClick(SEARCH.thread_id);
      pickUp(SEARCH.thread_id);
      expect(ghost()!.classList.contains('ib-tdrag-stack')).toBe(true);
@@ -345,7 +345,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
      // The drop ended picking (drag-system.html: picks clear after any drop).
      expect(document.querySelector('[data-pick-bar]')).toBeNull();
      // Picked again: exactly those two go to the archive together, and picking ends again.
-@@ -334,7 +366,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -335,7 +367,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      await wait(20);
      const archived = writes.filter((w) => w.includes('/resolve')).map((w) => ALL.find((row) => w.includes(row.thread_id))?.thread_id);
      expect(archived.sort()).toEqual([FLAKY.thread_id, RATE.thread_id].sort());
@@ -354,7 +354,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
      expect(actions).toEqual([]);
      expect(document.querySelector('[data-pick-bar]')).toBeNull();
    });
-@@ -345,10 +377,10 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -346,10 +378,10 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      cmdClick(SEARCH.thread_id);
      expect(document.querySelector('[data-pick-bar]')).not.toBeNull();
      pickUp(FLAKY.thread_id);
@@ -368,7 +368,7 @@ index 8b0a6932a3..fb76c3b9ad 100644
      expect(document.querySelector('[data-pick-bar]')).toBeNull();
    });
  
-@@ -673,12 +705,12 @@ describe.skipIf(!hasDom)("a row's drag role and help: only where a drag can happ
+@@ -674,12 +706,12 @@ describe.skipIf(!hasDom)("a row's drag role and help: only where a drag can happ
      const row = menu({ canMarkRead: false });
      expect(row.getAttribute('aria-roledescription')).toBe('draggable thread');
      expect(row.getAttribute('aria-describedby')).toBe('ib-badge-words ib-thread-drag-help');
@@ -384,10 +384,10 @@ index 8b0a6932a3..fb76c3b9ad 100644
  
    test('no row actions: no role words, no help, the badge words kept, and no id pointing at nothing', () => {
 diff --git a/packages/inbox/components/listDrops.tsx b/packages/inbox/components/listDrops.tsx
-index 46ea9d0068..df95eeae10 100644
+index f6c73241ff..c0fdeb329c 100644
 --- a/packages/inbox/components/listDrops.tsx
 +++ b/packages/inbox/components/listDrops.tsx
-@@ -98,7 +98,7 @@ export const THREAD_DRAG_HELP_ID = 'ib-thread-drag-help';
+@@ -101,7 +101,7 @@ export const THREAD_DRAG_HELP_ID = 'ib-thread-drag-help';
  
  /** The drag help's words: only the places this list offers (Mark read where it marks read, Combine where it combines). */
  export function dragHelp(canMarkRead: boolean, combines: boolean): string {
@@ -461,7 +461,7 @@ index 85906cd7a4..92f8f9da1e 100644
    });
  });
 diff --git a/packages/inbox/held.test.ts b/packages/inbox/held.test.ts
-index 965983178e..9d77a67596 100644
+index 8864c75612..6fceec01cd 100644
 --- a/packages/inbox/held.test.ts
 +++ b/packages/inbox/held.test.ts
 @@ -5,14 +5,14 @@
@@ -481,7 +481,7 @@ index 965983178e..9d77a67596 100644
  }
  
  const sections = (...rows: InboxListRow[]): InboxListSection[] => [{ id: 'waiting', label: 'Waiting on you', threads: rows }];
-@@ -587,7 +587,7 @@ describe('the Snoozed band', () => {
+@@ -602,7 +602,7 @@ describe('the Snoozed band', () => {
    test("an agent's message in a snoozed thread is never news; its return is, and waits behind \"N new\" in the band", () => {
      const a = row('a', 'billing-svc', '2026-10-07T10:00:00Z', 'agent');
      const shown = model([], [asleep(a)]);
@@ -490,7 +490,7 @@ index 965983178e..9d77a67596 100644
      // The agent asks again while it sleeps: nothing to show.
      const asked = model([], [asleep({ ...a, last_at: '2026-10-07T11:00:00Z', last_agent_at: '2026-10-07T11:00:00Z' } as InboxListRow)]);
      expect(heldNotice(shown, asked).count).toBe(0);
-@@ -622,7 +622,7 @@ describe('the Snoozed band', () => {
+@@ -637,7 +637,7 @@ describe('the Snoozed band', () => {
      const d = row('d', 'docs-site', '2026-10-07T07:00:00Z', 'agent');
      // On screen: a and b in Waiting, b read in place (held: section quiet), c and d snoozed in the band.
      const readB = { ...b, section: 'quiet', unread: false } as InboxListRow;
@@ -499,7 +499,7 @@ index 965983178e..9d77a67596 100644
      // Read now: a snoozed in another tab, c unsnoozed there, d back by the clock, b still read.
      const back = { ...d, snooze_back: '2026-10-08T12:00:00Z', last_at: '2026-10-08T12:00:00Z' } as InboxListRow;
      const latest = model([readB, { ...c, section: 'waiting' } as InboxListRow, back], [asleep(a)]);
-@@ -664,6 +664,35 @@ describe('the Priority group', () => {
+@@ -679,6 +679,35 @@ describe('the Priority group', () => {
    const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
    const asleep = (x: InboxListRow) => ({ ...x, snoozed: { until: '2026-10-08T12:00:00Z', at: at(0) } }) as InboxListRow;
  
@@ -535,7 +535,7 @@ index 965983178e..9d77a67596 100644
    test('Priority comes first, newest first, and its rows leave their sections; a snoozed or archived row is not in it', () => {
      const list = listGroups({
        sections: six(r('stop', 'stopped', 1, { priority: on(2) }), r('q', 'quiet', 9, { priority: on(1) }), r('w', 'waiting', 5), r('gone', 'quiet', 8, { priority: on(3), resolved_at: at(8) })),
-@@ -671,17 +700,17 @@ describe('the Priority group', () => {
+@@ -686,17 +715,17 @@ describe('the Priority group', () => {
      });
      expect(list[0]!.id).toBe('priority');
      expect(list[0]!.label).toBe('Priority');
@@ -558,7 +558,7 @@ index 965983178e..9d77a67596 100644
      expect(heldNotice(settled, latest).count).toBe(1);
      expect(priorityChangedRows(shown, latest)).toEqual([]);
    });
-@@ -690,20 +719,20 @@ describe('the Priority group', () => {
+@@ -705,20 +734,20 @@ describe('the Priority group', () => {
      const a = r('a', 'waiting', 5);
      const b = r('b', 'quiet', 4, { priority: on(1) });
      const c = r('c', 'new', 3);
@@ -584,7 +584,7 @@ index 965983178e..9d77a67596 100644
      expect(settlesOnBack(inPriority, { ...a, priority: null })).toBe(true);
      expect(settlesOnBack(inPriority, { ...a, priority: on(6) })).toBe(false);
      // Waiting on the person, drawn in Priority: that is its place, not another group.
-@@ -759,3 +788,23 @@ describe('markHeldRowLooked', () => {
+@@ -774,3 +803,23 @@ describe('markHeldRowLooked', () => {
      expect(rowIn(looked, 'p')).toMatchObject({ unseen: 0, unread: true });
    });
  });
@@ -609,7 +609,7 @@ index 965983178e..9d77a67596 100644
 +  });
 +});
 diff --git a/packages/inbox/held.ts b/packages/inbox/held.ts
-index 749dc5cd9c..c1009c0867 100644
+index c03a2cd4e2..ad53b0af4d 100644
 --- a/packages/inbox/held.ts
 +++ b/packages/inbox/held.ts
 @@ -11,31 +11,85 @@ import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
@@ -719,7 +719,7 @@ index 749dc5cd9c..c1009c0867 100644
  }
  
  /** A folded band under the groups (Snoozed, Simple list's Shipping, Done): Simple list and Agents draw it as the groups do, and it holds nothing the person reads in place. */
-@@ -341,12 +395,9 @@ export function settleOwn(
+@@ -343,12 +397,9 @@ export function settleOwn(
    openedHere?: ReadonlySet<string>,
    open?: OpenThread | null,
  ): InboxListSection[] {
@@ -735,7 +735,7 @@ index 749dc5cd9c..c1009c0867 100644
    const buckets = new Map<string, InboxListRow[]>();
    const put = (sectionId: string, row: InboxListRow) => {
      const bucket = buckets.get(sectionId);
-@@ -355,7 +406,8 @@ export function settleOwn(
+@@ -357,7 +408,8 @@ export function settleOwn(
    };
    for (const section of latest) {
      for (const row of section.threads) {
@@ -745,7 +745,7 @@ index 749dc5cd9c..c1009c0867 100644
        // The thread just closed settles where its state puts it, an agent
        // message that arrived while it was open included: seen, by its state
        // (often Quiet); not yet seen, back as unread (New, or Waiting when it asks).
-@@ -365,20 +417,7 @@ export function settleOwn(
+@@ -367,20 +419,7 @@ export function settleOwn(
        // back unread when not seen): the archive settles (the row leaves) and that message waits behind
        // "N new", like any agent activity.
        else if (old && (old.resolved_at ?? null) !== null && old.back_from_archive !== true) continue;
@@ -767,7 +767,7 @@ index 749dc5cd9c..c1009c0867 100644
      }
    }
    return latest.map((section) => ({ ...section, threads: (buckets.get(section.id) ?? []).sort(orderOf(section.id)) }));
-@@ -399,9 +438,10 @@ function soonestBack(left: InboxListRow, right: InboxListRow): number {
+@@ -401,9 +440,10 @@ function soonestBack(left: InboxListRow, right: InboxListRow): number {
   * else moves. Without a row for it in `latest` the list stays as it is.
   */
  export function settleThread(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadId: string): InboxListSection[] {
@@ -781,7 +781,7 @@ index 749dc5cd9c..c1009c0867 100644
    return shown.map((section) => {
      const threads = section.threads.filter((row) => row.thread_id !== threadId);
      if (section.id !== place) return { ...section, threads };
-@@ -433,7 +473,8 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
+@@ -435,7 +475,8 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
    if (!next) return shown as InboxListSection[];
    const own = isOpenRow(next, closed);
    if (own && next.unseen > 0) return undefined;
@@ -791,7 +791,7 @@ index 749dc5cd9c..c1009c0867 100644
    return settleThread(shown, latest, closed.threadId);
  }
  
-@@ -500,7 +541,8 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+@@ -502,7 +543,8 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
    if (row.snoozed) return false;
    if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
    if (drawn?.id === INBOX_DONE_BAND.id && !inboxRowInDone(row)) return true;
@@ -801,7 +801,7 @@ index 749dc5cd9c..c1009c0867 100644
    if (row.unseen > 0) return true;
    if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;
    const onYou = inboxGroupWaitsOnPerson;
-@@ -522,18 +564,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+@@ -524,18 +566,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
   * after the list settled without the row); a snoozed one goes into the band.
   */
  export function addOwnThreads(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadIds: readonly string[]): InboxListSection[] {
@@ -829,7 +829,7 @@ index 749dc5cd9c..c1009c0867 100644
    });
  }
  
-@@ -685,30 +728,20 @@ export function laterRowsFollow(shown: readonly InboxListSection[], latest: read
+@@ -687,30 +730,20 @@ export function laterRowsFollow(shown: readonly InboxListSection[], latest: read
  }
  
  /**
@@ -1380,7 +1380,7 @@ index 5a850e52cf..379b833141 100644
        // The agent status switch (owner, 2026-11-18): its own item after the View group, off by default, the same as Settings' row.
        ['menuitemcheckbox', 'Show agent status', 'false'],
 diff --git a/packages/inbox/listRecentView.test.tsx b/packages/inbox/listRecentView.test.tsx
-index 5246c0e4b5..352b58766b 100644
+index 6e3ba0b591..c6fe3a5a41 100644
 --- a/packages/inbox/listRecentView.test.tsx
 +++ b/packages/inbox/listRecentView.test.tsx
 @@ -513,5 +513,5 @@ test("the folded Done band holds only threads acted in lately: an open one never

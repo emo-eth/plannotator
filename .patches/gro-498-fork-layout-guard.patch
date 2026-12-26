@@ -318,10 +318,10 @@ index 0000000000..ce19ac73e0
 +  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index f4f982c05a..2984613e48 100644
+index b5a0f84dad..c619fa7917 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -146,6 +146,9 @@
+@@ -147,6 +147,9 @@
    "inbox-filter-section-fields.spec.ts": 8,
    "inbox-first-run.spec.ts": 25,
    "inbox-fit-counts.spec.ts": 48,

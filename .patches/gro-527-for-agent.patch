@@ -1,5 +1,5 @@
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index 4f507d5055..c0df0c26cc 100644
+index aa61aa947a..c6fd3637c3 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
 @@ -579,7 +579,14 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
@@ -19,7 +19,7 @@ index 4f507d5055..c0df0c26cc 100644
  /** The `thread_pulls` tool's `add` field (approved text). */
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index a93accdf4c..6bd7a71a19 100644
+index 252f61cfbd..5ea8976b17 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -169,7 +169,11 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -79,10 +79,10 @@ index c548eb0d70..99b2c75ffc 100644
  - Files: `"attachments": ["report.md", "shot.png"]`: a file on this machine is sent from here as bytes; any other path is opened on the person's computer. They show below your message.
  - If `send_message` prints `"queued": true`, the person's computer is asleep. It is posted once when the computer is back (within 30 days). Do not send it again.
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 450e91566e..ca6ea1f0be 100644
+index b2a8b85479..aa92aa16e6 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -1155,6 +1155,11 @@ export interface InboxMessage {
+@@ -1157,6 +1157,11 @@ export interface InboxMessage {
     * handed it. Absent on every other message and on records older than step 8.
     */
    to?: InboxAddressee | null;
@@ -94,7 +94,7 @@ index 450e91566e..ca6ea1f0be 100644
    /**
     * On an agent's message: the realpath of the `project_path` it was sent
     * from, when that is a folder inside the project other than its root.
-@@ -1688,6 +1693,29 @@ export interface InboxAnsweredInReplyRequest {
+@@ -1690,6 +1695,29 @@ export interface InboxAnsweredInReplyRequest {
    quote?: string;
  }
  
@@ -138,7 +138,7 @@ index cbc7a2be06..ecee693b49 100644
    if (!asked || !isAgentAuthor(asked.author)) return name;
    const sameHost = asked.author.host !== null && addressedHostName(asked.author.host, asked.author.session, [asked, ...messages]) === name;
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 54d4dcd2aa..89739777df 100644
+index e5fe011ad2..2f75b1c699 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
 @@ -1,6 +1,6 @@
@@ -174,7 +174,7 @@ index 54d4dcd2aa..89739777df 100644
 -import { FOLD_STEP, isSuperseded, NO_ANNOTATIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, emptyAnswerFor, inView, isOtherAgent, isScriptPost, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, replyKeyOf, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
 +import { FOLD_STEP, isSuperseded, NO_ANNOTATIONS, NO_IDS, NO_OUTBOX, NO_SENT_ANSWERS, askingSessionOf, emptyAnswerFor, inView, isOtherAgent, isScriptPost, moveMessageFocus, newBelow, otherSendSessions, reducedMotion, reviewOutcomesOf, SCRIPT_AUTHOR_NAME, spanWords, stillHidden, threadAskerName, topVisibleMessage, type FoldState } from '../thread/helpers';
  import { ThreadTickRail } from '../parts/ThreadTickRail';
- import { drawnMessages, isPermissionPrompt, permissionAnswerReplies, withoutUndrawnNotes } from '../thread/drawnMessages';
+ import { drawnMessages, isPermissionPrompt, permissionAnswerReplies, withoutUndrawnNotes } from '../thread/drawnMessages'; import { promptsAsCards, useWithoutPromptPicks } from '../thread/promptAnswers';
  import { isQuietNote, QuietNote } from '../parts/QuietNote'; import { formerAgents, isOthersPrompt, launchedAtOf } from '../thread/switchNotes';
 @@ -748,9 +748,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const announce = liveLine.say;
@@ -302,7 +302,7 @@ index 54d4dcd2aa..89739777df 100644
        place.current.placedTop = null;
      }
      // A file opening from the messages on screen: remember what opened it by keyboard, for focus on the way back.
-@@ -1892,9 +1861,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1891,9 +1860,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      body.addEventListener('scroll', updateChrome, { passive: true });
      window.addEventListener('resize', resize);
      document.addEventListener('visibilitychange', updateChrome);
@@ -313,7 +313,7 @@ index 54d4dcd2aa..89739777df 100644
      const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null;
      resized?.observe(body);
      return () => {
-@@ -1994,13 +1961,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -1993,13 +1960,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      return () => cancelAnimationFrame(frame);
    }, [thread.thread_id, jumpNew]);
  
@@ -328,7 +328,7 @@ index 54d4dcd2aa..89739777df 100644
    const keyOrigin = (event: KeyboardEvent): 'thread' | 'file' | 'row' | 'list' | null => {
      const target = keyTarget(event);
      if (!target || target === document.body) return paneOverThread(sectionRef.current) ? null : 'thread';
-@@ -2047,9 +2008,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2046,9 +2007,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      openFromMessage(newest.attachment, view);
    };
    /**
@@ -340,7 +340,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const fullScreenByKey = () => {
      if (!file) return openNewestByKey('full');
-@@ -2085,12 +2045,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2084,12 +2044,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
        },
        send: {
          when: (event) => {
@@ -354,7 +354,7 @@ index 54d4dcd2aa..89739777df 100644
            if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || paneCovered) return false;
            // The open-items list is up (focus may not have reached its first row yet): its keys are the menu's.
            if (reaskRef.current?.getAttribute('aria-expanded') === 'true') return false;
-@@ -2318,11 +2273,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2317,11 +2272,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [replyDraft.loadedFor, replyDraft.draft, replyDraft.conflict, thread.thread_id]);
  
@@ -367,7 +367,7 @@ index 54d4dcd2aa..89739777df 100644
    const unsentSubject = thread.subject ?? 'this thread';
    // A file the reply draft holds on the server is not lost by a restart. One still uploading, waiting for its save,
    // refused (its upload gone), or on a thread whose drafts are not kept (an older linked machine) would be: the guard asks.
-@@ -2392,9 +2343,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2391,9 +2342,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const pickNotSaved = () => setError((current) => current ?? 'The pick was not saved.');
  
    /**
@@ -379,7 +379,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const answerSave = (messageId: string, key: string, answer: QuestionAnswer | null, knownAtPick: InboxQuestion | undefined, options: { keepalive?: boolean; card?: 'skip' | 'reopen' } = {}, threadId = threadRef.current.thread_id) => async (): Promise<boolean> => {
        const id = `${messageId}/${key}`;
-@@ -2439,9 +2389,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2438,9 +2388,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
            const was = statesBefore.get(`${q.message_id}/${q.key}`) ?? questionById(`${q.message_id}/${q.key}`)?.state;
            return was !== undefined && was === q.state;
          });
@@ -390,7 +390,7 @@ index 54d4dcd2aa..89739777df 100644
          const latest = threadRef.current;
          threadRef.current = { ...latest, messages: latest.messages.map((m) => (m.id === messageId ? { ...m, questions: result.questions } : m)) };
          onQuestions(messageId, result.questions, stateKept);
-@@ -2701,9 +2649,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2700,9 +2648,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    };
    const focusReplyEnd = () => void (boxAway.reveal() || focusReplyEndOf(textRef));
    /**
@@ -402,7 +402,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const fileToThread = (then: () => void = () => {}) => {
      const go = () => {
-@@ -2798,9 +2745,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2797,9 +2744,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    };
  
    /**
@@ -414,7 +414,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const forgetUnconfirmed = (earlier: UnconfirmedSend, after: 'edited' | 'emptied' | 'closed', discarded = false) => {
      const id = threadRef.current.thread_id;
-@@ -2879,9 +2825,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -2878,9 +2824,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    finishSentNow.current = finishSent;
  
    /**
@@ -426,7 +426,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    type ReplySendOptions = { despiteReplaced?: boolean; routed?: boolean; stayFull?: boolean; endedChecked?: ReadonlySet<string>; plan?: PlanSendMark; liveChecked?: boolean };
    /** A press of Send either sends or says why not, the reply kept: a fault on the way never leaves it doing nothing. */
-@@ -3063,12 +3008,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3062,12 +3007,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
        if (left()) return;
        let current = threadRef.current;
        // The box's words, or (the box closed) the words kept as its draft: the foot's Send carries them too.
@@ -440,7 +440,7 @@ index 54d4dcd2aa..89739777df 100644
        const earlier = unconfirmed.get(current.thread_id);
        // One given up with no answer (`late`) stays watched until this Send goes or it is seen: it may still land.
        if (!earlier?.late) unconfirmed.delete(current.thread_id);
-@@ -3151,9 +3091,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3150,9 +3090,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
        }
        const pendingAnnotations = notRemoved(withCommentWrites(savedOnly(records), writes, current.thread_id));
        const carries = words !== '' || pendingAnnotations.length > 0 || uploads.length > 0 || shipping !== null || !!handingTo; // a hand-off goes with no words too
@@ -451,7 +451,7 @@ index 54d4dcd2aa..89739777df 100644
        // Aimed with the pill at a session that wrote here: the words answer its latest message.
        const aimedAt = aimed ? latestBy(current, aimed) : wordsHeldAt(pressWords, wordsMessage(current));
        const plain = targetsAtPress(sendTargetsOf(current, skip, aimedAt), kept && [...picked.map((q) => `${q.message_id}/${q.key}`), ...draftActions.map((a) => a.id)]).filter(
-@@ -3170,7 +3108,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3169,7 +3107,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          return;
        }
        /** One request of this Send: its target, the key it keeps across retries, its comments, and where it goes. */
@@ -460,7 +460,7 @@ index 54d4dcd2aa..89739777df 100644
        if (wordsTo && parts.at(-1)!.target.message.id === plain.at(-1)?.message.id) {
          const tail = parts.at(-1)!;
          const t = tail.target;
-@@ -3215,10 +3153,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3214,10 +3152,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
        for (const id of replyKeysToRenew(kept ? kept.contents : sendContents.current, contents)) keys.set(id, id === lastKey ? preview.key : newUuid());
        if (here()) [sendKeys.current, sendContents.current] = [keys, contents];
        sentKeys = { keys, contents };
@@ -472,7 +472,7 @@ index 54d4dcd2aa..89739777df 100644
        for (const [index, part] of parts.entries()) {
          const { target, own } = part;
          const last = index === parts.length - 1;
-@@ -3307,9 +3242,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3306,9 +3241,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
          setGuard(true);
          return;
        }
@@ -483,7 +483,7 @@ index 54d4dcd2aa..89739777df 100644
        const raceTo = postingTo;
        if (raceTo && cause instanceof InboxApiError && cause.code === 'session_not_live') {
          if (pillActive && !chosen) {
-@@ -3395,11 +3328,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3394,11 +3327,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      }
    };
  
@@ -496,7 +496,7 @@ index 54d4dcd2aa..89739777df 100644
    const last = lastNonNote(thread.messages) ?? thread.messages[0]!;
    // A launched session's permission prompts (with launch on): each is its own card (PermissionCard), the
    // reply that carried its answer is not shown (the card says it), nor the follow-up that withdrew one
-@@ -3581,11 +3510,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3580,11 +3509,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const waitingHoldsUp = [...new Set(lastAgent.questions?.filter((q) => q.state === 'open').flatMap((q) => q.holds_up) ?? [])];
    const [holdsOpen, setHoldsOpen] = useState(false);
  
@@ -509,7 +509,7 @@ index 54d4dcd2aa..89739777df 100644
    const showAskerNote =
      askerEnded &&
      asking !== null &&
-@@ -3627,10 +3552,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3626,10 +3551,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      /** Opens the line of saves again once this Re-ask has gone. */
      let releasePicks: (() => void) | null = null;
      try {
@@ -521,7 +521,7 @@ index 54d4dcd2aa..89739777df 100644
        releasePicks = await pickQueue.forSend();
        if (!releasePicks) {
          pickNotSaved();
-@@ -3677,11 +3599,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3676,11 +3598,9 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      }
    };
  
@@ -536,7 +536,7 @@ index 54d4dcd2aa..89739777df 100644
    const guideTarget = guideRequestTarget(thread);
    const guideSession = guideTarget && guideTargetCanEnd(guideTarget) ? guideTarget.to.session : null;
    const guideWatch = guideSession !== null && guideSession !== askerToWatch ? guideSession : null;
-@@ -3694,9 +3614,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3693,9 +3613,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    /** The key of a request that did not land, kept for a retry of that same request: the message it answers, and the key. */
    const guideKey = useRef<{ message: string; key: string } | null>(null);
    /**
@@ -548,7 +548,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const requestGuide = async () => {
      if (requestingGuide.current || sending) return;
-@@ -3777,9 +3696,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3776,9 +3695,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    // "thread-foot-status-right"), in the two states that have one: the reply box and the closed foot.
    const errorAbove = !resolved && !(guard && staleQuestions.length > 0) && newMessage?.kind !== 'compose' && !(route.open && asking);
    /**
@@ -560,7 +560,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const composerShown = !!file && shownFull && !resolved;
    const recovery = !box.open && voice.view.kept && !lateMiss;
-@@ -3846,9 +3764,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3845,9 +3763,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const skipNoteId = `ib-foot-skip-${thread.thread_id}`;
    const footStatusIds = [draftNoteId, waiting && unanswered.length > 0 ? skipNoteId : null].filter(Boolean).join(' ');
    /**
@@ -572,7 +572,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const replyToMessage = (message: InboxMessageWire, given?: string) => {
      const pressed = quoteWordsAtPress.current;
-@@ -3948,10 +3865,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -3947,10 +3864,8 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      if (noSkillsTimer.current) clearTimeout(noSkillsTimer.current);
    }, []);
    /**
@@ -585,7 +585,7 @@ index 54d4dcd2aa..89739777df 100644
     */
    const openSkillsFromBox = () => {
      const field = textRef.current;
-@@ -4042,10 +3957,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4041,10 +3956,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      (link ?? mark ?? row?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
    };
    const footRowShown = listHome && !boxAway.shown;
@@ -597,7 +597,7 @@ index 54d4dcd2aa..89739777df 100644
    const replyKeyShown = useShortcutHintShown({ scope: inboxThreadShortcuts, action: 'reply' });
    const artifactsKeys = useShortcutAria({ scope: inboxThreadShortcuts, action: 'artifacts' });
    const sendAria = useShortcutAria({ scope: inboxThreadShortcuts, action: 'send' });
-@@ -4138,12 +4050,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4137,12 +4049,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const readAt = row?.read_at ?? null;
    const markReadOffered = !resolved && row != null && onMarkRead !== undefined;
    const markReadEnabled = markReadOffered && canToggleRead(row!, drawn);
@@ -611,7 +611,7 @@ index 54d4dcd2aa..89739777df 100644
    const markUnreadOffered = markReadOffered && readAt === null && onMarkUnread !== undefined && canMarkUnread(row!);
    // The header's ⋯ More offers it where that button does not: a thread marked read, and a phone, whose bar has no read
    // button (approval "inbox-thread-header": its ⋯ sheet leads with the read actions).
-@@ -4243,9 +4150,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4242,9 +4149,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      else go();
    };
  
@@ -622,7 +622,7 @@ index 54d4dcd2aa..89739777df 100644
    // pin-then-unpin sends both, in order, and ends where the person left it.
    const [pinWant, setPinWant] = useState<{ thread: string; pinned: boolean } | null>(null);
    const pinChain = useRef<{ thread: string; tail: Promise<unknown>; pending: number }>({ thread: '', tail: Promise.resolve(), pending: 0 });
-@@ -4629,13 +4534,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4628,13 +4533,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
                  </button>
                </Tip>
              )}
@@ -637,7 +637,7 @@ index 54d4dcd2aa..89739777df 100644
              {find.inBar}<ThreadMore
                {...copyHost} find={find.inMenu}
                chatActions={worker || (phone && coordinatorChat) ? {
-@@ -4828,13 +4727,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -4827,13 +4726,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
            if (hiddenNow.has(message.id) || waits === 'undrawn') return before;
            for (const move of threadMoves.byMessage.get(message.id) ?? []) before.push(moveLine(move, message));
            const isAgent = message.author.kind === 'agent';
@@ -653,7 +653,7 @@ index 54d4dcd2aa..89739777df 100644
            const [{ kind, named, name }, { quiet: authorLabel, tip: nameTip, said: nameSaid }] = [speaker, speakerWords(speaker)];
            // The day too when it is not today, and the whole moment on hover.
 diff --git a/packages/inbox/decisions/model.ts b/packages/inbox/decisions/model.ts
-index 0cb6f5b2a0..884b6161bb 100644
+index e32ada8d44..d6ba507b53 100644
 --- a/packages/inbox/decisions/model.ts
 +++ b/packages/inbox/decisions/model.ts
 @@ -7,8 +7,8 @@
@@ -690,10 +690,10 @@ index 0cb6f5b2a0..884b6161bb 100644
  
  // ─────────────────────────────── Chips ───────────────────────────────
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 8aec43caa3..c35c694c42 100644
+index fb9bb14324..8069725f0d 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -5757,6 +5757,8 @@ dialog.ib-cp:not([data-phone]) .ib-state.ib-cp-trustask { left: auto; right: 12p
+@@ -5749,6 +5749,8 @@ dialog.ib-cp:not([data-phone], [data-review-box]):not(:has(> .ib-cp-card)) > .ib
  .ib-cp-board-box { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px currentColor; }
  .ib-cp-board[aria-pressed="true"] .ib-cp-board-box { background: var(--primary); color: var(--primary-foreground); box-shadow: none; }
  @media (pointer: coarse) { .pn-inbox .ib-cp-board::after { content: ''; position: absolute; inset: -9px -4px; } .ib-cp-chips { row-gap: 18px; } }
@@ -703,7 +703,7 @@ index 8aec43caa3..c35c694c42 100644
  .ib-m-board { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; color: var(--muted-foreground); }
  .ib-m-board svg { width: 12px; height: 12px; }
 diff --git a/packages/inbox/parts/MessageHead.tsx b/packages/inbox/parts/MessageHead.tsx
-index ef6727974a..9a083fb05a 100644
+index c99dad7f25..157c57bb8f 100644
 --- a/packages/inbox/parts/MessageHead.tsx
 +++ b/packages/inbox/parts/MessageHead.tsx
 @@ -153,6 +153,12 @@ export function drawMessageHead(d: MessageHeadData) {
@@ -756,7 +756,7 @@ index 83e049aee2..35bbb44114 100644
  
  /**
 diff --git a/packages/inbox/sendTargets.ts b/packages/inbox/sendTargets.ts
-index b4987e5d8d..3ffa0ec337 100644
+index be163de7d9..a274c04dec 100644
 --- a/packages/inbox/sendTargets.ts
 +++ b/packages/inbox/sendTargets.ts
 @@ -4,7 +4,7 @@
@@ -792,7 +792,7 @@ index b4987e5d8d..3ffa0ec337 100644
 -    const group = groupKey(m);
 +    const group = inboxReplyGroupKey(m);
      const target = groups.get(group) ?? { message: m, questions: [], skip: [], actions: [] };
-     target.questions.push(...picks.map((q) => ({ message_id: m.id, key: q.key, revision: q.revision })));
+     target.questions.push(...picks.map((q) => ({ message_id: m.id, key: q.key, revision: q.answer?.unread?.includes('revision') ? null : q.revision })));
      target.skip.push(...skips.map((q) => ({ message_id: m.id, key: q.key })));
 @@ -172,11 +175,6 @@ export function answersItself(m: InboxMessageWire): boolean {
    return (m.questions ?? []).some((q) => q.state === 'picked') || (m.actions ?? []).some((a) => inboxActionInDraft(a));
@@ -947,10 +947,10 @@ index 9b0d881663..56371e5112 100644
  
  /**
 diff --git a/packages/inbox/thread/sentFeedbackRows.ts b/packages/inbox/thread/sentFeedbackRows.ts
-index 852b0c06a0..d0d20ae208 100644
+index f2268f89f0..76771b70e1 100644
 --- a/packages/inbox/thread/sentFeedbackRows.ts
 +++ b/packages/inbox/thread/sentFeedbackRows.ts
-@@ -252,9 +252,15 @@ export function sentFeedbackGroups(input: { answers: readonly SentAnswerGroup[];
+@@ -263,9 +263,15 @@ export function sentFeedbackGroups(input: { answers: readonly SentAnswerGroup[];
    return { groups: [...answerGroups(input.answers), ...actionGroup(input.actions), ...(commentsAsRows ? input.comments! : [])], commentsAsRows };
  }
  
@@ -968,6 +968,18 @@ index 852b0c06a0..d0d20ae208 100644
    const asked = reply.reply_to ? messages.find((m) => m.id === reply.reply_to) : undefined;
    return asked && asked.author.kind === 'agent' ? messageAuthorName(asked as never) : 'the agent';
  }
+diff --git a/packages/inbox/threadReadable.ts b/packages/inbox/threadReadable.ts
+index e1d170b113..d7477f5123 100644
+--- a/packages/inbox/threadReadable.ts
++++ b/packages/inbox/threadReadable.ts
+@@ -234,6 +234,7 @@ const messageFields = record<InboxMessageWire>({
+   handoff: orNull(record<Message<'handoff'>>({
+     from: nullable(record<Of<Message<'handoff'>, 'from'>>({ host: words, session: needed(text) })), as: record<Of<Message<'handoff'>, 'as'>>({ host: words, session: needed(text) }), label: orNull(text), at: time, settled_at: orNull(text), undone_at: orNull(text),
+   })),
++  for_agent: orNull(record<Message<'for_agent'>>({ host: needed(text), session: needed(text), name: line })),
+   took_over: flag, review_live: record<Message<'review_live'>>({ key: needed(text), title: line }),
+   review_anchor: record<Message<'review_anchor'>>({ file: needed(text), side: always(text, 'new'), line_start: count, line_end: count, code: some, context_before: texts, context_after: texts, head: orNull(text) }),
+   review_batch: record<Message<'review_batch'>>({ id: needed(text), lead: always(flag, false) }), review_resolved: orNull(record<Message<'review_resolved'>>({ at: needed(text) })),
 diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
 index 8d9aaab0b0..1a26852512 100644
 --- a/packages/server/inbox-cloud-agents.ts
@@ -1317,7 +1329,7 @@ index 25a6f04b48..860a91d5aa 100644
    if (message.viewing) lines.push(message.viewing);
    if (message.sent_from) lines.push(message.sent_from);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index a9c3113f58..d3bc82b185 100644
+index 6046434fde..9433d0ef96 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -35,7 +35,7 @@ import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject,
@@ -1358,7 +1370,7 @@ index a9c3113f58..d3bc82b185 100644
        ...(context.alertHoldMs ? { alert_hold_ms: context.alertHoldMs } : {}),
      });
    } catch (error) {
-@@ -1548,8 +1554,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1551,8 +1557,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
            answered_in_reply: z.array(z.object({ question: z.string(), reply: z.string().optional(), quote: z.string().optional() }).strict()).optional().describe(INBOX_ANSWERED_IN_REPLY_DESCRIPTION),
            // A thread's PRs (approval "inbox-pr-binding"): added to the thread the message lands in. Always on.
            pulls: PULLS_FIELD.optional(),
@@ -1371,7 +1383,7 @@ index a9c3113f58..d3bc82b185 100644
            // Thread steps (approval "inbox-thread-steps"): a message and its list together, for every agent (not while code review only).
            ...(context.stepsOn?.() ? { steps: STEPS_FIELD.optional() } : {}),
            // Branch reviews (inbox-mcp-branch.ts): the agent reports its branch ready for review, only while it is on.
-@@ -1567,6 +1575,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1570,6 +1578,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
            const farLong = farSent.structured.long_message !== true && farSent.structured.replayed !== true && isLongInboxMessage(input.body);
            return farLong ? ok(`${farSent.text}\n${INBOX_LONG_MESSAGE_TEXT}`, { ...farSent.structured, long_message: true }) : ok(farSent.text, farSent.structured);
          }
@@ -1381,7 +1393,7 @@ index a9c3113f58..d3bc82b185 100644
          // The person's assistant into a thread another session owns: passed on to that owner as their reply is (inbox-assistant-relay.ts).
          const relay = assistantRelayTarget(store, context, input, (id) => ownMessageId(store, id));
          if (relay) {
-@@ -1601,7 +1612,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1604,7 +1615,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
          }
          if (pullRefs.length > 0 || pullsLater) pullRefs = await checkProjectPullRefs(context, input.pulls, "pulls", project.id);
          const wakes = await senderWakes(context, ctx, input);
@@ -1390,7 +1402,7 @@ index a9c3113f58..d3bc82b185 100644
          // A report goes in its branch's thread, or (detached) starts its own: the agent's reply_to and thread then go.
          const placed = branchPlan && (branchPlan.replyTo || branchPlan.detach) ? { reply_to: branchPlan.replyTo ?? undefined, thread: undefined } : {};
          // A subagent's words go in its session's thread, never in a new one of its own (inbox-subagents.md).
-@@ -1616,7 +1627,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1619,7 +1630,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
            const before = await context.askedBefore(into, target.body, callerWorkingFolder(ctx) ?? (target.project_path && isAbsolute(target.project_path) ? target.project_path : project.root));
            if (before) return ok(before.text, { thread_id: into, posted: false, asked_before: before.questions, kind: before.kind });
          }
@@ -1400,10 +1412,10 @@ index a9c3113f58..d3bc82b185 100644
          let branchLine = "";
          if (branchPlan && context.branches && !sent.replayed) {
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index 3be0eb23f5..ab3596550b 100644
+index dbfbce3070..b5dd5a971c 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -2704,6 +2704,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2711,6 +2711,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
        conductorWake.wakes(host, session),
      // An agy CLI conversation not handed over yet is told how, by the same rule as the person's line (`linkCommandOf`).
      antigravityLinkNeeded: (conversation, meta) => antigravityWake.linkNeeded(conversation, meta),
@@ -1413,7 +1425,7 @@ index 3be0eb23f5..ab3596550b 100644
      sessionName: (session) => live.labelOf(session) ?? live.titleOf(session),
      sessionOff: (session) => live.inboxOff(session) || offHold(session),
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index a059239f64..f62acb91fc 100644
+index 77ee6f6e7e..4906953dae 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
 @@ -624,7 +624,14 @@ export const INBOX_THREAD_PULLS_DESCRIPTION =
@@ -1433,7 +1445,7 @@ index a059239f64..f62acb91fc 100644
  /** The `thread_pulls` tool's `add` field (approved text). */
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index cd353b4b60..da81c74f87 100644
+index 8c79c0557a..cddcdaec97 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -80,6 +80,9 @@ import {
@@ -1455,7 +1467,7 @@ index cd353b4b60..da81c74f87 100644
  }
  
  export interface InboxSendResult {
-@@ -4581,6 +4586,8 @@ export class InboxStore {
+@@ -4607,6 +4612,8 @@ export class InboxStore {
     */
    redirectedFrom(reply: InboxMessage) {
      const asked = reply.to && reply.reply_to ? this.messages.get(reply.reply_to) : null;
@@ -1464,7 +1476,7 @@ index cd353b4b60..da81c74f87 100644
      return asked && asked.author.kind === "agent" && asked.author.session !== reply.to!.session ? asked.author : null;
    }
  
-@@ -5766,7 +5773,7 @@ export class InboxStore {
+@@ -5791,7 +5798,7 @@ export class InboxStore {
      for (const { message, question } of waiting) {
        const author = message.author;
        const session = {
@@ -1473,7 +1485,7 @@ index cd353b4b60..da81c74f87 100644
          host: author.host,
          session: author.session,
          name: author.name,
-@@ -8357,6 +8364,7 @@ export class InboxStore {
+@@ -8382,6 +8389,7 @@ export class InboxStore {
      const twins = inboxTwinChoicesRefusal([...parsed, ...fileQuestions.map((f) => ({ ...f.question, file: f.attachment.name }))]);
      if (twins) throw new InboxError("validation_error", twins.message, { field: twins.field });
      const { plan: superseding, skipped } = this.planSupersede(threadId, id, supersedes, [...parsed, ...fileQuestions.map((f) => ({ key: f.key, replaces: f.question.replaces }))], actions, input.author.session);
@@ -1481,7 +1493,7 @@ index cd353b4b60..da81c74f87 100644
      const doneIds = this.planDone(threadId, done, superseding, input.author);
      const answering = planInboxAnsweredInReply(this.answeredView(), threadId, answered, input.author, new Set(superseding.keys()), id, at, replyTo);
      const agentSubject = subjectCheck.subject;
-@@ -8379,6 +8387,7 @@ export class InboxStore {
+@@ -8404,6 +8412,7 @@ export class InboxStore {
        ...(supersedes.length > 0 ? { supersedes } : {}),
        ...(done.length > 0 ? { done } : {}),
        ...(answered.length > 0 ? { answered_in_reply: answered } : {}),
@@ -1489,7 +1501,7 @@ index cd353b4b60..da81c74f87 100644
        body,
        created_at: at,
        resolved_at: null,
-@@ -8731,6 +8740,22 @@ export class InboxStore {
+@@ -8756,6 +8765,22 @@ export class InboxStore {
      return out;
    }
  
@@ -1512,7 +1524,7 @@ index cd353b4b60..da81c74f87 100644
    /** send_message's `supersedes` as the store keeps it: trimmed, each once, in order. */
    private normalizeSupersedes(value: unknown): string[] {
      if (value === undefined || value === null) return [];
-@@ -9542,8 +9567,10 @@ export class InboxStore {
+@@ -9571,8 +9596,10 @@ export class InboxStore {
      // on a message of the person's own (a thread they started, before the agent
      // answered), the session that message is addressed to now. Stamped on the
      // line, so only that session is handed it and only its delivery settles it.
@@ -1524,7 +1536,7 @@ index cd353b4b60..da81c74f87 100644
      const to = handoff ? handoff.to : input.to ? addressed : (this.switchedAgentFor(message, addressed?.session ?? null) ?? (plan.length > 0 ? this.handedAgentFor(message, addressed) : null) ?? addressed);
      const recipient = to?.session ?? (message.author.kind === "agent" ? (message.author.session ?? null) : null);
      const typed = normalizeInboxTags(input.tags, recipient);
-@@ -9675,7 +9702,7 @@ export class InboxStore {
+@@ -9705,7 +9732,7 @@ export class InboxStore {
        throw new InboxError("validation_error", `quote.words: the words selected, at most ${INBOX_MESSAGE_COMMENT_QUOTE_MAX} characters.`, { field: "quote.words" });
      }
      if (words.trim() === "") return null;
