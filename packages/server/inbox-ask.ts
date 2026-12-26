@@ -97,6 +97,8 @@ export function createInboxAsk(options: {
   connected?: (session: string) => boolean;
   /** A press in a linked machine's window, through this Inbox's door (inbox-machine-ask.ts): answered as this Inbox's window is. */
   linkedWindow?: (req: Request) => boolean;
+  /** Sessions a copy answers for: inbox-antigravity-side.ts. */
+  side?: Parameters<typeof createInboxAskLive>[0]["side"];
   /**
    * A stopped session the Inbox started, which a question starts again before it asks (GRO-702): `can` says whether
    * this thread's owner is one (inbox-launch.ts `askStartable`), `start` is its Restart. Absent: only a running
@@ -106,7 +108,7 @@ export function createInboxAsk(options: {
   times?: InboxAskTimes;
 }) {
   const { store, serverSession, json } = options;
-  const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, times: options.times });
+  const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, side: options.side, times: options.times });
   const startWaitMs = options.times?.startWaitMs ?? START_WAIT_MS;
 
   /**
