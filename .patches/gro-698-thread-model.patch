@@ -67,10 +67,10 @@ index 3468ba7576..780f981088 100644
                        <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                          <Icon name="copy" size={15} />
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index 4f8954f55e..3a1d49ca3a 100644
+index ce4cc1c68b..c128f0a758 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -315,6 +315,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -316,6 +316,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
    const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
    const [confirmDelete, setConfirmDelete] = useState(false);
@@ -78,7 +78,7 @@ index 4f8954f55e..3a1d49ca3a 100644
    const [launchError, setLaunchError] = useState<string | null>(null);
    const htmlArmed = useThreadArmed(thread.thread_id);
    const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
-@@ -336,8 +337,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -337,8 +338,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      : undefined;
    // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
    const attach = runLine?.attach_command ?? attachCommand;
@@ -88,7 +88,7 @@ index 4f8954f55e..3a1d49ca3a 100644
    const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
    const launchMenu: ThreadMoreLaunch | null =
      launched && runLine !== undefined && !launched.deleted_at
-@@ -348,9 +348,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -349,9 +349,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
              : null,
            // A resting agent (no line) still runs in the background: Stop is offered then too.
            stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,

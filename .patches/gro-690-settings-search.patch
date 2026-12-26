@@ -1,8 +1,8 @@
 diff --git a/docs/agent-guides/inbox-window.md b/docs/agent-guides/inbox-window.md
-index 16840beab8..f5554519d5 100644
+index 9c0fb37069..f1e41f1bb6 100644
 --- a/docs/agent-guides/inbox-window.md
 +++ b/docs/agent-guides/inbox-window.md
-@@ -385,6 +385,7 @@
+@@ -400,6 +400,7 @@
    - Every command names this CLI's absolute path (`mcp_command` from `GET /api/inbox/settings`).
    - Proofs: `packages/inbox/connectSteps.test.ts`, the DOM test `packages/inbox/connectNextStep.test.tsx` (each of the mock's computers, `connectSteps.fixtures.ts`), and `tests/e2e/inbox-first-run.spec.ts` (compiled binary, scratch HOME and stub PATH per computer; Turn on, the auto-advance after an install, shots desktop and phone, light and dark, into `PLANNOTATOR_FIRST_RUN_SHOTS`).
  - Settings, in sections (design of record `.product/approved/inbox-settings-tabs/`, approved 2026-10-12; `components/Settings.tsx`): Workspaces' SettingsFrame in the Inbox's scale. A focused page: "← Inbox" on top (`data-settings-back`, back to the last hash that was not a Settings page, so moving between sections never changes where it goes), then a 184 px section nav (eyebrow "Settings"; a `nav` of links with `aria-current="page"` on the section shown; a count on Archived, a dot on About while an update is available, ready or failed, and a warning dot on Devices while a way a phone reaches this computer, or Over your tailnet, is switched on and not working) beside one section's page: an `h1` that takes focus on each section change (not on the first load), a one-line lede, and grouped cards of rows. The Inbox sidebar slides away while Settings is open and comes back on leaving, without writing its cookie (`settingsSidebar` in `App.tsx`; ⌘B there opens it for that visit only). A section change is a new history entry, so Back and Forward walk the sections. On a phone `#settings` is a list of the sections with a value on each (Appearance's the theme, and the palette once one is picked; General has none; the agents with the tool on, phones paired, archived count, store size, version; Capabilities' value, the last row of the first group, names what is on: "Board", "Decision mode", "2 on" or "Off") and a section opens with "‹ Settings", the browser's Back when it was opened from the list (`history.ts`); back on the list, focus is on the row of the section just left. A failed settings read shows "Settings did not load" with Try again. The sections:
@@ -185,7 +185,7 @@ index 0000000000..9ce2e75142
 +  );
 +}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 9fce0dcb7f..4b7be0d965 100644
+index e3317b8aa7..5cab8ba1b3 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -2013,6 +2013,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }

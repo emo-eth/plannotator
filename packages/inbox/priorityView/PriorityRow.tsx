@@ -129,7 +129,7 @@ function WhyHere({ info }: { info: PriorityInfo }) {
           Ranked <b>#{info.place}</b>.
         </>
       )}{' '}
-      {info.why ? sentence(upper(info.why)) : info.place !== null && `No agent ranked it. ${age === 'now' ? 'It asked just now.' : `It has waited since ${age.length > 3 ? age : `${age} ago`}.`}`}
+      {info.why ? sentence(upper(info.why)) : info.place !== null && `${info.ranked ? '' : 'No agent ranked it. '}${age === 'now' ? 'It asked just now.' : `It has waited since ${age.length > 3 ? age : `${age} ago`}.`}`}
       {info.above && ` Just above it, “${info.above.title}”: ${sentence(lower(info.above.lead))}`}
     </p>
   );

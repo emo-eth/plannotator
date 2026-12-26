@@ -140,6 +140,7 @@ test.beforeAll(async ({ browser }) => {
   world = { url, env, root, order };
 
   context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'list', url: url }]);
   await context.addInitScript({ content: RECORDER });
   page = await context.newPage();
   await page.goto(url);

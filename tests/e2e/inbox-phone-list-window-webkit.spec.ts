@@ -79,6 +79,7 @@ test.beforeAll(async ({ browser }) => {
   expect(url).not.toContain(':59812');
   world = { url, order };
   context = await browser.newContext({ ...iphone, reducedMotion: 'reduce' });
+  await context.addCookies([{ name: 'plannotator-inbox-list-view', value: 'list', url: url }]);
   page = await context.newPage();
   await page.goto(url);
   await expect(page.locator('.ib-lbody [data-thread-id]').first()).toBeVisible({ timeout: 30_000 });

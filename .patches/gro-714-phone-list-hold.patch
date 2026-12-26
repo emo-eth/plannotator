@@ -20,7 +20,7 @@ index 37447a4f82..870e963fd0 100644
        await expect(pane).toBeVisible();
        await expect(page.locator('.ib-listcol')).toBeHidden();
 diff --git a/tests/e2e/inbox-video.spec.ts b/tests/e2e/inbox-video.spec.ts
-index a1abfc666c..ee7886fe2e 100644
+index 082b7ed1e9..71bbf24638 100644
 --- a/tests/e2e/inbox-video.spec.ts
 +++ b/tests/e2e/inbox-video.spec.ts
 @@ -23,6 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './in
@@ -47,7 +47,7 @@ index a1abfc666c..ee7886fe2e 100644
    };
  });
  
-@@ -192,8 +195,11 @@ test('the film plays in the pane by HTTP Range; typing pauses it and pins the mo
+@@ -194,8 +197,11 @@ test('the film plays in the pane by HTTP Range; typing pauses it and pins the mo
    await seekTo(page, 2.2);
    const box = pane.getByRole('textbox', { name: /^Comment on launch-cut-v3\.webm at / });
    await box.fill('The title holds too long here. Cut it to about a second.');
@@ -60,7 +60,7 @@ index a1abfc666c..ee7886fe2e 100644
    const chip = pane.locator('[data-video-composer] [data-video-time]');
    await expect(chip).toHaveAttribute('data-pinned', '');
    await expect(chip).toHaveText('0:02');
-@@ -244,6 +250,9 @@ test('C starts comment mode; a drag draws on the frame; the mark shows at its mo
+@@ -246,6 +252,9 @@ test('C starts comment mode; a drag draws on the frame; the mark shows at its mo
    await expect(pane.locator('[data-video-composer] [data-video-time]')).toHaveText('0:03');
    await shot('6-drawn-on-the-frame');
    await pane.getByRole('textbox', { name: 'Comment on launch-cut-v3.webm at 0:03' }).fill('The counter jumps here; hold the colour change.');
@@ -70,11 +70,11 @@ index a1abfc666c..ee7886fe2e 100644
    await pane.locator('[data-video-comment-save]').click();
    await expect(surface).toHaveCount(0);
    await expect(pane.locator('.ib-apanel [data-video-card-time]')).toHaveText(['0:02', '0:03']);
-@@ -322,14 +331,16 @@ test('Send carries the moment and the frame; the agent reads both', async () =>
+@@ -324,14 +333,16 @@ test('Send carries the moment and the frame; the agent reads both', async () =>
    expect(body).toContain('## film/launch-cut-v3.webm');
    expect(body).toMatch(/### 1\. Feedback on: "launch-cut-v3\.webm at 0:00 to 0:01"\nFrom 0:00 to 0:01 \([\d.]+ s to [\d.]+ s\)\n> Hold this part longer/);
    expect(body).toMatch(/- \[launch-cut-v3 at 0:00\] `[^`]+`\n- \[launch-cut-v3 at 0:01\] `[^`]+`/);
--  expect(body).toMatch(/Feedback on: "launch-cut-v3\.webm at 0:02"\nAt 0:02 \(2\.2 s\)\n> The title holds too long here/);
+-  expect(body).toMatch(/Feedback on: "launch-cut-v3\.webm at 0:02"\nAt 0:02 \(2\.\d s\)\n> The title holds too long here/);
 +  const firstLocation = videoLocationLine(world.commentTimes.first!);
 +  expect(body).toContain(`Feedback on: "launch-cut-v3.webm at 0:02"\n${firstLocation}\n> The title holds too long here`);
    const frame = /- \[launch-cut-v3 at 0:02\] `([^`]+)`/.exec(body);

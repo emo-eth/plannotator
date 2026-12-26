@@ -96,9 +96,9 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     expect(rowIds()).toEqual(['a', 'b', 'c']);
   });
 
-  test('a pin on a linked computer that sends no ranking is above the waiting threads', () => {
+  test('a pin on a linked computer that sends no ranking is above the ranked threads', () => {
     const pinned = row('pin', 1, 'quiet', { machine: FAR, priority: { person: true, at: T(1), ask: null } });
-    const world = model([row('wait', 9, 'waiting', { machine: SELF }), pinned], []);
+    const world = model([row('wait', 9, 'waiting', { machine: SELF }), pinned], [ranked('wait')]);
     // What 0.29.51 says of itself.
     draw({ latest: world, shown: world, sort: { epoch: 1, keep: null }, marks: ['priority', 'priority-items'] });
     expect(rowIds()).toEqual(['pin', 'wait']);
@@ -128,15 +128,26 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     expect(world([a, b, p, q, far('y', 12), far('x', 3)], [pin('p'), pin('q'), ranked('b'), ranked('a')])).toEqual(first);
   });
 
-  test('a filter that hides every waiting thread says so, and Clear filters brings them back to Priority', () => {
-    const world = model([row('wait', 9), row('read', 8, 'quiet', { project: { id: 'prj_other', name: 'other' } })], []);
+  test('a filter that hides every ranked thread says so, and Clear filters brings them back to Priority', () => {
+    const world = model([row('wait', 9), row('read', 8, 'quiet', { project: { id: 'prj_other', name: 'other' } })], [ranked('wait')]);
     act(() => writeListFilter({ ...NO_LIST_FILTER, priority: true, projects: ['prj_other'] }));
     draw({ latest: world, shown: world, sort: { epoch: 1, keep: null } });
     expect(rowIds()).toEqual([]);
-    expect(host!.textContent).not.toContain('Nothing waits on you.');
+    expect(host!.textContent).not.toContain('Nothing ranked here.');
     act(() => host!.querySelector<HTMLElement>('[data-list-filter-empty-clear]')!.click());
     expect(rowIds()).toEqual(['wait']);
     expect(host!.querySelector('[data-priority-list]')).not.toBeNull();
+  });
+
+  test('nothing ranked: the threads that wait stay out and the view says so, filtered too', () => {
+    const world = model([row('wait', 9), row('holds', 8, 'waiting', { questions: { open: 1, picked: 0, stopped: true, holds_up: ['the deploy'] } })], []);
+    draw({ latest: world, shown: world, sort: { epoch: 1, keep: null } });
+    expect(rowIds()).toEqual([]);
+    expect(host!.textContent).toContain('Nothing ranked here.');
+    act(() => writeListFilter({ ...NO_LIST_FILTER, priority: true, projects: ['prj_other'] }));
+    expect(host!.textContent).toContain('Nothing ranked here.');
+    act(() => writeListFilter(NO_LIST_FILTER));
+    expect(rowIds()).toEqual(['wait', 'holds']);
   });
 
   test('a ranked thread that is shipping keeps its place among the ranked', () => {
@@ -146,9 +157,10 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     expect(rowIds()).toEqual(['a', 'ship', 'b']);
   });
 
-  test('a thread opened here that an agent asked in since, already read elsewhere, is said to be new', () => {
-    const shown = model([row('wait', 9), row('opened', 1, 'quiet')], []);
-    const latest = model([row('wait', 9), row('opened', 12, 'waiting')], []);
+  test('a thread opened here that an agent ranked since, already read elsewhere, is said to be new', () => {
+    const shown = model([row('wait', 9), row('opened', 1, 'quiet')], [ranked('wait')]);
+    draw({ latest: shown, shown, sort: { epoch: 1, keep: null }, opened: ['opened'] });
+    const latest = model([row('wait', 9), row('opened', 12, 'waiting')], [ranked('opened'), ranked('wait')]);
     draw({ latest, shown, sort: { epoch: 1, keep: null }, opened: ['opened'] });
     expect(rowIds()).toEqual(['wait']);
     expect(newCount()).toBe(1);
