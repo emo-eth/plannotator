@@ -1,13 +1,13 @@
 diff --git a/apps/mobile/contract/flows/04-thread.md b/apps/mobile/contract/flows/04-thread.md
-index 36d719bb18..442bcaa544 100644
+index 9fbe1cb04e..7274f2dec8 100644
 --- a/apps/mobile/contract/flows/04-thread.md
 +++ b/apps/mobile/contract/flows/04-thread.md
 @@ -14,7 +14,7 @@ Things in a thread:
  - **Steps**: the agent's checklist as a fold at the top of the thread ("3 of 7 done"), when the Checklist is on at the computer.
  - **Select words** in any message: Comment, and the message's ↩ quotes the selected words. A comment waits and rides the next Send to the session that wrote that message.
  - **React**: 👍 Looks good under an agent's message is one tap; holding it (or holding Reply) opens the reaction tray. The message's ⋯ has Copy message, Copy link to message and Copy thread, plus Share on the phone.
--- **More menu**: the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
-+- **More menu**: the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
+-- **More menu**: the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
++- **More menu**: the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread.
  
  Differs from the window: the thread panel beside the thread (files, artifacts, pull requests) becomes entries in the More menu and the header line. Hover cards open on tap as a sheet.
  
@@ -15,10 +15,10 @@ index 36d719bb18..442bcaa544 100644
  - [thread-10] A permission prompt shows the runtime with its status and Stop, the action, the exact request, then the answers: Allow once, Deny, and "Allow and switch to Auto mode" or "Allow and switch to Full permissions" where the host takes them. (packages/inbox/components/PermissionCard.tsx:2; packages/core/inbox-permission.ts:19; packages/core/inbox-permission.ts:20; packages/core/inbox-permission.ts:392)
  - [thread-11] Selected words in a message take a comment, and the message's ↩ quotes them. A comment waits and rides the next Send to the session that wrote that message. (packages/inbox/replyQuote.ts:2; packages/inbox/sendTargets.ts:24)
  - [thread-12] 👍 Looks good under an agent's message is one tap; holding it, or holding Reply, opens the reaction tray (👍, the saved emoji, +, …). The message's ⋯ offers Copy message, Copy link to message and Copy thread. phone differs: the ⋯ also offers Share, because the share sheet is how a phone moves things between apps (packages/inbox/components/ReactionTray.tsx:4; packages/inbox/components/ReactionTray.tsx:11; packages/inbox/components/CopyMenus.tsx:30; packages/core/inbox-types.ts:1027)
--- [thread-13] The More menu is the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
-+- [thread-13] The More menu is the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority, Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
+-- [thread-13] The More menu is the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
++- [thread-13] The More menu is the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
 diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
-index 3468ba7576..780f981088 100644
+index cfeb789966..af16afd347 100644
 --- a/packages/inbox/components/CopyMenus.tsx
 +++ b/packages/inbox/components/CopyMenus.tsx
 @@ -301,15 +301,19 @@ export interface ThreadSnoozeProps {
@@ -67,18 +67,18 @@ index 3468ba7576..780f981088 100644
                        <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                          <Icon name="copy" size={15} />
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index ce4cc1c68b..c128f0a758 100644
+index a31968a198..e9f076a668 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -316,6 +316,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
-   const [launched, startedAs] = [launchedAt.launch ?? null, (switched ? root : launchedAt).launch ?? null]; // startedAs: the top line's; a coordinator given to another agent says that further down
-   const launchOn = !!launched && runLine !== undefined, promptsOn = launchOn || (!launched && otherPrompts.size > 0);
+@@ -317,6 +317,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+   // Launch is on for this thread (a launched thread whose read carries a run line).
+   const launchOn = !!launched && runLine !== undefined, promptsOn = promptsAsCards({ launchedAt, otherPrompts }, runLine !== undefined);
    const [confirmDelete, setConfirmDelete] = useState(false);
 +  const [sessionOpen, setSessionOpen] = useState(0);
    const [launchError, setLaunchError] = useState<string | null>(null);
    const htmlArmed = useThreadArmed(thread.thread_id);
    const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
-@@ -337,8 +338,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -338,8 +339,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      : undefined;
    // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
    const attach = runLine?.attach_command ?? attachCommand;
@@ -88,7 +88,7 @@ index ce4cc1c68b..c128f0a758 100644
    const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
    const launchMenu: ThreadMoreLaunch | null =
      launched && runLine !== undefined && !launched.deleted_at
-@@ -349,9 +349,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -350,9 +350,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
              : null,
            // A resting agent (no line) still runs in the background: Stop is offered then too.
            stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
@@ -102,10 +102,10 @@ index ce4cc1c68b..c128f0a758 100644
        : null;
    // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
 diff --git a/packages/inbox/launchMenuTailnet.test.tsx b/packages/inbox/launchMenuTailnet.test.tsx
-index 3f4d0d0bf6..d69827cf90 100644
+index fddbc941c7..856562d718 100644
 --- a/packages/inbox/launchMenuTailnet.test.tsx
 +++ b/packages/inbox/launchMenuTailnet.test.tsx
-@@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED): Promise<string[]> {
+@@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED, run: InboxRun | null
  }
  
  test.skipIf(!hasDom)("the owner's ⋯ over the tailnet has Stop and Delete for a launched agent", async () => {
@@ -153,7 +153,7 @@ index 3f4d0d0bf6..d69827cf90 100644
    ({ state: 'working', launch_id: 'lch_a', agent: 'claude-code', project: 'app', folder: '/work/app', since: '2026-10-20T18:10:00.000Z', again: false, stopped_by_person: false, cause: null, untrusted: false, attach_command: null, ...over }) as InboxRun;
  
 diff --git a/tests/e2e/inbox-launch-permission.spec.ts b/tests/e2e/inbox-launch-permission.spec.ts
-index 0016af00c3..89e5f291b7 100644
+index 3884a6a501..0f8cb508b8 100644
 --- a/tests/e2e/inbox-launch-permission.spec.ts
 +++ b/tests/e2e/inbox-launch-permission.spec.ts
 @@ -389,7 +389,7 @@ test('allow once: the question in the launch thread, the waiting line and the fo

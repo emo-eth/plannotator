@@ -1,5 +1,5 @@
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index ca6ea1f0be..d12f0fd980 100644
+index aa92aa16e6..548e289fce 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -730,6 +730,13 @@ export interface InboxReplyViewing {
@@ -25,6 +25,18 @@ index ca6ea1f0be..d12f0fd980 100644
    /**
     * On a root: each press of Remove on one of the thread's agents (approval "inbox-remove-agent-from-thread",
     * `inboxRemovedNow`): the agent is out of the thread until the person writes to it again. The Undo of a press
+diff --git a/packages/inbox/threadReadable.ts b/packages/inbox/threadReadable.ts
+index d7477f5123..692089a766 100644
+--- a/packages/inbox/threadReadable.ts
++++ b/packages/inbox/threadReadable.ts
+@@ -234,6 +234,7 @@ const messageFields = record<InboxMessageWire>({
+   handoff: orNull(record<Message<'handoff'>>({
+     from: nullable(record<Of<Message<'handoff'>, 'from'>>({ host: words, session: needed(text) })), as: record<Of<Message<'handoff'>, 'as'>>({ host: words, session: needed(text) }), label: orNull(text), at: time, settled_at: orNull(text), undone_at: orNull(text),
+   })),
++  resolved_by: oneShape<Message<'resolved_by'>>({ kind: needed(text), name: orNull(text), session: orNull(text) }),
+   for_agent: orNull(record<Message<'for_agent'>>({ host: needed(text), session: needed(text), name: line })),
+   took_over: flag, review_live: record<Message<'review_live'>>({ key: needed(text), title: line }),
+   review_anchor: record<Message<'review_anchor'>>({ file: needed(text), side: always(text, 'new'), line_start: count, line_end: count, code: some, context_before: texts, context_after: texts, head: orNull(text) }),
 diff --git a/packages/server/inbox-agent-door.ts b/packages/server/inbox-agent-door.ts
 index d1a444573d..4452bb1d84 100644
 --- a/packages/server/inbox-agent-door.ts
@@ -230,7 +242,7 @@ index 860a91d5aa..39e245e514 100644
      result.url,
    ].filter((part): part is string => part !== null);
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index d3bc82b185..9083144f44 100644
+index 9433d0ef96..117b93e4f9 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -274,6 +274,8 @@ export interface InboxMcpContext extends InboxSnoozeMcpContext, InboxRenameMcpCo
@@ -242,7 +254,7 @@ index d3bc82b185..9083144f44 100644
    store: InboxStore;
    /** Sessions whose reads change nothing in the person's Inbox (the Inbox assistant's runs): no read marks, no "saw it", nothing settled. */
    quietReaders?: () => ReadonlySet<string>;
-@@ -1973,7 +1975,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1976,7 +1978,10 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
          // A thread on a linked computer: questions move only within this Inbox, said as send_message says where it is.
          const far = movedTo && !store.message(movedTo.to.trim()) ? (context.farThreadMachine?.(movedTo.to.trim()) ?? null) : null;
          if (far) throw new InboxError("thread_on_other_machine", `moved_to: ${farThreadWords(movedTo!.to.trim(), far)} Nothing was archived.`, { field: "moved_to" });
@@ -255,10 +267,10 @@ index d3bc82b185..9083144f44 100644
          const where = moved ? `; its questions point to thread ${moved.thread_id}${moved.subject ? ` (${JSON.stringify(moved.subject)})` : ""}` : "";
          return ok(`Thread ${summary.thread_id} is ${summary.resolved_at ? "resolved" : "open"}${where}.`, { thread: summary });
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index d8f1d7249d..8593f9ca43 100644
+index ff16558e74..2de99ae859 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -13293,7 +13293,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -13407,7 +13407,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
              // The person's Archive (the window, a phone, a linked machine's forward): it ends a snooze. One a command
              // made for an agent (`plannotator inbox threads archive`, its `by`) is that agent's, as `resolve_message` is.
              const resolvedBy = lineByOf(req, body);
@@ -268,7 +280,7 @@ index d8f1d7249d..8593f9ca43 100644
              if (body.resolved === false) {
                scheduleSetAside(thread.thread_id);
 diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
-index da81c74f87..d40e994510 100644
+index cddcdaec97..197602df24 100644
 --- a/packages/shared/inbox/store.ts
 +++ b/packages/shared/inbox/store.ts
 @@ -118,6 +118,7 @@ import {
@@ -279,7 +291,7 @@ index da81c74f87..d40e994510 100644
    type InboxThread,
    type InboxThreadSummary,
    checkInboxProjectName,
-@@ -10179,9 +10180,11 @@ export class InboxStore {
+@@ -10209,9 +10210,11 @@ export class InboxStore {
    resolveThread(
      messageId: string,
      resolved: boolean,
@@ -292,7 +304,7 @@ index da81c74f87..d40e994510 100644
      const message = this.messages.get(messageId);
      if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
      const root = this.messages.get(message.thread_id);
-@@ -10194,7 +10197,7 @@ export class InboxStore {
+@@ -10224,7 +10227,7 @@ export class InboxStore {
        this.withdrawMovedNotes(root.id, moved.thread_id);
        const waiting = this.movedNoteRecipients(root.id, movedTo!.session!.trim());
        const at = this.stamp();
@@ -301,7 +313,7 @@ index da81c74f87..d40e994510 100644
        this.tellMoved(root, moved, movedTo!.session!.trim(), waiting);
      } else if (isResolved !== resolved) {
        const at = this.stamp();
-@@ -10208,6 +10211,8 @@ export class InboxStore {
+@@ -10238,6 +10241,8 @@ export class InboxStore {
          {
            ...root,
            resolved_at: resolved ? at : null,
@@ -310,7 +322,7 @@ index da81c74f87..d40e994510 100644
            ...(readWhileArchived ? { person_read_seq: null, person_read_at: null, person_seen_before_read: undefined } : {}),
            // Unarchive ends "moved to": the thread is the person's open thread again.
            ...(!resolved && root.moved_to ? { moved_to: null } : {}),
-@@ -10324,6 +10329,19 @@ export class InboxStore {
+@@ -10354,6 +10359,19 @@ export class InboxStore {
      );
    }
  

@@ -1,5 +1,5 @@
 diff --git a/docs/agent-guides/inbox-window.md b/docs/agent-guides/inbox-window.md
-index 9c0fb37069..f1e41f1bb6 100644
+index 1ebc996941..33c9eff984 100644
 --- a/docs/agent-guides/inbox-window.md
 +++ b/docs/agent-guides/inbox-window.md
 @@ -400,6 +400,7 @@
@@ -185,7 +185,7 @@ index 0000000000..9ce2e75142
 +  );
 +}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index e3317b8aa7..5cab8ba1b3 100644
+index 1b92ab35b3..b1f491fb04 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -2013,6 +2013,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }
@@ -204,7 +204,7 @@ index e3317b8aa7..5cab8ba1b3 100644
  .ib-eyebrow { font-size: var(--ib-fs-11, 11px); font-weight: 600; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted-foreground); padding: 0 10px 8px; }
  .ib-snav a { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 7px; font-size: var(--ib-fs-13-5, 13.5px); font-weight: 500; color: var(--muted-foreground); text-decoration: none; }
  .ib-snav a:hover { background: color-mix(in oklch, var(--muted) 55%, transparent); color: var(--foreground); }
-@@ -4512,6 +4521,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
+@@ -4507,6 +4516,10 @@ button.ib-vtime:hover { background: color-mix(in oklch, var(--primary) 22%, tran
    .pn-inbox .ib-del-l { min-height: 44px; }
    /* Settings on a phone (design of record inbox-settings-tabs, shots 30 to 34): one section at a time. */
    .ib-sframe-in { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }

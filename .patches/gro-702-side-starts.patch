@@ -1,8 +1,8 @@
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index cca971c3b3..8212f29819 100644
+index b502f679c2..c2ce41e174 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -66,7 +66,7 @@
+@@ -67,7 +67,7 @@
  **A Send carries the comments still saving** (`packages/inbox/commentSaves.ts`; the owner's debug log, 2026-11-12: on a phone over a tailnet, Send pressed while the seventh comment's save had not answered went with six, and the seventh stayed as a draft). The list a Send reads is the window's, and a comment's save answers it late on a slow link, though the server already holds it. Every comment write (`saveMessageAnnotation`, `saveGuideAnnotation`, `saveAnnotation`, `saveLiveAnnotation`, `removeAnnotation` in `api.ts`) is tracked; a Send watches them from its press, waits until none is on its way (one started during the wait too), and names the comments with what their answers brought: added, edited, or gone once removed (`withCommentWrites`). A write for this thread that failed and was not saved again stops the Send with "The comment was not saved." (or "…removed."), so the reply never goes without it. The review's verdict (`ReviewPane.tsx`) waits the same way; the verdict stays the one pressed. The server is unchanged: the reply still names its comments (`annotation_ids`), and the feedback the agent reads is written by the window. Tests: `packages/inbox/commentSaves.test.ts`, `packages/inbox/sendWaitsForComments.test.tsx`, the held-save case in `packages/inbox/reviewPane.test.tsx`.
  
  **Ask AI** (approval `.product/approved/inbox-ask-ai-flow/`, not in this repo; on in every Inbox, with no switch and no env var (addendum 2026-11-07). Off only in the tour and on a linked machine's thread (no chat there): off, the window reads nothing and draws nothing). The person asks about a thread and the agent that owns it answers in a floating window, outside the thread.
@@ -12,7 +12,7 @@ index cca971c3b3..8212f29819 100644
  - **On a linked computer's thread** (mark `side-chat`): Ask AI, Side and `/side` work as on this computer's threads; the chat is that computer's, asked of its session there and kept with the thread there ("Side chat on a linked computer's thread" in `inbox-machines.md`).
  - **The minimized chat** (the owner, 2026-11-20, the 28 px circle of the mock "idea-side-chat-corner", not in this repo; it replaces the 2026-11-09 removal of the corner button). While the open thread has a chat (a turn saved) and its window is minimized, a 28 px circle holding the agent's mark (`HostMark`) sits in the window's bottom-right corner on the ground, 5 px from both edges, and the pane at that corner (the thread, or the file beside it) has that corner cut inward around it: a concave pocket of radius 19 px (the circle and a 5 px ring) with 5 px fillets (`packages/inbox/ask/scoop.ts`, `SideChatCorner.tsx`). The cut is a CSS mask on the pane (an SVG corner piece and two plain layers that overlap by 2 px, so no seam opens at a fractional zoom); while cut, the pane's outer shadows are off and one aria-hidden layer behind it (`data-side-scoop-edge`, z-index -1 in the shell's stacking context) redraws what the pane wears round its edge (its computed `box-shadow`, read before the cut takes it): a hairline as a 1 px rim and each outer shadow as a drop-shadow of the cut shape, so they follow the curve in both themes and every palette. Flush panes wear nothing, so nothing is drawn along the cut. The pane is found by layout, never by hit testing (a menu or a dialog over the corner does not drop the cut): a laid-out pane holding the point 40 px in from the corner, its corner within 19 px of both edges, the docked one or else the later one when two qualify. The pane at that corner runs flush to the window's right and bottom edges (the flush panes in `inbox-window.md`'s Soft look), so the pocket opens onto both edges and the window's corner, and the fillets round the pane's ends (`scoopFits` takes a pane flush with one edge or both; only a pocket that reaches neither edge would be a hole); the edge layers keep the pane's own corners. With no such pane, the flat look (the panes switch off, read as `--ib-pane-r-s`: no ground behind the panes to show through the cut), a phone, a placeholder pane with no thread in it (`.ib-pempty`, Reviews with code review off) or a whole-window layer over the corner (`.ib-wlayer`: a file's full view, a guided or PR review; that corner is the layer's), the circle is hidden, and a minimize from inside the window puts focus back where the chat was opened from, or in that pane. Measures are coalesced to one a frame and run only on a resize, a theme change, a pane's own size (ResizeObserver) or a change to the panes' containers; changes inside a pane (a message's body, a code highlight, the reply box's words) measure nothing. A switch between threads keeps what the corner last knew of each thread's chat until the new thread's read lands, so the circle and the cut do not blink. Nothing else moves: the reply box, Send, the bin, the Reply / Looks good bar keep their place. States: a new answer (`corner.unseen`) puts an accent dot on the circle's shoulder; an answer running (`corner.answering`, the read's `running`) turns a short arc on its rim, held still under reduced motion; hover and focus show the Tip "Side chat"; focus draws the 2 px ring inside the pocket. The name is "Side chat", "Side chat, new answer", "Side chat, answering". It is a real button rendered through ui's `ChatFrameLauncher` (shown only while minimized) and wears `data-chat-launcher`, so ui's `useChatFrameFocusReturn` moves focus to it when the window is minimized from inside; in tab order it comes after the panes, right after the thread's foot when the thread is the last pane. Its box is 44 x 44 at the corner, but its hit area is clipped (`sideCornerHitPath`) to the pocket's 38 px disc, the square from its centre to the window's corner (always inside the cut) and any strip of ground between the pane and the window's edges (none with flush panes), so no click on the pane, Send or the bin can reach it. A press reopens the chat. Minimizing (the chevron, or Reply in the thread) flies a copy of the window into the circle in 240 ms; under reduced motion it just swaps; reopening is a plain open. The header has the chevron and no × (the owner, 2026-11-20: "Drop the ×, keep the chevron"; the × only minimized). A floating draft's window opened while the circle shows rests 52 px up from the bottom (clear of the circle's 44 px box, the same size), moves up when the circle comes while it rests on the corner, and its layer goes above Ask's (`data-rf-over-circle`) so a window dragged onto the circle is above it and keeps its clicks. The floating drafts' pile never takes the corner from the circle (the owner's pick, 2026-11-22: "Both show"): with no reply foot on screen (a thread's Artifacts view) it rests 52 px up, straight above the circle, its right edge the circle's own (5 px in; exactly centred, the 44 px tile and its badge would run past the window's edge), and spread its rows stay clear of the circle's 44 px box; with the foot on screen it is level with Send, beside the circle, as before. The circle and the pile are window-level, so in split view the pile is above the circle on whichever pane holds the window's corner. Only a folded file's open comments panel at the corner hides the circle (`cornerOwned`), and then the pile rests 16 px in as with no circle. No circle on a phone (no Ask there), without a chat, or with no thread open. No shortcut. **Close** (the owner, 2026-11-21: "how about a right-click on the circle and close?"; their pick: "Hide the circle and keep the conversation. It comes back if the agent answers, or when you start a side chat on that thread again"): a right-click on the circle, a finger held on it (`LONG_PRESS_MS`), or the context-menu key or Shift+F10 on it opens the Inbox's menu (`.ib-pm`, `packages/inbox/parts/SideCircleMenu.tsx`, the thread rows' `useContextMenuTrigger` with `longPress`) with one item, "Close", anchored to the circle rather than the pointer: just above it, right edges aligned, a 4 px gap, however it was opened. A right-click is never a click, the lift after a long press opens nothing, a plain click or a short tap still opens the chat. Close takes the circle and the pane's cut away for that thread and writes nothing: the conversation file, the dropdown's row and Side's reopen of the same chat stay as they were; focus that was on the circle goes where a minimize with no circle puts it. It is kept per thread in sessionStorage (`packages/inbox/data/sideCircleClosed.ts`, as the box's unsent words are; the open or minimized state is only the page's memory), as the newest answer's time at Close: the circle is back as soon as a read shows a newer answer (one running at Close, or one that came while the thread was off screen), or when a side chat opens on that thread (Side, `/side`, a pick in the dropdown) and is minimized again. While closed a floating draft's window rests as it does with no circle. Tests: `packages/inbox/ask/sideCorner.test.tsx` and `packages/inbox/ask/sideCircleClose.test.tsx` (DOM), `packages/inbox/ask/scoop.test.ts`, and the corner case in `tests/e2e/inbox-ask-window.spec.ts`.
 diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
-index 5669127ec8..1515c00c3a 100644
+index 64c88df8aa..cadb951c6b 100644
 --- a/docs/agent-guides/server-and-storage.md
 +++ b/docs/agent-guides/server-and-storage.md
 @@ -425,8 +425,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
@@ -27,7 +27,7 @@ index 5669127ec8..1515c00c3a 100644
  | `/api/inbox/threads/:id/ask/stop` | POST | `{ serverSession?, turn_id }`: stop that turn if it is the one running, and mark it `stopped`. No AI session needed, so Stop works after a reload and from another window; a late Stop never stops the next question. `{ ok, stopped }`. Same guards |
  | `/api/inbox/assistant` | GET, POST | The Inbox assistant (hidden behind the experimental switch `assistant`; `packages/server/inbox-assistant-routes.ts`, see `inbox-assistant.md`). Every route under it answers `404 assistant_off` while the switch is off. GET `{ assistant: { on, agent, model?, effort?, notes } }` for Settings; POST `{ serverSession?, on?, agent?, model?, effort? }` saves it, from the Inbox window only. |
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 7379b6c4f7..5566e3e5a0 100644
+index a65a2469c0..53189e3048 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
 @@ -691,6 +691,8 @@ export interface InboxAskReasonField {
@@ -56,10 +56,10 @@ index 9e96381d7e..bd9a5bd1f1 100644
              }
            />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index 077a61bfc1..e3317b8aa7 100644
+index 35174c9237..1b92ab35b3 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
-@@ -10504,6 +10504,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
+@@ -10507,6 +10507,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }
  .pn-inbox .ib-ask-notebtn:disabled { opacity: 0.5; cursor: default; }
  .pn-inbox .ib-ask-notebtn:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
  .ib-ask-problem { margin: 0 0 6px; font-size: var(--ib-fs-12, 12px); color: var(--destructive); }
@@ -417,10 +417,10 @@ index ee42c56c81..c762bc4a02 100644
      expect(await t.launch.runOf(root.id)).toMatchObject({ state: "failed", cause: "Started, but not connected to the Inbox. Is Plannotator's extension on in that folder?" });
      const pid = t.fake.starts()[0]!.pid;
 diff --git a/packages/server/inbox-launch.ts b/packages/server/inbox-launch.ts
-index 2e4ea3e65d..88e04151a5 100644
+index 81948b113d..30a76353aa 100644
 --- a/packages/server/inbox-launch.ts
 +++ b/packages/server/inbox-launch.ts
-@@ -984,6 +984,12 @@ export function createInboxLaunch(options: {
+@@ -989,6 +989,12 @@ export function createInboxLaunch(options: {
    };
    /** A thread's launched messages, oldest first: its root, when New message launched it, then each reply sent to a new session. */
    const launchesOf = (threadId: string): InboxMessage[] => sessionIndex().byThread.get(threadId) ?? [];
@@ -433,7 +433,7 @@ index 2e4ea3e65d..88e04151a5 100644
    /**
     * A session that is not launch `launchId`'s to take: another launch (deleted or not) started it, or its first message
     * here (one it wrote, or a person's that went to it) is in another thread than that launch's.
-@@ -4640,6 +4646,27 @@ ${result.text}`);
+@@ -4649,6 +4655,27 @@ ${result.text}`);
        return run?.state !== "missing" && (run?.state !== "failed" || run.turn_error === true);
      },
  
@@ -462,10 +462,10 @@ index 2e4ea3e65d..88e04151a5 100644
      gone(threadId: string, session: string | null | undefined): boolean {
        const root = launchedRootOf(threadId, session);
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index e91b263f25..3140d491c2 100644
+index 9b80bcfac6..7ef1b9e3f0 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -9514,6 +9514,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -9627,6 +9627,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      connected: (session) => live.connectionOf(session) !== null,
      // A linked machine's window, through the door (mark `side-chat`): the person's own window there.
      linkedWindow: (req) => ((door) => door?.platform === MACHINE_PLATFORM && door.window)(fromDeviceDoor.get(req)),
