@@ -11,7 +11,7 @@ index 5bd36e5ea2..7023f5289c 100644
    },
    threads: {
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 66c1f96278..747643aa6d 100644
+index 8f65b29c1d..660d65a09a 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -671,7 +671,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {

@@ -302,7 +302,7 @@ index c6fd3637c3..dc3544c754 100644
  /** Where an option's HTML mock goes (approved with the rule above): the `attachments` field's clause after "beside the thread", on every copy. */
  export const INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE =
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index 5ea8976b17..c5b4010d13 100644
+index af5b4bc3fe..2884fa6f90 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -17,7 +17,7 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -658,7 +658,7 @@ index 48e2bda784..4f03dbc8cc 100644
    pipe.send({ type: "state", session: "ses_owner1", busy: false });
    const first = await reply(w.server, messageId, "FIRST");
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 747643aa6d..8276c52943 100644
+index 660d65a09a..0ebc05ffec 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -36,7 +36,7 @@ import { INBOX_CONTRACT_EXAMPLE, INBOX_MCP_TOOLS, INBOX_TRADEOFFS_EXAMPLE, inbox

@@ -61,7 +61,7 @@ export const INBOX_PRIORITY_ITEM_DESCRIPTION =
 
 /** The level's part of the same field (fork GRO-244): the person's own list, which the ranking puts first. */
 export const INBOX_PRIORITY_LEVEL_DESCRIPTION =
-  "A number 0 to 3 instead (0 urgent, 1 high, 2 normal, 3 low) puts the thread in the person's own list at that level, only when they said it matters; a level or place it already has stays.";
+  "A number 0 to 3 instead (0 urgent, 1 high, 2 normal, 3 low) puts the thread in the person's own list at that level; a level or place it already has stays.";
 
 /** read_thread's `priority_list`. */
 export const INBOX_PRIORITY_LIST_DESCRIPTION =

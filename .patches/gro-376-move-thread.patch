@@ -148,7 +148,7 @@ index 16f23c89d9..e4f2816254 100644
      noun: "projects",
      verb: "show",
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 1fc6fb2ebb..e947406325 100644
+index 1fc6fb2ebb..1f4168cbfe 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -128,7 +128,7 @@ export const INBOX_REPLACES_EXAMPLE = [
@@ -225,7 +225,7 @@ index 1fc6fb2ebb..e947406325 100644
      "",
      "`separate` takes the project that went in, listed under \"Combined into it\", not the one that stayed. It works at any time, from any session, and gives back the project's name, its cards and its threads, the ones started since the combine too; the project it was in keeps its name. Combining never crosses computers.",
      "",
-+    "`move` puts one thread in another project when the person asks, for example a thread an agent started in the wrong folder. Its replies, questions, cards that link only it, Priority and draft go with it, and it keeps its place in the list. It prints the command that moves it back. Never move a thread unless the person asked.",
++    "`move` puts one thread in another project, for example a thread an agent started in the wrong folder. Its replies, questions, cards that link only it, Priority and draft go with it, and it keeps its place in the list. It prints the command that moves it back.",
 +    "",
      ...INBOX_ROWS_HELP_SECTION,
      "",
