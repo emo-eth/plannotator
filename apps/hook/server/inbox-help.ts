@@ -682,7 +682,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
     "",
     "`separate` takes the project that went in, listed under \"Combined into it\", not the one that stayed. It works at any time, from any session, and gives back the project's name, its cards and its threads, the ones started since the combine too; the project it was in keeps its name. Combining never crosses computers.",
     "",
-    "`move` puts one thread in another project when the person asks, for example a thread an agent started in the wrong folder. Its replies, questions, cards that link only it, Priority and draft go with it, and it keeps its place in the list. It prints the command that moves it back. Never move a thread unless the person asked.",
+    "`move` puts one thread in another project, for example a thread an agent started in the wrong folder. Its replies, questions, cards that link only it, Priority and draft go with it, and it keeps its place in the list. It prints the command that moves it back.",
     "",
     ...INBOX_ROWS_HELP_SECTION,
     "",

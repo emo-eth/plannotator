@@ -6535,7 +6535,7 @@ index c05e1ce9e0..27fb171eb3 100644
  export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
  
 diff --git a/packages/shared/inbox/priority.ts b/packages/shared/inbox/priority.ts
-index 2c63c5b07b..74b52f7d3a 100644
+index 2c63c5b07b..510208af59 100644
 --- a/packages/shared/inbox/priority.ts
 +++ b/packages/shared/inbox/priority.ts
 @@ -1,43 +1,71 @@
@@ -6617,7 +6617,7 @@ index 2c63c5b07b..74b52f7d3a 100644
 +
 +/** The level's part of the same field (fork GRO-244): the person's own list, which the ranking puts first. */
 +export const INBOX_PRIORITY_LEVEL_DESCRIPTION =
-+  "A number 0 to 3 instead (0 urgent, 1 high, 2 normal, 3 low) puts the thread in the person's own list at that level, only when they said it matters; a level or place it already has stays.";
++  "A number 0 to 3 instead (0 urgent, 1 high, 2 normal, 3 low) puts the thread in the person's own list at that level; a level or place it already has stays.";
  
  /** read_thread's `priority_list`. */
  export const INBOX_PRIORITY_LIST_DESCRIPTION =
