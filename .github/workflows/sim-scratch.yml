@@ -1,0 +1,64 @@
+name: Inbox simulation, long sweep and planted bugs (scratch)
+
+# Scratch branch only, never merged (GRO-1135): 20,000 seeds, and each planted bug against 200.
+on:
+  push:
+    branches: [scratch/gro-1135-plants]
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: sweep from ${{ matrix.start }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        start: [0, 5000, 10000, 15000]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: mkdir -p "$RUNNER_TEMP/out"
+      - run: bun sim/runner.ts --start ${{ matrix.start }} --count 5000 --workers 4 --traces "$RUNNER_TEMP/traces" --json "$RUNNER_TEMP/out/sweep.json"
+      - if: always()
+        run: find "$RUNNER_TEMP/traces" -name 'seed-*.*.jsonl' -exec cp {} "$RUNNER_TEMP/out/" \;
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-${{ matrix.start }}
+          path: ${{ runner.temp }}/out
+
+  plant:
+    name: plant ${{ matrix.plant }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        plant: [crash, duplicate, reorder, disconnect, sse_drop, disk_slow, disk_full, webhook_down, move, for_agent, priority]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: python3 sim/plants.py ${{ matrix.plant }}
+        env:
+          PLANTS_TREE: ${{ github.workspace }}
+          PLANTS_OUT: ${{ runner.temp }}/plants
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plant-${{ matrix.plant }}
+          path: ${{ runner.temp }}/plants
