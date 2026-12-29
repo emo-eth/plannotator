@@ -58,7 +58,7 @@ Checked after every step that changed the store or the disk:
 | --- | --- |
 | `message-lost` | a message that was acknowledged is gone or in another thread |
 | `message-doubled` | one idempotency key made two messages |
-| `card-lost` | a card is gone, or reads as replaced or answered by something that did not do it |
+| `card-lost` | a card is gone, or reads as replaced or answered by something that did not do it, or a send is answered as sent without its card or without replacing the old one |
 | `thread-split` | a thread's messages and cards are not all in one project |
 | `move-lost` | a thread is not in the project that it was moved to |
 | `priority-moved` | Priority changes while nobody changes it |

@@ -38,6 +38,8 @@ export class World {
   private fullUntil = -1;
   /** When a write last failed, so that a refusal it caused is not counted as the server's own. */
   lastFull = -Infinity;
+  /** A refused write left a whole record on the disk, short of nothing but its newline. */
+  refusedLineKept = false;
   private boots = 0;
   private writes = 0;
   private posts = 0;
@@ -82,7 +84,9 @@ export class World {
     if (full && op !== "unlink" && op !== "rmdir") {
       if (kernel.now >= this.fullUntil) this.fullUntil = kernel.now + kernel.stream(`strike/${full}/spell`).pick([0, 0, 5, 200, 3000]);
       this.lastFull = kernel.now;
-      const keep = bytes === null ? 0 : part(full);
+      // A write that got all of its bytes out did not fail.
+      const keep = bytes === null ? 0 : Math.min(part(full), Math.max(0, bytes - 1));
+      if (bytes !== null && keep === bytes - 1 && name.endsWith(".jsonl")) this.refusedLineKept = true;
       kernel.note("disk", "full", `${op} ${name}${bytes === null ? "" : `, ${keep} of ${bytes} bytes written`}`);
       return { keep, then: () => { throw fsError("ENOSPC", op, path); } };
     }
@@ -133,6 +137,7 @@ export class World {
   private during<T>(process: Process, work: Promise<T>): Promise<T> {
     const { promise, resolve, reject } = Promise.withResolvers<T>();
     const cut = () => reject(new Dropped("connection reset"));
+    if (!process.alive) cut();
     const stop = process.atDeath(cut);
     // It may have died before it answered: what a dead process still computes reaches nobody.
     work.then((value) => (process.alive ? resolve(value) : cut()), (error) => (process.alive ? reject(error) : cut())).finally(stop);

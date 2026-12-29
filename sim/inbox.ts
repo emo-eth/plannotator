@@ -7,6 +7,7 @@
  * it with what the Inbox holds after every step.
  */
 import type { InboxLine, InboxMessage, InboxQuestion } from "../packages/core/inbox-types";
+import { INBOX_WAKES_META_KEY } from "../packages/shared/inbox/connection";
 import type { InboxStore } from "../packages/shared/inbox/store";
 import { type Dice, Kernel, type Limits } from "./kernel";
 import { type Evaluate, HOME, Process } from "./machine";
@@ -17,6 +18,9 @@ export { FAULTS };
 export const KNOWN: Record<string, string> = {
   "message-doubled-after-move": "send_message looks for its idempotency key only in the project the caller names, so a retry after the thread moved to another project posts a second thread",
   "answer-doubled-unrecorded": "a cloud agent's wake is posted even when the disk refused to record it, so the next start wakes the agent with the same answer again",
+  "answer-lost-unrecorded": "a cloud agent's wake that failed while the disk refused to record it stays \"sending\", so it is never sent again",
+  "send-half-written": "a send that a crash or a full disk cut after its message line is answered as sent when it is tried again, without its card and without replacing the old one",
+  "refused-line-kept": "a refused write that lacks only its newline counts at the next start, and the next write takes the same line number: what was refused is there after all, and one of the two is missing from the list of changes",
   "unreadable-after-move": "a move that a full disk broke off leaves the store pointing at the old files: reads fail until the next write reads the files again",
 };
 
@@ -130,7 +134,7 @@ class Simulation {
       // Nothing goes wrong any more: what is still on its way must arrive.
       kernel.calm = true;
       kernel.note("rule", "quiet", "no more faults");
-      await kernel.run(kernel.now + QUIET_MS, each, () => failed() || (this.busy.size === 0 && this.undelivered() === null));
+      await kernel.run(kernel.now + QUIET_MS, each, () => failed() || (this.busy.size === 0 && this.undelivered().length === 0));
       await kernel.run(kernel.now + 30_000, each, failed);
     }
     this.finish();
@@ -195,7 +199,8 @@ class Simulation {
       ? { path: "/api/inbox/agent/call", headers: { authorization: `Bearer ${agent.token}` }, body: { tool: name, arguments: args }, keyed }
       : {
           path: "/mcp", headers: { accept: "application/json, text/event-stream" }, keyed,
-          body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: name === "search" ? args : { ...args, agent_session: agent.session, ...(name === "send_message" ? { agent_host: agent.host, agent_name: agent.name } : {}) } } },
+          // The connection that holds the poll says that replies wake this session.
+          body: { jsonrpc: "2.0", id: 1, method: "tools/call", params: { _meta: { [INBOX_WAKES_META_KEY]: true }, name, arguments: name === "search" ? args : { ...args, agent_session: agent.session, ...(name === "send_message" ? { agent_host: agent.host, agent_name: agent.name } : {}) } } },
         }, retry);
     const json = answer.text.startsWith("{") ? answer.text : answer.text.slice(answer.text.indexOf("data: ") + 6).split("\n")[0]!;
     const { result, error } = JSON.parse(json) as { result?: { content: { text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean }; error?: unknown };
@@ -250,7 +255,14 @@ class Simulation {
     if (error) return this.refused(name, error, replaces ? ["invalid_supersedes"] : []);
     const [id, thread] = [String(data.message_id), String(data.thread_id)];
     // GRO-545: without `for_agent`, a card that replaces another cloud agent's card is for that agent.
-    const replaced = replaces && Array.isArray(data.superseded) && data.superseded.includes(replaces.ref) ? this.sent.get(replaces.message)!.author : null;
+    const replacedNow = replaces !== null && Array.isArray(data.superseded) && data.superseded.includes(replaces.ref);
+    const notReplaced = replaces !== null && !replacedNow && !data.skipped;
+    const noCard = card && !(data.questions as unknown[] | undefined)?.length;
+    if (noCard || notReplaced) {
+      const cut = data.replayed === true && this.kernel.struck.some((strike) => /^(crash|disk_full)@/.test(strike));
+      this.kernel.problem(cut ? "send-half-written" : "card-lost", `${name} was answered as sent (${id}) ${noCard ? "without its card" : `without replacing ${replaces!.ref}`}`);
+    }
+    const replaced = replacedNow || notReplaced ? this.sent.get(replaces!.message)!.author : null;
     const owner = other ?? (replaced?.token && replaced !== agent ? replaced : agent);
     this.sent.set(id, { key: name, id, thread, owner: owner.session, author: agent });
     if (!this.threads.has(thread)) this.threads.set(thread, { id: thread, projects: new Set([this.projects.get(String(args.project ?? String(args.project_path).split("/").at(-1)))!]), moves: { pending: 0, targets: [] }, moved: false });
@@ -411,18 +423,25 @@ class Simulation {
     this.priorityHolds(store);
   }
 
+  /** The rule that broke, or the known bug that explains it: a refused line that stayed on the disk whole. */
+  private unlessKept(rule: string): string {
+    return this.world.refusedLineKept ? "refused-line-kept" : rule;
+  }
+
   /** What the last Inbox held, this one holds: each record as it was, or a later one that was being written. */
   private sameAfterStart(now: Simulation["seen"]): void {
+    const reload = this.unlessKept("reload");
     for (const [key, was] of this.seen) {
       const is = now.get(key);
-      if (!is) this.kernel.problem("reload", `${key} was in the Inbox before it ended and is gone after the start`);
-      else if (is.seq < was.seq || (is.seq === was.seq && !same(was.json, is.json))) this.kernel.problem("reload", `${key} went back from line ${was.seq} to ${is.seq}: ${differ(was.json, is.json)}`);
+      if (!is) this.kernel.problem(reload, `${key} was in the Inbox before it ended and is gone after the start`);
+      else if (is.seq < was.seq || (is.seq === was.seq && !same(was.json, is.json))) this.kernel.problem(reload, `${key} went back from line ${was.seq} to ${is.seq}: ${differ(was.json, is.json)}`);
     }
   }
 
   /** An Inbox that started now, on the disk as it is, would hold the same records and Priority. */
   private reloads(now: Simulation["seen"], store: InboxStore): void {
     const { kernel } = this;
+    const reload = this.unlessKept("reload");
     const other = this.reader.open();
     if (typeof other === "string") {
       kernel.problem("reload", `a second Inbox cannot open the files: ${other}`);
@@ -432,16 +451,16 @@ class Simulation {
     for (const line of lines) {
       const here = now.get(`${line.kind} ${line.id}`);
       const json = JSON.stringify(line.record);
-      if (!here) kernel.problem("reload", `${line.kind} ${line.id} is on the disk and not in the running Inbox`);
-      else if (here.seq !== line.seq || !same(here.json, json)) kernel.problem("reload", `${line.kind} ${line.id}: line ${here.seq} in the running Inbox, ${line.seq} on the disk: ${differ(here.json, json)}`);
+      if (!here) kernel.problem(reload, `${line.kind} ${line.id} is on the disk and not in the running Inbox`);
+      else if (here.seq !== line.seq || !same(here.json, json)) kernel.problem(reload, `${line.kind} ${line.id}: line ${here.seq} in the running Inbox, ${line.seq} on the disk: ${differ(here.json, json)}`);
     }
     if (lines.length < now.size) {
       const there = new Set(lines.map((line) => `${line.kind} ${line.id}`));
-      kernel.problem("reload", `not on the disk: ${[...now.keys()].filter((key) => !there.has(key)).join(", ")}`);
+      kernel.problem(reload, `not on the disk: ${[...now.keys()].filter((key) => !there.has(key)).join(", ")}`);
     }
     this.messages(other, lines);
     const [ours, theirs] = [store, other].map((one) => ranking(one).map((row) => `${row.id} P${row.level}`).join(", "));
-    if (ours !== theirs) kernel.problem("reload", `Priority is ${ours || "empty"} in the running Inbox and ${theirs || "empty"} on the disk`);
+    if (ours !== theirs) kernel.problem(reload, `Priority is ${ours || "empty"} in the running Inbox and ${theirs || "empty"} on the disk`);
   }
 
   /** One message for each idempotency key, and each thread whole in one project. */
@@ -456,7 +475,7 @@ class Simulation {
         const twin = key === null ? undefined : byKey.get(key);
         if (twin) {
           const moved = [twin, id].some((one) => this.threads.get(store.message(one)!.thread_id)?.moved);
-          kernel.problem(moved ? "message-doubled-after-move" : "message-doubled", `${key} was written as ${twin} and as ${id}`);
+          kernel.problem(moved ? "message-doubled-after-move" : this.unlessKept("message-doubled"), `${key} was written as ${twin} and as ${id}`);
         }
         if (key !== null) byKey.set(key, id);
         const project = projectOf.get(thread_id);
@@ -468,7 +487,7 @@ class Simulation {
       if (line.kind !== "question") continue;
       const thread = store.message(line.record.message_id)?.thread_id;
       if (!thread) kernel.problem("card-lost", `${line.id} has no message`);
-      else if (projectOf.get(thread) !== line.record.project_id) kernel.problem("thread-split", `${thread} is in ${projectOf.get(thread)} and its card ${line.id} in ${line.record.project_id}`);
+      else if (projectOf.get(thread) !== line.record.project_id) kernel.problem(projectOf.has(thread) ? "thread-split" : this.unlessKept("thread-split"), `${thread} is in ${projectOf.get(thread)} and its card ${line.id} in ${line.record.project_id}`);
     }
   }
 
@@ -515,17 +534,22 @@ class Simulation {
     this.ranked = now;
   }
 
-  /** The first answer that its agent has neither been handed nor read, or null. */
-  private undelivered(): string | null {
+  /** The answers that their agents have neither been handed nor read, each with the rule that it breaks. */
+  private undelivered(): { rule: string; detail: string }[] {
+    const lost: { rule: string; detail: string }[] = [];
     for (const { id, owner, key } of this.replies.values()) {
       const got = this.handed.get(`${owner} ${id}`);
       if (got === "read" || got === "acknowledged") continue;
       const message = this.world.server?.store.message(id);
       // The Inbox cannot know whether an interrupted wake arrived. It says so to the person and does not send again.
       if (message?.cloud_wake?.state === "uncertain" && this.kernel.struck.length > 0) continue;
-      return `${key} (${id}) did not reach ${this.agents.find((one) => one.session === owner)!.name}${message?.cloud_wake ? `; its wake is ${message.cloud_wake.state}` : ""}`;
+      const unrecorded = message?.cloud_wake?.state === "sending" && this.world.lastFull > 0;
+      lost.push({
+        rule: unrecorded ? "answer-lost-unrecorded" : "answer-lost",
+        detail: `${key} (${id}) did not reach ${this.agents.find((one) => one.session === owner)!.name}${message?.cloud_wake ? `; its wake is ${message.cloud_wake.state}` : ""}`,
+      });
     }
-    return null;
+    return lost;
   }
 
   private finish(): void {
@@ -536,8 +560,7 @@ class Simulation {
       kernel.problem("stuck", "the Inbox does not serve");
       return;
     }
-    const lost = this.undelivered();
-    if (lost) kernel.problem("answer-lost", lost);
+    for (const { rule, detail } of this.undelivered()) kernel.problem(rule, detail);
     for (const known of this.handed.keys()) {
       const [session, id] = known.split(" ") as [string, string];
       const reply = this.replies.get(id);
@@ -545,7 +568,7 @@ class Simulation {
     }
     for (const line of world.server.store.changesSince(0)) {
       const heard = this.window.records.get(`${line.kind} ${line.id}`);
-      if (heard !== line.seq) kernel.problem("stream-gap", `the window has line ${heard ?? "none"} of ${line.kind} ${line.id}, the Inbox ${line.seq}`);
+      if (heard !== line.seq) kernel.problem(this.unlessKept("stream-gap"), `the window has line ${heard ?? "none"} of ${line.kind} ${line.id}, the Inbox ${line.seq}`);
     }
   }
 }
