@@ -364,9 +364,8 @@ class Simulation {
     const agent = dice.pick(this.agents);
     const { error, text } = await this.tool(agent, "read_thread", { thread_id: thread.id }, dice);
     if (error) return this.refused("read", error, []);
-    // Reading a reply is receiving it.
-    for (const { id } of this.replies.values()) {
-      if (!text.includes(id)) continue;
+    // Reading a reply is receiving it, also one that the person has not heard back about yet.
+    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
       if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
       this.readers.add(`${agent.session} ${id}`);
     }
@@ -488,10 +487,12 @@ class Simulation {
     for (const { ref, message, key, replacedBy, answered } of this.cards.values()) {
       const card = store.questionsOf(message).find((one) => one.key === key);
       if (!card) kernel.problem("card-lost", `${ref} is gone`);
-      else if (card.state === "superseded") {
+      else if (answered) {
+        if (card.sent_reply_id !== answered || card.state === "superseded") kernel.problem("card-lost", `${ref} was answered by ${answered} and reads as ${card.state} with ${card.sent_reply_id}`);
+      } else if (card.state === "superseded") {
         const by = card.superseded_by && store.message(card.superseded_by.message_id);
         if (!by || !replacedBy.has(keyOf(by) ?? "")) kernel.problem("card-lost", `${ref} reads as replaced by ${card.superseded_by?.message_id ?? "nothing"}, which did not replace it`);
-      } else if (answered && card.sent_reply_id !== answered) kernel.problem("card-lost", `${ref} was answered by ${answered} and reads as ${card.state} with ${card.sent_reply_id}`);
+      }
     }
   }
 

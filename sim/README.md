@@ -10,6 +10,7 @@ It never touches a live Inbox, the network or your files. It follows the simulat
 just sim                              # 2,000 seeds
 just sim --count 15000                # more seeds
 just sim --minutes 30                 # sweep for this long
+just sim --faults crash,disk_full     # a sweep with only these faults (or: none, all)
 just sim --seed 24                    # run one seed, print its history, shrink its failures
 just sim --seed 24 --faults crash     # the same seed with only this fault
 just sim --replay sim/traces/seed-24.jsonl   # run a trace again and compare it byte for byte

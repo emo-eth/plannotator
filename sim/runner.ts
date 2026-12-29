@@ -18,7 +18,7 @@ just sim --count 15000            more seeds
 just sim --start 5000             from another first seed
 just sim --minutes 30             sweep for this long instead of a count
 just sim --seed 24                run one seed, print its history, shrink its failures
-just sim --seed 24 --faults crash the same seed with only this fault (or: none, all)
+just sim --faults crash           only these faults (or: none, all), in a sweep or with --seed
 just sim --replay <trace>         run a trace again and compare it byte for byte
 
 --quiet     with --seed or --replay: only the verdict, not the history
@@ -36,7 +36,8 @@ type Outcome = { kernel: Kernel; ops: number[] };
 type Found = Problem & { seed: number };
 type Job = { first: number; count: number } | { shrink: number; rule: string; whole: boolean };
 type Done = { seeds: number; hits: Record<string, number>; found: Found[] } | { rule: string; trace: string };
-type ToWorker = { text: string; hash: string; traces: string } | Job;
+type SetUp = { text: string; hash: string; traces: string; faults: string[] | null };
+type ToWorker = SetUp | Job;
 type FromWorker = { ready: true } | { done: Done } | { failed: string };
 
 /** Which faults a seed may use. Few at a time finds more than all at once. */
@@ -48,7 +49,8 @@ export function faultsFor(seed: number): string[] {
   return FAULTS.filter(() => chance.chance(0.35));
 }
 
-const own = (seed: number): Run => ({ seed, faults: faultsFor(seed), ops: null, strikes: null, until: null });
+/** `faults` null: the seed's own. */
+const whole = (seed: number, faults: string[] | null): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null });
 
 let running: Kernel | null = null;
 process.on("unhandledRejection", (error) => {
@@ -187,15 +189,15 @@ async function replay(path: string, code: Code, quiet: boolean): Promise<number>
 
 // ---- A sweep
 
-async function work(job: Job, code: Code, traces: string): Promise<Done> {
+async function work(job: Job, code: Code, { traces, faults }: SetUp): Promise<Done> {
   if ("shrink" in job) {
-    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(own(job.shrink), job.rule, code, traces)}` };
-    const { run } = await shrink(own(job.shrink), job.rule, code, false);
+    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, faults), job.rule, code, traces)}` };
+    const { run } = await shrink(whole(job.shrink, faults), job.rule, code, false);
     return { rule: job.rule, trace: command(run.seed, run.faults) };
   }
   const done = { seeds: job.count, hits: {} as Record<string, number>, found: [] as Found[] };
   for (let seed = job.first; seed < job.first + job.count; seed++) {
-    const run = own(seed);
+    const run = whole(seed, faults);
     const outcome = await play(run, code);
     save(traces, `seed-${seed}.jsonl`, traceOf(run, outcome, code));
     for (const [name, count] of Object.entries(outcome.kernel.hits())) done.hits[name] = (done.hits[name] ?? 0) + count;
@@ -206,22 +208,22 @@ async function work(job: Job, code: Code, traces: string): Promise<Done> {
 
 /** The other side of `pool`: one process that does the jobs it is sent. */
 function worker(): void {
-  let code: Code, traces: string;
+  let code: Code, setUp: SetUp;
   const say = (message: FromWorker) => process.send!(message);
   process.on("disconnect", () => process.exit(0));
   process.on("message", (message: ToWorker) => {
     if ("text" in message) {
       code = { evaluate: compile(message.text), hash: message.hash };
-      traces = message.traces;
+      setUp = message;
       say({ ready: true });
     } else {
-      work(message, code, traces).then((done) => say({ done }), (error: unknown) => say({ failed: String(error instanceof Error ? error.message : error) }));
+      work(message, code, setUp).then((done) => say({ done }), (error: unknown) => say({ failed: String(error instanceof Error ? error.message : error) }));
     }
   });
 }
 
 /** Do `jobs` on `count` processes. */
-async function pool(count: number, setUp: ToWorker, jobs: Iterator<Job>, take: (done: Done) => void): Promise<void> {
+async function pool(count: number, setUp: SetUp, jobs: Iterator<Job>, take: (done: Done) => void): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
   let busy = count;
   const workers = Array.from({ length: count }, () => {
@@ -249,11 +251,10 @@ async function pool(count: number, setUp: ToWorker, jobs: Iterator<Job>, take: (
   }
 }
 
-type Sweep = { start: number; count: number | null; minutes: number | null; workers: number; traces: string; json: string | null };
+type Sweep = { start: number; count: number | null; minutes: number | null; workers: number; json: string | null };
 
-async function sweep({ start, count, minutes, workers, traces, json }: Sweep, text: string, hash: string): Promise<number> {
+async function sweep({ start, count, minutes, workers, json }: Sweep, setUp: SetUp): Promise<number> {
   const began = performance.now();
-  const setUp = { text, hash, traces };
   const hits: Record<string, number> = {};
   const rules = new Map<string, { seeds: number; first: number; detail: string; replay: string }>();
   let seeds = 0;
@@ -287,7 +288,7 @@ async function sweep({ start, count, minutes, workers, traces, json }: Sweep, te
     console.log(`  ${rule in KNOWN ? "KNOWN" : "FAIL"} ${rule}: ${broken} seeds, first ${first}\n    ${KNOWN[rule] ?? detail}\n    ${again}`);
   }
   if (rules.size === 0) console.log("  no failures");
-  console.log(`  traces in ${relative(process.cwd(), traces) || "."}`);
+  console.log(`  traces in ${relative(process.cwd(), setUp.traces) || "."}`);
   if (json) writeFileSync(json, `${JSON.stringify({ harness: "inbox", start, seeds, seconds, faults: hits, failures }, null, 1)}\n`);
   return Object.keys(failures).some((rule) => !(rule in KNOWN)) ? 1 : 0;
 }
@@ -323,7 +324,6 @@ async function main(): Promise<number> {
     return 0;
   }
   const [seed, start, count, minutes, workers] = [number("seed", values.seed), number("start", values.start), number("count", values.count), number("minutes", values.minutes), number("workers", values.workers)];
-  if (values.faults !== undefined && seed === null) throw new Error("--faults goes with --seed; in a sweep each seed chooses its own");
   const faults = values.faults === undefined ? null : faultsNamed(values.faults);
   const traces = resolve(values.traces ?? join(import.meta.dir, "traces"));
 
@@ -331,8 +331,8 @@ async function main(): Promise<number> {
   const sources = readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort();
   const hash = [text, ...sources.map((name) => readFileSync(join(import.meta.dir, name), "utf8"))].reduce((sum, part) => sum.update(part), createHash("sha256")).digest("hex").slice(0, 16);
   if (values.replay !== undefined) return replay(values.replay, { evaluate: compile(text), hash }, values.quiet);
-  if (seed !== null) return one({ ...own(seed), ...(faults && { faults }) }, { evaluate: compile(text), hash }, values.quiet, traces);
-  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), traces, json: values.json ?? null }, text, hash);
+  if (seed !== null) return one(whole(seed, faults), { evaluate: compile(text), hash }, values.quiet, traces);
+  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults });
 }
 
 if (process.argv[2] === "--worker") worker();
