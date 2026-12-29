@@ -1,0 +1,51 @@
+name: Inbox simulation
+
+# Fork only (emo-eth/plannotator, PATCH.md gro-1135-inbox-sim): the Inbox server
+# in its seeded simulation (sim/README.md), the same 400 seeds on every pull
+# request. A failure prints the command that runs it again and uploads its trace.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sim-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    name: just sim (400 fixed seeds)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+
+      - name: Install
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bunx tsc --noEmit -p sim/tsconfig.json
+
+      - name: Tests of the simulator
+        run: bun test ./sim
+
+      - name: Simulate
+        run: bun sim/runner.ts --count 400
+
+      - name: Upload the traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: inbox-sim-traces
+          path: sim/traces
+          if-no-files-found: ignore
+          retention-days: 14

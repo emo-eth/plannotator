@@ -109,6 +109,8 @@ export const KNOWN_TOP = [
   'openpackage.yml', 'package.json',
   // Fork only (emo-eth/plannotator, PATCH.md ci-picker-knows-patch-records): its patch record, read by no code or test.
   'PATCH.md', '.patches',
+  // Fork only (PATCH.md gro-1135-inbox-sim): the Inbox server's simulation and the command that starts it.
+  'sim', 'justfile',
 ];
 
 /** File kinds the graph handles: code, or data a test reaches by an import, a path string or its name. Any other kind runs everything. */
@@ -117,7 +119,7 @@ const KNOWN_EXT = new Set([
   'css', 'html', 'astro', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'icns', 'woff', 'woff2', 'mp4', 'webm',
   'sh', 'ps1', 'cmd', 'py', 'sql', 'qnt', 'patch', 'xml', 'plist', 'lock', 'bin', 'tgz', 'mmd',
 ]);
-const KNOWN_BARE = /^(LICENSE[-\w]*|NOTICE|README|Dockerfile|_headers|xdg-open|open-in-vscode|\.gitignore|\.gitattributes|\.vscodeignore|\.semgrepignore|\.npmignore|\.adr-dir|\.plannotator-installed)$/;
+const KNOWN_BARE = /^(LICENSE[-\w]*|NOTICE|README|Dockerfile|_headers|xdg-open|open-in-vscode|\.gitignore|\.gitattributes|\.vscodeignore|\.semgrepignore|\.npmignore|\.adr-dir|\.plannotator-installed|justfile)$/;
 // .plannotator-installed: the empty marker of a skill the installers own (apps/skills/core/diagram); it reaches the
 // code that names it (the installers, uninstall.ts, inbox-skills.ts) like any data file.
 
@@ -386,6 +388,7 @@ export const JOB_MAP: Record<string, Record<string, string>> = {
   'guides-show-deploy.yml': { publish: 'no-pr' },
   'main-look.yml': { look: 'no-pr' },
   'fork-look.yml': { look: 'fork' },
+  'sim.yml': { sim: 'always' },
   'snapshots-sign-check.yml': { 'sign-and-notarize': 'no-pr' },
   'candidate.yml': { build: 'no-pr', roundtrip: 'no-pr', macos: 'no-pr', publish: 'no-pr' },
 };

@@ -21,6 +21,8 @@ const WF_DIR = join(resolve(import.meta.dir, '..'), '.github/workflows');
 const DEPLOYS = ['deploy.yml', 'guides-show-deploy.yml'];
 /** The two report-only looks (scripts/main-look.ts), held to their shape by (d). */
 const LOOKS = ['main-look.yml', 'fork-look.yml'];
+/** Fork only (emo-eth/plannotator, PATCH.md gro-1135-inbox-sim): its owner wants the Inbox simulation on every pull request. No job waits for it. */
+const FORK_ON_PR = ['sim.yml'];
 
 type Step = { id?: string; if?: string; name?: string; run?: string; uses?: string; env?: Record<string, string>; 'continue-on-error'?: boolean };
 type Job = { if?: string; needs?: string | string[]; 'runs-on'?: string; 'timeout-minutes'?: number; permissions?: Record<string, string>; steps?: Step[] };
@@ -32,7 +34,7 @@ const triggers = (on: unknown): Record<string, unknown> =>
 describe('CI never bottlenecks a merge or a website change', () => {
   test('(a) no workflow but the deploys starts on a pull request or a push to a branch', () => {
     const found: string[] = [];
-    for (const file of readdirSync(WF_DIR).filter((f) => /\.ya?ml$/.test(f) && !DEPLOYS.includes(f) && !LOOKS.includes(f))) {
+    for (const file of readdirSync(WF_DIR).filter((f) => /\.ya?ml$/.test(f) && !DEPLOYS.includes(f) && !LOOKS.includes(f) && !FORK_ON_PR.includes(f))) {
       const on = triggers(read(file).on);
       for (const key of ['pull_request', 'pull_request_target', 'merge_group']) if (key in on) found.push(`${file}: ${key}`);
       if ('push' in on) {
