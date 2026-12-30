@@ -269,6 +269,13 @@ export function createRulesTold(loadConfig: () => unknown, options: RulesToldOpt
       set(session, { host: null, hash: hashOf(rules) });
       return [rules ? `${INBOX_RULES_LEAD}\n${rules}` : "", coordinatorPart(session, null, true)].filter(Boolean).join("\n\n");
     },
+    /** A cloud run starts from a wake that carries no rules (inbox-wrangler.ts): its first tool result carries them all. */
+    wokenWithout(session: string): void {
+      delete saved.sessions[session];
+      delete saved.coordinators![session];
+      delete saved.setups![session];
+      persist();
+    },
     /**
      * Just before `session` saves the rules itself: the returned call, made just after the save, marks it as knowing
      * the rules now only when it knew them as they were before, so another agent's change it never heard is still told.

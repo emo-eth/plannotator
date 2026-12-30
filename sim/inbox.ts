@@ -7,11 +7,12 @@
  * it with what the Inbox holds after every step.
  */
 import type { InboxLine, InboxMessage, InboxQuestion } from "../packages/core/inbox-types";
-import { INBOX_WAKES_META_KEY } from "../packages/shared/inbox/connection";
+import { INBOX_WAKES_META_KEY, inboxClaimName } from "../packages/shared/inbox/connection";
 import type { InboxStore } from "../packages/shared/inbox/store";
 import { type Dice, Kernel, type Limits } from "./kernel";
 import { type Evaluate, HOME, Process } from "./machine";
 import { type Answer, type Call, DATA, describe, Dropped, FAULTS, World } from "./world";
+import { Wrangler } from "./wrangler";
 
 export { FAULTS };
 /** Rules that a recorded, unfixed bug breaks: why each one is not a failure here. */
@@ -35,6 +36,8 @@ export type Run = {
   strikes: readonly string[] | null;
   /** End as soon as this rule breaks: a shrunk run stops at its failure. */
   until: string | null;
+  /** `inboxWrangler` is on: the local agents are Pi sessions, and Wrangler sends the wakes it can. */
+  wrangler: boolean;
 };
 export type Result = { kernel: Kernel; ops: number[] };
 
@@ -59,7 +62,7 @@ export function plan(seed: number): Op[] {
 /** Play one run. `begin` gets its kernel first, for what goes wrong outside the simulation's own calls. */
 export async function simulate(run: Run, evaluate: Evaluate, begin: (kernel: Kernel) => void = () => {}): Promise<Result> {
   const ops = plan(run.seed).filter((op) => run.ops === null || run.ops.includes(op.id));
-  const sim = new Simulation(run.seed, run, evaluate, run.until);
+  const sim = new Simulation(run.seed, run, evaluate, run.until, run.wrangler);
   begin(sim.kernel);
   await sim.play(ops);
   return { kernel: sim.kernel, ops: ops.map((op) => op.id) };
@@ -84,6 +87,7 @@ class Simulation {
   /** Those of them that an agent got by reading the thread, which anyone may. */
   private readonly readers = new Set<string>();
   private readonly busy = new Set<string>();
+  private readonly wrangler: Wrangler;
   private readonly reader: Reader;
   private readonly window: Window;
   /** Priority as it was when the last change to it ended, and how many changes are under way. */
@@ -94,15 +98,21 @@ class Simulation {
   private seen = new Map<string, { seq: number; json: string }>();
   private over = false;
 
-  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null) {
+  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null, wrangler: boolean) {
     this.world = new World(seed, limits, evaluate);
     this.kernel = this.world.kernel;
     this.reader = new Reader(this.world, evaluate);
     this.window = new Window(this.world);
     const agent = (name: string, session: string, host: string): Agent => ({ name, session, host, token: null, dice: this.kernel.stream(`agent/${name}`) });
-    this.agents = [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code"), agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
+    const local = wrangler
+      ? [agent("Otter", "018f8f9b-a5ff-78ef-8043-a21b00000001", "pi"), agent("Heron", "018f8f9b-a5ff-78ef-8043-a21b00000002", "pi")]
+      : [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code")];
+    this.agents = [...local, agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
+    if (wrangler) this.world.disk.put(`${DATA}/config.json`, JSON.stringify({ updateCheck: false, inboxWrangler: true }));
+    this.wrangler = new Wrangler(this.kernel, this.agents, (session, text) => void this.pointed(session, text));
     for (const name of PROJECTS) this.world.disk.folder(`${HOME}/code/${name}`);
     this.world.webhook = async (url, init) => {
+      if ("unix" in init) return this.wrangler.answer(url.split("/").at(-1)!, String(init.body));
       const to = this.agents.find((one) => url.endsWith(`/${one.name}`))!;
       const body = JSON.parse(String(init.body)) as { messages: { id: string; body: string }[] };
       for (const { id } of body.messages) {
@@ -216,12 +226,36 @@ class Simulation {
       const answer = await this.ask(agent.name, () => bridge("/api/inbox/bridge/poll", { waitMs: 25_000 }), agent.dice);
       const { commands } = JSON.parse(answer.text) as { commands: { id: string }[] };
       for (const { id } of commands) {
+        // Pi's connection claims a reply on the disk first, and leaves one that is claimed.
+        if (agent.host === "pi" && !this.world.disk.folder(`${DATA}/inbox/claims/${inboxClaimName(id, agent.session)}`)) continue;
         this.receive(agent, id, "poll");
         await this.kernel.sleep(agent.dice.between(1, 300));
         await this.ask(agent.name, () => bridge("/api/inbox/bridge/event", { type: "delivered", id }), agent.dice);
         this.handed.set(`${agent.session} ${id}`, "acknowledged");
       }
       await this.kernel.sleep(agent.dice.between(5, 200));
+    }
+  }
+
+  /** Wrangler's wake names a message; the agent reads it, and what else the thread shows. */
+  private async pointed(session: string, text: string): Promise<void> {
+    const agent = this.agents.find((one) => one.session === session)!;
+    const [, thread_id, message_id] = /in thread (msg_\w+)\..*message_id: (msg_\w+)/.exec(text) as unknown as [string, string, string];
+    this.receive(agent, message_id, "Wrangler");
+    this.handed.set(`${session} ${message_id}`, "acknowledged");
+    const name = `pointer-${message_id}`;
+    this.busy.add(name);
+    const read = await this.tool(agent, "read_thread", { thread_id, message_id }, this.kernel.stream(name));
+    if (read.error || !read.text.includes(message_id)) this.kernel.problem("pointer-unreadable", `${agent.name} was told of ${message_id} and read: ${(read.error ?? read.text).slice(0, 200)}`);
+    this.sees(agent, read.text);
+    this.busy.delete(name);
+  }
+
+  /** Reading a reply is receiving it, also one that the person has not heard back about yet. */
+  private sees(agent: Agent, text: string): void {
+    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
+      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
+      this.readers.add(`${agent.session} ${id}`);
     }
   }
 
@@ -376,11 +410,7 @@ class Simulation {
     const agent = dice.pick(this.agents);
     const { error, text } = await this.tool(agent, "read_thread", { thread_id: thread.id }, dice);
     if (error) return this.refused("read", error, []);
-    // Reading a reply is receiving it, also one that the person has not heard back about yet.
-    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
-      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
-      this.readers.add(`${agent.session} ${id}`);
-    }
+    this.sees(agent, text);
     return `${agent.name} read ${thread.id}`;
   }
 
@@ -543,7 +573,12 @@ class Simulation {
       const message = this.world.server?.store.message(id);
       // The Inbox cannot know whether an interrupted wake arrived. It says so to the person and does not send again.
       if (message?.cloud_wake?.state === "uncertain" && this.kernel.struck.length > 0) continue;
-      const unrecorded = message?.cloud_wake?.state === "sending" && this.world.lastFull > 0;
+      // Nor one that Wrangler refused or could not vouch for, once the person is told.
+      const told = message?.cloud_wake ? /^(uncertain|failed)$/.test(message.cloud_wake.state) : this.world.disk.text(`${DATA}/inbox/claims/${inboxClaimName(id, owner)}/reported`) !== null;
+      if (told && this.wrangler.troubled.has(owner)) continue;
+      // With Wrangler's refusal the disk may have refused both records, `sending` and `failed`.
+      const none = !message?.cloud_wake && this.wrangler.troubled.has(owner) && this.agents.some((one) => one.session === owner && one.token);
+      const unrecorded = (message?.cloud_wake?.state === "sending" || none) && this.world.lastFull > 0;
       lost.push({
         rule: unrecorded ? "answer-lost-unrecorded" : "answer-lost",
         detail: `${key} (${id}) did not reach ${this.agents.find((one) => one.session === owner)!.name}${message?.cloud_wake ? `; its wake is ${message.cloud_wake.state}` : ""}`,

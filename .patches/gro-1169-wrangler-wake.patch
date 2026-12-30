@@ -1,0 +1,1264 @@
+diff --git a/.github/workflows/sim.yml b/.github/workflows/sim.yml
+index 1e14a07606..2353755075 100644
+--- a/.github/workflows/sim.yml
++++ b/.github/workflows/sim.yml
+@@ -41,6 +41,9 @@ jobs:
+       - name: Simulate
+         run: bun sim/runner.ts --count 400
+ 
++      - name: Simulate with the Wrangler route on
++        run: bun sim/runner.ts --count 200 --wrangler
++
+       - name: Upload the traces
+         if: failure()
+         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+diff --git a/docs/agent-guides/environment.md b/docs/agent-guides/environment.md
+index b52f38dfd6..9e3724c802 100644
+--- a/docs/agent-guides/environment.md
++++ b/docs/agent-guides/environment.md
+@@ -299,6 +299,8 @@ Code: the file's path, parser, loader and every resolver are the "Managed settin
+ 
+ **Rex's server (`REX_SERVER`, `REX_RUNTIME_DIR`, `XDG_RUNTIME_DIR`, `XDG_STATE_HOME`; read, never set; `PLANNOTATOR_INBOX_REX_SERVER`):** where the Plannotator Inbox looks for this computer's Rex server (`packages/server/inbox-rex-where.ts`; "Any system Rex runs on" in `inbox-notifications-and-agents.md`). `REX_SERVER` counts only when it is a unix socket's path (its `unix:` URL forms percent-decoded, as Rex writes them in every tab; a bad escape counts as none); the detached Inbox drops the pane's `REX_SESSION`, `REX_BLOCK`, `REX_SERVER` and `REX_BIN_DIR` (as every agent it starts in the background does; `REX_RUNTIME_DIR` stays), so `detachedInboxEnv` carries that path on as `PLANNOTATOR_INBOX_REX_SERVER`, which wins when both are set. The Inbox is Bun only.
+ 
++**Wrangler sends the Inbox's wakes (config.json `inboxWrangler`, fork only; `WRANGLER_SOCKET`, `WRANGLER_GRANT_FILE`, `RANCH_GRANT_WRANGLER`, `RANCH_HOME`, `RANCH_SERVICE_HOME`; read, never set):** `"inboxWrangler": true` lets Ranch's Wrangler wake the agents it can (`packages/server/inbox-wrangler.ts`; "Wakes through Wrangler" in `inbox-notifications-and-agents.md`). **Off by default**, read when the Inbox starts; off, none of these variables is read. The socket is `WRANGLER_SOCKET`, else `$RANCH_HOME/wrangler/api.sock`, else `$RANCH_SERVICE_HOME/state/wrangler/api.sock`, else `~/ranch-services/ranch/state/wrangler/api.sock`. A grant, when Wrangler wants one, is the content of `WRANGLER_GRANT_FILE`, else `RANCH_GRANT_WRANGLER`.
++
+ **`PLANNOTATOR_TEST_REX_HEADLESS`** (test sandboxes only): `1` makes a sandboxed Inbox treat its Rex (`PLANNOTATOR_TEST_REX_SOCKET`) as a server with no app on its computer, whatever system the test runs on. Outside a sandbox the system decides (every one but macOS).
+ 
+ **`PLANNOTATOR_TEST_REX_SOCKET`** (test sandboxes only): the Rex socket a sandboxed Inbox (`PLANNOTATOR_TEST_SANDBOX` set) talks to, a fake Rex's (`tests/helpers/fake-rex.ts`). Ignored outside a sandbox. Under a sandbox without it, and under `bun test` always, the Inbox reaches no Rex at all (a test names its own through `startInboxServer`'s `rex` option). See "Where an agent lives: Rex" in `inbox-notifications-and-agents.md`.
+diff --git a/docs/agent-guides/inbox-notifications-and-agents.md b/docs/agent-guides/inbox-notifications-and-agents.md
+index 2e5714ce9c..76278d6ac7 100644
+--- a/docs/agent-guides/inbox-notifications-and-agents.md
++++ b/docs/agent-guides/inbox-notifications-and-agents.md
+@@ -423,6 +423,14 @@
+   - Not covered: watching PR checks.
+   - Tests: `packages/server/inbox-cloud-post.test.ts` (the one POST, byte for byte, to a stub on loopback: Devin's method, URL, `X-Webhook-Secret` and body; Capy's and Manus's request through a stand-in fetch, Capy's clientKey per wake, their answer codes; every other kind's Bearer key), `packages/server/inbox-cloud-wake.test.ts` (a stub webhook on loopback: the request on New message and on a reply, Devin's own kind and header, a Capy wake retried after a 5xx with the same clientKey, Manus's task in the body, the thread or task id refused or kept as its address, bundling inside the minute, a timeout never resent, 5xx and 429, the key never leaking, Remove), `packages/server/inbox-agent-door.test.ts` (the minted device and Remove's refusal; every non-agent route class at the phone's door and every tool `/mcp` does not serve refused; identity refused; `project_path`, an attachment path and bytes attached, a missing file refused as for a local agent; the token, secret and key in no other answer, event, log line or file; `inbox call` through the door), `packages/server/inbox-agent-door-pieces.test.ts` (`inbox call` splitting a big file that arrives byte-identical, no secret in an answer, log or output; pieces out of order and repeated; a wrong hash, a missing piece and a size past 100 MB refused; another agent's upload refused and a path attached; an unfinished upload dropped after a day), `packages/server/inbox-agent-door-parity.test.ts` (the door's handler on a store, no Inbox: `project_path` for a send and a list; attachment paths by the local rule beside bytes, in order, and its refusals; body and guide-intent pictures from the person's disk; a localhost prototype checked; a body picture from the same send's file, inline and not below, a non-picture kept below; through `inbox call` on the agent's own machine, a guide-intent picture from its disk arriving in the guide, and a refused path after a picture sent as bytes named by its place in the agent's list, with the looked-for-there note; the window's picture from the sent bytes, not the project's file of that name; paths in results and reads; a project by its git address; cards by their project; a routine served while Routines are on, scratch by default, its files passed as paths; a walkthrough by `project` or `project_path`, the walkthrough's own refusal elsewhere; the `route` action's routes, its rows author, and every other route refused), `packages/server/inbox-cloud-pictures.test.ts` (a cloud agent's picture by path captured and shown as a local agent's; only picture uploads matched; a picture from bytes shown from its blob before a project file of that name), `packages/server/inbox-cards-cloud.test.ts` (the card list across projects and `pass project` in its refusals), `packages/shared/inbox/agent-pictures.test.ts`, `packages/shared/inbox/inline-images-attached.test.ts` (sent bytes before the project's file, any other src from the project), `packages/shared/inbox/agent-relay-client.test.ts` (card list, a routine list, a pulls listing and a route GET say asleep, a move, a routine run and a route POST wait), `packages/server/inbox-scheduled.test.ts` (a cloud agent's routine changes as a local agent's), `apps/hook/server/inbox-call-paired.test.ts` (card, pulls, steps and routine through the pairing with no Inbox looked for; a body picture by path sent and renamed; an attachment path here sent, one not here passed as written, a routine's as written; rows, projects, icon and export-decisions through `route`), `packages/server/inbox-agent-files.test.ts` (the door in-process, no server: read_thread's files with their paths and commands, format full as a local agent's; a big file whole across pieces through `inbox call`'s own loop, by id, path or name, a second copy kept beside the first; the person's upload and drawing; another message's file, other paths, an unnamed drawing, a taken-back reply, a symlinked blob and a file past 100 MB refused; any author's pictures; a local agent's read unchanged; a fetch refused while asleep), `packages/server/inbox-agent-door-whole.test.ts` (another agent's thread in another project read, searched, joined by name, replied in, snoozed and resolved; a thread started in a named project, else in its own place, apart from a same-named agent; an agent paired with one project before this keeps it as its default after a restart), `tests/e2e/inbox-cloud-wake.spec.ts` (pair, Send a test, New message, the Woke line).
+ 
++- **Wakes through Wrangler** (fork, GRO-1169; config `inboxWrangler`, off by default; `packages/server/inbox-wrangler.ts`). With it on, Ranch's Wrangler sends the wakes it can over its unix socket. With it off, that module is never made and every wake goes as described above.
++  - What it takes: a paired cloud agent of the presets `claude-routine`, `grok-bot`, `muse`, `hermes`, `openclaw` and `other` (`cloud_wake`, also for Send a test), and a Pi or Oh My Pi session that Wrangler lists (`worker_send`). Everything else keeps its own wake: every other host and preset, a thread on a linked computer, a Swarm's ghost thread, and an item that read_thread does not show.
++  - What it sends: a pointer, never the words. Ids, the agent's name and one fixed sentence that names the thread and message for read_thread. No reply text, subject, file name, webhook address or key.
++  - Never twice: the request id is `plannotator:<message>:<session>`, which Wrangler records before it sends. After no answer the Inbox asks for the same id again. `unknown` (it may have gone) is never sent again: a cloud wake reads "uncertain", a local reply as not delivered, and the agent sees it when it reads the thread.
++  - A cloud wake keeps the loop, the gap, the retries and the states of `inbox-cloud-wake.ts`; only the send differs. A refusal reads "failed", and that wake does not fall back to the webhook. A pointer carries no rules, so the run's first tool result does (`rulesTold.wokenWithout`).
++  - A local reply is held back from the session's poll (`holds`) and claimed in the folder the connection claims in, `inbox/claims/`, so only one of the two delivers it, across restarts too. `inbox/wrangler/` marks the claims made here. When Wrangler does not list the session, refuses or does not run, the claim goes and the poll hands the reply over at once. A busy session's reply waits for the turn to end, or goes in as `steer` with Send now.
++  - Tests: `packages/server/inbox-wrangler.test.ts` (a stand-in Wrangler on a real unix socket), and `just sim --wrangler`.
++
+ - **Muse Code** (Meta's terminal coding agent; MCP only, no wake; every Muse fact in `packages/core/inbox-muse.ts`, from Meta's docs at dev.meta.ai/docs/muse-code read 2026-11-11, then checked against Muse Code 1.4.15 signed out on 2026-11-12).
+   - Connection: the connect step writes the stdio entry into `$XDG_CONFIG_HOME/muse/settings.json` (`mcpServers`, as `muse mcp add` writes it, `type: "stdio"`, `mode: "optional"`; a file that still uses the older `mcp_servers` key gets the entry there, because Muse refuses a file with both (`ambiguous_user_key`); see "Connecting the agents on this computer" in `inbox-foundation.md`). Settings → Agents shows its row ("seen when it checks the Inbox; it can't be woken"), with no note: Muse's user rules file has no documented path. The harness picker's Muse Code tab shows `muse mcp add`. Muse starts user MCP servers only in a workspace it trusts, so an untrusted folder has no Inbox tools. It starts them with a cleared env (HOME, PATH, LANG, LOGNAME, SHELL, TERM, TMPDIR, USER and `MUSE_SESSION_ID`), so a `PLANNOTATOR_DATA_DIR` set in the person's shell does not reach the shim; an entry's own `env` does. Muse rewrites settings.json itself when a session starts (drops the default `type`, adds its own keys, no final newline), so uninstall cuts the entry alone instead of giving the bytes back.
+   - Identity: the shim sends as `agent_host: "muse"` with `MUSE_SESSION_ID` (a UUID Muse gives each stdio MCP server it starts; `inboxHostSessionFromEnv`, after Codex and Qwen), so its threads, `asked_by: "me"` and the author's mark (Meta's Muse mark: see Muse's mark below) follow the Muse session across shim restarts.
+diff --git a/docs/agent-guides/server-and-storage.md b/docs/agent-guides/server-and-storage.md
+index cadb951c6b..f396846115 100644
+--- a/docs/agent-guides/server-and-storage.md
++++ b/docs/agent-guides/server-and-storage.md
+@@ -494,6 +494,8 @@ One engine for both runtimes, `packages/shared/file-browser-watch-core.ts` (vend
+ | `/api/inbox/messages/:id/guide/package-changes` | GET | Bun only. `?snapshot=<message id>`: code review's package changes cards for a guided review's patch (`packages/server/inbox-package-changes.ts`), answered as `/api/inbox/pulls/package-changes` (`snapshot` another message, or any `base`, is `400` before anything is read; `404` when the guide's diff is gone). A changed file's sides are read as `/api/inbox/messages/:id/guide/review-image` reads them (`guideSideReader`: only the blobs the patch names, the working tree only while it hashes to that id, the guide's PR on the forge under the same own-project rule); a lockfile's unchanged manifest is read as `/guide/review-markdown-image` reads a picture the patch does not change (at the commit the guide pins, else the project's HEAD; a git object, never the working tree): one reader, `guideSideReader`. Owner or local, same origin; not gated on Code review |
+ | `/api/inbox/messages/:id/guide/reviewed` | POST | `{ serverSession?, reviewed: boolean[] }`: the person's reviewed ticks on that guide, kept on the message (`guide_reviewed`); same-origin and `serverSession` guards; `422` not a list of booleans, `404` no such message or no guide |
+ | `/api/inbox/messages/:id/resolve` | POST | `{ serverSession?, by?, resolved?, seen_through_message?, seen_questions?, seen_cursor?, again?, newest_at? }`: resolve or reopen the thread (the window's Archive and Unarchive). With `seen_through_message` (a linked computer's Combine archive, inbox-machines.md rule 11): `{ skipped: "thread_moved_on" \| "open_question" \| "unarchived" }` and nothing written when the thread has a message after it, an open question not in `seen_questions`, or an Unarchive after `seen_cursor` (this store's cursor as that computer read the thread); `again: true` unarchives it first, so it gets a new archive line With `by` (a command's caller, `plannotator inbox threads archive`, or an agent's `resolve_message` on another computer) it is that agent's archive, which keeps a snooze, and the answer says `by`. |
++| `/api/inbox/wrangler/messages/:id/reply` | POST | Fork, only with config `inboxWrangler` on (`404` otherwise; `packages/server/inbox-wrangler.ts`). Ranch's Corral sends on what the person answered on its copy: `{ idempotency_key: "inbox:<id>", words?, questions?: [one card], action?: { key, revision, note? }, target: { session, host, revision } }`. Bound to that copy: `409 session_not_live` when another agent asked, `409 question_revision_conflict` when the card changed. Then the ordinary reply with these fields only, so never a verdict, a plan's Start or a hand-off. Answers `{ wrangler: <key>, replayed }`. Only a program on this computer: `403` with a browser origin, a forwarding header, or through a device door |
++| `/api/inbox/wrangler/messages/:id/resolve` | POST | Fork, the same switch and guards. `{ resolved: false }` only: brings an archived thread back before Corral sends an answer to it |
+ | `/api/inbox/accounts` | GET | Settings → Accounts, the Accounts page and its sidebar row: this computer's Claude accounts and usage, Main and each added account, read by Claude Code itself, one `claude -p` per account (a person waits up to 20 s; see [`inbox-accounts.md`](inbox-accounts.md)). Each account's answer serves 30 s, and Claude Code starts at most once per account in that time, whoever asks; `?fresh=1` (Refresh) reads again only once 30 s have passed since that account's last run started. Answers `InboxAccountsRead`: `{ state: "not_installed", tool: "claude" }` or `{ state: "accounts", accounts }` (a row's own failure in its `usageStatus`/`usageError`), named fields only, never Claude Code's output or error text. Reads at once share runs. Same-origin guard (`403 cross_origin`). On the device door for a linked machine's token only |
+ | `/api/inbox/accounts/<machine>` | GET | The same read on a linked machine, through its door, with the same guards. `?fresh=1` passes on. Waits up to 25 s, and reads up to 1 MiB of the answer. Answers `InboxMachineAccountsRead`: what that read answers, picked by name again, or `{ state: "offline" }` (no answer at all), `{ state: "needs_update" }` (a version apart) or `{ state: "unreachable" }` (it is up, and gave no answer to this read); `404 machine_not_linked`. Never kept. Not through the forward |
+ | `/api/inbox/accounts/claude` | POST | Add account: `{ name, serverSession }` starts Claude Code's own sign-in (`claude auth login --claudeai`) in a new folder under `<data dir>/accounts/claude/`; answers `{ id, state: "signing_in", url, code }` once its link is known (`url` null if none within 15 s), or `{ state: "failed" }`. `code: false` (this computer's own window only): the link hands the login back by itself, so no code box; `code: true`: its page shows a code to pass on. Same-origin and server-session checks; 422 for a name that is empty, over 80 characters or more than one line. See "One folder per account" in `inbox-accounts.md`. |
+diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
+index 1a26852512..befe5ed896 100644
+--- a/packages/server/inbox-cloud-agents.ts
++++ b/packages/server/inbox-cloud-agents.ts
+@@ -28,6 +28,7 @@ import type { InboxForAgent, InboxProject } from "@plannotator/core/inbox-types"
+ import type { InboxStore } from "@plannotator/shared/inbox/store";
+ import { writeAgentFileAtomic } from "./agent-files";
+ import { postCloudWebhook } from "./inbox-cloud-post";
++import type { InboxWrangler } from "./inbox-wrangler";
+ 
+ export const INBOX_CLOUD_AGENTS_FILE = "cloud-agents.json";
+ // Each agent's own place: the window reads a thread's project as that place by the same name (core `isInboxCloudOwnPlace`).
+@@ -170,6 +171,8 @@ export function createInboxCloudAgents(options: {
+     seenAt?: (id: string) => string | null;
+   } | null;
+   relayUp?: () => boolean | null;
++  /** `inboxWrangler` (inbox-wrangler.ts): Send a test goes the way the wakes go. */
++  wrangler?: Pick<InboxWrangler, "cloudTest"> | null;
+ }) {
+   const { store, dataDir } = options;
+   const now = options.now ?? (() => new Date());
+@@ -364,6 +367,8 @@ export function createInboxCloudAgents(options: {
+   const test = async (session: string): Promise<{ started: boolean; run_url?: string; words: string }> => {
+     const agent = find(session);
+     if (!hasCloudWake(agent)) return { started: false, words: "Add its wake address first." };
++    const tested = await options.wrangler?.cloudTest(agent);
++    if (tested) return tested;
+     const sent = await postCloudWebhook(agent, inboxCloudTestBody(agent.preset, agent.name), { fetch: options.fetch, timeoutMs: options.timeoutMs });
+     if (sent.kind === "timeout") return { started: false, words: "No answer in time. A run may have started; check the routine." };
+     if (sent.kind === "unreachable") return { started: false, words: "Could not reach that address. Check it, and that this computer is online." };
+diff --git a/packages/server/inbox-cloud-wake.ts b/packages/server/inbox-cloud-wake.ts
+index e6f2cbc197..babc447291 100644
+--- a/packages/server/inbox-cloud-wake.ts
++++ b/packages/server/inbox-cloud-wake.ts
+@@ -16,6 +16,7 @@ import type { InboxStore } from "@plannotator/shared/inbox/store";
+ import { hasCloudWake, type InboxCloudAgent, type InboxCloudAgents, type InboxCloudWakeAgent } from "./inbox-cloud-agents";
+ import { postCloudWebhook } from "./inbox-cloud-post";
+ import { swarmNoticeOf } from "./inbox-swarm-wake";
++import type { InboxWrangler } from "./inbox-wrangler";
+ 
+ const RETRY_FIRST_MS = 30_000;
+ const RETRY_MAX_MS = 10 * 60_000;
+@@ -61,6 +62,8 @@ export function createInboxCloudWake(options: {
+   log?: (line: string) => void;
+   /** The person's rules after their lead for a cloud session, or "": on every wake, as each run starts fresh (inbox-rules-told.ts). */
+   rules?: (session: string) => string;
++  /** `inboxWrangler` (inbox-wrangler.ts): sends the wakes it can in place of the webhook. */
++  wrangler?: Pick<InboxWrangler, "cloudWake"> | null;
+ }): InboxCloudWaker {
+   const { store, agents } = options;
+   const now = options.now ?? Date.now;
+@@ -157,19 +160,22 @@ export function createInboxCloudWake(options: {
+     const slot = slotOf(threadId, agent.session);
+     lastWake.set(slot, at);
+     for (const item of items) setWake(item, agent.session, { state: "sending", name: agent.name, preset: agent.preset, at: iso(at) });
+-    const context = store.wakeContext(items[items.length - 1]!, agent.session);
+-    const rules = options.rules?.(agent.session) ?? "";
+-    const body = inboxCloudWakeBody(agent.preset, {
+-      name: agent.name,
+-      thread: { id: threadId, subject: thread.thread_name || thread.subject || "", url: options.threadUrl(threadId) },
+-      items: items.map((item, i) => {
+-        const one = wakeItem(item, agent.session);
+-        return i === items.length - 1 ? { ...one, body: store.withStepNotice(item, agent.session, one.body) } : one;
+-      }),
+-      open: { questions: context.open_questions, actions: context.open_actions },
+-      ...(rules ? { rules } : {}),
+-    });
+-    const sent = await postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
++    const viaWebhook = () => {
++      const context = store.wakeContext(items[items.length - 1]!, agent.session);
++      const rules = options.rules?.(agent.session) ?? "";
++      const body = inboxCloudWakeBody(agent.preset, {
++        name: agent.name,
++        thread: { id: threadId, subject: thread.thread_name || thread.subject || "", url: options.threadUrl(threadId) },
++        items: items.map((item, i) => {
++          const one = wakeItem(item, agent.session);
++          return i === items.length - 1 ? { ...one, body: store.withStepNotice(item, agent.session, one.body) } : one;
++        }),
++        open: { questions: context.open_questions, actions: context.open_actions },
++        ...(rules ? { rules } : {}),
++      });
++      return postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
++    };
++    const sent = (await options.wrangler?.cloudWake(agent, items)) ?? (await viaWebhook());
+     const done = now();
+     const settle = (wake: Omit<InboxCloudWake, "name" | "at">) => {
+       for (const item of items) setWake(item, agent.session, { ...wake, name: agent.name, preset: agent.preset, at: iso(done) } as InboxCloudWake);
+diff --git a/packages/server/inbox-rules-told.ts b/packages/server/inbox-rules-told.ts
+index 93b287467b..b1c8849c23 100644
+--- a/packages/server/inbox-rules-told.ts
++++ b/packages/server/inbox-rules-told.ts
+@@ -269,6 +269,13 @@ export function createRulesTold(loadConfig: () => unknown, options: RulesToldOpt
+       set(session, { host: null, hash: hashOf(rules) });
+       return [rules ? `${INBOX_RULES_LEAD}\n${rules}` : "", coordinatorPart(session, null, true)].filter(Boolean).join("\n\n");
+     },
++    /** A cloud run starts from a wake that carries no rules (inbox-wrangler.ts): its first tool result carries them all. */
++    wokenWithout(session: string): void {
++      delete saved.sessions[session];
++      delete saved.coordinators![session];
++      delete saved.setups![session];
++      persist();
++    },
+     /**
+      * Just before `session` saves the rules itself: the returned call, made just after the save, marks it as knowing
+      * the rules now only when it knew them as they were before, so another agent's change it never heard is still told.
+diff --git a/packages/server/inbox-wrangler.test.ts b/packages/server/inbox-wrangler.test.ts
+new file mode 100644
+index 0000000000..9d00f79115
+--- /dev/null
++++ b/packages/server/inbox-wrangler.test.ts
+@@ -0,0 +1,279 @@
++import { afterEach, describe, expect, test } from "bun:test";
++import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
++import type { InboxCloudAgentView } from "@plannotator/core/inbox-cloud";
++import { startInboxServer, type InboxServer } from "./inbox";
++
++const PI = "018f8f9b-a5ff-78ef-8043-a21b00000001";
++const PRIVATE = "The launch code is 4471.";
++const CARD = ":::question\nWhich port?\n\n- [ ] 80\n- [ ] 8080\n:::";
++
++const cleanups: (() => void | Promise<void>)[] = [];
++afterEach(async () => {
++  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
++});
++
++const until = async (check: () => boolean | Promise<boolean>, ms = 8_000) => {
++  const end = Date.now() + ms;
++  while (!(await check())) {
++    if (Date.now() > end) throw new Error("timed out");
++    await Bun.sleep(20);
++  }
++};
++
++type State = "attempted" | "unknown" | "refused";
++type Sent = { op: string; input: Record<string, string> };
++
++/** Ranch's Wrangler as its wire contract says: one record for each id, answered again. */
++function fakeWrangler(root: string) {
++  const socket = join(root, "w.sock");
++  const receipts = new Map<string, { id: string; state: State; detail?: string }>();
++  const world = { socket, sends: [] as Sent[], raw: [] as string[], receiptsAsked: 0, workers: [] as object[], answer: "attempted" as State, drop: false };
++  const server = Bun.serve({
++    unix: socket,
++    async fetch(req) {
++      const op = new URL(req.url).pathname.slice(1);
++      const text = await req.text();
++      world.raw.push(text);
++      const input = JSON.parse(text) as Record<string, string>;
++      if (op === "workers") return Response.json(world.workers);
++      if (op === "external_receipt") world.receiptsAsked++;
++      if (op === "external_receipt") return world.drop ? new Response("no", { status: 500 }) : Response.json(receipts.get(input.id!) ?? null);
++      const known = receipts.get(input.id!);
++      if (known) return Response.json(known);
++      world.sends.push({ op, input });
++      receipts.set(input.id!, { id: input.id!, state: world.answer });
++      return world.drop ? new Response("no", { status: 500 }) : Response.json(receipts.get(input.id!));
++    },
++  });
++  cleanups.push(() => server.stop(true));
++  return world;
++}
++
++function webhook() {
++  const seen: Record<string, unknown>[] = [];
++  const server = Bun.serve({
++    port: 0,
++    hostname: "127.0.0.1",
++    async fetch(req) {
++      seen.push((await req.json()) as Record<string, unknown>);
++      return Response.json({ type: "routine_fire" });
++    },
++  });
++  cleanups.push(() => server.stop(true));
++  return { url: `http://127.0.0.1:${server.port}/fire`, seen };
++}
++
++function scratch() {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "pn-wr-")));
++  cleanups.push(() => rmSync(root, { recursive: true, force: true }));
++  mkdirSync(join(root, "ledger"));
++  return root;
++}
++
++async function world(root: string, wrangler?: { socket: string } | false) {
++  const server: InboxServer = await startInboxServer({ dataDir: join(root, "data"), ...(wrangler === undefined ? {} : { wrangler }), cloudWake: { gapMs: 50, retryMs: 100, timeoutMs: 2_000, log: () => {} } });
++  let stopped = false;
++  const stop = async () => {
++    if (!stopped) await server.stop();
++    stopped = true;
++  };
++  cleanups.push(stop);
++  const base = `http://127.0.0.1:${server.port}`;
++  const call = async (path: string, body: object, headers: Record<string, string> = {}) => {
++    const response = await fetch(`${base}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
++    return { status: response.status, json: (await response.json().catch(() => ({}))) as Record<string, any> };
++  };
++  const ask = async (body: string) => {
++    const client = new Client({ name: "wrangler-test", version: "1.0.0" });
++    await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`)));
++    const sent = await client.callTool({ name: "send_message", arguments: { body, project_path: join(root, "ledger"), agent_session: PI, agent_host: "pi" } });
++    await client.close();
++    if (sent.isError) throw new Error(JSON.stringify(sent.content));
++    return (sent.structuredContent as { message_id: string }).message_id;
++  };
++  const reply = async (id: string, words: string, key: string) => {
++    const answer = await call(`/api/inbox/messages/${id}/reply`, { words, idempotency_key: key });
++    expect(answer.status).toBe(200);
++    return answer.json.reply.id as string;
++  };
++  const poll = async (waitMs = 0) => {
++    const answer = await call("/api/inbox/bridge/poll", { session: PI, host: "pi", waitMs, tags: true }, { Authorization: `Bearer ${server.token}` });
++    expect(answer.status).toBe(200);
++    return (answer.json.commands as { id: string }[]).map((one) => one.id);
++  };
++  const pair = async (url: string, preset = "claude-routine") =>
++    (await call("/api/inbox/cloud-agents", { name: "Nightly fixer", preset, url, key: "Bearer sk-ant-oat01-SECRETKEY0123456789" })).json.agent as InboxCloudAgentView;
++  const message = async (session: string, body: string) =>
++    (await call("/api/inbox/messages", { serverSession: server.serverSession, to: { session }, body, idempotency_key: "c1" })).json.message.id as string;
++  return { server, stop, call, ask, reply, poll, pair, message };
++}
++
++const idle = { kind: "omp", session: `omp:${PI}`, pane: "p1", ticket: "GRO-1", state: "idle" };
++
++describe("without the switch", () => {
++  test("a reply goes to the session's poll, a cloud wake to its webhook, and Corral's route does not exist", async () => {
++    const root = scratch();
++    const hook = webhook();
++    const w = await world(root, false);
++    const asked = await w.ask("The port is open.");
++    const replied = await w.reply(asked, PRIVATE, "r1");
++    expect(await w.poll()).toEqual([replied]);
++    const agent = await w.pair(hook.url);
++    await w.message(agent.session, "Fix the login test.");
++    await until(() => hook.seen.length === 1);
++    expect(JSON.stringify(hook.seen[0])).toContain("Fix the login test.");
++    expect((await w.call(`/api/inbox/wrangler/messages/${asked}/reply`, { idempotency_key: "inbox:a1", words: "x", target: { host: "pi", session: PI, revision: null } })).status).toBe(404);
++  });
++});
++
++describe("a Pi or Oh My Pi session", () => {
++  test("Wrangler gets one pointer without the person's words; the poll never hands the reply out too, after a restart either", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    wrangler.workers = [idle];
++    const w = await world(root, wrangler);
++    const replied = await w.reply(await w.ask("The port is open."), PRIVATE, "r1");
++    expect(await w.poll()).toEqual([]);
++    await until(() => !!w.server.store.message(replied)?.delivery);
++    expect(wrangler.sends).toHaveLength(1);
++    expect(wrangler.sends[0]).toMatchObject({ op: "worker_send", input: { id: `plannotator:${replied}:${PI}`, session: `omp:${PI}`, pane: "p1", action: "wake" } });
++    expect(wrangler.sends[0]!.input.text).toContain(replied);
++    expect(wrangler.raw.join("\n")).not.toContain("4471");
++    await w.stop();
++    const again = await world(root, wrangler);
++    expect(await again.poll()).toEqual([]);
++    expect(wrangler.sends).toHaveLength(1);
++  });
++
++  test("an answer that got lost is settled by the record after a restart, never by a second send", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    wrangler.workers = [idle];
++    wrangler.drop = true;
++    const w = await world(root, wrangler);
++    const replied = await w.reply(await w.ask("The port is open."), PRIVATE, "r1");
++    await w.poll();
++    await until(() => wrangler.receiptsAsked === 1);
++    expect(await w.poll()).toEqual([]);
++    expect(w.server.store.message(replied)?.delivery).toBeFalsy();
++    await w.stop();
++    wrangler.drop = false;
++    const again = await world(root, wrangler);
++    expect(await again.poll()).toEqual([]);
++    await until(() => !!again.server.store.message(replied)?.delivery);
++    expect(wrangler.sends).toHaveLength(1);
++  });
++
++  test("one Wrangler may have sent goes to nobody again", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    wrangler.workers = [idle];
++    wrangler.answer = "unknown";
++    const w = await world(root, wrangler);
++    const replied = await w.reply(await w.ask("The port is open."), PRIVATE, "r1");
++    await w.poll();
++    await until(() => existsSync(join(w.server.store.dir, "claims", `${replied}.${PI}`, "reported")));
++    expect(await w.poll()).toEqual([]);
++    expect(w.server.store.message(replied)?.delivery).toBeFalsy();
++    expect(wrangler.sends).toHaveLength(1);
++  });
++
++  for (const [name, set] of [
++    ["not running", null],
++    ["without that session", { workers: [] as object[], answer: "attempted" as State }],
++    ["that refuses", { workers: [idle] as object[], answer: "refused" as State }],
++  ] as const) {
++    test(`Wrangler ${name}: the held poll gets the reply`, async () => {
++      const root = scratch();
++      const wrangler = set ? Object.assign(fakeWrangler(root), set) : { socket: join(root, "none.sock") };
++      const w = await world(root, wrangler);
++      const replied = await w.reply(await w.ask("The port is open."), PRIVATE, "r1");
++      expect(await w.poll(5_000)).toEqual([replied]);
++    });
++  }
++});
++
++describe("a cloud agent", () => {
++  test("Wrangler gets the pointer in place of the webhook, and Send a test goes the same way", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    const hook = webhook();
++    const w = await world(root, wrangler);
++    const agent = await w.pair(hook.url);
++    const sent = await w.message(agent.session, PRIVATE);
++    await until(() => w.server.store.message(sent)?.cloud_wake?.state === "started");
++    expect(wrangler.sends).toHaveLength(1);
++    expect(wrangler.sends[0]).toMatchObject({ op: "cloud_wake", input: { id: `plannotator:${sent}:${agent.session}`, bot: "Nightly fixer", session: agent.session, source: "plannotator", kind: "done" } });
++    expect(wrangler.raw.join("\n")).not.toContain("4471");
++    expect(wrangler.raw.join("\n")).not.toContain("SECRETKEY");
++    const tested = await w.call(`/api/inbox/cloud-agents/${agent.session}/test`, { serverSession: w.server.serverSession });
++    expect(tested.json.test).toMatchObject({ started: true });
++    expect(wrangler.sends).toHaveLength(2);
++    expect(hook.seen).toHaveLength(0);
++  });
++
++  test("a preset Wrangler cannot wake keeps its webhook", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    const hook = webhook();
++    const w = await world(root, wrangler);
++    const agent = await w.pair(hook.url, "devin");
++    await w.message(agent.session, "Fix the login test.");
++    await until(() => hook.seen.length === 1);
++    expect(wrangler.sends).toHaveLength(0);
++  });
++
++  test("a wake whose answer got lost is asked for again under the same id and sent once", async () => {
++    const root = scratch();
++    const wrangler = fakeWrangler(root);
++    wrangler.drop = true;
++    const w = await world(root, wrangler);
++    const agent = await w.pair(webhook().url);
++    const sent = await w.message(agent.session, "Fix the login test.");
++    await until(() => w.server.store.message(sent)?.cloud_wake?.state === "retrying");
++    wrangler.drop = false;
++    await until(() => w.server.store.message(sent)?.cloud_wake?.state === "started");
++    expect(wrangler.sends).toHaveLength(1);
++  });
++});
++
++describe("what Corral sends on", () => {
++  const on = async () => {
++    const root = scratch();
++    return world(root, fakeWrangler(root));
++  };
++  const target = (revision: number | null = null) => ({ host: "pi", session: PI, revision });
++
++  test("an answer goes in once, for the agent and the card revision on Corral's copy only", async () => {
++    const w = await on();
++    const asked = await w.ask(`Pick.\n\n${CARD}`);
++    const { key, revision, kind, prompt } = w.server.store.questionsOf(asked)[0]!;
++    const path = `/api/inbox/wrangler/messages/${asked}/reply`;
++    const answer = { key, revision, answer: { v: 1, key, kind, prompt, selected: [], text: "8080" } };
++    expect((await w.call(path, { idempotency_key: "inbox:a1", target: { ...target(revision), session: "other" }, questions: [answer] })).json.code).toBe("session_not_live");
++    expect((await w.call(path, { idempotency_key: "inbox:a1", target: target(revision + 1), questions: [{ ...answer, revision: revision + 1 }] })).json.code).toBe("question_revision_conflict");
++    expect(w.server.store.thread(asked)!.messages).toHaveLength(1);
++    expect(await w.call(path, { idempotency_key: "inbox:a1", target: target(revision), questions: [answer] })).toMatchObject({ status: 200, json: { wrangler: "inbox:a1", replayed: false } });
++    expect(await w.call(path, { idempotency_key: "inbox:a1", target: target(revision), questions: [answer] })).toMatchObject({ status: 200, json: { wrangler: "inbox:a1", replayed: true } });
++    expect(w.server.store.thread(asked)!.messages).toHaveLength(2);
++    expect(w.server.store.questionsOf(asked)[0]!.state).toBe("sent");
++  });
++
++  test("a browser page and a forwarded request are refused, and only unarchive goes through resolve", async () => {
++    const w = await on();
++    const asked = await w.ask("The port is open.");
++    const path = `/api/inbox/wrangler/messages/${asked}`;
++    const body = { idempotency_key: "inbox:a1", words: "8080", target: target() };
++    expect((await w.call(`${path}/reply`, body, { Origin: `http://127.0.0.1:${w.server.port}` })).status).toBe(403);
++    expect((await w.call(`${path}/reply`, body, { "X-Forwarded-For": "100.64.0.9" })).status).toBe(403);
++    expect((await w.call(`${path}/resolve`, { resolved: true })).json.code).toBe("validation_error");
++    expect(w.server.store.thread(asked)!.messages).toHaveLength(1);
++    w.server.store.resolveThread(asked, true, "person");
++    expect((await w.call(`${path}/reply`, body)).json.code).toBe("thread_resolved");
++    expect((await w.call(`${path}/resolve`, { resolved: false })).status).toBe(200);
++    expect((await w.call(`${path}/reply`, body)).status).toBe(200);
++  });
++});
+diff --git a/packages/server/inbox-wrangler.ts b/packages/server/inbox-wrangler.ts
+new file mode 100644
+index 0000000000..b9d0ab9d2c
+--- /dev/null
++++ b/packages/server/inbox-wrangler.ts
+@@ -0,0 +1,333 @@
++/**
++ * The Wrangler route (GRO-1169): with `inboxWrangler: true` in config.json, Ranch's Wrangler sends the wakes it can, over
++ * its socket on this computer. Off (the default) nothing here runs and every wake goes as it always did.
++ *
++ *  - A paired cloud agent whose preset Wrangler can wake: `cloud_wake` in place of the webhook. The loop in
++ *    inbox-cloud-wake.ts stays (its gap, its retries, the state on the message); only the send is another one.
++ *  - A Pi or Oh My Pi session that Wrangler lists: `worker_send`. The poll holds its replies back meanwhile (`holds`).
++ *  - Anything else keeps its own wake: another host, a thread on a linked computer, words that read_thread does not show.
++ *
++ * Wrangler gets a pointer, never the words: ids, the agent's name and one fixed sentence. It keeps one record for each id
++ * (`plannotator:<message>:<session>`) and answers it again, so asking twice never sends twice:
++ *
++ *  - `attempted`: it went. `unknown`: it may have gone, so it is never sent again. `refused`: it did not go;
++ *  - no answer: the same id is asked for again until Wrangler says which.
++ *
++ * A reply for a local session is claimed in the folder its own connection claims in (`inbox/claims/`), so only one of the
++ * two ever delivers it, across restarts too. When Wrangler has no such session, refuses, or is not running, the claim goes
++ * and the connection delivers the reply as before.
++ */
++
++import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
++import { homedir } from "node:os";
++import { join } from "node:path";
++import type { InboxCloudPreset } from "@plannotator/core/inbox-cloud";
++import { isInboxRunNote } from "@plannotator/core/inbox-run-note";
++import type { InboxMessage } from "@plannotator/core/inbox-types";
++import { inboxClaimName } from "@plannotator/shared/inbox/connection";
++import { InboxError } from "@plannotator/shared/inbox/schema";
++import type { InboxStore } from "@plannotator/shared/inbox/store";
++import type { CloudPostResult } from "./inbox-cloud-post";
++
++/** Wrangler gives its own send 60 s. */
++const SEND_MS = 65_000;
++const READ_MS = 5_000;
++/** How often a reply that waits for its session's turn to end is looked at. */
++const LOOK_MS = 5_000;
++/** After an answer that never came: by then Wrangler has recorded that request, or never will. */
++const LOST_MS = 15_000;
++/** What Wrangler's sender (`bot-wake`) can wake. The other presets keep their webhook. */
++const PRESETS: ReadonlySet<InboxCloudPreset> = new Set<InboxCloudPreset>(["claude-routine", "grok-bot", "muse", "hermes", "openclaw", "other"]);
++const NEVER_CONNECTED = /ConnectionRefused|ECONNREFUSED|FailedToOpenSocket|ENOENT|Unable to connect/i;
++const PI_SESSION = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
++/** The store's folder of the claims made here, each written before its claim: a crash between the two strands no reply. */
++const OURS = "wrangler";
++
++type Delivery = { state: "attempted" | "unknown" | "refused"; detail?: string };
++/** `unsent`: Wrangler did not take the request. `lost`: it may have. */
++type Outcome = Delivery | "unsent" | "lost";
++type Worker = { kind: string; session: string; pane: string; ticket: string; state: string };
++type CloudAgent = { name: string; session: string; preset: InboxCloudPreset };
++
++export interface InboxWranglerOptions {
++  store: InboxStore;
++  /** What waits for a session now, oldest first. */
++  pending: (session: string) => InboxMessage[];
++  /** Whether the session's connection says a turn runs (null: it does not say). */
++  busy: (session: string) => boolean | null;
++  /** The person turned the Inbox off for this session. */
++  paused: (session: string) => boolean;
++  /** A cloud run is about to start from a pointer, which carries no rules of the person's. */
++  cloudWaking?: (session: string) => void;
++  /** Wrangler gave the session this reply. */
++  delivered?: (session: string, id: string) => void;
++  /** Tests: Wrangler's socket. */
++  socket?: string;
++  log?: (line: string) => void;
++}
++
++export interface InboxWrangler {
++  /** One wake for a thread's `items`, as the webhook's answer the cloud wake reads; null: not Wrangler's, so the webhook goes. */
++  cloudWake(agent: CloudAgent, items: readonly InboxMessage[]): Promise<CloudPostResult | null>;
++  /** Settings' Send a test; null: not Wrangler's. */
++  cloudTest(agent: CloudAgent): Promise<{ started: boolean; words: string } | null>;
++  /** Whether the poll leaves `item` out: Wrangler has it, or is about to. */
++  holds(host: string, session: string, item: InboxMessage): boolean;
++  /** A held reply goes to the session's connection after all: its poll answers now. */
++  onRelease(listener: (session: string) => void): () => void;
++  stop(): void;
++}
++
++export function createInboxWrangler(options: InboxWranglerOptions): InboxWrangler {
++  const { store } = options;
++  const log = options.log ?? ((line: string) => void process.stderr.write(`Inbox: ${line}\n`));
++  let stopped = false;
++
++  // ---- Wrangler's socket
++
++  const socketOf = () =>
++    options.socket ??
++    (process.env.WRANGLER_SOCKET || join(process.env.RANCH_HOME || join(process.env.RANCH_SERVICE_HOME || join(homedir(), "ranch-services", "ranch"), "state"), "wrangler", "api.sock"));
++  const ask = async (op: string, data: object, ms = READ_MS): Promise<{ ok: boolean; body: unknown }> => {
++    const file = process.env.WRANGLER_GRANT_FILE;
++    const grant = file ? readFileSync(file, "utf8").trim() : process.env.RANCH_GRANT_WRANGLER;
++    const response = await Bun.fetch(`http://localhost/${op}`, {
++      unix: socketOf(),
++      method: "POST",
++      headers: { "content-type": "application/json", ...(grant ? { authorization: `Bearer ${grant}` } : {}) },
++      body: JSON.stringify(data),
++      redirect: "error",
++      signal: AbortSignal.timeout(ms),
++    });
++    return { ok: response.ok, body: await response.json().catch(() => null) };
++  };
++  const deliveryIn = (body: unknown, id: string): Delivery | null => {
++    const said = body as { id?: unknown; state?: unknown; detail?: unknown } | null;
++    if (said?.id !== id || (said.state !== "attempted" && said.state !== "unknown" && said.state !== "refused")) return null;
++    return { state: said.state, ...(typeof said.detail === "string" ? { detail: said.detail } : {}) };
++  };
++  /** What Wrangler recorded for this id: null when nothing, `lost` when it does not say. */
++  const receipt = async (id: string): Promise<Delivery | null | "lost"> => {
++    try {
++      const { ok, body } = await ask("external_receipt", { id });
++      return ok ? (body === null ? null : (deliveryIn(body, id) ?? "lost")) : "lost";
++    } catch {
++      return "lost";
++    }
++  };
++  const send = async (op: "cloud_wake" | "worker_send", input: { id: string } & Record<string, unknown>): Promise<Outcome> => {
++    let answered = false;
++    try {
++      const { ok, body } = await ask(op, input, SEND_MS);
++      const said = ok ? deliveryIn(body, input.id) : null;
++      if (said) return said;
++      answered = !ok;
++    } catch (error) {
++      const said = `${(error as { code?: unknown })?.code ?? ""} ${error instanceof Error ? error.message : String(error)}`;
++      if (NEVER_CONNECTED.test(said)) return "unsent";
++    }
++    // A refusal before it recorded anything is final. After no answer, that request may still be on its way in.
++    return (await receipt(input.id)) ?? (answered ? "unsent" : "lost");
++  };
++
++  /** Fixed for one id: Wrangler refuses an id that comes back with other words. */
++  const pointer = (item: InboxMessage) =>
++    `Plannotator Inbox: a message waits for you in thread ${item.thread_id}. Read it with the Inbox's read_thread (message_id: ${item.id}), with everything else unread there, and act on it.`;
++  const idOf = (item: InboxMessage, session: string) => `plannotator:${item.id}:${session}`;
++  /** Whether read_thread shows this item to `session`, so a pointer is enough. */
++  const readable = (item: InboxMessage, session: string): boolean =>
++    !!store.message(item.id) && !item.tidy && !item.moved_note && !item.not_marked?.length && !isInboxRunNote(item) && !item.for_subagent && !item.sent_again_to &&
++    !item.tags?.some((tag) => tag.session === session && tag.handed_away) && !store.ghostParentOf(item.thread_id);
++
++  // ---- Cloud agents
++
++  const cloudWake: InboxWrangler["cloudWake"] = async (agent, items) => {
++    const newest = items.at(-1);
++    if (!newest || !PRESETS.has(agent.preset) || !items.every((item) => readable(item, agent.session))) return null;
++    options.cloudWaking?.(agent.session);
++    const went = await send("cloud_wake", { id: idOf(newest, agent.session), bot: agent.name, session: agent.session, source: "plannotator", kind: "done", text: pointer(newest) });
++    // Tried again later under the same id, which Wrangler never sends twice.
++    if (went === "unsent" || went === "lost") return { kind: "unreachable" };
++    if (went.state === "unknown") return { kind: "timeout" };
++    if (went.state === "refused") log(`Wrangler refused to wake the cloud agent "${agent.name}"${went.detail ? `: ${went.detail}` : ""}.`);
++    return { kind: "answered", status: went.state === "attempted" ? 200 : 400, retryAfter: null, body: null };
++  };
++
++  const cloudTest: InboxWrangler["cloudTest"] = async (agent) => {
++    if (!PRESETS.has(agent.preset)) return null;
++    const went = await send("cloud_wake", { id: `plannotator:test:${crypto.randomUUID()}`, bot: agent.name, session: agent.session, source: "plannotator", kind: "done", text: "Plannotator Inbox: a test of your wake. Nothing waits for you." });
++    if (went === "unsent") return { started: false, words: "Wrangler did not take the test. Check that it runs." };
++    if (went === "lost" || went.state === "unknown") return { started: false, words: "Wrangler could not say if the test arrived. Check the agent." };
++    return went.state === "attempted" ? { started: true, words: "Wrangler sent the test. It can take two minutes to arrive." } : { started: false, words: `Wrangler refused the test${went.detail ? `: ${went.detail}` : ""}.` };
++  };
++
++  // ---- Pi and Oh My Pi sessions
++
++  const claimOf = (id: string, session: string) => join(store.dir, "claims", inboxClaimName(id, session));
++  const keyOf = (id: string, session: string) => `${id} ${session}`;
++  /** Given back to the session's own connection. */
++  const released = new Set<string>();
++  const listeners = new Set<(session: string) => void>();
++  /** The sessions with something held, each on its own timer: a slow send holds up no other session. */
++  const watched = new Map<string, NodeJS.Timeout>();
++
++  const watch = (session: string, wait: number) => {
++    const timer = setTimeout(async () => {
++      let again: number | null = LOOK_MS;
++      try {
++        again = await next(session);
++      } catch (error) {
++        log(`the Wrangler wake of ${session} failed: ${error instanceof Error ? error.message : String(error)}. Trying again.`);
++      }
++      if (again === null || stopped) watched.delete(session);
++      else watch(session, again);
++    }, wait);
++    timer.unref?.();
++    watched.set(session, timer);
++  };
++  const release = (item: InboxMessage, session: string) => {
++    released.add(keyOf(item.id, session));
++    for (const listener of listeners) listener(session);
++  };
++
++  const holds: InboxWrangler["holds"] = (host, session, item) => {
++    if (stopped || host !== "pi" || !PI_SESSION.test(session) || released.has(keyOf(item.id, session)) || !readable(item, session)) return false;
++    if (!watched.has(session) && !existsSync(join(claimOf(item.id, session), "reported"))) watch(session, 0);
++    return true;
++  };
++
++  /** Try the session's oldest held reply. When to look again, or null when nothing is left to do. */
++  const next = async (session: string): Promise<number | null> => {
++    const item = options.pending(session).find((one) => !released.has(keyOf(one.id, session)) && readable(one, session) && !existsSync(join(claimOf(one.id, session), "reported")));
++    if (!item) return null;
++    const claim = claimOf(item.id, session);
++    const own = join(store.dir, OURS, inboxClaimName(item.id, session));
++    const mark = (name: string, text = "1") => writeFileSync(join(claim, name), text, { mode: 0o600 });
++    const settle = (went: Exclude<Outcome, "lost">): number => {
++      if (went !== "unsent" && went.state !== "refused") {
++        // `reported`: it may have gone. The window says so, and the agent sees it when it reads the thread.
++        mark(went.state === "attempted" ? "delivered" : "reported");
++        if (went.state === "attempted") record();
++        else rmSync(own, { force: true });
++        return LOOK_MS;
++      }
++      rmSync(claim, { recursive: true, force: true });
++      rmSync(own, { force: true });
++      store.handover.giveBack(item.id, session);
++      release(item, session);
++      return 0;
++    };
++    const record = () => {
++      store.recordDelivery(item.id, { host: "pi", session });
++      rmSync(own, { force: true });
++      options.delivered?.(session, item.id);
++    };
++
++    const ours = existsSync(claim) && existsSync(own);
++    if (ours) {
++      // From before: delivered and not recorded, or asked for with no answer.
++      if (existsSync(join(claim, "delivered"))) {
++        record();
++        return LOOK_MS;
++      }
++      // This process holds it now, so the window never calls it stuck while it is still asked for.
++      mark("pid", String(process.pid));
++      const said = await receipt(idOf(item, session));
++      if (said === "lost") return LOST_MS;
++      if (said) return settle(said);
++    }
++    const now = !!(store.isOwner(item, session) ? item.deliver_now_at : item.tags?.find((tag) => tag.session === session)?.deliver_now_at);
++    if (options.paused(session) || (options.busy(session) === true && !now)) return LOOK_MS;
++    const listed = await ask("workers", {}).catch(() => null);
++    const matches = listed?.ok && Array.isArray(listed.body) ? (listed.body as Worker[]).filter((one) => one.session === `pi:${session}` || one.session === `omp:${session}`) : [];
++    if (matches.length !== 1) return settle("unsent");
++    const worker = matches[0]!;
++    const action = worker.state === "idle" ? "wake" : worker.state === "working" && now ? "steer" : null;
++    if (!action) return LOOK_MS;
++    // The person may have taken it back, or moved it, while Wrangler answered.
++    if (stopped || !options.pending(session).some((one) => one.id === item.id)) return 0;
++    if (!ours) {
++      if (existsSync(claim)) {
++        // Its connection has it already.
++        release(item, session);
++        return 0;
++      }
++      mkdirSync(join(claim, ".."), { recursive: true, mode: 0o700 });
++      mkdirSync(join(own, ".."), { recursive: true, mode: 0o700 });
++      writeFileSync(own, "1", { mode: 0o600 });
++      try {
++        mkdirSync(claim, { mode: 0o700 });
++      } catch (error) {
++        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
++        rmSync(own, { force: true });
++        release(item, session);
++        return 0;
++      }
++    }
++    try {
++      mark("pid", String(process.pid));
++      if (!store.handover.hand(item, session, OURS)) throw new Error("taken back");
++    } catch (error) {
++      // Nothing was asked for yet, so nobody else may read this claim as a delivery.
++      if (!ours) {
++        rmSync(claim, { recursive: true, force: true });
++        rmSync(own, { force: true });
++      }
++      throw error;
++    }
++    const went = await send("worker_send", { id: idOf(item, session), session: worker.session, pane: worker.pane, ticket: worker.ticket, source: "plannotator", action, text: pointer(item) });
++    return went === "lost" ? LOST_MS : settle(went);
++  };
++
++  return {
++    cloudWake,
++    cloudTest,
++    holds,
++    onRelease(listener) {
++      listeners.add(listener);
++      return () => void listeners.delete(listener);
++    },
++    stop() {
++      stopped = true;
++      for (const timer of watched.values()) clearTimeout(timer);
++    },
++  };
++}
++
++/**
++ * `/api/inbox/wrangler/messages/<id>/reply` and `/resolve`: Corral sends on what the person answered on its copy of a
++ * message. The body is bound to that copy (`target`: who asked, and the card's revision), then goes through the ordinary
++ * route with these fields only: never a verdict, a plan's Start, a hand-off or a launch.
++ */
++export async function corralReply(store: InboxStore, messageId: string, body: Record<string, unknown>, reply: (body: Record<string, unknown>) => Promise<Response>): Promise<Response> {
++  const key = body.idempotency_key;
++  if (typeof key !== "string" || !/^inbox:[a-f0-9-]+$/.test(key)) throw new InboxError("validation_error", "idempotency_key: Corral's request id.", { field: "idempotency_key" });
++  if (store.replyByKey(messageId, key)) return Response.json({ wrangler: key, replayed: true });
++  const message = store.message(messageId);
++  if (!message) throw new InboxError("message_not_found", `No message ${messageId}.`);
++  const target = body.target as { session?: unknown; host?: unknown; revision?: unknown } | null | undefined;
++  if (!target || message.author.kind !== "agent" || message.author.session !== target.session || message.author.host !== target.host)
++    throw new InboxError("session_not_live", "Another agent asked this than the one on Corral's copy. Nothing was sent.");
++  const questions = Array.isArray(body.questions) ? (body.questions as Record<string, unknown>[]) : [];
++  const action = body.action as { key?: unknown; revision?: unknown; note?: unknown } | null | undefined;
++  const card = action ?? questions[0] ?? (body.question as { key?: unknown; revision?: unknown } | null | undefined);
++  if (questions.length > 1 || questions.some((one) => one.message_id !== undefined) || (action && questions.length > 0)) throw new InboxError("validation_error", "One card of this message.", { field: "questions" });
++  if (card || (target.revision !== null && target.revision !== undefined)) {
++    const current = store.questionsOf(messageId).find((one) => one.key === card?.key);
++    const note = typeof action?.note === "string" ? action.note : undefined;
++    // A try that ended between the mark and the Send left the mark: the same Done goes on from there.
++    const marked = !!action && current?.state === "picked" && current.revision === Number(target.revision) + 1 && current.action_result?.by === "person" && current.action_result.staged === true && current.action_result.outcome === "done" && (current.action_result.note ?? "") === (note ?? "").trim();
++    if (!current || card?.revision !== target.revision || (!marked && (current.revision !== target.revision || (current.state !== "open" && current.state !== "picked"))))
++      throw new InboxError("question_revision_conflict", "The card changed since Corral's copy. Nothing was sent.");
++    if (action && !marked) store.markAction(messageId, current.key, { outcome: "done", note, staged: true });
++  }
++  const response = await reply({
++    idempotency_key: key,
++    ...(typeof body.words === "string" ? { words: body.words } : {}),
++    questions: questions.map(({ key, revision, answer }) => ({ key, revision, answer })),
++    ...(action ? { actions: [{ key: action.key }] } : {}),
++  });
++  if (!response.ok) return response;
++  const said = (await response.json()) as { nothing_to_send?: boolean; replayed?: boolean };
++  return Response.json({ wrangler: key, replayed: said.replayed === true, ...(said.nothing_to_send ? { nothing_to_send: true } : {}) });
++}
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index 7ef1b9e3f0..faaf8a1bd2 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -396,6 +396,7 @@ import { DIFF_FONT_SOURCES } from "@plannotator/shared/diff-fonts";
+ import { personalAgentConnectedHere } from "./inbox-personal-agents";
+ import { createInboxAgentDoor, INBOX_AGENT_DOOR_PATH } from "./inbox-agent-door";
+ import { createInboxCloudWake, type InboxCloudWaker } from "./inbox-cloud-wake";
++import { corralReply, createInboxWrangler } from "./inbox-wrangler";
+ import {
+   claudePluginBehindInbox,
+   claudeRestartCommand,
+@@ -1066,6 +1067,8 @@ export interface InboxServerOptions {
+   projectRootHome?: string | null;
+   /** Tests: agents may file only into registered projects (inbox-canonical-projects.ts); default config `inboxCanonicalProjectsOnly`. */
+   canonicalProjectsOnly?: boolean;
++  /** Tests: Wrangler's socket (inbox-wrangler.ts), or false for off; default config `inboxWrangler`. */
++  wrangler?: { socket: string } | false;
+   /**
+    * How long after a Mark read the asking agents are told what it closed (the
+    * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
+@@ -6646,7 +6649,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+           if (!pause || pause.session !== item.as || pause.phase === "cancelled") return true;
+           if (pause.phase === "waiting") return !!root && launch.supersedesWait(root, item.message);
+           return pause.items.some(message => message.id === item.message.id);
+-        }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)));
++        }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)) && !(item.as === session && wrangler?.holds(bridgeHost(body), session, item.message)));
+       };
+       const commands = (items = handedOut()) => {
+         // Then what a linked computer handed it from a thread there (inbox-far-wakes.ts), to a connection that words a tag,
+@@ -6705,6 +6708,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+             clearTimeout(timer);
+             unsubscribe();
+             stopFarWakes();
++            stopWrangler?.();
+             stopCurateWakes();
+             stopAskWaits();
+             stopOrders();
+@@ -6736,6 +6740,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         const stopFarWakes = farWakes.onWake((waiting) => {
+           if (waiting === session && tags) finish();
+         });
++        const stopWrangler = wrangler?.onRelease((waiting) => {
++          if (waiting === session) finish();
++        });
+         const stopCurateWakes = superThreads
+           ? superThreads.curateWakes.onWake((waiting) => {
+               if (waiting === session && readerWakesOn()) finish();
+@@ -7342,9 +7349,23 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     });
+   }
+ 
++  // Off by default (GRO-1169): Ranch's Wrangler sends the wakes it can (inbox-wrangler.ts).
++  const wranglerOn = options.wrangler ?? loadConfig().inboxWrangler === true;
++  const wrangler = wranglerOn
++    ? createInboxWrangler({
++        store,
++        pending: (session) => store.pendingRepliesFor(new Set([session]), { tags: true }).get(session) ?? [],
++        busy: (session) => live.deliveryConnectionOf(session)?.busy ?? null,
++        paused: (session) => live.inboxOff(session) || offHold(session),
++        cloudWaking: (session) => rulesTold.wokenWithout(session),
++        delivered: (session, id) => live.tookItem(session, id, true),
++        ...(typeof wranglerOn === "object" ? { socket: wranglerOn.socket } : {}),
++      })
++    : null;
+   const cloudAgents = createInboxCloudAgents({
+     store,
+     dataDir,
++    wrangler,
+     onChange: (agents) => {
+       cloudWake.agentsChanged(agents);
+       // An own start's agent called in: its run line says Connected.
+@@ -7405,6 +7426,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     pin: (session, root, name, host, unlisted) => live.pinCloud(session, root, name, host, unlisted),
+     threadUrl: (threadId) => threadPageUrl(threadId),
+     rules: (session) => rulesTold.wake(session),
++    wrangler,
+     ...options.cloudWake,
+   });
+   // A start the last run left open ends its pairing now (its line says the Inbox restarted), as does one never begun.
+@@ -13169,6 +13191,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         return isWindowRequest(request, body, serverSession);
+       };
+ 
++      // Corral sends on what the person answered on its copy (inbox-wrangler.ts): only with `inboxWrangler` on, only from a
++      // program on this computer. It goes through the ordinary route below as a local call, so a permission prompt is refused.
++      const corral = wrangler ? /^\/api\/inbox\/wrangler\/messages\/([A-Za-z0-9_]+)\/(reply|resolve)$/.exec(path) : null;
++      if (corral) {
++        if (via !== "local" || fromDeviceDoor.has(req) || fromCfDoor.has(req) || origin !== null || !isLoopbackHostHeader(req.headers.get("host"), port) || req.headers.has("x-forwarded-for") || req.headers.has("forwarded")) return localOnly();
++        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
++        const body = await readBody(req);
++        const pass = (sent: Record<string, unknown>) =>
++          handle(new Request(`http://127.0.0.1:${port}/api/inbox/messages/${corral[1]}/${corral[2]}`, { method: "POST", headers: { host: `127.0.0.1:${port}`, "content-type": "application/json" }, body: JSON.stringify(sent) }), "local");
++        // Awaited here: a refusal thrown inside is answered by this handler's own catch.
++        if (corral[2] === "reply") return await corralReply(store, corral[1]!, body, pass);
++        // Only the way back: an answer to an archived thread brings that thread back first.
++        if (body.resolved !== false) throw new InboxError("validation_error", "resolved: only false.", { field: "resolved" });
++        return pass({ resolved: false });
++      }
++
+       const messageMatch = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/(picks|reply|reask|resolve|reopen)$/.exec(path);
+       if (messageMatch) {
+         if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+@@ -14035,6 +14073,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     conductorWake.stop();
+     orcaWake.stop();
+     cloudWake.stop();
++    wrangler?.stop();
+     voice.stop();
+     codexAccount.stop();
+     codexAccounts.stop();
+diff --git a/packages/shared/config.ts b/packages/shared/config.ts
+index 2b8ff471e5..86de32857d 100644
+--- a/packages/shared/config.ts
++++ b/packages/shared/config.ts
+@@ -721,6 +721,11 @@ export interface PlannotatorConfig {
+    * projects are made with `plannotator inbox projects add <path>` or from the window.
+    */
+   inboxCanonicalProjectsOnly?: boolean;
++  /**
++   * Ranch's Wrangler sends the Inbox's wakes it can, and Corral may send on the person's answers (GRO-1169,
++   * packages/server/inbox-wrangler.ts). Read when the Inbox starts. Off or unset: upstream's behaviour.
++   */
++  inboxWrangler?: boolean;
+   /**
+    * The "Star the repo" ask (approval "star-ask", 2026-11-06), once across
+    * every surface (packages/shared/star-ask.ts reads and writes it, nothing
+diff --git a/sim/README.md b/sim/README.md
+index d8b0108478..9570fd1179 100644
+--- a/sim/README.md
++++ b/sim/README.md
+@@ -13,6 +13,7 @@ just sim --minutes 30                 # sweep for this long
+ just sim --faults crash,disk_full     # a sweep with only these faults (or: none, all)
+ just sim --seed 24                    # run one seed, print its history, shrink its failures
+ just sim --seed 24 --faults crash     # the same seed with only this fault
++just sim --wrangler                   # with `inboxWrangler` on, against a fake Wrangler; also with --seed
+ just sim --replay sim/traces/seed-24.jsonl   # run a trace again and compare it byte for byte
+ just test-sim                         # tests of the simulator itself
+ ```
+@@ -21,7 +22,7 @@ Without `just`: `bun sim/runner.ts` takes the same flags. `--help` lists them al
+ 
+ A sweep prints each broken rule, how many seeds broke it, and a command that replays the first one with only what it needs. `FAIL` makes the command exit 1. `KNOWN` is a recorded bug that is not fixed here; its reason is printed with it. Exit 2 means that the harness itself failed, or that a run was not deterministic.
+ 
+-Every pull request runs 400 fixed seeds (`.github/workflows/sim.yml`).
++Every pull request runs 400 fixed seeds, and 200 with `--wrangler` (`.github/workflows/sim.yml`).
+ 
+ ## Traces
+ 
+@@ -37,6 +38,8 @@ A seed or a trace means the same thing only for the same code. After a change to
+ 
+ Everyone tries again until an answer arrives, with the same idempotency key, as the real clients do.
+ 
++With `--wrangler` the two local agents are Pi sessions, which claim a reply on the disk before they take it, and a fake Wrangler wakes them and the cloud agents with a pointer. It lists a session or not, says idle or working, and may refuse a wake or not know whether it went. Its socket has the faults of the webhook.
++
+ ## Faults
+ 
+ | Name | What happens |
+@@ -74,6 +77,8 @@ Checked at the end, after the faults have stopped:
+ | --- | --- |
+ | `answer-lost` | a reply has not reached the agent that it is for |
+ | `answer-misrouted` | a reply went to another agent |
++| `words-leaked` | with `--wrangler`: Wrangler was sent somebody's words or a key (checked at each request) |
++| `pointer-unreadable` | with `--wrangler`: an agent was pointed at a message that read_thread does not show (checked at each wake) |
+ | `stuck` | an operation never ended, or the Inbox does not serve |
+ 
+ A wake that a crash interrupted may stay `uncertain`: the Inbox cannot know whether it arrived, says so to the person and does not send it again. That is not a failure.
+@@ -89,6 +94,7 @@ No runtime code knows about the simulation. `machine.ts` bundles the real server
+ | `machine.ts` | one simulated process |
+ | `world.ts` | the Inbox, its supervisor and the network; where faults strike |
+ | `inbox.ts` | the clients, the operations and the rules |
++| `wrangler.ts` | the fake Wrangler |
+ | `runner.ts` | sweeps, replays, traces, shrinking |
+ 
+ **Not simulated:** power loss (a crash keeps everything that was written), linked machines, attachments, side agents, swarms and phones.
+diff --git a/sim/inbox.ts b/sim/inbox.ts
+index 897d25ea2a..675b4b4aee 100644
+--- a/sim/inbox.ts
++++ b/sim/inbox.ts
+@@ -7,11 +7,12 @@
+  * it with what the Inbox holds after every step.
+  */
+ import type { InboxLine, InboxMessage, InboxQuestion } from "../packages/core/inbox-types";
+-import { INBOX_WAKES_META_KEY } from "../packages/shared/inbox/connection";
++import { INBOX_WAKES_META_KEY, inboxClaimName } from "../packages/shared/inbox/connection";
+ import type { InboxStore } from "../packages/shared/inbox/store";
+ import { type Dice, Kernel, type Limits } from "./kernel";
+ import { type Evaluate, HOME, Process } from "./machine";
+ import { type Answer, type Call, DATA, describe, Dropped, FAULTS, World } from "./world";
++import { Wrangler } from "./wrangler";
+ 
+ export { FAULTS };
+ /** Rules that a recorded, unfixed bug breaks: why each one is not a failure here. */
+@@ -35,6 +36,8 @@ export type Run = {
+   strikes: readonly string[] | null;
+   /** End as soon as this rule breaks: a shrunk run stops at its failure. */
+   until: string | null;
++  /** `inboxWrangler` is on: the local agents are Pi sessions, and Wrangler sends the wakes it can. */
++  wrangler: boolean;
+ };
+ export type Result = { kernel: Kernel; ops: number[] };
+ 
+@@ -59,7 +62,7 @@ export function plan(seed: number): Op[] {
+ /** Play one run. `begin` gets its kernel first, for what goes wrong outside the simulation's own calls. */
+ export async function simulate(run: Run, evaluate: Evaluate, begin: (kernel: Kernel) => void = () => {}): Promise<Result> {
+   const ops = plan(run.seed).filter((op) => run.ops === null || run.ops.includes(op.id));
+-  const sim = new Simulation(run.seed, run, evaluate, run.until);
++  const sim = new Simulation(run.seed, run, evaluate, run.until, run.wrangler);
+   begin(sim.kernel);
+   await sim.play(ops);
+   return { kernel: sim.kernel, ops: ops.map((op) => op.id) };
+@@ -84,6 +87,7 @@ class Simulation {
+   /** Those of them that an agent got by reading the thread, which anyone may. */
+   private readonly readers = new Set<string>();
+   private readonly busy = new Set<string>();
++  private readonly wrangler: Wrangler;
+   private readonly reader: Reader;
+   private readonly window: Window;
+   /** Priority as it was when the last change to it ended, and how many changes are under way. */
+@@ -94,15 +98,21 @@ class Simulation {
+   private seen = new Map<string, { seq: number; json: string }>();
+   private over = false;
+ 
+-  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null) {
++  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null, wrangler: boolean) {
+     this.world = new World(seed, limits, evaluate);
+     this.kernel = this.world.kernel;
+     this.reader = new Reader(this.world, evaluate);
+     this.window = new Window(this.world);
+     const agent = (name: string, session: string, host: string): Agent => ({ name, session, host, token: null, dice: this.kernel.stream(`agent/${name}`) });
+-    this.agents = [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code"), agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
++    const local = wrangler
++      ? [agent("Otter", "018f8f9b-a5ff-78ef-8043-a21b00000001", "pi"), agent("Heron", "018f8f9b-a5ff-78ef-8043-a21b00000002", "pi")]
++      : [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code")];
++    this.agents = [...local, agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
++    if (wrangler) this.world.disk.put(`${DATA}/config.json`, JSON.stringify({ updateCheck: false, inboxWrangler: true }));
++    this.wrangler = new Wrangler(this.kernel, this.agents, (session, text) => void this.pointed(session, text));
+     for (const name of PROJECTS) this.world.disk.folder(`${HOME}/code/${name}`);
+     this.world.webhook = async (url, init) => {
++      if ("unix" in init) return this.wrangler.answer(url.split("/").at(-1)!, String(init.body));
+       const to = this.agents.find((one) => url.endsWith(`/${one.name}`))!;
+       const body = JSON.parse(String(init.body)) as { messages: { id: string; body: string }[] };
+       for (const { id } of body.messages) {
+@@ -216,6 +226,8 @@ class Simulation {
+       const answer = await this.ask(agent.name, () => bridge("/api/inbox/bridge/poll", { waitMs: 25_000 }), agent.dice);
+       const { commands } = JSON.parse(answer.text) as { commands: { id: string }[] };
+       for (const { id } of commands) {
++        // Pi's connection claims a reply on the disk first, and leaves one that is claimed.
++        if (agent.host === "pi" && !this.world.disk.folder(`${DATA}/inbox/claims/${inboxClaimName(id, agent.session)}`)) continue;
+         this.receive(agent, id, "poll");
+         await this.kernel.sleep(agent.dice.between(1, 300));
+         await this.ask(agent.name, () => bridge("/api/inbox/bridge/event", { type: "delivered", id }), agent.dice);
+@@ -225,6 +237,28 @@ class Simulation {
+     }
+   }
+ 
++  /** Wrangler's wake names a message; the agent reads it, and what else the thread shows. */
++  private async pointed(session: string, text: string): Promise<void> {
++    const agent = this.agents.find((one) => one.session === session)!;
++    const [, thread_id, message_id] = /in thread (msg_\w+)\..*message_id: (msg_\w+)/.exec(text) as unknown as [string, string, string];
++    this.receive(agent, message_id, "Wrangler");
++    this.handed.set(`${session} ${message_id}`, "acknowledged");
++    const name = `pointer-${message_id}`;
++    this.busy.add(name);
++    const read = await this.tool(agent, "read_thread", { thread_id, message_id }, this.kernel.stream(name));
++    if (read.error || !read.text.includes(message_id)) this.kernel.problem("pointer-unreadable", `${agent.name} was told of ${message_id} and read: ${(read.error ?? read.text).slice(0, 200)}`);
++    this.sees(agent, read.text);
++    this.busy.delete(name);
++  }
++
++  /** Reading a reply is receiving it, also one that the person has not heard back about yet. */
++  private sees(agent: Agent, text: string): void {
++    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
++      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
++      this.readers.add(`${agent.session} ${id}`);
++    }
++  }
++
+   private receive(agent: Agent, id: string, how: string): void {
+     this.kernel.note(agent.name, "receives", `${id} by ${how}`);
+     const known = `${agent.session} ${id}`;
+@@ -376,11 +410,7 @@ class Simulation {
+     const agent = dice.pick(this.agents);
+     const { error, text } = await this.tool(agent, "read_thread", { thread_id: thread.id }, dice);
+     if (error) return this.refused("read", error, []);
+-    // Reading a reply is receiving it, also one that the person has not heard back about yet.
+-    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
+-      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
+-      this.readers.add(`${agent.session} ${id}`);
+-    }
++    this.sees(agent, text);
+     return `${agent.name} read ${thread.id}`;
+   }
+ 
+@@ -543,7 +573,12 @@ class Simulation {
+       const message = this.world.server?.store.message(id);
+       // The Inbox cannot know whether an interrupted wake arrived. It says so to the person and does not send again.
+       if (message?.cloud_wake?.state === "uncertain" && this.kernel.struck.length > 0) continue;
+-      const unrecorded = message?.cloud_wake?.state === "sending" && this.world.lastFull > 0;
++      // Nor one that Wrangler refused or could not vouch for, once the person is told.
++      const told = message?.cloud_wake ? /^(uncertain|failed)$/.test(message.cloud_wake.state) : this.world.disk.text(`${DATA}/inbox/claims/${inboxClaimName(id, owner)}/reported`) !== null;
++      if (told && this.wrangler.troubled.has(owner)) continue;
++      // With Wrangler's refusal the disk may have refused both records, `sending` and `failed`.
++      const none = !message?.cloud_wake && this.wrangler.troubled.has(owner) && this.agents.some((one) => one.session === owner && one.token);
++      const unrecorded = (message?.cloud_wake?.state === "sending" || none) && this.world.lastFull > 0;
+       lost.push({
+         rule: unrecorded ? "answer-lost-unrecorded" : "answer-lost",
+         detail: `${key} (${id}) did not reach ${this.agents.find((one) => one.session === owner)!.name}${message?.cloud_wake ? `; its wake is ${message.cloud_wake.state}` : ""}`,
+diff --git a/sim/runner.ts b/sim/runner.ts
+index e7693b59c6..144274585b 100644
+--- a/sim/runner.ts
++++ b/sim/runner.ts
+@@ -19,6 +19,7 @@ just sim --start 5000             from another first seed
+ just sim --minutes 30             sweep for this long instead of a count
+ just sim --seed 24                run one seed, print its history, shrink its failures
+ just sim --faults crash           only these faults (or: none, all), in a sweep or with --seed
++just sim --wrangler               with \`inboxWrangler\` on, against a fake Wrangler; also with --seed
+ just sim --replay <trace>         run a trace again and compare it byte for byte
+ 
+ --quiet     with --seed or --replay: only the verdict, not the history
+@@ -36,7 +37,7 @@ type Outcome = { kernel: Kernel; ops: number[] };
+ type Found = Problem & { seed: number };
+ type Job = { first: number; count: number } | { shrink: number; rule: string; whole: boolean };
+ type Done = { seeds: number; hits: Record<string, number>; found: Found[] } | { rule: string; trace: string };
+-type SetUp = { text: string; hash: string; traces: string; faults: string[] | null };
++type SetUp = { text: string; hash: string; traces: string; faults: string[] | null; wrangler: boolean };
+ type ToWorker = SetUp | Job;
+ type FromWorker = { ready: true } | { done: Done } | { failed: string };
+ 
+@@ -50,7 +51,7 @@ export function faultsFor(seed: number): string[] {
+ }
+ 
+ /** `faults` null: the seed's own. */
+-const whole = (seed: number, faults: string[] | null): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null });
++const whole = (seed: number, { faults, wrangler }: Pick<SetUp, "faults" | "wrangler">): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null, wrangler });
+ 
+ let running: Kernel | null = null;
+ process.on("unhandledRejection", (error) => {
+@@ -64,14 +65,14 @@ async function play(run: Run, code: Code): Promise<Outcome> {
+   try {
+     return await simulate(run, code.evaluate, (kernel) => { running = kernel; });
+   } catch (error) {
+-    throw new Error(`the harness itself failed; ${command(run.seed, run.faults)}: ${error instanceof Error ? error.stack : error}`);
++    throw new Error(`the harness itself failed; ${command(run)}: ${error instanceof Error ? error.stack : error}`);
+   } finally {
+     running = null;
+   }
+ }
+ 
+ function traceOf(run: Run, { kernel, ops }: Outcome, code: Code): string {
+-  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, history: kernel.digest(), problems: kernel.problems };
++  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, wrangler: run.wrangler, history: kernel.digest(), problems: kernel.problems };
+   return [header, ...kernel.trace].map((line) => `${JSON.stringify(line)}\n`).join("");
+ }
+ 
+@@ -82,7 +83,7 @@ function save(folder: string, name: string, text: string): string {
+   return relative(process.cwd(), path);
+ }
+ 
+-const command = (seed: number, faults: readonly string[]) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}`;
++const command = ({ seed, faults, wrangler }: Run) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}${wrangler ? " --wrangler" : ""}`;
+ 
+ /** The smallest part of `all` that still `breaks`, by leaving out halves, then quarters, down to single ones. */
+ async function fewer<T>(all: readonly T[], breaks: (some: T[]) => Promise<boolean>): Promise<T[]> {
+@@ -166,7 +167,7 @@ async function replay(path: string, code: Code, quiet: boolean): Promise<number>
+   const text = readFileSync(path, "utf8");
+   const header = JSON.parse(text.slice(0, text.indexOf("\n"))) as Header;
+   if (header.sim !== "inbox") throw new Error(`${path} is not a trace of this simulation`);
+-  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until };
++  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until, wrangler: header.wrangler };
+   const outcome = await play(run, code);
+   const { kernel } = outcome;
+   if (!quiet) show(kernel.trace);
+@@ -189,15 +190,16 @@ async function replay(path: string, code: Code, quiet: boolean): Promise<number>
+ 
+ // ---- A sweep
+ 
+-async function work(job: Job, code: Code, { traces, faults }: SetUp): Promise<Done> {
++async function work(job: Job, code: Code, setUp: SetUp): Promise<Done> {
++  const { traces } = setUp;
+   if ("shrink" in job) {
+-    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, faults), job.rule, code, traces)}` };
+-    const { run } = await shrink(whole(job.shrink, faults), job.rule, code, false);
+-    return { rule: job.rule, trace: command(run.seed, run.faults) };
++    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, setUp), job.rule, code, traces)}` };
++    const { run } = await shrink(whole(job.shrink, setUp), job.rule, code, false);
++    return { rule: job.rule, trace: command(run) };
+   }
+   const done = { seeds: job.count, hits: {} as Record<string, number>, found: [] as Found[] };
+   for (let seed = job.first; seed < job.first + job.count; seed++) {
+-    const run = whole(seed, faults);
++    const run = whole(seed, setUp);
+     const outcome = await play(run, code);
+     save(traces, `seed-${seed}.jsonl`, traceOf(run, outcome, code));
+     for (const [name, count] of Object.entries(outcome.kernel.hits())) done.hits[name] = (done.hits[name] ?? 0) + count;
+@@ -316,7 +318,7 @@ async function main(): Promise<number> {
+     args: process.argv.slice(2),
+     options: {
+       seed: { type: "string" }, faults: { type: "string" }, replay: { type: "string" }, start: { type: "string" }, count: { type: "string" }, minutes: { type: "string" },
+-      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
++      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, wrangler: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
+     },
+   });
+   if (values.help) {
+@@ -331,8 +333,8 @@ async function main(): Promise<number> {
+   const sources = readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort();
+   const hash = [text, ...sources.map((name) => readFileSync(join(import.meta.dir, name), "utf8"))].reduce((sum, part) => sum.update(part), createHash("sha256")).digest("hex").slice(0, 16);
+   if (values.replay !== undefined) return replay(values.replay, { evaluate: compile(text), hash }, values.quiet);
+-  if (seed !== null) return one(whole(seed, faults), { evaluate: compile(text), hash }, values.quiet, traces);
+-  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults });
++  if (seed !== null) return one(whole(seed, { faults, wrangler: values.wrangler }), { evaluate: compile(text), hash }, values.quiet, traces);
++  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults, wrangler: values.wrangler });
+ }
+ 
+ if (process.argv[2] === "--worker") worker();
+diff --git a/sim/wrangler.ts b/sim/wrangler.ts
+new file mode 100644
+index 0000000000..ad43ce2216
+--- /dev/null
++++ b/sim/wrangler.ts
+@@ -0,0 +1,56 @@
++/**
++ * Ranch's Wrangler as the Inbox sees it (`--wrangler`, packages/server/inbox-wrangler.ts). It outlives the Inbox. It writes
++ * a record for each id before it sends, answers a known id from that record, and never sends one id twice.
++ */
++import type { Dice, Kernel } from "./kernel";
++
++type State = "attempted" | "unknown" | "refused";
++type Receiver = { name: string; session: string; host: string };
++
++export class Wrangler {
++  /** The sessions that it once refused to wake, or could not say about: their replies may stay unsent, if the person is told. */
++  readonly troubled = new Set<string>();
++  private readonly records = new Map<string, { input: string; state: State; done: Promise<void> }>();
++  private readonly lists: Dice;
++
++  constructor(private readonly kernel: Kernel, private readonly agents: readonly Receiver[], private readonly wake: (session: string, text: string) => void) {
++    this.lists = kernel.stream("wrangler/workers");
++  }
++
++  async answer(op: string, body: string): Promise<Response> {
++    const { kernel } = this;
++    const input = JSON.parse(body) as { id: string; session: string; text: string };
++    if (/Answer |Report |xai-/.test(body)) kernel.problem("words-leaked", `Wrangler was sent ${body.slice(0, 200)}`);
++    if (op === "workers") {
++      const listed = this.agents.filter((one) => one.host === "pi" && (kernel.calm || this.lists.chance(0.85))).map((one) => (
++        { kind: "worker", session: `pi:${one.session}`, pane: `w1:${one.name}`, ticket: "t1", state: !kernel.calm && this.lists.chance(0.3) ? "working" : "idle" }));
++      kernel.note("wrangler", "lists", listed.map((one) => `${one.pane} ${one.state}`).join(", ") || "nobody");
++      return Response.json(listed);
++    }
++    const said = () => {
++      const record = this.records.get(input.id);
++      return record ? { id: input.id, state: record.state } : null;
++    };
++    if (op === "external_receipt") return Response.json(said());
++    const known = this.records.get(input.id);
++    if (known && known.input !== body) return Response.json({ error: "conflict" }, { status: 409 });
++    if (!known) {
++      const dice = kernel.stream(`wrangler/${input.id}`);
++      if (!kernel.calm && dice.chance(0.05)) return Response.json({ error: "unavailable" }, { status: 503 });
++      const session = input.session.replace(/^pi:/, "");
++      const state: State = kernel.calm ? "attempted" : dice.pick(["attempted", "attempted", "attempted", "attempted", "unknown", "refused"]);
++      const arrives = state === "attempted" || (state === "unknown" && dice.chance(0.5));
++      // A record that is not finished yet reads as unknown, as Wrangler's own does.
++      const record = { input: body, state: "unknown" as State, done: Promise.resolve() };
++      this.records.set(input.id, record);
++      record.done = kernel.sleep(dice.between(5, 3000)).then(() => {
++        record.state = state;
++        kernel.note("wrangler", state, `${input.id}${arrives ? "" : ", not sent"}`);
++        if (state !== "attempted") this.troubled.add(session);
++        if (arrives) this.wake(session, input.text);
++      });
++    }
++    await this.records.get(input.id)!.done;
++    return Response.json(said());
++  }
++}

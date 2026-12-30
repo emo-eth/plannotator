@@ -19,6 +19,7 @@ just sim --start 5000             from another first seed
 just sim --minutes 30             sweep for this long instead of a count
 just sim --seed 24                run one seed, print its history, shrink its failures
 just sim --faults crash           only these faults (or: none, all), in a sweep or with --seed
+just sim --wrangler               with \`inboxWrangler\` on, against a fake Wrangler; also with --seed
 just sim --replay <trace>         run a trace again and compare it byte for byte
 
 --quiet     with --seed or --replay: only the verdict, not the history
@@ -36,7 +37,7 @@ type Outcome = { kernel: Kernel; ops: number[] };
 type Found = Problem & { seed: number };
 type Job = { first: number; count: number } | { shrink: number; rule: string; whole: boolean };
 type Done = { seeds: number; hits: Record<string, number>; found: Found[] } | { rule: string; trace: string };
-type SetUp = { text: string; hash: string; traces: string; faults: string[] | null };
+type SetUp = { text: string; hash: string; traces: string; faults: string[] | null; wrangler: boolean };
 type ToWorker = SetUp | Job;
 type FromWorker = { ready: true } | { done: Done } | { failed: string };
 
@@ -50,7 +51,7 @@ export function faultsFor(seed: number): string[] {
 }
 
 /** `faults` null: the seed's own. */
-const whole = (seed: number, faults: string[] | null): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null });
+const whole = (seed: number, { faults, wrangler }: Pick<SetUp, "faults" | "wrangler">): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null, wrangler });
 
 let running: Kernel | null = null;
 process.on("unhandledRejection", (error) => {
@@ -64,14 +65,14 @@ async function play(run: Run, code: Code): Promise<Outcome> {
   try {
     return await simulate(run, code.evaluate, (kernel) => { running = kernel; });
   } catch (error) {
-    throw new Error(`the harness itself failed; ${command(run.seed, run.faults)}: ${error instanceof Error ? error.stack : error}`);
+    throw new Error(`the harness itself failed; ${command(run)}: ${error instanceof Error ? error.stack : error}`);
   } finally {
     running = null;
   }
 }
 
 function traceOf(run: Run, { kernel, ops }: Outcome, code: Code): string {
-  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, history: kernel.digest(), problems: kernel.problems };
+  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, wrangler: run.wrangler, history: kernel.digest(), problems: kernel.problems };
   return [header, ...kernel.trace].map((line) => `${JSON.stringify(line)}\n`).join("");
 }
 
@@ -82,7 +83,7 @@ function save(folder: string, name: string, text: string): string {
   return relative(process.cwd(), path);
 }
 
-const command = (seed: number, faults: readonly string[]) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}`;
+const command = ({ seed, faults, wrangler }: Run) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}${wrangler ? " --wrangler" : ""}`;
 
 /** The smallest part of `all` that still `breaks`, by leaving out halves, then quarters, down to single ones. */
 async function fewer<T>(all: readonly T[], breaks: (some: T[]) => Promise<boolean>): Promise<T[]> {
@@ -166,7 +167,7 @@ async function replay(path: string, code: Code, quiet: boolean): Promise<number>
   const text = readFileSync(path, "utf8");
   const header = JSON.parse(text.slice(0, text.indexOf("\n"))) as Header;
   if (header.sim !== "inbox") throw new Error(`${path} is not a trace of this simulation`);
-  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until };
+  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until, wrangler: header.wrangler };
   const outcome = await play(run, code);
   const { kernel } = outcome;
   if (!quiet) show(kernel.trace);
@@ -189,15 +190,16 @@ async function replay(path: string, code: Code, quiet: boolean): Promise<number>
 
 // ---- A sweep
 
-async function work(job: Job, code: Code, { traces, faults }: SetUp): Promise<Done> {
+async function work(job: Job, code: Code, setUp: SetUp): Promise<Done> {
+  const { traces } = setUp;
   if ("shrink" in job) {
-    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, faults), job.rule, code, traces)}` };
-    const { run } = await shrink(whole(job.shrink, faults), job.rule, code, false);
-    return { rule: job.rule, trace: command(run.seed, run.faults) };
+    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, setUp), job.rule, code, traces)}` };
+    const { run } = await shrink(whole(job.shrink, setUp), job.rule, code, false);
+    return { rule: job.rule, trace: command(run) };
   }
   const done = { seeds: job.count, hits: {} as Record<string, number>, found: [] as Found[] };
   for (let seed = job.first; seed < job.first + job.count; seed++) {
-    const run = whole(seed, faults);
+    const run = whole(seed, setUp);
     const outcome = await play(run, code);
     save(traces, `seed-${seed}.jsonl`, traceOf(run, outcome, code));
     for (const [name, count] of Object.entries(outcome.kernel.hits())) done.hits[name] = (done.hits[name] ?? 0) + count;
@@ -316,7 +318,7 @@ async function main(): Promise<number> {
     args: process.argv.slice(2),
     options: {
       seed: { type: "string" }, faults: { type: "string" }, replay: { type: "string" }, start: { type: "string" }, count: { type: "string" }, minutes: { type: "string" },
-      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
+      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, wrangler: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
     },
   });
   if (values.help) {
@@ -331,8 +333,8 @@ async function main(): Promise<number> {
   const sources = readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort();
   const hash = [text, ...sources.map((name) => readFileSync(join(import.meta.dir, name), "utf8"))].reduce((sum, part) => sum.update(part), createHash("sha256")).digest("hex").slice(0, 16);
   if (values.replay !== undefined) return replay(values.replay, { evaluate: compile(text), hash }, values.quiet);
-  if (seed !== null) return one(whole(seed, faults), { evaluate: compile(text), hash }, values.quiet, traces);
-  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults });
+  if (seed !== null) return one(whole(seed, { faults, wrangler: values.wrangler }), { evaluate: compile(text), hash }, values.quiet, traces);
+  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults, wrangler: values.wrangler });
 }
 
 if (process.argv[2] === "--worker") worker();
