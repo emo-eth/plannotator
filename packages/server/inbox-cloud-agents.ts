@@ -28,6 +28,7 @@ import type { InboxForAgent, InboxProject } from "@plannotator/core/inbox-types"
 import type { InboxStore } from "@plannotator/shared/inbox/store";
 import { writeAgentFileAtomic } from "./agent-files";
 import { postCloudWebhook } from "./inbox-cloud-post";
+import type { InboxWrangler } from "./inbox-wrangler";
 
 export const INBOX_CLOUD_AGENTS_FILE = "cloud-agents.json";
 // Each agent's own place: the window reads a thread's project as that place by the same name (core `isInboxCloudOwnPlace`).
@@ -170,6 +171,8 @@ export function createInboxCloudAgents(options: {
     seenAt?: (id: string) => string | null;
   } | null;
   relayUp?: () => boolean | null;
+  /** `inboxWrangler` (inbox-wrangler.ts): Send a test goes the way the wakes go. */
+  wrangler?: Pick<InboxWrangler, "cloudTest"> | null;
 }) {
   const { store, dataDir } = options;
   const now = options.now ?? (() => new Date());
@@ -364,6 +367,8 @@ export function createInboxCloudAgents(options: {
   const test = async (session: string): Promise<{ started: boolean; run_url?: string; words: string }> => {
     const agent = find(session);
     if (!hasCloudWake(agent)) return { started: false, words: "Add its wake address first." };
+    const tested = await options.wrangler?.cloudTest(agent);
+    if (tested) return tested;
     const sent = await postCloudWebhook(agent, inboxCloudTestBody(agent.preset, agent.name), { fetch: options.fetch, timeoutMs: options.timeoutMs });
     if (sent.kind === "timeout") return { started: false, words: "No answer in time. A run may have started; check the routine." };
     if (sent.kind === "unreachable") return { started: false, words: "Could not reach that address. Check it, and that this computer is online." };

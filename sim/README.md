@@ -13,6 +13,7 @@ just sim --minutes 30                 # sweep for this long
 just sim --faults crash,disk_full     # a sweep with only these faults (or: none, all)
 just sim --seed 24                    # run one seed, print its history, shrink its failures
 just sim --seed 24 --faults crash     # the same seed with only this fault
+just sim --wrangler                   # with `inboxWrangler` on, against a fake Wrangler; also with --seed
 just sim --replay sim/traces/seed-24.jsonl   # run a trace again and compare it byte for byte
 just test-sim                         # tests of the simulator itself
 ```
@@ -21,7 +22,7 @@ Without `just`: `bun sim/runner.ts` takes the same flags. `--help` lists them al
 
 A sweep prints each broken rule, how many seeds broke it, and a command that replays the first one with only what it needs. `FAIL` makes the command exit 1. `KNOWN` is a recorded bug that is not fixed here; its reason is printed with it. Exit 2 means that the harness itself failed, or that a run was not deterministic.
 
-Every pull request runs 400 fixed seeds (`.github/workflows/sim.yml`).
+Every pull request runs 400 fixed seeds, and 200 with `--wrangler` (`.github/workflows/sim.yml`).
 
 ## Traces
 
@@ -36,6 +37,8 @@ A seed or a trace means the same thing only for the same code. After a change to
 - The person, with one window on the event stream: answers cards, replies, moves threads, sets Priority, archives.
 
 Everyone tries again until an answer arrives, with the same idempotency key, as the real clients do.
+
+With `--wrangler` the two local agents are Pi sessions, which claim a reply on the disk before they take it, and a fake Wrangler wakes them and the cloud agents with a pointer. It lists a session or not, says idle or working, and may refuse a wake or not know whether it went. Its socket has the faults of the webhook.
 
 ## Faults
 
@@ -74,6 +77,8 @@ Checked at the end, after the faults have stopped:
 | --- | --- |
 | `answer-lost` | a reply has not reached the agent that it is for |
 | `answer-misrouted` | a reply went to another agent |
+| `words-leaked` | with `--wrangler`: Wrangler was sent somebody's words or a key (checked at each request) |
+| `pointer-unreadable` | with `--wrangler`: an agent was pointed at a message that read_thread does not show (checked at each wake) |
 | `stuck` | an operation never ended, or the Inbox does not serve |
 
 A wake that a crash interrupted may stay `uncertain`: the Inbox cannot know whether it arrived, says so to the person and does not send it again. That is not a failure.
@@ -89,6 +94,7 @@ No runtime code knows about the simulation. `machine.ts` bundles the real server
 | `machine.ts` | one simulated process |
 | `world.ts` | the Inbox, its supervisor and the network; where faults strike |
 | `inbox.ts` | the clients, the operations and the rules |
+| `wrangler.ts` | the fake Wrangler |
 | `runner.ts` | sweeps, replays, traces, shrinking |
 
 **Not simulated:** power loss (a crash keeps everything that was written), linked machines, attachments, side agents, swarms and phones.

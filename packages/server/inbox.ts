@@ -396,6 +396,7 @@ import { DIFF_FONT_SOURCES } from "@plannotator/shared/diff-fonts";
 import { personalAgentConnectedHere } from "./inbox-personal-agents";
 import { createInboxAgentDoor, INBOX_AGENT_DOOR_PATH } from "./inbox-agent-door";
 import { createInboxCloudWake, type InboxCloudWaker } from "./inbox-cloud-wake";
+import { corralReply, createInboxWrangler } from "./inbox-wrangler";
 import {
   claudePluginBehindInbox,
   claudeRestartCommand,
@@ -1066,6 +1067,8 @@ export interface InboxServerOptions {
   projectRootHome?: string | null;
   /** Tests: agents may file only into registered projects (inbox-canonical-projects.ts); default config `inboxCanonicalProjectsOnly`. */
   canonicalProjectsOnly?: boolean;
+  /** Tests: Wrangler's socket (inbox-wrangler.ts), or false for off; default config `inboxWrangler`. */
+  wrangler?: { socket: string } | false;
   /**
    * How long after a Mark read the asking agents are told what it closed (the
    * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
@@ -6646,7 +6649,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
           if (!pause || pause.session !== item.as || pause.phase === "cancelled") return true;
           if (pause.phase === "waiting") return !!root && launch.supersedesWait(root, item.message);
           return pause.items.some(message => message.id === item.message.id);
-        }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)));
+        }).filter((item) => !withdrawnTidy(item.message) && !t3Handed?.has(item.message.id) && !(t3Thread && t3Wake.holds(item.as, item.message)) && !(item.as === session && wrangler?.holds(bridgeHost(body), session, item.message)));
       };
       const commands = (items = handedOut()) => {
         // Then what a linked computer handed it from a thread there (inbox-far-wakes.ts), to a connection that words a tag,
@@ -6705,6 +6708,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
             clearTimeout(timer);
             unsubscribe();
             stopFarWakes();
+            stopWrangler?.();
             stopCurateWakes();
             stopAskWaits();
             stopOrders();
@@ -6735,6 +6739,9 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         });
         const stopFarWakes = farWakes.onWake((waiting) => {
           if (waiting === session && tags) finish();
+        });
+        const stopWrangler = wrangler?.onRelease((waiting) => {
+          if (waiting === session) finish();
         });
         const stopCurateWakes = superThreads
           ? superThreads.curateWakes.onWake((waiting) => {
@@ -7342,9 +7349,23 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     });
   }
 
+  // Off by default (GRO-1169): Ranch's Wrangler sends the wakes it can (inbox-wrangler.ts).
+  const wranglerOn = options.wrangler ?? loadConfig().inboxWrangler === true;
+  const wrangler = wranglerOn
+    ? createInboxWrangler({
+        store,
+        pending: (session) => store.pendingRepliesFor(new Set([session]), { tags: true }).get(session) ?? [],
+        busy: (session) => live.deliveryConnectionOf(session)?.busy ?? null,
+        paused: (session) => live.inboxOff(session) || offHold(session),
+        cloudWaking: (session) => rulesTold.wokenWithout(session),
+        delivered: (session, id) => live.tookItem(session, id, true),
+        ...(typeof wranglerOn === "object" ? { socket: wranglerOn.socket } : {}),
+      })
+    : null;
   const cloudAgents = createInboxCloudAgents({
     store,
     dataDir,
+    wrangler,
     onChange: (agents) => {
       cloudWake.agentsChanged(agents);
       // An own start's agent called in: its run line says Connected.
@@ -7405,6 +7426,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     pin: (session, root, name, host, unlisted) => live.pinCloud(session, root, name, host, unlisted),
     threadUrl: (threadId) => threadPageUrl(threadId),
     rules: (session) => rulesTold.wake(session),
+    wrangler,
     ...options.cloudWake,
   });
   // A start the last run left open ends its pairing now (its line says the Inbox restarted), as does one never begun.
@@ -13169,6 +13191,22 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
         return isWindowRequest(request, body, serverSession);
       };
 
+      // Corral sends on what the person answered on its copy (inbox-wrangler.ts): only with `inboxWrangler` on, only from a
+      // program on this computer. It goes through the ordinary route below as a local call, so a permission prompt is refused.
+      const corral = wrangler ? /^\/api\/inbox\/wrangler\/messages\/([A-Za-z0-9_]+)\/(reply|resolve)$/.exec(path) : null;
+      if (corral) {
+        if (via !== "local" || fromDeviceDoor.has(req) || fromCfDoor.has(req) || origin !== null || !isLoopbackHostHeader(req.headers.get("host"), port) || req.headers.has("x-forwarded-for") || req.headers.has("forwarded")) return localOnly();
+        if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+        const body = await readBody(req);
+        const pass = (sent: Record<string, unknown>) =>
+          handle(new Request(`http://127.0.0.1:${port}/api/inbox/messages/${corral[1]}/${corral[2]}`, { method: "POST", headers: { host: `127.0.0.1:${port}`, "content-type": "application/json" }, body: JSON.stringify(sent) }), "local");
+        // Awaited here: a refusal thrown inside is answered by this handler's own catch.
+        if (corral[2] === "reply") return await corralReply(store, corral[1]!, body, pass);
+        // Only the way back: an answer to an archived thread brings that thread back first.
+        if (body.resolved !== false) throw new InboxError("validation_error", "resolved: only false.", { field: "resolved" });
+        return pass({ resolved: false });
+      }
+
       const messageMatch = /^\/api\/inbox\/messages\/([A-Za-z0-9_]+)\/(picks|reply|reask|resolve|reopen)$/.exec(path);
       if (messageMatch) {
         if (req.method !== "POST") return json({ error: "Use POST." }, 405);
@@ -14035,6 +14073,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     conductorWake.stop();
     orcaWake.stop();
     cloudWake.stop();
+    wrangler?.stop();
     voice.stop();
     codexAccount.stop();
     codexAccounts.stop();

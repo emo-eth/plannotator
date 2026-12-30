@@ -41,6 +41,9 @@ jobs:
       - name: Simulate
         run: bun sim/runner.ts --count 400
 
+      - name: Simulate with the Wrangler route on
+        run: bun sim/runner.ts --count 200 --wrangler
+
       - name: Upload the traces
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

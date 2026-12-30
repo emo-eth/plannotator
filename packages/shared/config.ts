@@ -722,6 +722,11 @@ export interface PlannotatorConfig {
    */
   inboxCanonicalProjectsOnly?: boolean;
   /**
+   * Ranch's Wrangler sends the Inbox's wakes it can, and Corral may send on the person's answers (GRO-1169,
+   * packages/server/inbox-wrangler.ts). Read when the Inbox starts. Off or unset: upstream's behaviour.
+   */
+  inboxWrangler?: boolean;
+  /**
    * The "Star the repo" ask (approval "star-ask", 2026-11-06), once across
    * every surface (packages/shared/star-ask.ts reads and writes it, nothing
    * else does). `shownAt`: a surface showed it, so none shows it again.
