@@ -1,0 +1,41 @@
+name: Inbox simulation, both 2,000-seed sweeps (scratch)
+
+# Scratch branch only, never merged (GRO-1169): the Wrangler route off and on, on PR 63's head.
+on:
+  push:
+    branches: [scratch/gro-1169-sweeps]
+
+permissions:
+  contents: read
+
+jobs:
+  sweep:
+    name: 2,000 seeds, route ${{ matrix.route }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - route: "off"
+            flags: ""
+          - route: "on"
+            flags: "--wrangler"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: mkdir -p "$RUNNER_TEMP/out"
+      - run: bun sim/runner.ts --count 2000 --workers 4 ${{ matrix.flags }} --traces "$RUNNER_TEMP/traces" --json "$RUNNER_TEMP/out/sweep.json"
+      - if: always()
+        run: find "$RUNNER_TEMP/traces" -name 'seed-*.*.jsonl' -exec cp {} "$RUNNER_TEMP/out/" \;
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-route-${{ matrix.route }}
+          path: ${{ runner.temp }}/out
