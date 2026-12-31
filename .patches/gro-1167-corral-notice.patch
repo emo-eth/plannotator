@@ -1,0 +1,698 @@
+diff --git a/docs/agent-guides/inbox-notifications-and-agents.md b/docs/agent-guides/inbox-notifications-and-agents.md
+index 76278d6ac7..b7ae300602 100644
+--- a/docs/agent-guides/inbox-notifications-and-agents.md
++++ b/docs/agent-guides/inbox-notifications-and-agents.md
+@@ -412,7 +412,7 @@
+   - In the window: each paired agent is a live session (`pinCloud` in `inbox-sessions.ts`), session `cloud.<12 hex>`, labelled with its name, in its home (`homeRoot` in `inbox-cloud-agents.ts`: the project an older pairing chose, else its own place), for as long as it stays paired. Its host is its kind's (`INBOX_CLOUD_HOSTS`, `isInboxCloudHost`): `cloud-claude` (named "Claude Code routine", Claude Code's mark and rig), `cloud-grok` ("Grok Bot", Grok Bot's mark), `cloud-muse`, `cloud-hermes` ("Hermes Agent server", apart from the local Hermes plugin's "Hermes Agent") and `cloud-openclaw` ("OpenClaw server", apart from the local OpenClaw plugin's "OpenClaw"), `cloud-devin` ("Devin", Devin's mark, `DevinIcon`: see the makers' marks below; the kind is named "Devin automation" in Settings) `cloud-capy` ("Capy", kind "Capy thread"), `cloud-manus` ("Manus", kind "Manus task"), both with the neutral mark until they have their own, or `cloud` ("Cloud agent", a cloud). Devin is a Devin automation with a Webhook trigger (docs.devin.ai/product-guides/automations): it pairs, reads the same page and wakes like Other, except that its secret goes in `X-Webhook-Secret` (one of the three ways Devin accepts the secret), never `Authorization`; the body is Other's JSON, which Devin appends to the session prompt as context. With the Start session action every wake starts a new Devin session, billed like any other session. Its setup page has the person keep the pairing string only in a Devin secret named `PLANNOTATOR_PAIRING` (organisation scope: the only scope Devin's docs say every later session can read, so the page warns that other members' sessions can read it) and never paste it in a Devin chat. Capy and Manus are woken through their own API on the one thread or task the person paired, not a webhook: Capy `POST https://api.capy.ai/api/v1/threads/<id>/message` with `Authorization: Bearer`, body `{ text, delivery: "queue", clientKey }` (docs.capy.ai/api-reference/messages/send-message; `clientKey` hashes the thread and its messages' ids, so a send retried after a 5xx is kept once by Capy); Manus `POST https://api.manus.ai/v2/task.sendMessage` with `x-manus-api-key`, body `{ task_id, message: { content }, delivery_mode: "queue" }` (open.manus.ai/docs/v2/task.sendMessage.md; its address keeps the id as `?task_id=`, which `inboxCloudRequest` moves into the body; the text is cut at 8 000 characters, as Manus refuses a message past about 5 000 tokens). Their answers read as every other kind's (2xx started, 429 waits, 401/403 a refused key, 5xx retried), except Manus's 403 and its 400 `failed_precondition` (below). The id field takes the id, or the maker's own API address for it; any other https address is refused on that field, so the key goes only to the maker (plain http to this computer's loopback stays open, as for every kind). Hermes and OpenClaw here are one running on a server: they pair, read the same page and wake exactly like Other (any 2xx from the webhook counts as woken); only the name and mark differ, the marks being the `hermes` and `openclaw` glyphs in `TAB_GLYPHS` (`icons.tsx`), the same ones the local plugins use. New message's To lists it ("Grok Bot · Grok helper"), the sidebar's Agents shows it, the thread names it by the name its wakes carry. A removed agent's session reads `dead` (ended). These hosts are not in `INBOX_WAKING_HOSTS`: that list names agents that connect, and its wording reads it.
+   - Grok Bot's mark (the owner, 2026-11-11: "Yes, with the glance animation"): `GrokBotIcon` in `packages/ui/components/icons/AgentIcons.tsx`, the "Meet Grok Bot" hero mark's two paths from https://x.ai/bot copied as served and cropped to the circle: a near-black circle with white eyes in light themes and a white circle with near-black eyes in dark ones (the owner, 2026-11-11), both real fills: the colours sit on the paths, and `.ib-gk-body, .am-gk-b` / `.ib-gk-eyes, .am-gk-e` in `inbox.css` make them white and near-black, and `.light` (the class the app puts on the root for a light theme, coloured ones included) turns them back. In the sidebar it is the `grok` rig (`agentFace/rigs.ts`, the same two paths as two parts; `agentFace/motion.ts` `grokRig`): still, and every 8 to 20 s (its own seed) the eyes glance to a side and back. No idle loop, blink or pointer-following; paused off screen and still under reduced motion, as every rig. The page itself animates the mark with its own script (path morphs), which is not copied; the glance is ours.
+   - **The person's assistant** (ChatGPT dot: preset `chatgpt-dot`, host `cloud-dot`, named "ChatGPT dot", its face (a scalloped blob with two closed, smiling eyes) drawn as a line mark in `icons.tsx`; it pairs, reads the same page and wakes exactly like Other). A pairing carries a role from its kind when made (`role` on the record in `inbox-cloud-agents.ts`, core `inboxCloudPresetRole`; only `chatgpt-dot` gives one, `assistant`, so other assistants can be given it later; existing pairings and kinds have none). The user's report: "if I send a message via my dot it doesn't reach my agent underneath the thread" — every agent's send is stored as an agent message and agents never wake each other. With the role, `send_message` into a thread another session owns (`reply_to` a message or thread there, or `thread` a thread's id; `store.threadOwner`) is passed on (`packages/server/inbox-assistant-relay.ts`, before the ordinary send in `inbox-mcp.ts`): stored by the coordinator tell's path (`tellAsCoordinator`, a person-side Inbox note addressed to the owner) with `coordinator_note: { coordinator: <its session>, name: <pairing name>, host: "cloud-dot", kind: "assistant" }`, so every host's connection delivers and wakes it as the person's reply, and its wake leads with `assistantRelayNotice` (`coordinator-words.ts`, one line, the pairing's name) in place of the first line; a paired cloud owner's webhook carries the same notice per item (`relayed`, so the wake never says the coordinator wrote). A new thread, its own thread, a thread nobody owns, or a thread named by a name stays its own message to the person, as before. It is an Inbox note (`isInboxNote`): never the person's answer, so it answers no question, action item or permission, marks nothing done and closes or supersedes nothing; a passed-on send with `attachments`, `answered_in_reply`, `done`, `supersedes`, `steps`, `branch` or `pulls` is refused (`validation_error`, "carries the person's words only"). The owner's answer is an agent message to the person, as always: nothing hands it to the assistant, which sees it only when it reads the thread. A thread another assistant owns (a `cloud-dot` owner), an archived thread or a swarm's ghost thread is never passed on: the ordinary send runs, with its ordinary refusals. So the Inbox itself never passes words from one assistant to another, though an assistant that reads the owner's answer and sends again is passed on again, once per send. A retry with the same `idempotency_key` returns the first note (scoped `assistant:<session>:<key>` on it, found in any thread by `store.assistantNoteByKey`) and wakes nobody again; the same key with other words or into another thread is refused (`idempotency_key_reused`). An owner with no host is no one a note can be addressed to: the ordinary send. A `thread` name beside `reply_to` is not set, and the result says so (`not_passed_on`). `read_thread` `format: "full"` (here and a far read) gives it the windowed read's author and does not count it from the person. The thread foot still offers Looks good after it (`footAck`), and the window draws a picture it names by a path as alt text (`cloudMediaNotSent`). A coordinator's tell naming `/swarm` still starts a swarm (`inbox-swarm-on-write.ts`). Pace: one wake per message, as a reply; a cloud owner's one-wake-per-thread-a-minute bundling applies; no other limit. The wake's notice is one line from one constant, `ASSISTANT_RELAY_NOTICE_TEMPLATE` (`coordinator-words.ts`, `{name}` the pairing's name; its wording awaits the owner's choice), and the words go between two fence lines that carry the same short tag (the last eight characters of the note's id), with every line of the words started by "> ", every kind of line break made `\n` and zero-width and direction controls dropped (`packages/core/inbox-assistant-fence.ts`, `assistantRelayBody`); Codex's wake cut (`codexQueueMessage`) and a cloud wake's 60k cut cut the words and close the fence. Every connection gets it exactly as a coordinator's tell (`moved` with the notice first, `ownerCommand` in `inbox.ts`): connections word a command's notice since 2026-11-24; one older than that shows its moved-note line ("This is a notice from Plannotator Inbox, not a reply from the person. Nothing here needs an answer.") before the fenced words. A paired cloud owner's wake of only passed-on words starts "the person's assistant passed on …", and one of coordinator tells and passed-on notes "the person's coordinator and assistant wrote to you"; "the person wrote" only when an item is the person's own. read_thread names it "<name>, the person's assistant (passed on)", and a polling cloud owner's list shows its thread `unread` until it reads it. Its body's pictures are never read from this computer or captured later (`isCloudContent` in `inbox-message-images.ts`), and it never starts a swarm (`inboxWrittenMessageStartsSwarm`). A thread on a linked computer: the door's far send carries `assistant: { name }` (`inbox-mcp-far-reply.ts`, read by `inbox-far-tags.ts` `agentReply`, into `farSendMessage`'s context) and that computer decides by its own owner; an older computer drops it and keeps today's agent message. An ended owner gets it as it gets the person's reply (it waits for that session; a launched one that merely ended is started again by the note). A launched session the person stopped, or a clone the person cancelled, is never started again by the note (`maybeRespawn` in `inbox-launch.ts`): it waits for the person's own reply or Resume. A pairing's role is read from its kind whenever the pairings file is read, and a linked computer's `assistant` claim counts only from a `cloud.<hex>` session with host `cloud-dot` (`inbox-far-tags.ts`). The window names it "<name> · for you" with the assistant's mark (`thread/speaker.ts`, `parts/MessageHead.tsx` `HeadMark`), and the person's delivery line sits under it (`lastNonNote` does not read past it; `Thread.tsx` `lastTo`). A window or phone client that predates the kind still names it by `coordinator_note.name` with a coordinator's mark, never "You"; a client that knows no `coordinator_note` at all draws it as the person's message. Proof: `packages/server/inbox-assistant-relay.test.ts`, `packages/inbox/thread/assistantRelay.test.tsx`.
+-  - Muse by Meta (preset `muse`, host `cloud-muse`, named "Muse by Meta"). Meta documents no webhook, so it has no wake: pairing or `POST …/:session/wake` with an address answers `422 no_wake`, and its Wake address line says "Not needed: it checks for your messages itself." in place of the wake form and Send a test. Its one message points at its own page, `https://plannotator.ai/inbox/muse.md` (`INBOX_CLOUD_MUSE_PAGE`; source `apps/marketing/src/lib/inbox-muse.md`, uploaded by `deploy.yml` with the other two). The page has Muse install `plannotator`, keep the pairing string in a 0600 file (not Muse's credentials store, which asks for approval on each use), run `whoami`, keep `signal_url`, answer what already waits, then add a Hatch hook (Muse's runtime runs `~/hooks/scripts/plannotator-inbox.sh` every 10 s; it sources `$HATCH_HOOK_RUNTIME`, saves the signal before calling `wake`, and calls `silent` on no change or an unreachable signal). Hooks are undocumented by Meta (the page says so); only when the hook cannot be set up does Muse add a 5-minute scheduled task. Both start a turn with the same prompt: list threads, answer every `unread` one in the Inbox. The mark is a neutral drawn "M" (`ownMark` `cloud-muse`): Meta publishes no brand terms for Muse, so its logo is not used. Because nothing wakes it, it is a polling agent, as is any paired cloud agent of any kind with no wake address (the rule is the agent's own: no webhook set, `hasCloudWake`, not its host): its messages carry no `wakes` (`sessionWakes` in the door), its reads record delivery of a New message addressed to it, so it is not unread for it again (`recordOwnRead` through `store.setCloudPolling`), its connection says `polls: true`, and the thread shows the usual delivery line ("Saved for <name>. It sees it when it next reads this thread.", then "Delivered to <name>") instead of the wake line. An agent with a wake address keeps the wake line. Proof for a wake-less Other agent: `packages/server/inbox-agent-door.test.ts`.
++  - Muse by Meta (preset `muse`, host `cloud-muse`, named "Muse by Meta"). Meta documents no webhook, so it has no wake: pairing or `POST …/:session/wake` with an address answers `422 no_wake`, and its Wake address line says "Not needed: it checks for your messages itself." in place of the wake form and Send a test. Its one message points at its own page, `https://plannotator.ai/inbox/muse.md` (`INBOX_CLOUD_MUSE_PAGE`; source `apps/marketing/src/lib/inbox-muse.md`, uploaded by `deploy.yml` with the other two). The page has Muse install `plannotator`, keep the pairing string in a 0600 file (not Muse's credentials store, which asks for approval on each use), run `whoami`, keep `signal_url`, answer what already waits, then add a Hatch hook (Muse's runtime runs `~/hooks/scripts/plannotator-inbox.sh` every 10 s; it sources `$HATCH_HOOK_RUNTIME`, saves the signal before calling `wake`, and calls `silent` on no change or an unreachable signal). Hooks are undocumented by Meta (the page says so); only when the hook cannot be set up does Muse add a 5-minute scheduled task. Both start a turn with the same prompt: list threads, answer every `unread` one in the Inbox. The mark is a neutral drawn "M" (`ownMark` `cloud-muse`): Meta publishes no brand terms for Muse, so its logo is not used. Because nothing wakes it, it is a polling agent, as is any paired cloud agent of any kind with no wake address (the rule is the agent's own: no webhook set, `hasCloudWake`, not its host): its messages carry no `wakes` (`sessionWakes` in the door), its reads record delivery of a New message addressed to it, so it is not unread for it again (`recordOwnRead` through `store.setCloudPolling`), its connection says `polls: true`, and the thread shows the usual delivery line ("Saved for <name>. It sees it when it next reads this thread.", then "Delivered to <name>") instead of the wake line. An agent with a wake address keeps the wake line. Proof for a wake-less Other agent: `packages/server/inbox-agent-door.test.ts`. A Grok bot (`grok-bot`) with no wake address works in Ranch's Corral instead (fork GRO-1167): its connection also carries `corral`, the same thread's address there (`inboxCorralUrl`, port 47950), and the window says "This bot now works in Corral: answer there." above the reply box (`components/CorralNote.tsx`) and in place of "Saved for" under a reply or 👍 that waits. The list row has `corral: true` and the same words. A reply can still be sent, and the notice goes when the bot gets a wake address. Proof: `packages/inbox/corralNote.test.tsx`.
+   - The wake: a person's message for that session (New message, a reply in its thread) is POSTed with `Authorization: Bearer <key>` (Devin: `X-Webhook-Secret: <key>`; Manus: `x-manus-api-key: <key>`). A Claude routine gets `{ text }` only (`anthropic-version: 2023-06-01`); Grok Bot and Other get JSON with the same `text`, `thread: { id, subject, url }`, `still_open: { questions, actions }` and `messages: [{ id, at, body, files }]`. The text names the thread's subject, id and link (which opens only on the person's computer), what is still open and their words; files are named, never sent. At most 60 000 characters, cut with a note. A coordinator's start or tell (experimental `coordinator`, `inbox-coordinator.md`; stored as a person-authored note with `coordinator_note`) is never passed off as the person's: the server hands each such item its approved notice (`coordinatorStartNotice` / `coordinatorTellNotice` from `packages/shared/inbox/coordinator-words.ts`, its agent named from its host, as a local agent's wake; core takes it in as `InboxCloudWakeItem.coordinator`, never importing shared), said before its words, and in the JSON as `messages[].coordinator`. A wake of only the coordinator's items starts "Plannotator Inbox: the person's coordinator wrote to you (<name>)." and heads them "The coordinator's message:" (or "The coordinator's <n> messages, oldest first:"); a wake that mixes the person's and the coordinator's keeps the person's first line and heading, with each coordinator item marked by its notice. A wake of only the person's words is unchanged, byte for byte (`packages/core/inbox-cloud.test.ts`).
+   - The rules: at most one wake per thread per minute (`INBOX_CLOUD_WAKE_GAP_MS`); replies inside it are `held` and go together, oldest first. Each item's state is written on the message (`cloud_wake: { state, name, preset, at, next_at?, run_url?, status? }`, `InboxStore.recordCloudWake`) before the POST (`sending`) and after. Only a 200 is `started` (Other: any 2xx), recorded as the item's delivery with Claude's `claude_code_session_url` as `run_url`. No answer in 15 s (`INBOX_CLOUD_WAKE_TIMEOUT_MS`), a connection that broke mid-request, or a `sending` found at a start is `uncertain`, never sent again (a Claude routine has no idempotency key). A 5xx or no connection is `retrying` on the Codex backoff (30 s doubling to 10 min, and the minute is not spent); a 429 is `rate_limited` until its Retry-After (a minute when it gives none) for every thread of that agent; a 401 or 403 is `key_rejected`, said once on the agent (Settings asks for the new key; the held items go when it is saved), except Manus's 403, which is a task on the owner's own computer and is `failed`, and Manus's 400 `failed_precondition` (its queue full, or a message awaiting approval), which is `retrying`; any other answer (a paused routine's 400, a 404) is `failed`, not tried again. Remove makes the agent's waiting items `unpaired`.
+   - The thread's line under the person's last message (`CloudWakeLine`, in place of the delivery line): "Woke Nightly fixer · run started · Open the run" (Grok Bot: "… · see Grok Bot's chat"), "Wakes Nightly fixer at 14:05, with your other replies since the last wake.", "Waking Nightly fixer…", "Nightly fixer did not answer in time. A run may have started; this is not sent again.", "Could not reach Nightly fixer (it answered 503). Trying again at 14:06.", "Nightly fixer is at its hourly limit. Next wake at 14:30.", "Nightly fixer refused its key. Nothing was started. Paste the new key" (a link to Settings → Remote devices), "Could not wake Nightly fixer: it was not found. Nothing was started.", "Not sent: Nightly fixer was removed."
+diff --git a/packages/core/inbox-delivery-line.ts b/packages/core/inbox-delivery-line.ts
+index 19b834b193..0b039d66ed 100644
+--- a/packages/core/inbox-delivery-line.ts
++++ b/packages/core/inbox-delivery-line.ts
+@@ -63,6 +63,8 @@ export interface RecipientConnection {
+   polls?: boolean;
+   /** An agy CLI conversation not handed over yet: the command its agent runs once. The line says so, with Copy. Absent: none. */
+   link_command?: string;
++  /** A Grok bot with no wake address: it works in Corral now, and this opens the same thread there (fork GRO-1167). Absent: none. */
++  corral?: string;
+ }
+ 
+ /** Whether an item may not have reached the session it was handed to (`connection.uncertain`). */
+@@ -207,6 +209,8 @@ export interface DeliveryLine {
+   autoAfterMin?: number;
+   /** Marked to go in by itself, but it went in when the turn ended (the session's own Ask question held it). */
+   turnEnded?: boolean;
++  /** Its bot works in Corral now: the thread there, the link in `INBOX_CORRAL_TEXT`. */
++  corral?: string;
+   /** A command the line ends with, drawn as code with Copy (`link`: the agy hand-over). `text` then ends before it. */
+   command?: string;
+ }
+@@ -354,6 +358,11 @@ export interface DeliveryLineInput {
+   now?: number;
+ }
+ 
++/** A Grok bot with no wake address works in Corral now (fork GRO-1167): the note at the reply box, and the line in place of "Saved for". */
++export const INBOX_CORRAL_TEXT = 'This bot now works in Corral: answer there.';
++/** The words of that sentence that are the link. */
++export const INBOX_CORRAL_LINK_WORDS = 'answer there';
++
+ /** The line under a message the Inbox assistant could not place. */
+ export const INBOX_ASSISTANT_LEFT_TEXT = 'Not sent to an agent yet. Send it to a session.';
+ 
+@@ -399,8 +408,9 @@ export function deliveryLine(input: DeliveryLineInput): DeliveryLine {
+   const command = decision.reason === 'link' ? input.connection?.link_command : undefined;
+   return {
+     state: decision.state,
+-    text: command ? inboxAntigravityLinkText(name) : text,
++    text: command ? inboxAntigravityLinkText(name) : decision.corral ? INBOX_CORRAL_TEXT : text,
+     ...(command ? { command } : {}),
++    ...(decision.corral ? { corral: decision.corral } : {}),
+     ...(decision.reason === 'ended' ? { ended: true } : {}),
+     ...(decision.reason === 'stuck' ? { stuck: true } : {}),
+     ...(decision.reason === 'no_turn' ? { noTurn: true } : {}),
+diff --git a/packages/core/inbox-delivery.ts b/packages/core/inbox-delivery.ts
+index 469cfaa57a..79cbf6e96d 100644
+--- a/packages/core/inbox-delivery.ts
++++ b/packages/core/inbox-delivery.ts
+@@ -100,6 +100,8 @@ export interface InboxDeliveryConnection {
+   polls?: boolean;
+   /** An agy CLI conversation not handed over yet: the command its agent runs once (`plannotator inbox antigravity`). Absent: none. */
+   link_command?: string;
++  /** A Grok bot with no wake address: where it works now, in Corral (fork GRO-1167). Absent: none. */
++  corral?: string;
+ }
+ 
+ export interface InboxDeliveryInput {
+@@ -179,6 +181,8 @@ export interface InboxDeliveryDecision {
+   autoAfterMin?: number;
+   /** Delivered after an automatic mark, but at the end of the turn (not into it). */
+   turnEnded?: boolean;
++  /** `reason: "reads"`: its bot works in Corral now, at this address. */
++  corral?: string;
+ }
+ 
+ export function inboxDeliveryState(input: InboxDeliveryInput): InboxDeliveryDecision {
+@@ -197,7 +201,7 @@ export function inboxDeliveryState(input: InboxDeliveryInput): InboxDeliveryDeci
+   if (input.askerEnded) return { state: "saved", reason: "ended", ...no };
+   // Nothing wakes it until its agent hands over, whatever the item said when it was sent: it waits, saved.
+   if (input.connection?.link_command) return { state: "saved", reason: "link", ...no };
+-  if (!input.wakes || input.connection?.polls === true) return { state: "saved", reason: "reads", ...no };
++  if (!input.wakes || input.connection?.polls === true) return { state: "saved", reason: "reads", ...no, ...(input.connection?.corral ? { corral: input.connection.corral } : {}) };
+   const connection = input.connection;
+   // Its session does not poll now: it waits for the session to come back, whatever was pressed before.
+   if (connection === null) return { state: "queued", reason: "away", ...no };
+@@ -442,4 +446,6 @@ export interface InboxRowDelivery {
+   t3_wait?: InboxT3WaitReason;
+   /** Its session is gone, and it has this message or may have it (its queue, an unsure send), so Take back is refused. Additive. */
+   may_have_gone?: boolean;
++  /** `reason: "reads"`: its bot works in Corral now, as the thread's line says. Additive. */
++  corral?: true;
+ }
+diff --git a/packages/inbox/components/CorralNote.tsx b/packages/inbox/components/CorralNote.tsx
+new file mode 100644
+index 0000000000..539e4d8490
+--- /dev/null
++++ b/packages/inbox/components/CorralNote.tsx
+@@ -0,0 +1,26 @@
++/**
++ * A Grok bot whose wake address was taken away works in Ranch's Corral now (fork GRO-1167). The window says so where
++ * the person would answer it: here, above the reply box, and in place of "Saved for" under a reply that waits
++ * (`DeliveryLineText`). It never stops a reply. The server says which bot and where (`connection.corral`).
++ */
++import { INBOX_CLOUD_HOSTS } from '@plannotator/core/inbox-cloud';
++import { INBOX_CORRAL_TEXT } from '../deliveryLine';
++import { Icon } from '../icons';
++import { CorralWords } from './DeliveryLineText';
++import { useLiveSessions } from './NewMessage';
++
++/** `to`: the session the reply goes to, one of `among`. Only a Grok bot's connection is read. */
++export function CorralNote({ threadId, to, among, parked }: { threadId: string; to: string | null; among: readonly { session: string; host: string | null }[]; parked?: boolean }) {
++  const bot = to !== null && among.find((one) => one.session === to)?.host === INBOX_CLOUD_HOSTS['grok-bot'] ? to : null;
++  const { model } = useLiveSessions(threadId, bot, bot !== null, undefined, parked);
++  const href = bot !== null && model?.asker?.session === bot ? model.asker.connection?.corral : undefined;
++  if (!href) return null;
++  return (
++    <p className="ib-sessnote" data-corral-note="">
++      <Icon name="info" size={15} />
++      <span>
++        <CorralWords text={INBOX_CORRAL_TEXT} href={href} />
++      </span>
++    </p>
++  );
++}
+diff --git a/packages/inbox/components/DeliveryLineText.tsx b/packages/inbox/components/DeliveryLineText.tsx
+index 2c56640f59..c0371648fa 100644
+--- a/packages/inbox/components/DeliveryLineText.tsx
++++ b/packages/inbox/components/DeliveryLineText.tsx
+@@ -10,15 +10,29 @@
+  * `icon`: the reply's own line, which draws its state's icon before the words (`ib-dl-main`).
+  */
+ import type { ReactNode } from 'react';
+-import { INBOX_LINK_COMMAND_COPY, type DeliveryLine } from '../deliveryLine';
++import { INBOX_CORRAL_LINK_WORDS, INBOX_LINK_COMMAND_COPY, type DeliveryLine } from '../deliveryLine';
+ import { Icon } from '../icons';
+ import { CopyCommand } from './RestartNote';
+ 
+-export function DeliveryLineText({ line, icon = false, words, children }: { line: Pick<DeliveryLine, 'text' | 'command' | 'state' | 'ended'>; icon?: boolean; words?: ReactNode; children?: ReactNode }) {
++/** The words with their link to the thread in Corral (`INBOX_CORRAL_TEXT`). */
++export function CorralWords({ text, href }: { text: string; href: string }) {
++  const [before, after] = text.split(INBOX_CORRAL_LINK_WORDS, 2);
++  return (
++    <>
++      {before}
++      <a href={href} target="_blank" rel="noreferrer noopener" data-corral-link="">
++        {INBOX_CORRAL_LINK_WORDS}
++      </a>
++      {after}
++    </>
++  );
++}
++
++export function DeliveryLineText({ line, icon = false, words, children }: { line: Pick<DeliveryLine, 'text' | 'command' | 'state' | 'ended' | 'corral'>; icon?: boolean; words?: ReactNode; children?: ReactNode }) {
+   const command = words ? undefined : line.command;
+   const text = words || (
+     <span className="ib-dl-text">
+-      {line.text}
++      {line.corral ? <CorralWords text={line.text} href={line.corral} /> : line.text}
+       {command && (
+         <>
+           {' '}
+diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
+index e9f076a668..558e35edf3 100644
+--- a/packages/inbox/components/Thread.tsx
++++ b/packages/inbox/components/Thread.tsx
+@@ -100,7 +100,7 @@ import { coordinatorChatSpeaker, speaksForCoordinator } from '../coordinator/coo
+ import { runLineSpeaks } from './runLineSpeaks';
+ import { OwnStartMark } from '../parts/ownStartMark';
+ import { CloudWakeLine } from '../cloud/CloudWakeLine';
+-import { isInboxCloudHost } from '@plannotator/core/inbox-cloud';
++import { inboxCloudWakeSettled, isInboxCloudHost } from '@plannotator/core/inbox-cloud'; import { CorralNote } from './CorralNote';
+ import { PermissionCard } from './PermissionCard';
+ import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
+ import { threadLink } from '../rowMenu';
+@@ -3393,7 +3393,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+           });
+   // A hand-off inside its Undo window (approval "inbox-tag-handoff") goes to nobody yet: its line says when.
+   const heldHandoff = isPersonAuthor(last.author) && !!last.handoff && !last.handoff.settled_at && !last.handoff.undone_at;
+-  const cloudLast = isPersonAuthor(last.author) && (!isInboxNote(last) || isInboxAssistantRelay(last)) && (last.cloud_wake != null || (isInboxCloudHost(lastTo?.host) && !recipientConnection?.polls && !last.delivery)) ? last : null;
++  const cloudLast = isPersonAuthor(last.author) && (!isInboxNote(last) || isInboxAssistantRelay(last)) && ((last.cloud_wake != null && !(recipientConnection?.corral && !inboxCloudWakeSettled(last.cloud_wake))) || (isInboxCloudHost(lastTo?.host) && !recipientConnection?.polls && !last.delivery)) ? last : null;
+   // The earlier messages that wait on the same agent go in with the last one: its line speaks for all (approval "inbox-send-all").
+   const waitingAlso = deliveredNow?.wait && tagLines.length === 0 ? waitingWith(thread.messages, last, recipientConnection) : [];
+   const delivered: DeliveryLine | null = cloudLast
+@@ -5017,7 +5017,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
+         <div role="status" id={noteId} data-asker-note="">
+           {/* With the pill there, the open box's pill says who gets the reply (and that it ended): no note above it. */}
+-          {showAskerNote && !(pillActive && box.open) && asking && <AskerEndedNote asking={asking} project={thread.project.name} anyLive={anotherTakes} />}
++          {showAskerNote && !(pillActive && box.open) && asking && <AskerEndedNote asking={asking} project={thread.project.name} anyLive={anotherTakes} />}{!resolved && <CorralNote threadId={thread.thread_id} to={handingTo?.id ?? (pillActive ? rcptIds[0] : null) ?? rcptDefault} among={[...rcptChosen, ...participants]} parked={parked} />}
+         </div>
+         {cameBack && (
+           <div className="ib-acts ib-archnote" data-came-back="">
+diff --git a/packages/inbox/corralNote.test.tsx b/packages/inbox/corralNote.test.tsx
+new file mode 100644
+index 0000000000..377bf299f8
+--- /dev/null
++++ b/packages/inbox/corralNote.test.tsx
+@@ -0,0 +1,171 @@
++/**
++ * A Grok bot whose wake address was taken away works in Corral now (fork GRO-1167): the thread says so above its
++ * reply box and in place of "Saved for" under a reply that waits, each with the link to the same thread there. The
++ * failures this catches: a person who answers a bot that reads nothing here and is not told, a notice for a bot that
++ * still wakes, and a wake that will never go drawn over the notice. The thread pane alone with a stand-in sessions
++ * route (`corral` on the connection); no server.
++ *
++ * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
++ */
++import { afterEach, beforeEach, expect, test } from 'bun:test';
++import { act } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import type { InboxMessageWire, InboxProject, InboxTag, InboxThread } from '@plannotator/core/inbox-types';
++import type { InboxCloudWake } from '@plannotator/core/inbox-cloud';
++import { INBOX_CORRAL_TEXT } from '@plannotator/core/inbox-delivery-line';
++
++const hasDom = typeof document !== 'undefined';
++const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
++
++const PROJECT: InboxProject = { id: 'prj_1', key: 'ledger-abcdef', name: 'ledger', root: '/work/ledger', created_at: '2026-11-29T10:00:00.000Z' };
++const ASKED = 'msg_01M4XXVG0ZCPSD10B1KPG7A6AA';
++const REPLY = 'msg_01M4XXVG0ZCPSD10B1KPG7A6AB';
++const BOT = 'cloud_grok_1';
++const TAGGED = 'cloud_grok_2';
++const HREF = `https://studio.example.ts.net:47950/inbox/#thread=${ASKED}`;
++const POLLS = { busy: null, idle_since: null, send_now: false, polls: true };
++const MOVED = { ...POLLS, corral: HREF };
++
++function thread({ reply = true, wake, tags }: { reply?: boolean; wake?: InboxCloudWake; tags?: InboxTag[] } = {}): InboxThread {
++  const asked: InboxMessageWire = {
++    id: ASKED,
++    project_id: PROJECT.id,
++    thread_id: ASKED,
++    reply_to: null,
++    author: { kind: 'agent', host: 'cloud-grok', name: 'Ledger bot', session: BOT },
++    subject: 'Ship the worker',
++    subject_question: null,
++    body: 'Ship the worker today?',
++    created_at: '2026-11-29T17:00:00.000Z',
++    resolved_at: null,
++    idempotency_key: null,
++  };
++  const answer: InboxMessageWire = {
++    id: REPLY,
++    project_id: PROJECT.id,
++    thread_id: ASKED,
++    reply_to: ASKED,
++    author: { kind: 'person' },
++    subject: null,
++    body: 'Yes, ship it.',
++    created_at: '2026-11-29T17:05:00.000Z',
++    resolved_at: null,
++    idempotency_key: 'k1',
++    ...(wake ? { cloud_wake: wake } : {}),
++    ...(tags ? { tags } : {}),
++  };
++  return { thread_id: ASKED, project: PROJECT, subject: asked.subject, thread_name: null, resolved_at: null, messages: reply ? [asked, answer] : [asked] };
++}
++
++let root: Root | null = null;
++let host: HTMLElement | null = null;
++let savedFetch: typeof fetch;
++let connections: Record<string, typeof POLLS & { corral?: string }> = {};
++
++beforeEach(() => {
++  if (!hasDom) return;
++  connections = {};
++  savedFetch = globalThis.fetch;
++  globalThis.fetch = (async (input: RequestInfo | URL) => {
++    const path = String(input);
++    if (path.includes('/attachments')) return Response.json({ serverSession: 's', attachments: [], annotations: [] });
++    if (path.includes('/sessions')) {
++      const params = new URL(path, 'http://inbox.test').searchParams;
++      const asked = params.get('asker');
++      const recipients = (params.get('recipients') ?? '').split(',').filter(Boolean);
++      return Response.json({
++        serverSession: 's',
++        home: '/home/me',
++        project: PROJECT,
++        sessions: [],
++        ...(asked && connections[asked] ? { asker: { session: asked, live: true, connection: connections[asked] } } : {}),
++        ...(recipients.length ? { recipients: Object.fromEntries(recipients.map((session) => [session, connections[session] ?? null])) } : {}),
++      });
++    }
++    return Response.json({});
++  }) as typeof fetch;
++});
++
++afterEach(() => {
++  if (!hasDom) return;
++  act(() => root?.unmount());
++  host?.remove();
++  root = null;
++  host = null;
++  globalThis.fetch = savedFetch;
++});
++
++async function render(value: InboxThread) {
++  host = document.createElement('div');
++  document.body.appendChild(host);
++  act(() => {
++    root = createRoot(host!);
++  });
++  act(() => {
++    root!.render(
++      <div className="pn-inbox">
++        <ThreadPane thread={value} sent={{ at: '2026-11-29T17:05:00.000Z', checked_at: null }} onQuestions={() => {}} onChanged={async () => {}} onClose={() => {}} file={null} onOpenFile={() => {}} onOpenGuide={() => {}} />
++      </div>,
++    );
++  });
++  for (let i = 0; i < 4; i++) {
++    await act(async () => {
++      await new Promise((resolve) => setTimeout(resolve, 0));
++    });
++  }
++  return host;
++}
++
++function expectNotice(where: Element | null) {
++  expect(where).not.toBeNull();
++  expect(where!.textContent).toContain(INBOX_CORRAL_TEXT);
++  expect(where!.textContent).not.toContain('Saved for');
++  const link = where!.querySelector('a[data-corral-link]')!;
++  expect(link.textContent).toBe('answer there');
++  expect(link.getAttribute('href')).toBe(HREF);
++}
++
++test.skipIf(!hasDom)('before any reply: the notice is above the reply box, and Reply is still there', async () => {
++  connections[BOT] = MOVED;
++  const el = await render(thread({ reply: false }));
++  expectNotice(el.querySelector('[data-corral-note]'));
++  expect(el.querySelector('[data-reply-button]')).not.toBeNull();
++});
++
++test.skipIf(!hasDom)('a reply that waits: the notice in place of "Saved for"', async () => {
++  connections[BOT] = MOVED;
++  const el = await render(thread());
++  const line = el.querySelector('.ib-delivered');
++  expectNotice(line);
++  expect(line!.getAttribute('data-delivery')).toBe('saved');
++  expectNotice(el.querySelector('[data-corral-note]'));
++});
++
++test.skipIf(!hasDom)('a bot that did not move: no notice, and the usual line', async () => {
++  connections[BOT] = POLLS;
++  const el = await render(thread());
++  expect(el.querySelector('[data-corral-note]')).toBeNull();
++  expect(el.querySelector('[data-corral-link]')).toBeNull();
++  expect(el.querySelector('.ib-delivered')!.textContent).toContain('Saved for');
++});
++
++test.skipIf(!hasDom)('a wake still held when the address went never goes: the notice, not "Wakes … at"; one that went keeps its line', async () => {
++  connections[BOT] = MOVED;
++  const at = '2026-11-29T17:05:01.000Z';
++  const held = await render(thread({ wake: { state: 'held', name: 'Ledger bot', preset: 'grok-bot', at, next_at: at } }));
++  expectNotice(held.querySelector('.ib-delivered'));
++  expect(held.textContent).not.toContain('Wakes Ledger bot');
++  act(() => root!.unmount());
++  held.remove();
++  const started = await render(thread({ wake: { state: 'started', name: 'Ledger bot', preset: 'grok-bot', at } }));
++  expect(started.textContent).toContain('Woke Ledger bot');
++  expect(started.querySelector('.ib-delivered [data-corral-link]')).toBeNull();
++});
++
++test.skipIf(!hasDom)('a reply that tags a second bot that moved: its line says so too', async () => {
++  connections[BOT] = MOVED;
++  connections[TAGGED] = MOVED;
++  const el = await render(thread({ tags: [{ host: 'cloud-grok', session: TAGGED, label: 'Second bot', wakes: false }] }));
++  expectNotice(el.querySelector('[data-tag-line][data-owner]'));
++  expectNotice(el.querySelector(`[data-tag-line="${TAGGED}"]`));
++});
+diff --git a/packages/inbox/rowDelivery.test.ts b/packages/inbox/rowDelivery.test.ts
+index 2109538f60..d6ab084391 100644
+--- a/packages/inbox/rowDelivery.test.ts
++++ b/packages/inbox/rowDelivery.test.ts
+@@ -310,4 +310,10 @@ describe('the row names who read it', () => {
+     expect(rowDeliveryLine({ ...delivered, read_by: 'claude-code' }, time)).toBe('Read by Claude Code, 6:25 PM');
+     expect(rowDeliveryLine(delivered, time)).toBe('Delivered to Cursor, 6:25 PM');
+   });
++
++  test('a bot that works in Corral now: the row says so, as the thread does', () => {
++    const saved: InboxRowDelivery = { ...delivered, state: 'saved', reason: 'reads', at: null, host: 'cloud-grok', name: 'Ledger bot' };
++    expect(rowDeliveryLine({ ...saved, corral: true }, time)).toBe('This bot now works in Corral: answer there.');
++    expect(rowDeliveryLine(saved, time)).toStartWith('Saved for ');
++  });
+ });
+diff --git a/packages/inbox/rowDelivery.ts b/packages/inbox/rowDelivery.ts
+index 2b966dbd0e..0bf83dfb26 100644
+--- a/packages/inbox/rowDelivery.ts
++++ b/packages/inbox/rowDelivery.ts
+@@ -7,7 +7,7 @@
+  */
+ import { inboxAgentName, inboxNotTakenYet, inboxT3WaitLine, type InboxListRow, type InboxListSection, type InboxRowDelivery, type InboxDeliveryState } from '@plannotator/core/inbox-types';
+ import { hasMovingDelivery } from '@plannotator/core/inbox-list-delta';
+-import { deliveryText, INBOX_OFF_REPLY_TEXT, INBOX_STOPPED_REPLY_TEXT, type DeliveryLine } from './deliveryLine';
++import { deliveryText, INBOX_CORRAL_TEXT, INBOX_OFF_REPLY_TEXT, INBOX_STOPPED_REPLY_TEXT, type DeliveryLine } from './deliveryLine';
+ import { whenTime } from './format';
+ import { deliveryAgentName } from './scriptAuthor';
+ 
+@@ -31,7 +31,7 @@ export function rowDeliveryLine(d: InboxRowDelivery, time: (iso: string) => stri
+   const name = rowDeliveryName(d);
+   // "Saved for <the agent that asked>": the session that asked may be another than the thread's first agent.
+   const endedName = d.asking ? inboxAgentName({ kind: 'agent', ...d.asking }) : name;
+-  const text = deliveryText(d.reason, {
++  const text = d.corral ? INBOX_CORRAL_TEXT : deliveryText(d.reason, {
+     name,
+     at: d.at,
+     readBy: d.read_by ? inboxAgentName({ kind: 'agent', host: d.read_by, name: null }) : null,
+diff --git a/packages/inbox/tags.ts b/packages/inbox/tags.ts
+index 4cd6278624..ae19d46a7d 100644
+--- a/packages/inbox/tags.ts
++++ b/packages/inbox/tags.ts
+@@ -12,6 +12,7 @@
+  * two would still read the same.
+  */
+ import { formerAgents, isSwitchNote } from './thread/switchNotes';
++import { INBOX_CLOUD_HOSTS } from '@plannotator/core/inbox-cloud';
+ import { isInboxPermissionSession } from '@plannotator/core/inbox-permission';
+ import { INBOX_ANTIGRAVITY_HOST, inboxActiveHandoff, inboxHandoffOwner, inboxRemovedNow, type InboxMessageWire, type InboxParticipant, type InboxRecipientTag, type InboxTag, type InboxThread, isPersonAuthor } from '@plannotator/core/inbox-types';
+ import { sanitizeMentionLabel, type MentionPerson } from '@plannotator/ui/utils/mentions';
+@@ -320,10 +321,11 @@ export interface RecipientLine {
+ 
+ /**
+  * Whether the window reads a session's connection for its line: it wakes, or it is an Antigravity session, which
+- * does not wake until it links and whose connection says so (`link_command`: the line with the command to run).
++ * does not wake until it links and whose connection says so (`link_command`: the line with the command to run), or a
++ * Grok bot, whose connection says when it works in Corral now (`corral`).
+  */
+ export function readsConnection(wakes: boolean | null | undefined, host: string | null | undefined): boolean {
+-  return wakes === true || host === INBOX_ANTIGRAVITY_HOST;
++  return wakes === true || host === INBOX_ANTIGRAVITY_HOST || host === INBOX_CLOUD_HOSTS['grok-bot'];
+ }
+ 
+ /**
+@@ -341,7 +343,8 @@ export function tagDeliveryLine(
+ ): DeliveryLine {
+   if (!tag.wakes && !tag.delivery && tag.read_at) return { state: 'delivered', text: `${name} read this thread, ${time(tag.read_at)}` };
+   // An agy conversation not linked yet is never tagged as woken: its connection says what links it (`link`, with the command).
+-  if (connection?.link_command && !tag.delivery) return deliveryLine({ name, deliveredAt: null, time, wakes: false, sendingNow: false, connection });
++  // Nor is a Grok bot that works in Corral now: its connection says where.
++  if ((connection?.link_command || connection?.corral) && !tag.delivery) return deliveryLine({ name, deliveredAt: null, time, wakes: false, sendingNow: false, connection });
+   if (tag.ended && !tag.delivery) return { state: 'saved', text: `${name} was not woken. That session has ended; it gets this only if it's resumed.` };
+   // Not woken, or a Codex `codex queue` that ran out of time (it may not have gone): saved for the next read.
+   if ((!tag.wakes || (messageId && uncertainItem(connection, messageId))) && !tag.delivery) return { state: 'saved', text: `Saved for ${name}. It sees it the next time it reads this thread.` };
+diff --git a/packages/inbox/thread/ackLine.ts b/packages/inbox/thread/ackLine.ts
+index 38b673cada..07688c3e83 100644
+--- a/packages/inbox/thread/ackLine.ts
++++ b/packages/inbox/thread/ackLine.ts
+@@ -45,7 +45,8 @@ export function ackPillLine(
+   if (ack.settled_seq == null) return { state: 'pending', text: `${you}goes to ${agent} in a few seconds` };
+   // A 👍 settled before it was sent through (no note) never reaches a wake: it waits for a read. An agy conversation
+   // not linked yet does not wake (`wakes` false), but its connection says what links it: that line, with the command.
+-  if ((wakes || connection?.link_command) && ack.note_id) {
++  // Nor does a Grok bot that works in Corral now: its connection says so.
++  if ((wakes || connection?.link_command || connection?.corral) && ack.note_id) {
+     const line = deliveryLine({
+       name: agent,
+       deliveredAt: null,
+@@ -59,7 +60,7 @@ export function ackPillLine(
+       now,
+     });
+     // An agy conversation not linked yet: saved, with the command that links it inline (a one-line summary).
+-    return { state: line.state === 'sending' ? 'sending' : line.command ? 'saved' : 'queued', text: `${you}${deliveryLinePlainText(line)}` };
++    return { state: line.state === 'sending' ? 'sending' : line.command || line.corral ? 'saved' : 'queued', text: `${you}${deliveryLinePlainText(line)}` };
+   }
+   return { state: 'saved', text: `${you}Saved for ${agent}. It sees it when it next reads this thread.` };
+ }
+diff --git a/packages/server/inbox-agent-door.test.ts b/packages/server/inbox-agent-door.test.ts
+index dd3adf95c0..7ef1f33118 100644
+--- a/packages/server/inbox-agent-door.test.ts
++++ b/packages/server/inbox-agent-door.test.ts
+@@ -246,6 +246,35 @@ describe("the agent door", () => {
+     expect(["queued/next_turn", "queued/handed", "delivered/delivered"]).toContain((await line(toWoken.json.thread_id))!);
+   });
+ 
++  test("a Grok bot with no wake address works in Corral: its connection links the same thread there and its row says so, until it has an address; another agent that polls has neither", async () => {
++    const w = await world();
++    const asks = async (name: string, preset: string) => {
++      const paired = await w.call("/api/inbox/cloud-agents", { name, preset });
++      const { session } = paired.json.agent as InboxCloudAgentView;
++      const sent = await w.door(decodeInboxAgentPairing(paired.json.pairing)!.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: `s-${preset}` });
++      const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
++      expect((await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: `r-${preset}` })).status).toBe(200);
++      const corral = async () => (await w.call(`/api/inbox/threads/${thread_id}/sessions?asker=${encodeURIComponent(session)}`)).json.asker?.connection?.corral;
++      const row = async () => {
++        const list = (await w.call("/api/inbox/threads")).json as { sections: { threads: InboxListRow[] }[] };
++        return list.sections.flatMap((s) => s.threads).find((r) => r.thread_id === thread_id)?.delivery;
++      };
++      return { session, thread_id, corral, row };
++    };
++    const grok = await asks("Ledger bot", "grok-bot");
++    expect(await grok.corral()).toBe(`http://127.0.0.1:47950/inbox/#thread=${grok.thread_id}`);
++    expect(await grok.row()).toMatchObject({ state: "saved", reason: "reads", corral: true });
++
++    const other = await asks("Poller", "other");
++    expect(await other.corral()).toBeUndefined();
++    expect((await other.row())!.corral).toBeUndefined();
++
++    const hook = stubRoutine(cleanups);
++    expect((await w.call(`/api/inbox/cloud-agents/${grok.session}/wake`, { url: hook.url, key: KEY })).status).toBe(200);
++    expect(await grok.corral()).toBeUndefined();
++    expect((await grok.row())?.corral).toBeUndefined();
++  });
++
+   test("a reply to an agent paired without a wake address is not taken by another agent's read; a wake address set later sends it (#3339)", async () => {
+     const w = await world();
+     const paired = await w.call("/api/inbox/cloud-agents", { name: "Nightly fixer", preset: "grok-bot" });
+diff --git a/packages/server/inbox-agent-links.test.ts b/packages/server/inbox-agent-links.test.ts
+index a03cbb0ac4..f3bd1bd10b 100644
+--- a/packages/server/inbox-agent-links.test.ts
++++ b/packages/server/inbox-agent-links.test.ts
+@@ -6,7 +6,7 @@
+  */
+ import { describe, expect, spyOn, test } from "bun:test";
+ import { INBOX_PUBLIC_URL_MAX, inboxPublicUrlForLog, resolveInboxPublicUrl } from "@plannotator/shared/config";
+-import { inboxAgentBaseUrl, inboxThreadLink } from "./inbox-agent-links";
++import { inboxAgentBaseUrl, inboxCorralUrl, inboxThreadLink } from "./inbox-agent-links";
+ import { inboxCanonicalRedirect } from "./inbox-canonical";
+ 
+ const LOCAL = "http://localhost:5555/";
+@@ -22,6 +22,11 @@ describe("the base of an agent's link", () => {
+     expect(inboxThreadLink(inboxAgentBaseUrl({ configured: undefined, tailnet: TAILNET, local: LOCAL }), "msg_1")).toBe(`${TAILNET}#thread=msg_1`);
+   });
+ 
++  test("Corral's Inbox: its own port on the tailnet name, else on this computer", () => {
++    expect(inboxThreadLink(inboxCorralUrl(TAILNET), "msg_1")).toBe("https://macbook-pro.tail0000.ts.net:47950/inbox/#thread=msg_1");
++    expect(inboxCorralUrl(null)).toBe("http://127.0.0.1:47950/inbox/");
++  });
++
+   test("the set address: the env var wins over config.json, an empty one turns it off, anything but a plain http(s) address is refused", () => {
+     const config = { inboxPublicUrl: "https://inbox.example.com/sub/" };
+     expect(resolveInboxPublicUrl(config, {})).toBe("https://inbox.example.com/sub/");
+diff --git a/packages/server/inbox-agent-links.ts b/packages/server/inbox-agent-links.ts
+index edda9e1bfd..c81a8d4a44 100644
+--- a/packages/server/inbox-agent-links.ts
++++ b/packages/server/inbox-agent-links.ts
+@@ -21,6 +21,19 @@ export function inboxAgentBaseUrl(addresses: { configured: string | undefined; t
+   return addresses.configured || addresses.tailnet || addresses.local;
+ }
+ 
++/** The port Ranch's Corral serves on, on this computer and on its tailnet name. */
++const CORRAL_PORT = "47950";
++
++/**
++ * Corral's Inbox on this computer (fork GRO-1167): on the tailnet name while the Inbox has one, so the link opens on a
++ * phone too, else on loopback, which Corral sends on to its own address. It takes `#thread=<id>` with this Inbox's ids.
++ */
++export function inboxCorralUrl(tailnet: string | null): string {
++  const url = new URL("/inbox/", tailnet ?? "http://127.0.0.1");
++  url.port = CORRAL_PORT;
++  return url.href;
++}
++
+ /** A thread's link: the base above plus `#thread=<id>`, the form the window opens. */
+ export function inboxThreadLink(base: string, threadId: string): string {
+   return `${base}#thread=${threadId}`;
+diff --git a/packages/server/inbox-sessions.ts b/packages/server/inbox-sessions.ts
+index c0c7dd1a85..b2a19899e0 100644
+--- a/packages/server/inbox-sessions.ts
++++ b/packages/server/inbox-sessions.ts
+@@ -37,6 +37,7 @@
+ import { existsSync } from "node:fs";
+ import { homedir } from "node:os";
+ import { basename } from "node:path";
++import { inboxThreadLink } from "./inbox-agent-links";
+ import { endedTagRefusal, isPlainTag } from "./inbox-tags";
+ import { INBOX_AUTO_SEND_AFTER_MS, INBOX_MCP_WAKING_HOSTS, INBOX_SENDING_FOR_MS, inboxAgentRuntimeOf, inboxHostName, isInboxNote, isInboxRecipientSessionId, type InboxAgentRuntime, type InboxHostSessions, type InboxMessage, type InboxOpenSession, type InboxProject, type InboxRunsOn, type InboxRestartAgents, type InboxSentFrom, type InboxSessionOutdated, type InboxTag, type InboxToolHostId, isAgentAuthor, isPersonAuthor, readInboxCardGive } from "@plannotator/core/inbox-types";
+ import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
+@@ -150,6 +151,8 @@ export interface InboxAgentSession {
+  */
+ export interface InboxRecipientConnection {
+   polls?: true;
++  /** With `polls`, for a bot that works in Corral now: the same thread there. Additive. */
++  corral?: string;
+   busy: boolean | null;
+   idle_since: string | null;
+   /** Send now can be offered: the connection said it can deliver into a running turn. */
+@@ -540,6 +543,8 @@ export function createInboxLiveSessions(options: {
+   /** A session on another linked computer, as its computer last said (inbox-far-tags.ts): Send now reaches it there. */
+   farConnection?: (session: string) => { busy: boolean | null; send_now: boolean; inbox_off?: true } | null;
+   pollsItself?: (session: string) => boolean;
++  /** Corral's Inbox, for a bot that works there now (fork GRO-1167); null for every other session. */
++  corralUrl?: (session: string) => string | null;
+   /** How a person gets back to the thread's sessions named (inbox-session-reopen.ts). */
+   reopen?: (threadId: string, sessions: readonly string[]) => Promise<Record<string, InboxSessionReopen>>;
+   sessionOff?: (session: string) => boolean;
+@@ -1550,10 +1555,11 @@ export function createInboxLiveSessions(options: {
+   };
+ 
+   /** How a session is connected now (live, no grace), or null when its connection does not poll. */
+-  const connectionOf = (asked: string): InboxRecipientConnection | null => {
++  const connectionOf = (asked: string, threadId?: string): InboxRecipientConnection | null => {
+     // A session whose conversation goes on under another id is connected as that one is.
+     const stand = standInOf(asked);
+-    const polls = options.pollsItself?.(asked) ? { polls: true as const } : {};
++    const corral = threadId ? (options.corralUrl?.(asked) ?? null) : null;
++    const polls = options.pollsItself?.(asked) ? { polls: true as const, ...(corral ? { corral: inboxThreadLink(corral, threadId!) } : {}) } : {};
+     if (!stand) {
+       if (options.wakeOnlyStatus?.(asked) === "alive") return { ...wakeOnlyConnection(), ...turnWaits(asked), ...uncertainOf(asked), ...wakeOnlyOff(asked), ...polls };
+       // An agy CLI conversation that has not handed over: its line says what links it (the rule reads only that).
+@@ -1599,9 +1605,10 @@ export function createInboxLiveSessions(options: {
+   };
+ 
+   /** The fields a list row's delivery reads (`InboxStore.setDeliveryPresence`): `connectionOf` without its plugin checks. */
+-  const deliveryConnectionOf = (session: string): { busy: boolean | null; send_now: boolean; held?: true; inbox_off?: true; polls?: true; link_command?: string } | null => {
++  const deliveryConnectionOf = (session: string): { busy: boolean | null; send_now: boolean; held?: true; inbox_off?: true; polls?: true; link_command?: string; corral?: string } | null => {
+     const entry = standInOf(session)?.entry;
+-    const polls = options.pollsItself?.(session) ? { polls: true as const } : {};
++    const corral = options.corralUrl?.(session) ?? null;
++    const polls = options.pollsItself?.(session) ? { polls: true as const, ...(corral ? { corral } : {}) } : {};
+     if (!entry) {
+       if (options.wakeOnlyStatus?.(session) === "alive") {
+         // As `connectionOf`: a row's line says what the thread's does.
+@@ -1841,7 +1848,7 @@ export function createInboxLiveSessions(options: {
+       };
+       const { searchParams } = new URL(req.url);
+       const asker = searchParams.get("asker");
+-      const askerConnection = asker ? connectionOf(asker) : null;
++      const askerConnection = asker ? connectionOf(asker, sessionsMatch[1]!) : null;
+       // A connection may inspect the filesystem to judge whether it needs a restart.
+       // Read each session once, including when it is both the asker and a recipient.
+       const recipients = new Set(
+@@ -1861,7 +1868,7 @@ export function createInboxLiveSessions(options: {
+         // its items in this thread Claude Code took and never ran.
+         ...(asker ? { asker: { session: asker, live: askerLive(asker), connection: askerConnection, ...stuckField(sessionsMatch[1]!, asker), ...noTurnField(sessionsMatch[1]!, asker) } } : {}),
+         // `recipients` (additive, "inbox-tag-agents"): how each session a reply tags is connected now, for its own line.
+-        ...(recipients.size > 0 ? { recipients: Object.fromEntries([...recipients].map((session) => [session, withNoTurn(sessionsMatch[1]!, session, session === asker ? askerConnection : connectionOf(session))])) } : {}),
++        ...(recipients.size > 0 ? { recipients: Object.fromEntries([...recipients].map((session) => [session, withNoTurn(sessionsMatch[1]!, session, session === asker ? askerConnection : connectionOf(session, sessionsMatch[1]!))])) } : {}),
+         // `reopen` (additive): how a person gets back to each session named, for the thread's Details.
+         ...(reopen.length > 0 && options.reopen ? { reopen: await options.reopen(sessionsMatch[1]!, reopen) } : {}),
+       });
+diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
+index faaf8a1bd2..36e777dd33 100644
+--- a/packages/server/inbox.ts
++++ b/packages/server/inbox.ts
+@@ -677,7 +677,7 @@ import { INBOX_WHATS_NEW_IMAGE_PATH, whatsNewImageRoute } from "./inbox-whats-ne
+ const INBOX_WHATS_NEW_RELEASES_PATH = "/api/inbox/whats-new/releases";
+ import { inboxCanonicalBaseUrl, inboxCanonicalRedirect } from "./inbox-canonical";
+ import { createInboxLookCarry } from "./inbox-look-carry";
+-import { inboxAgentBaseUrl, inboxThreadLink } from "./inbox-agent-links";
++import { inboxAgentBaseUrl, inboxCorralUrl, inboxThreadLink } from "./inbox-agent-links";
+ import { createInboxWindows, parseThreadTab, parseWindowId, parseWindowOrigin, parseWindowPermission } from "./inbox-windows";
+ import { inboxAppIconResponse } from "./inbox-app-icons";
+ import { inboxServiceWorkerResponse } from "./inbox-service-worker";
+@@ -7019,6 +7019,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+     agentListed: (session, host, liveNow, busy) => t3AgentListed(session, host, liveNow, busy, t3ThreadStates, codexInT3, (id) => t3Reach?.holds(id) ?? false),
+     turnWaitsOf: (session) => vibeWake.waits(session) ?? antigravityStartedWake.waits(session) ?? museStartedWake.waits(session) ?? grokStartedWake.waits(session) ?? acpTableStartedWake.waits(session) ?? claudeBoatWake.waits(session),
+     pollsItself: (session) => cloudPollsItself(session),
++    // A Grok bot whose wake address was taken away moved to Ranch (fork GRO-1167): the window says where to answer it.
++    corralUrl: (session) => (cloudAgents.agent(session)?.preset === "grok-bot" && cloudPollsItself(session) ? inboxCorralUrl(tailscale?.url() ?? null) : null),
+     reopen: async (threadId, sessions) => {
+       const thread = store.thread(threadId);
+       return thread ? sessionReopen(thread.messages, thread.project.root, sessions) : {};
+diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
+index c1f03f29ef..ef7f81d694 100644
+--- a/packages/shared/inbox/store.ts
++++ b/packages/shared/inbox/store.ts
+@@ -5424,7 +5424,7 @@ export class InboxStore {
+     const connectionOf = (session: string): InboxDeliveryConnection | null | undefined => {
+       if (!presence) return undefined;
+       const connection = presence.connection(session);
+-      return connection ? { busy: connection.busy, send_now: connection.send_now, ...(connection.held ? { held: true } : {}), ...(connection.inbox_off ? { inbox_off: true } : {}), ...(connection.polls ? { polls: true } : {}), ...(connection.link_command ? { link_command: connection.link_command } : {}) } : null;
++      return connection ? { busy: connection.busy, send_now: connection.send_now, ...(connection.held ? { held: true } : {}), ...(connection.inbox_off ? { inbox_off: true } : {}), ...(connection.polls ? { polls: true } : {}), ...(connection.link_command ? { link_command: connection.link_command } : {}), ...(connection.corral ? { corral: connection.corral } : {}) } : null;
+     };
+     const askerLive = (session: string): boolean => (presence ? presence.askerLive(session) : true);
+     const uncertain = (session: string | null, itemId: string): boolean => !!session && presence?.uncertain?.(session, itemId) === true;
+@@ -5454,6 +5454,7 @@ export class InboxStore {
+       ...(decision.wait?.sending ? { sending_since: decision.wait.sending.from } : {}),
+       ...(decision.autoAfterMin !== undefined ? { auto_after_min: decision.autoAfterMin } : {}),
+       ...(decision.turnEnded ? { turn_ended: true } : {}),
++      ...(decision.corral ? { corral: true as const } : {}),
+     });
+ 
+     // One that Claude Code never ran, whatever came after it: the row says so.
+@@ -5582,9 +5583,10 @@ export class InboxStore {
+         ...(note ? waitOf(note, session ?? null) : {}),
+       });
+       // A 👍 offers no Send now of its own (it asks nothing of the agent), and waits for the turn to end (INBOX_AUTO_SEND_ACK_NOTES).
+-      return { ...base, state: decision.state === "sending" ? "sending" : "queued", reason: decision.reason, at: null, ...waitWire(decision) };
++      return { ...base, state: decision.state === "sending" ? "sending" : decision.corral ? "saved" : "queued", reason: decision.reason, at: null, ...waitWire(decision) };
+     }
+-    return { ...base, state: "saved", reason: "reads", at: null };
++    const inCorral = !!ack.note_id && !!target.author.session && !!connectionOf(target.author.session)?.corral;
++    return { ...base, state: "saved", reason: "reads", at: null, ...(inCorral ? { corral: true as const } : {}) };
+   }
+ 
+   /**
+diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
+index 852e8bda37..18b204136f 100644
+--- a/tests/dom-test-list.txt
++++ b/tests/dom-test-list.txt
+@@ -1372,3 +1372,4 @@ packages/inbox/compose/laterPage.test.tsx
+ packages/inbox/priorityView/priorityOrder.test.tsx
+ packages/inbox/listBareRow.test.tsx
+ packages/ui/components/media-viewer/filmPart.test.tsx
++packages/inbox/corralNote.test.tsx

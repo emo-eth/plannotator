@@ -5424,7 +5424,7 @@ export class InboxStore {
     const connectionOf = (session: string): InboxDeliveryConnection | null | undefined => {
       if (!presence) return undefined;
       const connection = presence.connection(session);
-      return connection ? { busy: connection.busy, send_now: connection.send_now, ...(connection.held ? { held: true } : {}), ...(connection.inbox_off ? { inbox_off: true } : {}), ...(connection.polls ? { polls: true } : {}), ...(connection.link_command ? { link_command: connection.link_command } : {}) } : null;
+      return connection ? { busy: connection.busy, send_now: connection.send_now, ...(connection.held ? { held: true } : {}), ...(connection.inbox_off ? { inbox_off: true } : {}), ...(connection.polls ? { polls: true } : {}), ...(connection.link_command ? { link_command: connection.link_command } : {}), ...(connection.corral ? { corral: connection.corral } : {}) } : null;
     };
     const askerLive = (session: string): boolean => (presence ? presence.askerLive(session) : true);
     const uncertain = (session: string | null, itemId: string): boolean => !!session && presence?.uncertain?.(session, itemId) === true;
@@ -5454,6 +5454,7 @@ export class InboxStore {
       ...(decision.wait?.sending ? { sending_since: decision.wait.sending.from } : {}),
       ...(decision.autoAfterMin !== undefined ? { auto_after_min: decision.autoAfterMin } : {}),
       ...(decision.turnEnded ? { turn_ended: true } : {}),
+      ...(decision.corral ? { corral: true as const } : {}),
     });
 
     // One that Claude Code never ran, whatever came after it: the row says so.
@@ -5582,9 +5583,10 @@ export class InboxStore {
         ...(note ? waitOf(note, session ?? null) : {}),
       });
       // A 👍 offers no Send now of its own (it asks nothing of the agent), and waits for the turn to end (INBOX_AUTO_SEND_ACK_NOTES).
-      return { ...base, state: decision.state === "sending" ? "sending" : "queued", reason: decision.reason, at: null, ...waitWire(decision) };
+      return { ...base, state: decision.state === "sending" ? "sending" : decision.corral ? "saved" : "queued", reason: decision.reason, at: null, ...waitWire(decision) };
     }
-    return { ...base, state: "saved", reason: "reads", at: null };
+    const inCorral = !!ack.note_id && !!target.author.session && !!connectionOf(target.author.session)?.corral;
+    return { ...base, state: "saved", reason: "reads", at: null, ...(inCorral ? { corral: true as const } : {}) };
   }
 
   /**

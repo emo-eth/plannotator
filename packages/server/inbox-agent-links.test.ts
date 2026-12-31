@@ -6,7 +6,7 @@
  */
 import { describe, expect, spyOn, test } from "bun:test";
 import { INBOX_PUBLIC_URL_MAX, inboxPublicUrlForLog, resolveInboxPublicUrl } from "@plannotator/shared/config";
-import { inboxAgentBaseUrl, inboxThreadLink } from "./inbox-agent-links";
+import { inboxAgentBaseUrl, inboxCorralUrl, inboxThreadLink } from "./inbox-agent-links";
 import { inboxCanonicalRedirect } from "./inbox-canonical";
 
 const LOCAL = "http://localhost:5555/";
@@ -20,6 +20,11 @@ describe("the base of an agent's link", () => {
     expect(inboxAgentBaseUrl({ configured: undefined, tailnet: TAILNET, local: LOCAL })).toBe(TAILNET);
     expect(inboxAgentBaseUrl({ configured: undefined, tailnet: null, local: LOCAL })).toBe(LOCAL);
     expect(inboxThreadLink(inboxAgentBaseUrl({ configured: undefined, tailnet: TAILNET, local: LOCAL }), "msg_1")).toBe(`${TAILNET}#thread=msg_1`);
+  });
+
+  test("Corral's Inbox: its own port on the tailnet name, else on this computer", () => {
+    expect(inboxThreadLink(inboxCorralUrl(TAILNET), "msg_1")).toBe("https://macbook-pro.tail0000.ts.net:47950/inbox/#thread=msg_1");
+    expect(inboxCorralUrl(null)).toBe("http://127.0.0.1:47950/inbox/");
   });
 
   test("the set address: the env var wins over config.json, an empty one turns it off, anything but a plain http(s) address is refused", () => {

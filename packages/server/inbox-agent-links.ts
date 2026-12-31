@@ -21,6 +21,19 @@ export function inboxAgentBaseUrl(addresses: { configured: string | undefined; t
   return addresses.configured || addresses.tailnet || addresses.local;
 }
 
+/** The port Ranch's Corral serves on, on this computer and on its tailnet name. */
+const CORRAL_PORT = "47950";
+
+/**
+ * Corral's Inbox on this computer (fork GRO-1167): on the tailnet name while the Inbox has one, so the link opens on a
+ * phone too, else on loopback, which Corral sends on to its own address. It takes `#thread=<id>` with this Inbox's ids.
+ */
+export function inboxCorralUrl(tailnet: string | null): string {
+  const url = new URL("/inbox/", tailnet ?? "http://127.0.0.1");
+  url.port = CORRAL_PORT;
+  return url.href;
+}
+
 /** A thread's link: the base above plus `#thread=<id>`, the form the window opens. */
 export function inboxThreadLink(base: string, threadId: string): string {
   return `${base}#thread=${threadId}`;

@@ -310,4 +310,10 @@ describe('the row names who read it', () => {
     expect(rowDeliveryLine({ ...delivered, read_by: 'claude-code' }, time)).toBe('Read by Claude Code, 6:25 PM');
     expect(rowDeliveryLine(delivered, time)).toBe('Delivered to Cursor, 6:25 PM');
   });
+
+  test('a bot that works in Corral now: the row says so, as the thread does', () => {
+    const saved: InboxRowDelivery = { ...delivered, state: 'saved', reason: 'reads', at: null, host: 'cloud-grok', name: 'Ledger bot' };
+    expect(rowDeliveryLine({ ...saved, corral: true }, time)).toBe('This bot now works in Corral: answer there.');
+    expect(rowDeliveryLine(saved, time)).toStartWith('Saved for ');
+  });
 });

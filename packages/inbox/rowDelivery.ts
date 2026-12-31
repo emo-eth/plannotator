@@ -7,7 +7,7 @@
  */
 import { inboxAgentName, inboxNotTakenYet, inboxT3WaitLine, type InboxListRow, type InboxListSection, type InboxRowDelivery, type InboxDeliveryState } from '@plannotator/core/inbox-types';
 import { hasMovingDelivery } from '@plannotator/core/inbox-list-delta';
-import { deliveryText, INBOX_OFF_REPLY_TEXT, INBOX_STOPPED_REPLY_TEXT, type DeliveryLine } from './deliveryLine';
+import { deliveryText, INBOX_CORRAL_TEXT, INBOX_OFF_REPLY_TEXT, INBOX_STOPPED_REPLY_TEXT, type DeliveryLine } from './deliveryLine';
 import { whenTime } from './format';
 import { deliveryAgentName } from './scriptAuthor';
 
@@ -31,7 +31,7 @@ export function rowDeliveryLine(d: InboxRowDelivery, time: (iso: string) => stri
   const name = rowDeliveryName(d);
   // "Saved for <the agent that asked>": the session that asked may be another than the thread's first agent.
   const endedName = d.asking ? inboxAgentName({ kind: 'agent', ...d.asking }) : name;
-  const text = deliveryText(d.reason, {
+  const text = d.corral ? INBOX_CORRAL_TEXT : deliveryText(d.reason, {
     name,
     at: d.at,
     readBy: d.read_by ? inboxAgentName({ kind: 'agent', host: d.read_by, name: null }) : null,

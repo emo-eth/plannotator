@@ -677,7 +677,7 @@ import { INBOX_WHATS_NEW_IMAGE_PATH, whatsNewImageRoute } from "./inbox-whats-ne
 const INBOX_WHATS_NEW_RELEASES_PATH = "/api/inbox/whats-new/releases";
 import { inboxCanonicalBaseUrl, inboxCanonicalRedirect } from "./inbox-canonical";
 import { createInboxLookCarry } from "./inbox-look-carry";
-import { inboxAgentBaseUrl, inboxThreadLink } from "./inbox-agent-links";
+import { inboxAgentBaseUrl, inboxCorralUrl, inboxThreadLink } from "./inbox-agent-links";
 import { createInboxWindows, parseThreadTab, parseWindowId, parseWindowOrigin, parseWindowPermission } from "./inbox-windows";
 import { inboxAppIconResponse } from "./inbox-app-icons";
 import { inboxServiceWorkerResponse } from "./inbox-service-worker";
@@ -7019,6 +7019,8 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     agentListed: (session, host, liveNow, busy) => t3AgentListed(session, host, liveNow, busy, t3ThreadStates, codexInT3, (id) => t3Reach?.holds(id) ?? false),
     turnWaitsOf: (session) => vibeWake.waits(session) ?? antigravityStartedWake.waits(session) ?? museStartedWake.waits(session) ?? grokStartedWake.waits(session) ?? acpTableStartedWake.waits(session) ?? claudeBoatWake.waits(session),
     pollsItself: (session) => cloudPollsItself(session),
+    // A Grok bot whose wake address was taken away moved to Ranch (fork GRO-1167): the window says where to answer it.
+    corralUrl: (session) => (cloudAgents.agent(session)?.preset === "grok-bot" && cloudPollsItself(session) ? inboxCorralUrl(tailscale?.url() ?? null) : null),
     reopen: async (threadId, sessions) => {
       const thread = store.thread(threadId);
       return thread ? sessionReopen(thread.messages, thread.project.root, sessions) : {};

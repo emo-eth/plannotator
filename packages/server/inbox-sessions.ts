@@ -37,6 +37,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import { inboxThreadLink } from "./inbox-agent-links";
 import { endedTagRefusal, isPlainTag } from "./inbox-tags";
 import { INBOX_AUTO_SEND_AFTER_MS, INBOX_MCP_WAKING_HOSTS, INBOX_SENDING_FOR_MS, inboxAgentRuntimeOf, inboxHostName, isInboxNote, isInboxRecipientSessionId, type InboxAgentRuntime, type InboxHostSessions, type InboxMessage, type InboxOpenSession, type InboxProject, type InboxRunsOn, type InboxRestartAgents, type InboxSentFrom, type InboxSessionOutdated, type InboxTag, type InboxToolHostId, isAgentAuthor, isPersonAuthor, readInboxCardGive } from "@plannotator/core/inbox-types";
 import { checkServerSession, INBOX_SERVER_SESSION_MISMATCH_ERROR, serverSessionMismatchBody } from "@plannotator/core/server-session";
@@ -150,6 +151,8 @@ export interface InboxAgentSession {
  */
 export interface InboxRecipientConnection {
   polls?: true;
+  /** With `polls`, for a bot that works in Corral now: the same thread there. Additive. */
+  corral?: string;
   busy: boolean | null;
   idle_since: string | null;
   /** Send now can be offered: the connection said it can deliver into a running turn. */
@@ -540,6 +543,8 @@ export function createInboxLiveSessions(options: {
   /** A session on another linked computer, as its computer last said (inbox-far-tags.ts): Send now reaches it there. */
   farConnection?: (session: string) => { busy: boolean | null; send_now: boolean; inbox_off?: true } | null;
   pollsItself?: (session: string) => boolean;
+  /** Corral's Inbox, for a bot that works there now (fork GRO-1167); null for every other session. */
+  corralUrl?: (session: string) => string | null;
   /** How a person gets back to the thread's sessions named (inbox-session-reopen.ts). */
   reopen?: (threadId: string, sessions: readonly string[]) => Promise<Record<string, InboxSessionReopen>>;
   sessionOff?: (session: string) => boolean;
@@ -1550,10 +1555,11 @@ export function createInboxLiveSessions(options: {
   };
 
   /** How a session is connected now (live, no grace), or null when its connection does not poll. */
-  const connectionOf = (asked: string): InboxRecipientConnection | null => {
+  const connectionOf = (asked: string, threadId?: string): InboxRecipientConnection | null => {
     // A session whose conversation goes on under another id is connected as that one is.
     const stand = standInOf(asked);
-    const polls = options.pollsItself?.(asked) ? { polls: true as const } : {};
+    const corral = threadId ? (options.corralUrl?.(asked) ?? null) : null;
+    const polls = options.pollsItself?.(asked) ? { polls: true as const, ...(corral ? { corral: inboxThreadLink(corral, threadId!) } : {}) } : {};
     if (!stand) {
       if (options.wakeOnlyStatus?.(asked) === "alive") return { ...wakeOnlyConnection(), ...turnWaits(asked), ...uncertainOf(asked), ...wakeOnlyOff(asked), ...polls };
       // An agy CLI conversation that has not handed over: its line says what links it (the rule reads only that).
@@ -1599,9 +1605,10 @@ export function createInboxLiveSessions(options: {
   };
 
   /** The fields a list row's delivery reads (`InboxStore.setDeliveryPresence`): `connectionOf` without its plugin checks. */
-  const deliveryConnectionOf = (session: string): { busy: boolean | null; send_now: boolean; held?: true; inbox_off?: true; polls?: true; link_command?: string } | null => {
+  const deliveryConnectionOf = (session: string): { busy: boolean | null; send_now: boolean; held?: true; inbox_off?: true; polls?: true; link_command?: string; corral?: string } | null => {
     const entry = standInOf(session)?.entry;
-    const polls = options.pollsItself?.(session) ? { polls: true as const } : {};
+    const corral = options.corralUrl?.(session) ?? null;
+    const polls = options.pollsItself?.(session) ? { polls: true as const, ...(corral ? { corral } : {}) } : {};
     if (!entry) {
       if (options.wakeOnlyStatus?.(session) === "alive") {
         // As `connectionOf`: a row's line says what the thread's does.
@@ -1841,7 +1848,7 @@ export function createInboxLiveSessions(options: {
       };
       const { searchParams } = new URL(req.url);
       const asker = searchParams.get("asker");
-      const askerConnection = asker ? connectionOf(asker) : null;
+      const askerConnection = asker ? connectionOf(asker, sessionsMatch[1]!) : null;
       // A connection may inspect the filesystem to judge whether it needs a restart.
       // Read each session once, including when it is both the asker and a recipient.
       const recipients = new Set(
@@ -1861,7 +1868,7 @@ export function createInboxLiveSessions(options: {
         // its items in this thread Claude Code took and never ran.
         ...(asker ? { asker: { session: asker, live: askerLive(asker), connection: askerConnection, ...stuckField(sessionsMatch[1]!, asker), ...noTurnField(sessionsMatch[1]!, asker) } } : {}),
         // `recipients` (additive, "inbox-tag-agents"): how each session a reply tags is connected now, for its own line.
-        ...(recipients.size > 0 ? { recipients: Object.fromEntries([...recipients].map((session) => [session, withNoTurn(sessionsMatch[1]!, session, session === asker ? askerConnection : connectionOf(session))])) } : {}),
+        ...(recipients.size > 0 ? { recipients: Object.fromEntries([...recipients].map((session) => [session, withNoTurn(sessionsMatch[1]!, session, session === asker ? askerConnection : connectionOf(session, sessionsMatch[1]!))])) } : {}),
         // `reopen` (additive): how a person gets back to each session named, for the thread's Details.
         ...(reopen.length > 0 && options.reopen ? { reopen: await options.reopen(sessionsMatch[1]!, reopen) } : {}),
       });

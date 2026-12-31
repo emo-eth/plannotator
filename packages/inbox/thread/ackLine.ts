@@ -45,7 +45,8 @@ export function ackPillLine(
   if (ack.settled_seq == null) return { state: 'pending', text: `${you}goes to ${agent} in a few seconds` };
   // A 👍 settled before it was sent through (no note) never reaches a wake: it waits for a read. An agy conversation
   // not linked yet does not wake (`wakes` false), but its connection says what links it: that line, with the command.
-  if ((wakes || connection?.link_command) && ack.note_id) {
+  // Nor does a Grok bot that works in Corral now: its connection says so.
+  if ((wakes || connection?.link_command || connection?.corral) && ack.note_id) {
     const line = deliveryLine({
       name: agent,
       deliveredAt: null,
@@ -59,7 +60,7 @@ export function ackPillLine(
       now,
     });
     // An agy conversation not linked yet: saved, with the command that links it inline (a one-line summary).
-    return { state: line.state === 'sending' ? 'sending' : line.command ? 'saved' : 'queued', text: `${you}${deliveryLinePlainText(line)}` };
+    return { state: line.state === 'sending' ? 'sending' : line.command || line.corral ? 'saved' : 'queued', text: `${you}${deliveryLinePlainText(line)}` };
   }
   return { state: 'saved', text: `${you}Saved for ${agent}. It sees it when it next reads this thread.` };
 }

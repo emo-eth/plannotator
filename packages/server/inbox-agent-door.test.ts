@@ -246,6 +246,35 @@ describe("the agent door", () => {
     expect(["queued/next_turn", "queued/handed", "delivered/delivered"]).toContain((await line(toWoken.json.thread_id))!);
   });
 
+  test("a Grok bot with no wake address works in Corral: its connection links the same thread there and its row says so, until it has an address; another agent that polls has neither", async () => {
+    const w = await world();
+    const asks = async (name: string, preset: string) => {
+      const paired = await w.call("/api/inbox/cloud-agents", { name, preset });
+      const { session } = paired.json.agent as InboxCloudAgentView;
+      const sent = await w.door(decodeInboxAgentPairing(paired.json.pairing)!.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: `s-${preset}` });
+      const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
+      expect((await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: `r-${preset}` })).status).toBe(200);
+      const corral = async () => (await w.call(`/api/inbox/threads/${thread_id}/sessions?asker=${encodeURIComponent(session)}`)).json.asker?.connection?.corral;
+      const row = async () => {
+        const list = (await w.call("/api/inbox/threads")).json as { sections: { threads: InboxListRow[] }[] };
+        return list.sections.flatMap((s) => s.threads).find((r) => r.thread_id === thread_id)?.delivery;
+      };
+      return { session, thread_id, corral, row };
+    };
+    const grok = await asks("Ledger bot", "grok-bot");
+    expect(await grok.corral()).toBe(`http://127.0.0.1:47950/inbox/#thread=${grok.thread_id}`);
+    expect(await grok.row()).toMatchObject({ state: "saved", reason: "reads", corral: true });
+
+    const other = await asks("Poller", "other");
+    expect(await other.corral()).toBeUndefined();
+    expect((await other.row())!.corral).toBeUndefined();
+
+    const hook = stubRoutine(cleanups);
+    expect((await w.call(`/api/inbox/cloud-agents/${grok.session}/wake`, { url: hook.url, key: KEY })).status).toBe(200);
+    expect(await grok.corral()).toBeUndefined();
+    expect((await grok.row())?.corral).toBeUndefined();
+  });
+
   test("a reply to an agent paired without a wake address is not taken by another agent's read; a wake address set later sends it (#3339)", async () => {
     const w = await world();
     const paired = await w.call("/api/inbox/cloud-agents", { name: "Nightly fixer", preset: "grok-bot" });
