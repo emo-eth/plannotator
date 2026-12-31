@@ -7020,7 +7020,11 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
     turnWaitsOf: (session) => vibeWake.waits(session) ?? antigravityStartedWake.waits(session) ?? museStartedWake.waits(session) ?? grokStartedWake.waits(session) ?? acpTableStartedWake.waits(session) ?? claudeBoatWake.waits(session),
     pollsItself: (session) => cloudPollsItself(session),
     // A Grok bot whose wake address was taken away moved to Ranch (fork GRO-1167): the window says where to answer it.
-    corralUrl: (session) => (cloudAgents.agent(session)?.preset === "grok-bot" && cloudPollsItself(session) ? inboxCorralUrl(tailscale?.url() ?? null) : null),
+    // One paired without an address never had one (`key_set_at` is null until it gets a key): it has not moved.
+    corralUrl: (session) => {
+      const agent = cloudAgents.agent(session);
+      return agent?.preset === "grok-bot" && !!agent.key_set_at && cloudPollsItself(session) ? inboxCorralUrl(tailscale?.url() ?? null) : null;
+    },
     reopen: async (threadId, sessions) => {
       const thread = store.thread(threadId);
       return thread ? sessionReopen(thread.messages, thread.project.root, sessions) : {};
@@ -11603,12 +11607,13 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
             const paired = await cloudAgents.pair(body);
             return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });
           }
-          const match = /^\/api\/inbox\/cloud-agents\/(cloud\.[0-9a-f]{12})\/(test|key|wake|pairing|remove)$/.exec(path);
+          const match = /^\/api\/inbox\/cloud-agents\/(cloud\.[0-9a-f]{12})\/(test|key|wake|clear-wake|pairing|remove)$/.exec(path);
           if (!match) return json({ error: "Not found", code: "not_found" }, 404);
-          const [, session, action] = match as unknown as [string, string, "test" | "key" | "wake" | "pairing" | "remove"];
+          const [, session, action] = match as unknown as [string, string, "test" | "key" | "wake" | "clear-wake" | "pairing" | "remove"];
           if (action === "test") return json({ test: await cloudAgents.test(session), ...cloudView() });
           if (action === "key") return json({ agent: cloudAgents.view(cloudAgents.rekey(session, body)), ...cloudView() });
           if (action === "wake") return json({ agent: cloudAgents.view(cloudAgents.setWake(session, body)), ...cloudView() });
+          if (action === "clear-wake") return json({ agent: cloudAgents.view(cloudAgents.clearWake(session)), ...cloudView() });
           if (action === "pairing") {
             const paired = await cloudAgents.repair(session);
             return json({ agent: cloudAgents.view(paired.agent), pairing: paired.pairing, setup: paired.setup, ...cloudView() });

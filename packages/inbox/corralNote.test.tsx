@@ -10,12 +10,14 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { InboxMessageWire, InboxProject, InboxTag, InboxThread } from '@plannotator/core/inbox-types';
+import type { InboxDecision, InboxMessageWire, InboxProject, InboxQuestion, InboxTag, InboxThread } from '@plannotator/core/inbox-types';
 import type { InboxCloudWake } from '@plannotator/core/inbox-cloud';
 import { INBOX_CORRAL_TEXT } from '@plannotator/core/inbox-delivery-line';
+import { parseInboxQuestionBlocks } from '@plannotator/core/inbox-questions';
 
 const hasDom = typeof document !== 'undefined';
 const { ThreadPane } = (hasDom ? await import('./components/Thread') : {}) as typeof import('./components/Thread');
+const { DecisionCard } = (hasDom ? await import('./decisions/DecisionCard') : {}) as typeof import('./decisions/DecisionCard');
 
 const PROJECT: InboxProject = { id: 'prj_1', key: 'ledger-abcdef', name: 'ledger', root: '/work/ledger', created_at: '2026-11-29T10:00:00.000Z' };
 const ASKED = 'msg_01M4XXVG0ZCPSD10B1KPG7A6AA';
@@ -160,6 +162,56 @@ test.skipIf(!hasDom)('a wake still held when the address went never goes: the no
   const started = await render(thread({ wake: { state: 'started', name: 'Ledger bot', preset: 'grok-bot', at } }));
   expect(started.textContent).toContain('Woke Ledger bot');
   expect(started.querySelector('.ib-delivered [data-corral-link]')).toBeNull();
+});
+
+/** Decision mode's card for a question the bot asked (`DecisionCard`), over the same stand-in sessions route. */
+async function renderCard() {
+  const body = ':::question\nShip the worker?\n- [ ] Yes\n- [ ] No\n:::';
+  const key = parseInboxQuestionBlocks(body)[0]!.key;
+  const message = { ...thread({ reply: false }).messages[0]!, body } as InboxMessageWire;
+  const question = { key, position: 0, kind: 'single', prompt: 'Ship the worker?', context: null, choices: [], recommendation: null, suggested_text: null, stopped: null, holds_up: [], asked_by_agent_id: null, orphaned: false, state: 'open', answer: null, revision: 0, sent_revision: 0, picked_by: null, picked_at: null, sent_reply_id: null, message_id: ASKED, superseded_by: null } as InboxQuestion;
+  const decision = {
+    id: `${ASKED}/${key}`,
+    question,
+    message: { id: ASKED, created_at: message.created_at, author: message.author, excerpt: null },
+    pictures: { inline: [], attachments: [] },
+    thread: { id: ASKED, subject: 'Ship the worker', thread_name: null, project: { id: PROJECT.id, name: PROJECT.name }, section: 'waiting' },
+    session: { key: `s:cloud-grok\u0000${BOT}`, host: 'cloud-grok', session: BOT, name: 'Ledger bot', wakes: false },
+  } as unknown as InboxDecision;
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  act(() => {
+    root = createRoot(host!);
+  });
+  act(() => {
+    root!.render(
+      <div className="pn-inbox">
+        <DecisionCard decision={decision} body={{ message, projectRoot: PROJECT.root, repo: null, answers: new Map(), footerFor: () => null }} stamp={null} onPick={() => {}} onAction={() => {}} onOpenThread={() => {}} onOpenMessage={() => {}} onOpenFileRef={() => {}} onImage={() => {}} onPicture={() => {}} onOptionSet={() => {}} onTryPrototype={() => {}} fieldOpenRef={{ current: null }} />
+      </div>,
+    );
+  });
+  for (let i = 0; i < 4; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+  return host;
+}
+
+test.skipIf(!hasDom)('decision mode: the card of a bot that moved has the notice and its link before the answer; an ordinary bot has none', async () => {
+  connections[BOT] = MOVED;
+  const el = await renderCard();
+  const note = el.querySelector('[data-corral-note]');
+  expectNotice(note);
+  const question = el.querySelector('fieldset[data-question-key]');
+  expect(question).not.toBeNull();
+  expect(note!.compareDocumentPosition(question!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  act(() => root!.unmount());
+  el.remove();
+  connections[BOT] = POLLS;
+  const plain = await renderCard();
+  expect(plain.querySelector('fieldset[data-question-key]')).not.toBeNull();
+  expect(plain.querySelector('[data-corral-note]')).toBeNull();
 });
 
 test.skipIf(!hasDom)('a reply that tags a second bot that moved: its line says so too', async () => {

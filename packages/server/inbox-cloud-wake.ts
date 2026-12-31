@@ -237,7 +237,7 @@ export function createInboxCloudWake(options: {
     first = false;
     for (const [session, all] of pending) {
       const agent = agents.agent(session);
-      if (!agent || !hasCloudWake(agent)) continue;
+      if (!agent) continue;
       // Each item's wake state for this agent: a message's, or, in a ghost thread (Swarm), this member's own (its tag's),
       // so a second cloud member's wake never overwrites the first one's. `wakeOf` reads the item as listed, `wakeNow` now.
       const wakeOf = (item: InboxMessage) => store.cloudWakeOf(item, session);
@@ -245,7 +245,9 @@ export function createInboxCloudWake(options: {
         const latest = store.message(item.id);
         return latest ? store.cloudWakeOf(latest, session) : null;
       };
+      // A wake cut off by a stop is not sent again, also for a bot whose address was taken away meanwhile (fork GRO-1167).
       if (startPass) for (const item of all) if (wakeOf(item)?.state === "sending") setWake(item, session, { ...wakeOf(item)!, state: "uncertain" });
+      if (!hasCloudWake(agent)) continue;
       for (const item of all) if (POSTED.has(wakeOf(item)?.state ?? "")) store.handover.hand(item, session, "cloud");
       // The note that a session's questions moved never starts a run: it is for a session that comes on its own. Nor do
       // Ship's stop and closed lines (`ship_note` `stop`): a run started only to be told to stop would act on the PR.

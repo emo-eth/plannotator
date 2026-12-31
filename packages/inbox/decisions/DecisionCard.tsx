@@ -20,6 +20,7 @@ import type { QuestionAnswer } from '@plannotator/core/question-block';
 import { agentName } from '../format';
 import { Icon } from '../icons';
 import { ContextMarkdown } from '../components/ContextMarkdown';
+import { CorralNote } from '../components/CorralNote';
 import { DrawBox, FoldedProse } from './FoldedProse';
 import { useRefRepo } from '../links';
 import { useMentionLink } from '../mentionLinks';
@@ -291,6 +292,8 @@ export function DecisionCard(props: DecisionCardProps) {
       {stacked && lookPane}
       <div className="ib-dm-main">
         {props.reviewThread}
+        {/* A Grok bot that works in Corral now (fork GRO-1167): said before the answer, as above the thread's reply box. */}
+        {!locked && <CorralNote threadId={decision.thread.id} to={decision.session.session} among={decision.session.session ? [{ session: decision.session.session, host: decision.session.host }] : []} />}
         {kind !== 'action' ? (
           <>
             {!isPermissionDecision(decision) && (props.body ? prose && (
