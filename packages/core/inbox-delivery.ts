@@ -100,6 +100,8 @@ export interface InboxDeliveryConnection {
   polls?: boolean;
   /** An agy CLI conversation not handed over yet: the command its agent runs once (`plannotator inbox antigravity`). Absent: none. */
   link_command?: string;
+  /** A Grok bot with no wake address: where it works now, in Corral (fork GRO-1167). Absent: none. */
+  corral?: string;
 }
 
 export interface InboxDeliveryInput {
@@ -179,6 +181,8 @@ export interface InboxDeliveryDecision {
   autoAfterMin?: number;
   /** Delivered after an automatic mark, but at the end of the turn (not into it). */
   turnEnded?: boolean;
+  /** `reason: "reads"`: its bot works in Corral now, at this address. */
+  corral?: string;
 }
 
 export function inboxDeliveryState(input: InboxDeliveryInput): InboxDeliveryDecision {
@@ -197,7 +201,7 @@ export function inboxDeliveryState(input: InboxDeliveryInput): InboxDeliveryDeci
   if (input.askerEnded) return { state: "saved", reason: "ended", ...no };
   // Nothing wakes it until its agent hands over, whatever the item said when it was sent: it waits, saved.
   if (input.connection?.link_command) return { state: "saved", reason: "link", ...no };
-  if (!input.wakes || input.connection?.polls === true) return { state: "saved", reason: "reads", ...no };
+  if (!input.wakes || input.connection?.polls === true) return { state: "saved", reason: "reads", ...no, ...(input.connection?.corral ? { corral: input.connection.corral } : {}) };
   const connection = input.connection;
   // Its session does not poll now: it waits for the session to come back, whatever was pressed before.
   if (connection === null) return { state: "queued", reason: "away", ...no };
@@ -442,4 +446,6 @@ export interface InboxRowDelivery {
   t3_wait?: InboxT3WaitReason;
   /** Its session is gone, and it has this message or may have it (its queue, an unsure send), so Take back is refused. Additive. */
   may_have_gone?: boolean;
+  /** `reason: "reads"`: its bot works in Corral now, as the thread's line says. Additive. */
+  corral?: true;
 }

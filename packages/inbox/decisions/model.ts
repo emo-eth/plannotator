@@ -365,12 +365,13 @@ export function failedWords(send: { sent?: number; of?: number; why?: string }):
 }
 
 /** After a Send: Delivered, then working, then Replied (brief §4), from the list row and the connection. */
-export type AfterSend = 'sending' | 'stopped' | 'queued' | 'saved' | 'undelivered' | 'delivered' | 'working' | 'replied';
+export type AfterSend = 'sending' | 'stopped' | 'queued' | 'corral' | 'saved' | 'undelivered' | 'delivered' | 'working' | 'replied';
 
 /**
  * Where a sent reply is, from the row's own delivery (the same rule the
  * thread's delivery line runs): Queued for a busy agent, Saved for one that
- * only reads the thread, Delivered (or read), then Working while the agent's
+ * only reads the thread (a Grok bot that works in Corral now: "Answer in Corral",
+ * not "Saved", fork GRO-1167; the card said why), Delivered (or read), then Working while the agent's
  * connection says it is busy, then Replied once the agent wrote again.
  */
 export function afterSendOf(row: InboxListRow | undefined, sentAt: string, busy: boolean | null): AfterSend {
@@ -380,16 +381,19 @@ export function afterSendOf(row: InboxListRow | undefined, sentAt: string, busy:
   if (delivered) return busy ? 'working' : 'delivered';
   // Claude Code holds it until the person types in that session (approval "inbox-stopped-reply"): Stopped, not Queued.
   if (row?.delivery?.reason === 'stopped') return 'stopped';
+  if (state === 'saved' && row?.delivery?.corral) return 'corral';
   if (state === 'queued' || state === 'saved' || state === 'undelivered') return state;
   return 'sending';
 }
 
-export const AFTER_SEND_ORDER: readonly AfterSend[] = ['sending', 'undelivered', 'stopped', 'queued', 'saved', 'delivered', 'working', 'replied'];
+export const AFTER_SEND_ORDER: readonly AfterSend[] = ['sending', 'undelivered', 'stopped', 'queued', 'corral', 'saved', 'delivered', 'working', 'replied'];
 
 export const AFTER_SEND_WORDS: Record<AfterSend, string> = {
   sending: 'Sending',
   stopped: INBOX_STOPPED_REPLY_TEXT,
   queued: 'Queued',
+  // The chip has no room for the notice (`INBOX_CORRAL_TEXT`), which the card showed before the answer.
+  corral: 'Answer in Corral',
   saved: 'Saved',
   undelivered: 'Not delivered',
   delivered: 'Delivered',

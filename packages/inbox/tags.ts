@@ -12,6 +12,7 @@
  * two would still read the same.
  */
 import { formerAgents, isSwitchNote } from './thread/switchNotes';
+import { INBOX_CLOUD_HOSTS } from '@plannotator/core/inbox-cloud';
 import { isInboxPermissionSession } from '@plannotator/core/inbox-permission';
 import { INBOX_ANTIGRAVITY_HOST, inboxActiveHandoff, inboxHandoffOwner, inboxRemovedNow, type InboxMessageWire, type InboxParticipant, type InboxRecipientTag, type InboxTag, type InboxThread, isPersonAuthor } from '@plannotator/core/inbox-types';
 import { sanitizeMentionLabel, type MentionPerson } from '@plannotator/ui/utils/mentions';
@@ -320,10 +321,11 @@ export interface RecipientLine {
 
 /**
  * Whether the window reads a session's connection for its line: it wakes, or it is an Antigravity session, which
- * does not wake until it links and whose connection says so (`link_command`: the line with the command to run).
+ * does not wake until it links and whose connection says so (`link_command`: the line with the command to run), or a
+ * Grok bot, whose connection says when it works in Corral now (`corral`).
  */
 export function readsConnection(wakes: boolean | null | undefined, host: string | null | undefined): boolean {
-  return wakes === true || host === INBOX_ANTIGRAVITY_HOST;
+  return wakes === true || host === INBOX_ANTIGRAVITY_HOST || host === INBOX_CLOUD_HOSTS['grok-bot'];
 }
 
 /**
@@ -341,7 +343,8 @@ export function tagDeliveryLine(
 ): DeliveryLine {
   if (!tag.wakes && !tag.delivery && tag.read_at) return { state: 'delivered', text: `${name} read this thread, ${time(tag.read_at)}` };
   // An agy conversation not linked yet is never tagged as woken: its connection says what links it (`link`, with the command).
-  if (connection?.link_command && !tag.delivery) return deliveryLine({ name, deliveredAt: null, time, wakes: false, sendingNow: false, connection });
+  // Nor is a Grok bot that works in Corral now: its connection says where.
+  if ((connection?.link_command || connection?.corral) && !tag.delivery) return deliveryLine({ name, deliveredAt: null, time, wakes: false, sendingNow: false, connection });
   if (tag.ended && !tag.delivery) return { state: 'saved', text: `${name} was not woken. That session has ended; it gets this only if it's resumed.` };
   // Not woken, or a Codex `codex queue` that ran out of time (it may not have gone): saved for the next read.
   if ((!tag.wakes || (messageId && uncertainItem(connection, messageId))) && !tag.delivery) return { state: 'saved', text: `Saved for ${name}. It sees it the next time it reads this thread.` };

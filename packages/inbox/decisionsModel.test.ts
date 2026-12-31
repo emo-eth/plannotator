@@ -265,6 +265,17 @@ describe('the Send', () => {
     expect(afterSendOf(row({ last_author: 'agent', last_agent_at: '2026-10-24T10:06:00.000Z' }), at, true)).toBe('replied');
   });
 
+  // Fork GRO-1167: a Grok bot that works in Corral now has its own words on the chip, in place of "Saved".
+  test('a reply that waits for a bot that works in Corral now: its own words, not Saved; an ordinary one keeps Saved', () => {
+    const row = (corral: true | undefined) =>
+      ({ last_author: 'person', last_agent_at: '2026-10-24T10:00:00.000Z', sent: null, delivery: { state: 'saved', reason: 'reads', ...(corral ? { corral } : {}) } }) as unknown as InboxListRow;
+    const at = '2026-10-24T10:05:00.000Z';
+    const moved = afterSendOf(row(true), at, null);
+    expect(moved).toBe('corral');
+    expect(AFTER_SEND_WORDS[moved]).toBe('Answer in Corral');
+    expect(AFTER_SEND_WORDS[afterSendOf(row(undefined), at, null)]).toBe('Saved');
+  });
+
   // Approval "inbox-stopped-reply": a reply Claude Code holds until the person types in that session reads Stopped,
   // in its words, where it would read Queued; once it went in, Delivered.
   test('held by a stopped Claude Code session: Stopped, then Delivered once it went in', () => {

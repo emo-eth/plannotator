@@ -63,6 +63,8 @@ export interface RecipientConnection {
   polls?: boolean;
   /** An agy CLI conversation not handed over yet: the command its agent runs once. The line says so, with Copy. Absent: none. */
   link_command?: string;
+  /** A Grok bot with no wake address: it works in Corral now, and this opens the same thread there (fork GRO-1167). Absent: none. */
+  corral?: string;
 }
 
 /** Whether an item may not have reached the session it was handed to (`connection.uncertain`). */
@@ -207,6 +209,8 @@ export interface DeliveryLine {
   autoAfterMin?: number;
   /** Marked to go in by itself, but it went in when the turn ended (the session's own Ask question held it). */
   turnEnded?: boolean;
+  /** Its bot works in Corral now: the thread there, the link in `INBOX_CORRAL_TEXT`. */
+  corral?: string;
   /** A command the line ends with, drawn as code with Copy (`link`: the agy hand-over). `text` then ends before it. */
   command?: string;
 }
@@ -354,6 +358,11 @@ export interface DeliveryLineInput {
   now?: number;
 }
 
+/** A Grok bot with no wake address works in Corral now (fork GRO-1167): the note at the reply box, and the line in place of "Saved for". */
+export const INBOX_CORRAL_TEXT = 'This bot now works in Corral: answer there.';
+/** The words of that sentence that are the link. */
+export const INBOX_CORRAL_LINK_WORDS = 'answer there';
+
 /** The line under a message the Inbox assistant could not place. */
 export const INBOX_ASSISTANT_LEFT_TEXT = 'Not sent to an agent yet. Send it to a session.';
 
@@ -399,8 +408,9 @@ export function deliveryLine(input: DeliveryLineInput): DeliveryLine {
   const command = decision.reason === 'link' ? input.connection?.link_command : undefined;
   return {
     state: decision.state,
-    text: command ? inboxAntigravityLinkText(name) : text,
+    text: command ? inboxAntigravityLinkText(name) : decision.corral ? INBOX_CORRAL_TEXT : text,
     ...(command ? { command } : {}),
+    ...(decision.corral ? { corral: decision.corral } : {}),
     ...(decision.reason === 'ended' ? { ended: true } : {}),
     ...(decision.reason === 'stuck' ? { stuck: true } : {}),
     ...(decision.reason === 'no_turn' ? { noTurn: true } : {}),

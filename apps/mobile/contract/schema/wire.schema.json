@@ -9228,6 +9228,10 @@
         },
         "may_have_gone": {
           "type": "boolean"
+        },
+        "corral": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [

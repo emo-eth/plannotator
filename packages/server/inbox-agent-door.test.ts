@@ -246,6 +246,106 @@ describe("the agent door", () => {
     expect(["queued/next_turn", "queued/handed", "delivered/delivered"]).toContain((await line(toWoken.json.thread_id))!);
   });
 
+  test("a Grok bot whose wake address was taken away works in Corral: its connection links the same thread there and its row says so, until it has an address again; a bot just paired without one and another agent that polls have neither", async () => {
+    const w = await world();
+    /** `moved`: paired with an address, then its address cleared. `fresh`: paired without one. */
+    const asks = async (name: string, preset: string, how: "moved" | "fresh") => {
+      let session: string;
+      let token: string;
+      if (how === "moved") {
+        const paired = await w.pair(preset, name);
+        session = paired.agent.session;
+        token = paired.pairing.token;
+        expect((await w.call(`/api/inbox/cloud-agents/${session}/clear-wake`, {})).status).toBe(200);
+      } else {
+        const paired = await w.call("/api/inbox/cloud-agents", { name, preset });
+        session = (paired.json.agent as InboxCloudAgentView).session;
+        token = decodeInboxAgentPairing(paired.json.pairing)!.token;
+      }
+      const sent = await w.door(token, "send_message", { body: "The export is done.", informational: true, idempotency_key: `s-${preset}` });
+      const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
+      expect((await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: `r-${preset}` })).status).toBe(200);
+      const corral = async () => (await w.call(`/api/inbox/threads/${thread_id}/sessions?asker=${encodeURIComponent(session)}`)).json.asker?.connection?.corral;
+      const row = async () => {
+        const list = (await w.call("/api/inbox/threads")).json as { sections: { threads: InboxListRow[] }[] };
+        return list.sections.flatMap((s) => s.threads).find((r) => r.thread_id === thread_id)?.delivery;
+      };
+      return { session, thread_id, corral, row };
+    };
+    const grok = await asks("Ledger bot", "grok-bot", "moved");
+    expect(await grok.corral()).toBe(`http://127.0.0.1:47950/inbox/#thread=${grok.thread_id}`);
+    expect(await grok.row()).toMatchObject({ state: "saved", reason: "reads", corral: true });
+
+    const fresh = await asks("New bot", "grok-bot", "fresh");
+    expect(await fresh.corral()).toBeUndefined();
+    expect((await fresh.row())!.corral).toBeUndefined();
+
+    const other = await asks("Poller", "other", "fresh");
+    expect(await other.corral()).toBeUndefined();
+    expect((await other.row())!.corral).toBeUndefined();
+
+    const hook = stubRoutine(cleanups);
+    expect((await w.call(`/api/inbox/cloud-agents/${grok.session}/wake`, { url: hook.url, key: KEY })).status).toBe(200);
+    expect(await grok.corral()).toBeUndefined();
+    expect((await grok.row())?.corral).toBeUndefined();
+  });
+
+  test("a wake refused for its key after the address was cleared does not ask for a new key", async () => {
+    const w = await world();
+    const { agent, pairing } = await w.pair("grok-bot", "Ledger bot");
+    const hook = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch() {
+        const cleared = await w.call(`/api/inbox/cloud-agents/${agent.session}/clear-wake`, {});
+        return Response.json({ error: "bad key" }, { status: cleared.status === 200 ? 401 : 500 });
+      },
+    });
+    cleanups.push(() => hook.stop(true));
+    expect((await w.call(`/api/inbox/cloud-agents/${agent.session}/wake`, { url: `http://127.0.0.1:${hook.port}/hook`, key: KEY })).status).toBe(200);
+    const sent = await w.door(pairing.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: "s1" });
+    const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
+    await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: "r1" });
+    await until(async () => (await w.thread(thread_id)).messages.some((message) => message.cloud_wake?.state === "key_rejected"));
+    const listed = (await w.call("/api/inbox/cloud-agents")).json.agents as InboxCloudAgentView[];
+    expect(listed.find((a) => a.session === agent.session)).toMatchObject({ wake: false, key_rejected_at: null });
+  });
+
+  test("Clear address keeps the pairing and tells at once, with no restart, and still after the agents file is read again; an unknown bot is an error and changes nothing", async () => {
+    const w = await world();
+    const { agent, pairing } = await w.pair("grok-bot", "Ledger bot");
+    // Using the door sets `connected_at`; it is not what Clear address may change.
+    const stored = () => {
+      const { connected_at: _seen, ...rest } = (JSON.parse(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).agents as Record<string, unknown>[]).find((a) => a.session === agent.session)!;
+      return rest;
+    };
+    const before = stored();
+    expect(before).toMatchObject({ url: expect.any(String), key: KEY });
+    expect(before.key_set_at).not.toBeNull();
+
+    const cleared = await w.call(`/api/inbox/cloud-agents/${agent.session}/clear-wake`, {});
+    expect(cleared.status).toBe(200);
+    expect((cleared.json.agent as InboxCloudAgentView).wake).toBe(false);
+    // Only the address and its key went; the pairing, its device and `key_set_at` stay.
+    expect(stored()).toEqual({ ...before, url: null, key: null });
+    expect((await w.door(pairing.token, "whoami")).error).toBeNull();
+
+    const sent = await w.door(pairing.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: "s1" });
+    const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
+    expect((await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: "r1" })).status).toBe(200);
+    const corral = async () => (await w.call(`/api/inbox/threads/${thread_id}/sessions?asker=${encodeURIComponent(agent.session)}`)).json.asker?.connection?.corral;
+    expect(await corral()).toBe(`http://127.0.0.1:47950/inbox/#thread=${thread_id}`);
+
+    await w.restart();
+    expect(stored()).toEqual({ ...before, url: null, key: null });
+    expect(await corral()).toBe(`http://127.0.0.1:47950/inbox/#thread=${thread_id}`);
+
+    const file = readFileSync(cloudAgentsPath(w.dataDir), "utf8");
+    const unknown = await w.call("/api/inbox/cloud-agents/cloud.0123456789ab/clear-wake", {});
+    expect([unknown.status, unknown.json.code]).toEqual([404, "cloud_agent_not_found"]);
+    expect(readFileSync(cloudAgentsPath(w.dataDir), "utf8")).toBe(file);
+  });
+
   test("a reply to an agent paired without a wake address is not taken by another agent's read; a wake address set later sends it (#3339)", async () => {
     const w = await world();
     const paired = await w.call("/api/inbox/cloud-agents", { name: "Nightly fixer", preset: "grok-bot" });

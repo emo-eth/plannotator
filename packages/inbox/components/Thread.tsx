@@ -100,7 +100,7 @@ import { coordinatorChatSpeaker, speaksForCoordinator } from '../coordinator/coo
 import { runLineSpeaks } from './runLineSpeaks';
 import { OwnStartMark } from '../parts/ownStartMark';
 import { CloudWakeLine } from '../cloud/CloudWakeLine';
-import { isInboxCloudHost } from '@plannotator/core/inbox-cloud';
+import { inboxCloudWakeSettled, isInboxCloudHost } from '@plannotator/core/inbox-cloud'; import { CorralNote } from './CorralNote';
 import { PermissionCard } from './PermissionCard';
 import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
 import { threadLink } from '../rowMenu';
@@ -3393,7 +3393,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
           });
   // A hand-off inside its Undo window (approval "inbox-tag-handoff") goes to nobody yet: its line says when.
   const heldHandoff = isPersonAuthor(last.author) && !!last.handoff && !last.handoff.settled_at && !last.handoff.undone_at;
-  const cloudLast = isPersonAuthor(last.author) && (!isInboxNote(last) || isInboxAssistantRelay(last)) && (last.cloud_wake != null || (isInboxCloudHost(lastTo?.host) && !recipientConnection?.polls && !last.delivery)) ? last : null;
+  const cloudLast = isPersonAuthor(last.author) && (!isInboxNote(last) || isInboxAssistantRelay(last)) && ((last.cloud_wake != null && !(recipientConnection?.corral && !inboxCloudWakeSettled(last.cloud_wake))) || (isInboxCloudHost(lastTo?.host) && !recipientConnection?.polls && !last.delivery)) ? last : null;
   // The earlier messages that wait on the same agent go in with the last one: its line speaks for all (approval "inbox-send-all").
   const waitingAlso = deliveredNow?.wait && tagLines.length === 0 ? waitingWith(thread.messages, last, recipientConnection) : [];
   const delivered: DeliveryLine | null = cloudLast
@@ -5017,7 +5017,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
         {/* One status region, always mounted, so a screen reader announces the note when it appears. */}
         <div role="status" id={noteId} data-asker-note="">
           {/* With the pill there, the open box's pill says who gets the reply (and that it ended): no note above it. */}
-          {showAskerNote && !(pillActive && box.open) && asking && <AskerEndedNote asking={asking} project={thread.project.name} anyLive={anotherTakes} />}
+          {showAskerNote && !(pillActive && box.open) && asking && <AskerEndedNote asking={asking} project={thread.project.name} anyLive={anotherTakes} />}{!resolved && <CorralNote threadId={thread.thread_id} to={handingTo?.id ?? (pillActive ? rcptIds[0] : null) ?? rcptDefault} among={[...rcptChosen, ...participants]} parked={parked} />}
         </div>
         {cameBack && (
           <div className="ib-acts ib-archnote" data-came-back="">

@@ -10,15 +10,29 @@
  * `icon`: the reply's own line, which draws its state's icon before the words (`ib-dl-main`).
  */
 import type { ReactNode } from 'react';
-import { INBOX_LINK_COMMAND_COPY, type DeliveryLine } from '../deliveryLine';
+import { INBOX_CORRAL_LINK_WORDS, INBOX_LINK_COMMAND_COPY, type DeliveryLine } from '../deliveryLine';
 import { Icon } from '../icons';
 import { CopyCommand } from './RestartNote';
 
-export function DeliveryLineText({ line, icon = false, words, children }: { line: Pick<DeliveryLine, 'text' | 'command' | 'state' | 'ended'>; icon?: boolean; words?: ReactNode; children?: ReactNode }) {
+/** The words with their link to the thread in Corral (`INBOX_CORRAL_TEXT`). */
+export function CorralWords({ text, href }: { text: string; href: string }) {
+  const [before, after] = text.split(INBOX_CORRAL_LINK_WORDS, 2);
+  return (
+    <>
+      {before}
+      <a href={href} target="_blank" rel="noreferrer noopener" data-corral-link="">
+        {INBOX_CORRAL_LINK_WORDS}
+      </a>
+      {after}
+    </>
+  );
+}
+
+export function DeliveryLineText({ line, icon = false, words, children }: { line: Pick<DeliveryLine, 'text' | 'command' | 'state' | 'ended' | 'corral'>; icon?: boolean; words?: ReactNode; children?: ReactNode }) {
   const command = words ? undefined : line.command;
   const text = words || (
     <span className="ib-dl-text">
-      {line.text}
+      {line.corral ? <CorralWords text={line.text} href={line.corral} /> : line.text}
       {command && (
         <>
           {' '}

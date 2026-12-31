@@ -335,6 +335,19 @@ export function createInboxCloudAgents(options: {
     return next;
   };
 
+  /**
+   * Takes away the wake address and its key and nothing else (fork GRO-1167: the bot moved to Ranch). The pairing, its
+   * device and `key_set_at` stay: `key_set_at` is what tells a bot that had an address from one just paired. The key's
+   * refusal goes with the key. It is in memory at once (`save`) and in the file for the next start.
+   */
+  const clearWake = (session: string): InboxCloudAgent => {
+    const agent = find(session);
+    if (agent.url === null && agent.key === null) return agent;
+    const next = { ...agent, url: null, key: null, key_rejected_at: null };
+    save(agents.map((candidate) => (candidate.session === session ? next : candidate)));
+    return next;
+  };
+
   const seen = (deviceId: string) => {
     const agent = agents.find((candidate) => candidate.device_id === deviceId);
     if (!agent || agent.connected_at) return;
@@ -360,7 +373,8 @@ export function createInboxCloudAgents(options: {
 
   const markKeyRejected = (session: string) => {
     const agent = agents.find((candidate) => candidate.session === session);
-    if (!agent || agent.key_rejected_at) return;
+    // No key: its address was cleared while the refused wake was under way, so there is no key to ask for.
+    if (!agent?.key || agent.key_rejected_at) return;
     save(agents.map((candidate) => (candidate.session === session ? { ...candidate, key_rejected_at: now().toISOString() } : candidate)));
   };
 
@@ -407,6 +421,7 @@ export function createInboxCloudAgents(options: {
     pair,
     repair,
     setWake,
+    clearWake,
     seen,
     rekey,
     remove,
