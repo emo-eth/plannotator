@@ -616,10 +616,10 @@ index 38b673cada..07688c3e83 100644
    return { state: 'saved', text: `${you}Saved for ${agent}. It sees it when it next reads this thread.` };
  }
 diff --git a/packages/server/inbox-agent-door.test.ts b/packages/server/inbox-agent-door.test.ts
-index dd3adf95c0..95e894e9fd 100644
+index dd3adf95c0..ce126969cc 100644
 --- a/packages/server/inbox-agent-door.test.ts
 +++ b/packages/server/inbox-agent-door.test.ts
-@@ -246,6 +246,85 @@ describe("the agent door", () => {
+@@ -246,6 +246,106 @@ describe("the agent door", () => {
      expect(["queued/next_turn", "queued/handed", "delivered/delivered"]).toContain((await line(toWoken.json.thread_id))!);
    });
  
@@ -665,6 +665,27 @@ index dd3adf95c0..95e894e9fd 100644
 +    expect((await w.call(`/api/inbox/cloud-agents/${grok.session}/wake`, { url: hook.url, key: KEY })).status).toBe(200);
 +    expect(await grok.corral()).toBeUndefined();
 +    expect((await grok.row())?.corral).toBeUndefined();
++  });
++
++  test("a wake refused for its key after the address was cleared does not ask for a new key", async () => {
++    const w = await world();
++    const { agent, pairing } = await w.pair("grok-bot", "Ledger bot");
++    const hook = Bun.serve({
++      port: 0,
++      hostname: "127.0.0.1",
++      async fetch() {
++        const cleared = await w.call(`/api/inbox/cloud-agents/${agent.session}/clear-wake`, {});
++        return Response.json({ error: "bad key" }, { status: cleared.status === 200 ? 401 : 500 });
++      },
++    });
++    cleanups.push(() => hook.stop(true));
++    expect((await w.call(`/api/inbox/cloud-agents/${agent.session}/wake`, { url: `http://127.0.0.1:${hook.port}/hook`, key: KEY })).status).toBe(200);
++    const sent = await w.door(pairing.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: "s1" });
++    const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
++    await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: "r1" });
++    await until(async () => (await w.thread(thread_id)).messages.some((message) => message.cloud_wake?.state === "key_rejected"));
++    const listed = (await w.call("/api/inbox/cloud-agents")).json.agents as InboxCloudAgentView[];
++    expect(listed.find((a) => a.session === agent.session)).toMatchObject({ wake: false, key_rejected_at: null });
 +  });
 +
 +  test("Clear address keeps the pairing and tells at once, with no restart, and still after the agents file is read again; an unknown bot is an error and changes nothing", async () => {
@@ -755,7 +776,7 @@ index edda9e1bfd..c81a8d4a44 100644
  export function inboxThreadLink(base: string, threadId: string): string {
    return `${base}#thread=${threadId}`;
 diff --git a/packages/server/inbox-cloud-agents.ts b/packages/server/inbox-cloud-agents.ts
-index befe5ed896..40a5faa10f 100644
+index befe5ed896..77548ec4fb 100644
 --- a/packages/server/inbox-cloud-agents.ts
 +++ b/packages/server/inbox-cloud-agents.ts
 @@ -335,6 +335,19 @@ export function createInboxCloudAgents(options: {
@@ -778,7 +799,17 @@ index befe5ed896..40a5faa10f 100644
    const seen = (deviceId: string) => {
      const agent = agents.find((candidate) => candidate.device_id === deviceId);
      if (!agent || agent.connected_at) return;
-@@ -407,6 +420,7 @@ export function createInboxCloudAgents(options: {
+@@ -360,7 +373,8 @@ export function createInboxCloudAgents(options: {
+ 
+   const markKeyRejected = (session: string) => {
+     const agent = agents.find((candidate) => candidate.session === session);
+-    if (!agent || agent.key_rejected_at) return;
++    // No key: its address was cleared while the refused wake was under way, so there is no key to ask for.
++    if (!agent?.key || agent.key_rejected_at) return;
+     save(agents.map((candidate) => (candidate.session === session ? { ...candidate, key_rejected_at: now().toISOString() } : candidate)));
+   };
+ 
+@@ -407,6 +421,7 @@ export function createInboxCloudAgents(options: {
      pair,
      repair,
      setWake,
@@ -788,14 +819,15 @@ index befe5ed896..40a5faa10f 100644
      remove,
 diff --git a/packages/server/inbox-cloud-wake-cut.test.ts b/packages/server/inbox-cloud-wake-cut.test.ts
 new file mode 100644
-index 0000000000..212c6cdd26
+index 0000000000..e006314a2c
 --- /dev/null
 +++ b/packages/server/inbox-cloud-wake-cut.test.ts
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +/**
 + * A wake cut off by a stop is saved as `sending`. At the next start it becomes `uncertain` and is never sent again,
-+ * also for a bot whose wake address was taken away meanwhile (fork GRO-1167): the thread then shows the notice, not
-+ * "Waking...". The cloud wake over a real store in a temp data dir, with a fake webhook (no network).
++ * also for a bot whose wake address was taken away meanwhile (fork GRO-1167): the line under that reply then says that
++ * the bot did not answer in time, not "Waking...". The cloud wake over a real store in a temp data dir, with a fake
++ * webhook (no network).
 + */
 +import { afterEach, expect, test } from "bun:test";
 +import { mkdtempSync, rmSync } from "node:fs";

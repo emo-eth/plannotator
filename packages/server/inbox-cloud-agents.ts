@@ -373,7 +373,8 @@ export function createInboxCloudAgents(options: {
 
   const markKeyRejected = (session: string) => {
     const agent = agents.find((candidate) => candidate.session === session);
-    if (!agent || agent.key_rejected_at) return;
+    // No key: its address was cleared while the refused wake was under way, so there is no key to ask for.
+    if (!agent?.key || agent.key_rejected_at) return;
     save(agents.map((candidate) => (candidate.session === session ? { ...candidate, key_rejected_at: now().toISOString() } : candidate)));
   };
 

@@ -1,7 +1,8 @@
 /**
  * A wake cut off by a stop is saved as `sending`. At the next start it becomes `uncertain` and is never sent again,
- * also for a bot whose wake address was taken away meanwhile (fork GRO-1167): the thread then shows the notice, not
- * "Waking...". The cloud wake over a real store in a temp data dir, with a fake webhook (no network).
+ * also for a bot whose wake address was taken away meanwhile (fork GRO-1167): the line under that reply then says that
+ * the bot did not answer in time, not "Waking...". The cloud wake over a real store in a temp data dir, with a fake
+ * webhook (no network).
  */
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";

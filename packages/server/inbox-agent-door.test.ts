@@ -290,6 +290,27 @@ describe("the agent door", () => {
     expect((await grok.row())?.corral).toBeUndefined();
   });
 
+  test("a wake refused for its key after the address was cleared does not ask for a new key", async () => {
+    const w = await world();
+    const { agent, pairing } = await w.pair("grok-bot", "Ledger bot");
+    const hook = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch() {
+        const cleared = await w.call(`/api/inbox/cloud-agents/${agent.session}/clear-wake`, {});
+        return Response.json({ error: "bad key" }, { status: cleared.status === 200 ? 401 : 500 });
+      },
+    });
+    cleanups.push(() => hook.stop(true));
+    expect((await w.call(`/api/inbox/cloud-agents/${agent.session}/wake`, { url: `http://127.0.0.1:${hook.port}/hook`, key: KEY })).status).toBe(200);
+    const sent = await w.door(pairing.token, "send_message", { body: "The export is done.", informational: true, idempotency_key: "s1" });
+    const { thread_id, message_id } = sent.result!.structuredContent as { thread_id: string; message_id: string };
+    await w.call(`/api/inbox/messages/${message_id}/reply`, { words: "Ship it.", idempotency_key: "r1" });
+    await until(async () => (await w.thread(thread_id)).messages.some((message) => message.cloud_wake?.state === "key_rejected"));
+    const listed = (await w.call("/api/inbox/cloud-agents")).json.agents as InboxCloudAgentView[];
+    expect(listed.find((a) => a.session === agent.session)).toMatchObject({ wake: false, key_rejected_at: null });
+  });
+
   test("Clear address keeps the pairing and tells at once, with no restart, and still after the agents file is read again; an unknown bot is an error and changes nothing", async () => {
     const w = await world();
     const { agent, pairing } = await w.pair("grok-bot", "Ledger bot");
