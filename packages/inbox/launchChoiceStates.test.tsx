@@ -89,9 +89,9 @@ test.skipIf(!hasDom)('a short list tells two providers\' models of one name apar
   const row = (model: string) => t.menu()!.querySelector<HTMLButtonElement>(`[data-compose-choice-value="${model}"]`)!;
   expect(row('cliproxyapi/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('cliproxyapi');
   expect(row('openai/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('openai');
-  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5');
+  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5openai');
   act(() => row('openai/gpt-6.3-astra').click());
-  expect(t.button()!.textContent).toBe('gpt-6.3-astra · openai');
+  expect(t.button()!.textContent).toBe('openai/gpt-6.3-astra');
 });
 
 test.skipIf(!hasDom)('an unknown default reads as before: "Default model" and a plain Default row', () => {

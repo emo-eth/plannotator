@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
 import type { InboxLaunchChoice, InboxLaunchChoices } from '@plannotator/core/inbox-launch-choice';
 import { Icon } from '../icons';
 import { launchEffortsFor } from '@plannotator/core/inbox-launch-choice';
-import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchInboxEffort, launchModelProvider, launchModelRows, pickLaunchModel } from './launchChoice';
+import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchInboxEffort, launchModelRows, pickLaunchModel } from './launchChoice';
 import { filterLaunchModels, LAUNCH_MODEL_FILTER_FROM } from './modelFilter';
 import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 
@@ -100,7 +100,6 @@ export function LaunchChoiceMenu({
       <div className="ib-cp-cap">{caption}</div>
       {[null, ...values].map((value) => {
         const on = (choice[field] ?? null) === value;
-        const provider = field === 'model' && value !== null ? launchModelProvider(value, choices) : null;
         return (
           <button
             key={value ?? ''}
@@ -120,13 +119,8 @@ export function LaunchChoiceMenu({
               onChoice(next);
             }}
           >
-            {value === null && field === 'model' ? (
-              <DefaultName choices={choices} />
-            ) : provider ? (
-              <span className="ib-cp-op ib-cp-lchname">
-                <span>{show(value!)}</span>
-                <span className="ib-cp-lchprov">{provider}</span>
-              </span>
+            {field === 'model' ? (
+              value === null ? <DefaultName choices={choices} /> : <ModelName model={value} />
             ) : (
               <span className="ib-cp-op">{value === null ? (field === 'effort' && inboxEffort ? `Default (${inboxEffort})` : 'Default') : show(value)}</span>
             )}

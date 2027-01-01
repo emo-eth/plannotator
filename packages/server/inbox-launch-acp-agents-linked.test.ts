@@ -123,7 +123,7 @@ describe("Antigravity, Muse Code, Vibe, Kiro, Copilot CLI, Devin CLI and Droid s
       const { host, session } = rootB.to as { host: string; session: string };
       await call(b, { project_path: folder, reply_to: threadId, body: "Done.", agent_session: session, agent_host: host });
       for (const [where, here, machine] of [["linked", a, B], ["own", b, undefined]] as const) {
-        const asked = await call(here, { project_path: join(root, where), subject: `Harbor ${agent} ${where}`, body: "Which colours?", agent_session: `ses-owner-${where}`, agent_host: "opencode" });
+        const asked = await call(here, { project_path: join(root, where), subject: `Harbor ${agent} ${where}`, body: "Which colours?", informational: true, agent_session: `ses-owner-${where}`, agent_host: "opencode" });
         if (machine) await waitFor(`${agent}: offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${asked}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.taggable), 20_000);
         const words = `Use these, ${agent}, ${where}.`;
         const tagged = await windowPost(here, `/api/inbox/messages/${asked}/reply`, { idempotency_key: `tag-${agent}-${where}`, words, questions: [], seen_through_seq: (await getJson(here, `/api/inbox/threads/${asked}`)).cursor, tags: [{ host, session, ...(machine ? { machine } : {}) }] });
