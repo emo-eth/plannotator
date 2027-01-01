@@ -16,10 +16,10 @@ import { useProjectTagSwap } from './ProjectTagMenu';
 import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
 import { LazyBlockBoundary } from '@plannotator/ui/components/LazyBlockBoundary';
 import { Failed, lazyPart } from '../lazyParts';
-import { ProjectMergeDialog } from './ProjectMergeDialog';
 
-// Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
+// Set icon… and Merge into… dialogs are their own chunks (lazyParts.tsx `lazyPart`): neither is in the Inbox's first chunk.
 const IconDialogPart = lazyPart(async () => ({ default: (await import('./ProjectIconDialog')).ProjectIconDialog }));
+const MergeDialogPart = lazyPart(async () => ({ default: (await import('./ProjectMergeDialog')).ProjectMergeDialog }));
 
 export interface ProjectRowProps {
   project: ProjectFolder;
@@ -96,11 +96,13 @@ export function ProjectRow(props: ProjectRowProps) {
   const [iconOpen, setIconOpen] = useState(false);
   // A fresh boundary per open after its chunk failed to load (SearchHost.tsx's pattern).
   const [iconAttempt, setIconAttempt] = useState(0);
+  const [mergeAttempt, setMergeAttempt] = useState(0);
   const [mergeOpen, setMergeOpen] = useState(false);
-  // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
+  // The dialogs' chunks are fetched as either menu opens, so they open at once.
   useEffect(() => {
     if ((menuOpen || contextOpen) && props.onPicture) void IconDialogPart.preload().catch(() => undefined);
-  }, [menuOpen, contextOpen, props.onPicture]);
+    if ((menuOpen || contextOpen) && props.onCombine) void MergeDialogPart.preload().catch(() => undefined);
+  }, [menuOpen, contextOpen, props.onPicture, props.onCombine]);
   // Set icon… was picked: the closing menu leaves focus where it is (the dialog takes it, then gives it back to ⋯).
   const toDialog = useRef(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -290,8 +292,18 @@ export function ProjectRow(props: ProjectRowProps) {
     toDialog.current = false;
     setMergeOpen(false);
   };
+  const mergeFailed = () => {
+    MergeDialogPart.retry();
+    setMergeAttempt((n) => n + 1);
+    closeMerge();
+    more.current?.focus();
+  };
   const mergeDialog = mergeOpen && props.onCombine && (
-    <ProjectMergeDialog project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
+    <LazyBlockBoundary key={mergeAttempt} fallback={() => <Failed run={mergeFailed} />}>
+      <Suspense fallback={null}>
+        <MergeDialogPart.Part project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
+      </Suspense>
+    </LazyBlockBoundary>
   );
   if (props.phone)
     return (
