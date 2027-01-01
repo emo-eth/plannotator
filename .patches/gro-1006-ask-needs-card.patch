@@ -2710,3 +2710,25 @@ index d5260480ba6363a7c1ea3e1292919f0ac9630774..91080dd7d593552e45429f50b90b5e5c
          if (machine) await waitFor(`${agent}: offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${asked}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.taggable), 20_000);
          const words = `Use these, ${agent}, ${where}.`;
          const tagged = await windowPost(here, `/api/inbox/messages/${asked}/reply`, { idempotency_key: `tag-${agent}-${where}`, words, questions: [], seen_through_seq: (await getJson(here, `/api/inbox/threads/${asked}`)).cursor, tags: [{ host, session, ...(machine ? { machine } : {}) }] });
+diff --git a/packages/server/inbox-launch-acp-agents-linked.test.ts b/packages/server/inbox-launch-acp-agents-linked.test.ts
+index d5260480ba..1f749ab00e 100644
+--- a/packages/server/inbox-launch-acp-agents-linked.test.ts
++++ b/packages/server/inbox-launch-acp-agents-linked.test.ts
+@@ -123,7 +123,7 @@ describe("Antigravity, Muse Code, Vibe, Kiro, Copilot CLI, Devin CLI and Droid s
+       const { host, session } = rootB.to as { host: string; session: string };
+       await call(b, { project_path: folder, reply_to: threadId, body: "Done.", agent_session: session, agent_host: host });
+       for (const [where, here, machine] of [["linked", a, B], ["own", b, undefined]] as const) {
+-        const asked = await call(here, { project_path: join(root, where), subject: `Harbor ${agent} ${where}`, body: "Which colours?", agent_session: `ses-owner-${where}`, agent_host: "opencode" });
++        const asked = await call(here, { project_path: join(root, where), subject: `Harbor ${agent} ${where}`, body: "Which colours?", informational: true, agent_session: `ses-owner-${where}`, agent_host: "opencode" });
+         if (machine) await waitFor(`${agent}: offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${asked}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.taggable), 20_000);
+         const words = `Use these, ${agent}, ${where}.`;
+         const tagged = await windowPost(here, `/api/inbox/messages/${asked}/reply`, { idempotency_key: `tag-${agent}-${where}`, words, questions: [], seen_through_seq: (await getJson(here, `/api/inbox/threads/${asked}`)).cursor, tags: [{ host, session, ...(machine ? { machine } : {}) }] });
+@@ -156,7 +156,7 @@ describe("Antigravity, Muse Code, Vibe, Kiro, Copilot CLI, Devin CLI and Droid s
+       // Stopped once more, a tag in a thread of A starts it too, as one in a thread of B does.
+       expect((await windowPost(a, `/api/inbox/m/${B}/launch/${rootB.launch!.id}/stop`, { idempotency_key: `far-${agent}-stop-2` })).status).toBe(200);
+       await waitFor(`${agent}: its second process ended`, () => !fake.alive(loaded.pid), 20_000);
+-      const again = await call(a, { project_path: join(root, "linked"), subject: `Harbor ${agent} again`, body: "Which fonts?", agent_session: "ses-owner-linked", agent_host: "opencode" });
++      const again = await call(a, { project_path: join(root, "linked"), subject: `Harbor ${agent} again`, body: "Which fonts?", informational: true, agent_session: "ses-owner-linked", agent_host: "opencode" });
+       await waitFor(`${agent}: still offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${again}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.kind === "live"), 20_000);
+       const tagged = await windowPost(a, `/api/inbox/messages/${again}/reply`, { idempotency_key: `tag-${agent}-stopped`, words: `Start again, ${agent}.`, questions: [], seen_through_seq: (await getJson(a, `/api/inbox/threads/${again}`)).cursor, tags: [{ host, session, machine: B }] });
+       expect([agent, tagged.status]).toEqual([agent, 200]);

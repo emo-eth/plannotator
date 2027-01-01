@@ -156,7 +156,7 @@ describe("Antigravity, Muse Code, Vibe, Kiro, Copilot CLI, Devin CLI and Droid s
       // Stopped once more, a tag in a thread of A starts it too, as one in a thread of B does.
       expect((await windowPost(a, `/api/inbox/m/${B}/launch/${rootB.launch!.id}/stop`, { idempotency_key: `far-${agent}-stop-2` })).status).toBe(200);
       await waitFor(`${agent}: its second process ended`, () => !fake.alive(loaded.pid), 20_000);
-      const again = await call(a, { project_path: join(root, "linked"), subject: `Harbor ${agent} again`, body: "Which fonts?", agent_session: "ses-owner-linked", agent_host: "opencode" });
+      const again = await call(a, { project_path: join(root, "linked"), subject: `Harbor ${agent} again`, body: "Which fonts?", informational: true, agent_session: "ses-owner-linked", agent_host: "opencode" });
       await waitFor(`${agent}: still offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${again}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.kind === "live"), 20_000);
       const tagged = await windowPost(a, `/api/inbox/messages/${again}/reply`, { idempotency_key: `tag-${agent}-stopped`, words: `Start again, ${agent}.`, questions: [], seen_through_seq: (await getJson(a, `/api/inbox/threads/${again}`)).cursor, tags: [{ host, session, machine: B }] });
       expect([agent, tagged.status]).toEqual([agent, 200]);
