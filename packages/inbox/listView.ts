@@ -1,7 +1,8 @@
 /**
  * The list's view: Simple list, every thread in one list newest first, Smart groups, the list in bands (held.ts
  * `listGroups`), or Agents (agentsView/). A choice in the list's ⋮ menu, remembered per browser as a cookie through
- * `storage`, never on the server.
+ * `storage`, never on the server. Fork: Smart groups is kept across upgrades, and a browser that kept "grouped" from
+ * before reads as Smart groups (GRO-283, PR #56).
  *
  * The list never hides a thread: every section's rows are in it. Snoozed rows stay in their folded Snoozed band under
  * the list, and archived threads stay out.
@@ -22,7 +23,7 @@ import { foldedBand } from './held';
 import { countListViewSwitched } from './listUsage';
 import type { PriorityInfo } from './priorityView/model';
 
-export type ListView = 'grouped' | 'list' | 'agents';
+export type ListView = 'list' | 'smart' | 'agents';
 
 export const LIST_VIEW_COOKIE = 'plannotator-inbox-list-view';
 
@@ -33,7 +34,7 @@ export const LIST_VIEW_COOKIE = 'plannotator-inbox-list-view';
 export const LIST_VIEW_LABEL = 'View';
 export const LIST_VIEW_OPTIONS: ReadonlyArray<{ value: ListView; label: string }> = [
   { value: 'list', label: 'Simple list' },
-  { value: 'grouped', label: 'Smart groups' },
+  { value: 'smart', label: 'Smart groups' },
   { value: 'agents', label: 'Agents' },
 ];
 
@@ -43,7 +44,8 @@ export const LIST_START_COOKIE = 'plannotator-inbox-list-start';
 const kept = (cookie: string): ListView | null => {
   try {
     const view = storage.getItem(cookie);
-    return LIST_VIEW_OPTIONS.find((option) => option.value === view)?.value ?? null;
+    const normalized = view === 'grouped' ? 'smart' : view;
+    return LIST_VIEW_OPTIONS.find((option) => option.value === normalized)?.value ?? null;
   } catch {
     return null;
   }
@@ -53,7 +55,8 @@ const kept = (cookie: string): ListView | null => {
 export const readListView = (): ListView => kept(LIST_VIEW_COOKIE) ?? kept(LIST_START_COOKIE) ?? 'list';
 
 /** The server named the Inbox's start view: a browser that picked nothing draws it. */
-export function useListStart(start: 'list' | 'grouped' | undefined): void {
+export function useListStart(start: 'list' | 'smart' | 'grouped' | undefined): void {
+  if (start === 'grouped') start = 'smart';
   useEffect(() => {
     if (!start || kept(LIST_START_COOKIE) === start || (start === 'list' && kept(LIST_START_COOKIE) === null)) return;
     try {
@@ -124,6 +127,8 @@ export interface ListSort {
   by?: (row: InboxListRow) => string;
   /** The Priority view's (priorityView/): `by` is then a place, never a time, and each row draws as a Priority row. */
   priority?: ReadonlyMap<string, PriorityInfo>;
+  /** All: no folded band, Shipping's rows by their time too. */
+  whole?: boolean;
 }
 
 /** Each row's place in List: the time it is sorted by, and the group it had when it took it. */

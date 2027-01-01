@@ -4,6 +4,7 @@ import { get } from '../api';
 import { inboxUrl, rememberDecisionMachines } from '../inboxUrl';
 import { useCoordinators } from '../coordinator/coordinatorStore';
 import { keepSame } from '../listSame';
+import { useShownInbox } from '../inboxes/useInboxes';
 import { coordinatorHolds } from '../../shared/inbox/coordinator-holds';
 import { DECISIONS_RETRY_MS, DECISIONS_RETRY_MOST_MS, decideKeyOf } from './model';
 
@@ -29,8 +30,11 @@ export function useDecisionQueue(on: boolean, opened: boolean, rows: ReadonlyMap
     return [...held, '', ...passed].join('\n');
   }, [live]);
   const changes = useMemo(() => on ? decisionRowsKey(rows) : '', [on, rows]);
+  const inbox = useShownInbox()?.id;
+  const readFor = useRef(inbox);
   // The index also drives notices. Hold the actual card bodies only during a sitting.
   const [items, setItems] = useState<QueueItem[] | null>(null);
+  const [behind, setBehind] = useState(false);
   const [cards, setCards] = useState<InboxDecision[] | null>(null);
   const [failed, setFailed] = useState(false);
   const generation = useRef(0);
@@ -44,6 +48,7 @@ export function useDecisionQueue(on: boolean, opened: boolean, rows: ReadonlyMap
       if (request === generation.current) {
         setFailed(false);
         setItems(old => keepSame(old, index));
+        setBehind(answer.behind === true);
         setCards(old => keepSame(old, full?.decisions ?? null));
       }
       return answer.behind !== true;
@@ -54,6 +59,8 @@ export function useDecisionQueue(on: boolean, opened: boolean, rows: ReadonlyMap
   }, [on, opened]);
   useEffect(() => {
     if (!opened) setCards(null);
+    if (readFor.current !== inbox) setItems(null);
+    readFor.current = inbox;
     if (!on) {
       setItems(null);
       return;
@@ -72,13 +79,14 @@ export function useDecisionQueue(on: boolean, opened: boolean, rows: ReadonlyMap
       clearTimeout(retry);
       generation.current++;
     };
-  }, [on, opened, changes, membership, back, refresh]);
+  }, [on, opened, changes, membership, back, refresh, inbox]);
   const decisionQueue = useMemo(() => !on || !items ? undefined : {
     items,
     count: items.length,
+    behind,
     open(opener?: HTMLElement) {
       if (items.length) openQueue(items[0]!.thread.id, opener);
     },
-  }, [on, items, openQueue]);
+  }, [on, items, behind, openQueue]);
   return { decisionQueue, cards, refresh, failed };
 }

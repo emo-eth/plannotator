@@ -9,19 +9,18 @@
           "lead": "Marked read",
           "phoneLead": "Read",
           "detail": "Claude Code was stopped",
-          "phoneDetail": "Stopped · Claude Code",
           "warn": true
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Run the schema migration on staging?”",
+          "name": "Run the schema migration on staging?",
           "warn": true
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Run the schema migration on staging?”"
+        "name": "Run the schema migration on staging?"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",
@@ -41,13 +40,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Which cache backend for sessions”",
+          "name": "Which cache backend for sessions",
           "warn": true
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Which cache backend for sessions”"
+        "name": "Which cache backend for sessions"
       },
       "set_aside": {
         "title": "Set aside 1 open question and 1 action item?",
@@ -61,19 +60,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Pick a name for the retry flag”",
+          "name": "Pick a name for the retry flag",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Pick a name for the retry flag”",
+          "name": "Pick a name for the retry flag",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Pick a name for the retry flag”"
+        "name": "Pick a name for the retry flag"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",
@@ -87,19 +86,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Lint pass finished”",
+          "name": "Lint pass finished",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Lint pass finished”",
+          "name": "Lint pass finished",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Lint pass finished”"
+        "name": "Lint pass finished"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -119,13 +118,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Draft reply about the changelog”",
+          "name": "Draft reply about the changelog",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Draft reply about the changelog”"
+        "name": "Draft reply about the changelog"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -139,19 +138,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Asked for the flaky test list”",
+          "name": "Asked for the flaky test list",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Asked for the flaky test list”",
+          "name": "Asked for the flaky test list",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Asked for the flaky test list”"
+        "name": "Asked for the flaky test list"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -165,19 +164,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Bump the toolchain”",
+          "name": "Bump the toolchain",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Bump the toolchain”",
+          "name": "Bump the toolchain",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Bump the toolchain”"
+        "name": "Bump the toolchain"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -197,13 +196,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Old billing export”",
+          "name": "Old billing export",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Old billing export”"
+        "name": "Old billing export"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -223,13 +222,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Agent wrote after the archive”",
+          "name": "Agent wrote after the archive",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Agent wrote after the archive”"
+        "name": "Agent wrote after the archive"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -243,19 +242,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Review the rollout plan”",
+          "name": "Review the rollout plan",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Review the rollout plan”",
+          "name": "Review the rollout plan",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Review the rollout plan”"
+        "name": "Review the rollout plan"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",
@@ -269,19 +268,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Nightly report”",
+          "name": "Nightly report",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Nightly report”",
+          "name": "Nightly report",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Nightly report”"
+        "name": "Nightly report"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -295,19 +294,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Benchmarks are in”",
+          "name": "Benchmarks are in",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Benchmarks are in”",
+          "name": "Benchmarks are in",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Benchmarks are in”"
+        "name": "Benchmarks are in"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -327,13 +326,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Archived with a priority mark”",
+          "name": "Archived with a priority mark",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Archived with a priority mark”"
+        "name": "Archived with a priority mark"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -347,19 +346,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Docs build is green”",
+          "name": "Docs build is green",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Docs build is green”",
+          "name": "Docs build is green",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Docs build is green”"
+        "name": "Docs build is green"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -373,19 +372,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Guided review of the retry change”",
+          "name": "Guided review of the retry change",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Guided review of the retry change”",
+          "name": "Guided review of the retry change",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Guided review of the retry change”"
+        "name": "Guided review of the retry change"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -405,13 +404,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Pick the deploy window”",
+          "name": "Pick the deploy window",
           "warn": true
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Pick the deploy window”"
+        "name": "Pick the deploy window"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",
@@ -425,19 +424,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Dependency bump PRs”",
+          "name": "Dependency bump PRs",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Dependency bump PRs”",
+          "name": "Dependency bump PRs",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Dependency bump PRs”"
+        "name": "Dependency bump PRs"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -457,13 +456,13 @@
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Old archived spike”",
+          "name": "Old archived spike",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Old archived spike”"
+        "name": "Old archived spike"
       },
       "set_aside": {
         "title": "Set aside 0 open questions?",
@@ -477,19 +476,19 @@
         "open": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Which changelog tone for the release?”",
+          "name": "Which changelog tone for the release?",
           "warn": false
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Which changelog tone for the release?”",
+          "name": "Which changelog tone for the release?",
           "warn": false
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Which changelog tone for the release?”"
+        "name": "Which changelog tone for the release?"
       },
       "set_aside": {
         "title": "Set aside 2 open questions?",
@@ -504,19 +503,18 @@
           "lead": "Marked read",
           "phoneLead": "Read",
           "detail": "Script was stopped",
-          "phoneDetail": "Stopped · Script",
           "warn": true
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Disk at 91% on node 3”",
+          "name": "Disk at 91% on node 3",
           "warn": true
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Disk at 91% on node 3”"
+        "name": "Disk at 91% on node 3"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",
@@ -531,19 +529,18 @@
           "lead": "Marked read",
           "phoneLead": "Read",
           "detail": "Claude Code was stopped",
-          "phoneDetail": "Stopped · Claude Code",
           "warn": true
         },
         "held": {
           "lead": "Marked read",
           "phoneLead": "Read",
-          "detail": "“Disk at 92% on node 4”",
+          "name": "Disk at 92% on node 4",
           "warn": true
         }
       },
       "mark_unread": {
         "lead": "Marked unread",
-        "detail": "“Disk at 92% on node 4”"
+        "name": "Disk at 92% on node 4"
       },
       "set_aside": {
         "title": "Set aside 1 open question?",

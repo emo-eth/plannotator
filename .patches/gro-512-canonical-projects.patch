@@ -1,5 +1,5 @@
 diff --git a/apps/hook/server/inbox-cli/help.ts b/apps/hook/server/inbox-cli/help.ts
-index 5bd36e5ea2..7023f5289c 100644
+index 484e6649a2829424098651459ac55a510523b637..c86ab23fe56972fd989ea05ba23e9e8281e8e699 100644
 --- a/apps/hook/server/inbox-cli/help.ts
 +++ b/apps/hook/server/inbox-cli/help.ts
 @@ -12,6 +12,7 @@ const NOUN_PAGE: Record<string, { intro: string; naming: string[]; shape: string
@@ -10,21 +10,8 @@ index 5bd36e5ea2..7023f5289c 100644
      shape: "A project is { id, name, root, threads, unread, archived, combined, part_of, computer }",
    },
    threads: {
-diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 8f65b29c1d..660d65a09a 100644
---- a/apps/hook/server/inbox-help.ts
-+++ b/apps/hook/server/inbox-help.ts
-@@ -671,7 +671,7 @@ export function formatInboxHelp(options: InboxHelpOptions): string {
-     `${self} inbox projects add <folder>`,
-     "```",
-     "",
--    `Name a project by its id (\`prj_…\`) or the name the window shows. Each change prints the command that undoes it; \`delete\` is permanent. Every verb, with an example: \`${self} inbox projects --help\`.`,
-+    `Name a project by its id (\`prj_…\`) or the name the window shows. Except for registering a folder, changes print their undo command; \`delete\` is permanent. Every verb, with an example: \`${self} inbox projects --help\`.`,
-     "",
-     "1. List first. Each project shows its id, folder and thread count, and what is combined into it. Suggested combines come last, from strong signals only (the same git origin, a folder left in another's worktrees folder, a plain folder whose every agent message was the work of the one repository inside it), each with the command to run. If the list says suggestions are still loading, list again in a moment before you say there is nothing to combine.",
-     "2. Combine what the person asked for. If you are not sure two projects are one, ask them first: a suggestion is not their answer. The project after `--into` stays: it keeps its name and id, and its list shows the threads of both. A project already combined must be separated before it can go anywhere else.",
 diff --git a/apps/hook/server/inbox-projects-command.test.ts b/apps/hook/server/inbox-projects-command.test.ts
-index 5d60af1d15..af128b609b 100644
+index 5d60af1d15e5e4f779880b8ba201721f0650280e..af128b609be7c8998d1b5da8516d3e94854e7197 100644
 --- a/apps/hook/server/inbox-projects-command.test.ts
 +++ b/apps/hook/server/inbox-projects-command.test.ts
 @@ -305,6 +305,17 @@ describe("plannotator inbox projects", () => {
@@ -47,7 +34,7 @@ index 5d60af1d15..af128b609b 100644
  
 diff --git a/packages/server/inbox-canonical-projects.test.ts b/packages/server/inbox-canonical-projects.test.ts
 new file mode 100644
-index 0000000000..dff41dc9e9
+index 0000000000000000000000000000000000000000..dff41dc9e9d833fc98f32d62e80cb8f9b166a826
 --- /dev/null
 +++ b/packages/server/inbox-canonical-projects.test.ts
 @@ -0,0 +1,149 @@
@@ -202,7 +189,7 @@ index 0000000000..dff41dc9e9
 +});
 diff --git a/packages/server/inbox-canonical-projects.ts b/packages/server/inbox-canonical-projects.ts
 new file mode 100644
-index 0000000000..dc38610aa1
+index 0000000000000000000000000000000000000000..dc38610aa17326f5de64731efff15910e0c41d58
 --- /dev/null
 +++ b/packages/server/inbox-canonical-projects.ts
 @@ -0,0 +1,64 @@
@@ -271,10 +258,10 @@ index 0000000000..dc38610aa1
 +  throw projectNotRegistered(path, resolved.root, store.listProjects());
 +}
 diff --git a/packages/server/inbox.ts b/packages/server/inbox.ts
-index b5dd5a971c..ff16558e74 100644
+index a63d892e4e15ec5d5b3aeb35774970d335432585..a39dd7360b7b6913cce92d001650773f0987d5a7 100644
 --- a/packages/server/inbox.ts
 +++ b/packages/server/inbox.ts
-@@ -332,6 +332,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
+@@ -341,6 +342,7 @@ import { resolveBrowserIntent } from "@plannotator/shared/browser-intent";
  import { isRemoteSessionEnv } from "@plannotator/shared/remote-session";
  import { approveHeadNow, mergePull } from "@plannotator/shared/inbox-pull-merge";
  import { createInboxProjectRoots, folderHoldsOtherWork, guessableProjects, isHomeOrRootFolder, nearestProjectHolding, projectUnresolved, type InboxGitRunner, type InboxProjectRoot } from "./inbox-project-root";
@@ -282,16 +269,18 @@ index b5dd5a971c..ff16558e74 100644
  import { handleCustomThemesScript, handleFavicon } from "./shared-handlers";
  import { isRegisteredThemeId, pageWithCustomThemes } from "@plannotator/shared/theme-files";
  import { createInboxAttachmentRoutes } from "./inbox-attachments";
-@@ -1063,6 +1064,8 @@ export interface InboxServerOptions {
+@@ -1092,6 +1095,10 @@ export interface InboxServerOptions {
    projectRootGit?: InboxGitRunner;
    /** Tests: the home folder no repository project is made at (default this user's, inbox-project-root.ts `isHomeOrRootFolder`). */
    projectRootHome?: string | null;
 +  /** Tests: agents may file only into registered projects (inbox-canonical-projects.ts); default config `inboxCanonicalProjectsOnly`. */
 +  canonicalProjectsOnly?: boolean;
++  /** Tests: Wrangler's socket (inbox-wrangler.ts), or false for off; default config `inboxWrangler`. */
++  wrangler?: { socket: string } | false;
    /**
     * How long after a Mark read the asking agents are told what it closed (the
     * window's Undo lasts 7 s). Default `INBOX_SET_ASIDE_DELAY_MS`. Tests shorten it.
-@@ -1228,6 +1231,7 @@ const ERROR_STATUS: Record<string, number> = {
+@@ -1259,6 +1266,7 @@ const ERROR_STATUS: Record<string, number> = {
    message_not_found: 404,
    thread_not_found: 404,
    project_not_found: 404,
@@ -299,7 +288,7 @@ index b5dd5a971c..ff16558e74 100644
    already_combined: 409,
    question_not_found: 404,
    question_revision_conflict: 409,
-@@ -2629,6 +2633,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2699,6 +2711,21 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      }
      return pending;
    };
@@ -321,7 +310,7 @@ index b5dd5a971c..ff16558e74 100644
  
    /**
     * The projects a path names, never making one (the agents' search writes
-@@ -2681,7 +2700,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2781,7 +2808,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
      subagentThread: (session, id) => subagents.threadOf(session, id),
      subagentDirect: (session) => subagents.direct(session),
      baseUrl: agentBaseUrl,
@@ -330,18 +319,18 @@ index b5dd5a971c..ff16558e74 100644
      projectRootOf: (path) => projectRoots.resolve(path),
      recordAttachments: (paths, project, base) =>
        recordInboxAttachments(store.dir, paths, { base, at: new Date().toISOString() }),
-@@ -2813,7 +2832,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+@@ -2915,7 +2946,7 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
    // `plannotator inbox capability` (inbox-capability-agent.ts): this computer's switches, turned through the settings
    // route as Settings turns them, so every linked computer takes the flip (inbox-capability-set.ts).
    const capabilityAgent: InboxCapabilityContext = {
 -    resolveProject,
 +    resolveProject: agentResolveProject,
-     here: () => inboxCapabilitySwitchesOf(settingsModel("local", false)),
+     here: () => inboxCapabilitySwitchesOf(settingsModel("local", null)),
      cloud: () => (cloudAgentsOn() ? cloudAccounts.linked().linked.map((one) => one.provider) : null),
      set: async (key, on) => {
-@@ -10630,6 +10649,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
-         const far = machines.projects().filter((project) => typeof project.id !== "string" || !store.project(project.id));
-         return json({ serverSession, cursor: store.cursor(), projects: [...projectFolders().map((project) => ({ ...project, machine: machines.selfId })), ...far], self: machines.selfId, machines: machines.machinesView() });
+@@ -11094,6 +11161,15 @@ export async function startInboxServer(options: InboxServerOptions = {}): Promis
+         const far = machines.projectsIn(shownInbox(url)).filter((project) => typeof project.id !== "string" || !store.project(project.id));
+         return json({ serverSession, cursor: store.cursor(), projects: [...projectFolders(undefined, shownInbox(url)).map((project) => ({ ...project, machine: machines.selfId })), ...far], self: machines.selfId, machines: machines.machinesView() });
        }
 +      // Add a project on purpose (GRO-512, `plannotator inbox projects add <path>`): the way a new project is made
 +      // while agents may file only into registered ones. `{ path }`, an absolute folder; answers it and `created`.
@@ -356,7 +345,7 @@ index b5dd5a971c..ff16558e74 100644
        // midnight so hours line up with its clock), one project (`project=prj_…`, its combined ones too) or all.
        // Thread names go only into this answer: nothing is written or logged.
 diff --git a/packages/shared/config.ts b/packages/shared/config.ts
-index 7da2a3de6b..d7152e4ddf 100644
+index ce55cc2a15a65c20e7412f1fc69808bb06edf87d..18a466cdda458d12fa5be792611667b7ac615d66 100644
 --- a/packages/shared/config.ts
 +++ b/packages/shared/config.ts
 @@ -598,6 +598,8 @@ export interface PlannotatorConfig {
@@ -368,7 +357,7 @@ index 7da2a3de6b..d7152e4ddf 100644
    /**
     * The Inbox's one-time "Choose how your list looks" dialog: decided at the first release start of each `version`
     * (packages/server/inbox-list-intro.ts). Version 2 (approval "inbox-rows-dialog", the three looks) is due for
-@@ -712,6 +714,13 @@ export interface PlannotatorConfig {
+@@ -712,6 +714,18 @@ export interface PlannotatorConfig {
     * by those (`POST /api/inbox/settings` `{ thread_ticks: { on } }`), read on every request.
     */
    inboxThreadTicks?: boolean;
@@ -379,6 +368,11 @@ index 7da2a3de6b..d7152e4ddf 100644
 +   * projects are made with `plannotator inbox projects add <path>` or from the window.
 +   */
 +  inboxCanonicalProjectsOnly?: boolean;
++  /**
++   * Ranch's Wrangler sends the Inbox's wakes it can, and Corral may send on the person's answers (GRO-1169,
++   * packages/server/inbox-wrangler.ts). Read when the Inbox starts. Off or unset: upstream's behaviour.
++   */
++  inboxWrangler?: boolean;
    /**
     * The "Star the repo" ask (approval "star-ask", 2026-11-06), once across
     * every surface (packages/shared/star-ask.ts reads and writes it, nothing

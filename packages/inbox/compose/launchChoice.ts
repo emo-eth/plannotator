@@ -11,9 +11,17 @@ export function pickLaunchModel(choice: InboxLaunchChoice, choices: InboxLaunchC
 
 export const shortLaunchModel = (model: string) => model.slice(model.lastIndexOf('/') + 1);
 
+/** What comes before a model's short name ("openai", "openrouter/openai") when another listed model has that same name; else null. */
+export function launchModelProvider(model: string, choices: InboxLaunchChoices): string | null {
+  const name = shortLaunchModel(model);
+  if (!choices.models.some((other) => other !== model && shortLaunchModel(other) === name)) return null;
+  return model.slice(0, model.length - name.length - 1) || null;
+}
+
 /** The model menu shows (a Model column): listed models, or OpenCode's list being read or not readable (Default only). */
 export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
 
+/**
 /**
  * The Inbox's own default effort, when the model it would run on lists it (the picked model's, else the Inbox's or the
  * agent's own): one another model can't take is left off, as the server leaves it off.
@@ -31,13 +39,19 @@ export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLa
  * ") · high · build". Null when no named default shows (a model is picked, or the default is unknown). The Inbox's
  * own default wins over the folder's and is named whole, provider included (cliproxyapi/claude-opus-5-5 is not
  * anthropic/claude-opus-5-5), even where the agent lists no models; the folder's is named by its model alone.
+ * A picked model shows the provider when two listed models share its short name.
  */
 export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
   const inbox = choices.inbox_default?.model;
-  const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
-  if (choice.model || !model) return null;
-  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
-  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
+  const model = choice.model ?? inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
+  if (!model) return null;
+  const provider = choice.model || !inbox ? launchModelProvider(model, choices) : null;
+  if (choice.model && !provider) return null;
+  const from = provider ? ` · ${provider}` : '';
+  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
+  return choice.model
+    ? { lead: '', name: shortLaunchModel(model), tail: from + rest }
+    : { lead: 'Default (', name: inbox ? inbox : shortLaunchModel(model), tail: `${from})${rest}` };
 }
 
 export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {

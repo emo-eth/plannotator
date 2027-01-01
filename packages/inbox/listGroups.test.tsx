@@ -47,7 +47,7 @@ beforeEach(() => {
     setItem: (key, value) => void stored.set(key, value),
     removeItem: (key) => void stored.delete(key),
   });
-  stored.set(LIST_VIEW_COOKIE, 'grouped');
+  stored.set(LIST_VIEW_COOKIE, 'smart');
   resetListViewForTests();
 });
 afterEach(() => {
@@ -89,7 +89,7 @@ function row(id: string, section: InboxSectionId, extra: Partial<InboxListRow> =
 }
 
 // This Inbox's own groups: Tagged you comes only from a Spaces server (listTaggedSection.test.tsx); Landed only in a curated super thread.
-const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'shipping' | 'done' | 'landed'>, string> = {
+const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'shipping' | 'done' | 'landed' | 'waits'>, string> = {
   stopped: 'Stopped on you',
   holding: 'Holding up work',
   waiting: 'Waiting on you',
@@ -124,6 +124,7 @@ function draw(list: InboxListSection[], opts: { remember?: boolean } = {}): void
             title="Inbox"
             path={null}
             sections={list}
+            sort={{ epoch: 0, keep: null, whole: true }}
             filtered={false}
             narrow={false}
             selectedThreadId={null}
@@ -329,7 +330,7 @@ test.skipIf(!hasDom)('focus in a row of the group that closes moves to its heade
 test.skipIf(!hasDom)('with storage that keeps nothing (cookies blocked), a header still closes and opens its group', () => {
   if (!hasDom) return;
   setStorageBackend({ getItem: () => null, setItem: () => {}, removeItem: () => {} });
-  writeListView('grouped');
+  writeListView('smart');
   draw(sections());
   click(header('waiting'));
   expect(isOpen('waiting')).toBe(false);

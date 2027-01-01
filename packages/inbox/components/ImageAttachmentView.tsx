@@ -21,7 +21,7 @@ import { FullScreenCommentBin, FullScreenComposer, FullScreenComposerContext } f
 import { fileDraftKey, useRowDraft } from '../fileCommentDrafts';
 import { heldRowStart, useHeldRow, type RowSave } from '../heldRowComment';
 import { filesSent } from '../heldComments';
-import { markImageComposer } from '../pageMarks';
+import { toastFloor } from '../toastFloor';
 import { useCommentFiles } from '../commentFiles';
 import { useAskAgain } from '../askAgain';
 import { InboxComposerField } from './ComposerField';
@@ -166,6 +166,19 @@ export function ImageAttachmentView({
     const files = commentFiles.kept();
     const late = commentFiles.flying();
     return readOnly || (sentWords.current === text && files.length === 0 && late.length === 0) ? null : { kind: 'row', text, markup, box: boxPending, files, late };
+  }, (row) => {
+    if (readOnly || saving || annotating || kept || boxPending || boxDraft || markup || text.trim() !== '' || commentFiles.uploading || commentFiles.kept().length > 0) return false;
+    const now = heldRowStart(file, row, annotations);
+    if (!now) return true;
+    sentWords.current = null;
+    setText(now.text);
+    setMarkup(now.markup ?? null);
+    if (row.box) {
+      setBoxPending(row.box);
+      setBoxing(true);
+    }
+    commentFiles.restore(now.files ?? [], []);
+    return true;
   });
   // A comment of this row on its way to another computer is back in it after a reload too.
   const file = fileDraftKey(attachment.id, version === 'sent' ? attachment.sent_sha256 : 'current');
@@ -690,7 +703,7 @@ export function ImageAttachmentView({
         <FullScreenComposer value={composer} noun="image" comment={readOnly ? null : <div className="ib-fcomp-comment" data-image-composer="">{commentCard}</div>} />
       ) : (
         !readOnly && (
-          <div ref={markImageComposer} className="ib-imgcompose" data-image-composer="">
+          <div ref={toastFloor} className="ib-imgcompose" data-image-composer="">
             {commentCard}
           </div>
         )

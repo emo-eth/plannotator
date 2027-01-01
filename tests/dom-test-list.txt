@@ -147,6 +147,7 @@ packages/inbox/coordinator/coordinatorTot.test.tsx
 packages/inbox/coordinator/floatingFoot.test.tsx
 packages/inbox/coordinator/visibleRows.test.tsx
 packages/inbox/coordinator/goalPage.test.tsx
+packages/inbox/coordinator/replyLinkKept.test.tsx
 packages/inbox/coordinator/reviewSeen.test.tsx
 packages/inbox/coordinator/reviewPicture.test.tsx
 packages/inbox/coordinator/reviewQuestionFoot.test.tsx
@@ -169,6 +170,7 @@ packages/inbox/replyDraftNeverLost.test.tsx
 packages/inbox/replyBoxSharedLines.test.tsx
 packages/inbox/farReplyDrafts.test.tsx
 packages/inbox/composeAutosave.test.tsx
+packages/inbox/composeMentions.test.tsx
 packages/inbox/issueRefs.test.tsx
 packages/inbox/attachmentKinds.test.tsx
 packages/inbox/attachmentApproval.test.tsx
@@ -215,6 +217,7 @@ packages/inbox/components/reconnectingLine.test.tsx
 packages/inbox/thread/assistantRelay.test.tsx
 packages/inbox/thread/reconnectFoot.test.tsx
 packages/inbox/thread/reconnectHang.test.tsx
+packages/inbox/fileLive/useLiveFile.test.tsx
 packages/inbox/thread/useAttachmentView.test.tsx
 packages/inbox/thread/questionsOnlySwitch.test.tsx
 packages/inbox/thread/questionsOnlyView.test.tsx
@@ -230,6 +233,7 @@ packages/inbox/components/FieldVoiceShows.test.tsx
 packages/inbox/threadHeader.test.tsx
 packages/inbox/threadRename.test.tsx
 packages/inbox/threadMove.test.tsx
+packages/inbox/smartGroups.test.tsx
 packages/inbox/snoozeBackLine.test.tsx
 packages/inbox/launchMenuTailnet.test.tsx
 packages/inbox/remoteLaunchThread.test.tsx
@@ -310,7 +314,6 @@ packages/ui/components/shell/sidebarReopen.test.tsx
 packages/ui/components/shell/sidebarShellAlone.test.tsx
 packages/ui/components/space/space.dom.test.tsx
 packages/ui/components/space/space.people.dom.test.tsx
-packages/inbox/fitCountsColumn.test.tsx
 packages/inbox/focusLanding.test.tsx
 packages/inbox/endedSession.test.tsx
 packages/inbox/savedLineResume.test.tsx
@@ -328,6 +331,10 @@ packages/inbox/phoneComposer.test.tsx
 packages/inbox/thread/replyAddAgent.test.tsx
 packages/inbox/thread/handOffPick.test.tsx
 packages/inbox/thread/messageMarks.test.tsx
+packages/inbox/thread/drawNear.test.tsx
+packages/inbox/thread/putAway.test.tsx
+packages/inbox/thread/putAwayBrowsers.test.tsx
+packages/inbox/thread/putAwayPane.test.tsx
 packages/inbox/compose.test.tsx
 packages/inbox/decisionAsk.test.tsx
 packages/inbox/decisionData.test.tsx
@@ -523,6 +530,7 @@ packages/inbox/connectNextStep.test.tsx
 packages/inbox/settingsSections.test.tsx
 packages/inbox/settingsAppearance.test.tsx
 packages/inbox/searchPalette.test.tsx
+packages/inbox/searchPaletteInboxes.test.tsx
 packages/inbox/searchPaletteMachines.test.tsx
 packages/inbox/searchShortcut.test.tsx
 packages/inbox/searchTip.test.tsx
@@ -662,6 +670,7 @@ packages/ui/components/CodeFilePopout.highlightCopy.test.tsx
 packages/ui/components/plan-diff/PlanCleanDiffView.highlightCopy.test.tsx
 packages/ui/components/html-viewer/HtmlViewer.highlightCopy.test.tsx
 packages/review-editor/components/ToolbarHost.highlightCopy.test.tsx
+packages/review-editor/components/ToolbarHost.hostAsk.test.tsx
 packages/review-editor/components/ToolbarHost.suggestRemoval.test.tsx
 packages/review-editor/components/AllFilesCodeView.markdownPreview.test.tsx
 packages/inbox/rowLongPress.test.tsx
@@ -965,6 +974,7 @@ packages/inbox/routinesIntro.test.tsx
 packages/inbox/themeChooser.test.tsx
 packages/review-editor/App.guideGlobalComment.test.tsx
 packages/ui/hooks/skillCatalogReload.test.tsx
+packages/ui/hooks/mentionInlineRow.test.tsx
 packages/ui/hooks/pickUndo.test.tsx
 packages/inbox/reviewVerdict.test.ts
 packages/inbox/reviewPane.test.tsx
@@ -1032,7 +1042,6 @@ packages/inbox/pulls/openStays.test.tsx
 packages/inbox/app/reviewViewKept.test.tsx
 packages/inbox/app/heldTip.test.tsx
 packages/inbox/pulls/pullReviewCommentsToggle.test.tsx
-packages/review-editor/components/SelectionChooser.test.tsx
 packages/inbox/lazyChunkFailure.test.tsx
 packages/inbox/lazyParts.test.tsx
 packages/ui/components/html-viewer/HtmlViewer.globalCommentDraft.test.tsx
@@ -1372,3 +1381,8 @@ packages/inbox/compose/laterPage.test.tsx
 packages/inbox/priorityView/priorityOrder.test.tsx
 packages/inbox/listBareRow.test.tsx
 packages/ui/components/media-viewer/filmPart.test.tsx
+packages/inbox/agents/agentTip.test.tsx
+packages/ui/components/ResizeHandle.dom.test.tsx
+packages/inbox/replyStarts.test.tsx
+packages/inbox/startedLines.test.tsx
+packages/ui/hooks/useAnnotationHighlighter.redrawBeside.test.tsx

@@ -1,5 +1,5 @@
 diff --git a/apps/amp-plugin/inbox.test.ts b/apps/amp-plugin/inbox.test.ts
-index 675b986228..e4bdd785af 100644
+index 675b986228638dba858d82ca1eff3f7c7408831c..e4bdd785af18657dc464ee93a8be2f3289d61211 100644
 --- a/apps/amp-plugin/inbox.test.ts
 +++ b/apps/amp-plugin/inbox.test.ts
 @@ -165,10 +165,10 @@ test("each thread signs its own tool calls, and a reply goes into the thread it
@@ -25,7 +25,7 @@ index 675b986228..e4bdd785af 100644
  }
  
 diff --git a/apps/cline-plugin/inbox.test.ts b/apps/cline-plugin/inbox.test.ts
-index a5fe1a9800..312d6ed4b9 100644
+index a5fe1a9800084550c7f1f366f32398a793633ca1..312d6ed4b90daf6fd9bfdbda52b6edf3ffdb21f1 100644
 --- a/apps/cline-plugin/inbox.test.ts
 +++ b/apps/cline-plugin/inbox.test.ts
 @@ -178,7 +178,7 @@ describe("Cline: the Inbox connection (fake Cline plugin host)", () => {
@@ -38,7 +38,7 @@ index a5fe1a9800..312d6ed4b9 100644
      expect(message.author).toMatchObject({ kind: "agent", host: "cline", session: "ses-a", name: "Cline" });
      expect(message.wakes).toBe(true);
 diff --git a/apps/dsh-plugin/inbox.test.ts b/apps/dsh-plugin/inbox.test.ts
-index 04ca5b2932..5c173d1e6b 100644
+index 04ca5b29327932c4643cf4645aac900323b84d0f..5c173d1e6b62097e6817f6aca1c8035d3d92fbec 100644
 --- a/apps/dsh-plugin/inbox.test.ts
 +++ b/apps/dsh-plugin/inbox.test.ts
 @@ -343,7 +343,7 @@ describe("DeepSeek Harness: the Inbox wake (fake DSH host)", () => {
@@ -252,7 +252,7 @@ index 04ca5b2932..5c173d1e6b 100644
      expect(await until(() => agent.followups.length === 1)).toBe(true);
    });
 diff --git a/apps/hook/hooks/mod/inbox-ask.test.ts b/apps/hook/hooks/mod/inbox-ask.test.ts
-index 127b362107..c5845daabc 100644
+index 127b3621074da2422621c370a8aa3f4d572ceb73..c5845daabc7da98c446a64cd9c749105279172b2 100644
 --- a/apps/hook/hooks/mod/inbox-ask.test.ts
 +++ b/apps/hook/hooks/mod/inbox-ask.test.ts
 @@ -58,7 +58,7 @@ async function world() {
@@ -265,34 +265,19 @@ index 127b362107..c5845daabc 100644
    const { thread_id: threadId, message_id: messageId } = sent.structuredContent as { thread_id: string; message_id: string }
    const store = new Map<string, unknown>()
 diff --git a/apps/hook/hooks/mod/inbox-contract.ts b/apps/hook/hooks/mod/inbox-contract.ts
-index c6fd3637c3..dc3544c754 100644
+index 0156652f32e0e0615600ea6ffa8cd4798b6062ac..79934e4d402424dfe711ff65dc19ef8684c7d1da 100644
 --- a/apps/hook/hooks/mod/inbox-contract.ts
 +++ b/apps/hook/hooks/mod/inbox-contract.ts
-@@ -588,6 +588,14 @@ export const INBOX_FOR_AGENT_FIELD = "A paired cloud agent's name or `cloud.<hex
- export const INBOX_FOR_AGENT_DESCRIPTION =
-   "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always, except on a message whose `supersedes` (or a card's `Replaces:` line) replaces another cloud agent's card: that message is for the agent whose card it replaces (the first one, if several). Name yourself in `for_agent` to keep the replies. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
- 
-+/** What send_message refuses (fork GRO-1006, prose-ask.ts), in `body`'s description on every host. */
-+export const INBOX_ASK_CARD_RULE =
-+  "Anything you ask of the person must be a card: a body that asks in prose (a question, \"let me know\", \"please confirm\") with no `:::question` or `:::action` block is refused and nothing is sent.";
-+
-+/** send_message's `informational` (fork GRO-1006) in the tool schema. */
-+export const INBOX_INFORMATIONAL_FIELD =
-+  "Escape hatch, off by default: `true` only after a refusal for asking in prose, when you want nothing from the person. Never on a real ask: write its card.";
-+
- /** The `thread_pulls` tool's `add` field (approved text). */
- export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
- 
-@@ -683,7 +691,7 @@ export const INBOX_SEARCH_FIRST_RULE = 'Search before you say something was neve
+@@ -671,7 +694,7 @@ export const INBOX_SEARCH_FIRST_RULE = 'Search before you say something was neve
   * OpenCode request carries it).
   */
  export const INBOX_AGENT_ACTION_LEADS: Readonly<Record<string, string>> = {
 -  send_message: "Message the person (markdown); with no reply_to or thread, it starts a new thread.",
 +  send_message: "Message the person; an ask with no card is refused. No reply_to or thread: a new thread.",
    resolve_message: "Archive a thread once nothing in it is left to read or answer, or its questions moved (moved_to).",
+   // An Inbox through 0.29.61 archives on it: INBOX_DONE_LEAD is for one whose own words say Done.
    // What a read shows lives on `thread_id` (a field description does not count toward the 2,048).
-   read_thread: 'Read a thread (thread_id); with no id, list your threads (asked_by "anyone": all).',
-@@ -875,7 +883,7 @@ export const INBOX_BODY_BLOCKS = [
+@@ -873,7 +896,7 @@ export const INBOX_BODY_BLOCKS = [
  ].join('\n')
  
  /** send_message's `body` on every host: the MCP server's (SEND_BODY_DESCRIPTION) and the agent tool's, one text. */
@@ -302,7 +287,7 @@ index c6fd3637c3..dc3544c754 100644
  /** Where an option's HTML mock goes (approved with the rule above): the `attachments` field's clause after "beside the thread", on every copy. */
  export const INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE =
 diff --git a/apps/hook/hooks/mod/inbox-default-tools.ts b/apps/hook/hooks/mod/inbox-default-tools.ts
-index af5b4bc3fe..2884fa6f90 100644
+index 2dd1b7be2c9ed82496ecd2b4ce30bde6c363e127..bc4256592d21f5a2ef28b1bccbadaba05e6f3154 100644
 --- a/apps/hook/hooks/mod/inbox-default-tools.ts
 +++ b/apps/hook/hooks/mod/inbox-default-tools.ts
 @@ -17,7 +17,7 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
@@ -314,19 +299,8 @@ index af5b4bc3fe..2884fa6f90 100644
          },
          "project_path": {
            "description": "Absolute path of the repository or folder you work in; the thread lands in that project's row. The `plannotator inbox mcp` shim fills it from its working folder.",
-@@ -175,6 +175,10 @@ export const INBOX_DEFAULT_TOOLS: readonly InboxToolInfo[] = [
-           "description": "A paired cloud agent's name or `cloud.<hex>` id: the person's replies to this message wake it, not you.",
-           "type": "string"
-         },
-+        "informational": {
-+          "description": "Escape hatch, off by default: `true` only after a refusal for asking in prose, when you want nothing from the person. Never on a real ask: write its card.",
-+          "type": "boolean"
-+        },
-         "steps": {
-           "maxItems": 12,
-           "type": "array",
 diff --git a/apps/hook/hooks/mod/inbox-move-back.test.ts b/apps/hook/hooks/mod/inbox-move-back.test.ts
-index 3ea49978f7..1b221e84cb 100644
+index 1f690fde186e04143f6f9e7831f68d5621d5b20d..ed3c4db0404d0abacf7d4c651059d8625e0ac376 100644
 --- a/apps/hook/hooks/mod/inbox-move-back.test.ts
 +++ b/apps/hook/hooks/mod/inbox-move-back.test.ts
 @@ -58,7 +58,7 @@ async function world(host: string) {
@@ -348,7 +322,7 @@ index 3ea49978f7..1b221e84cb 100644
        })
      ).structuredContent as { message_id: string; thread_id: string }
 diff --git a/apps/hook/hooks/mod/inbox-session-end.test.ts b/apps/hook/hooks/mod/inbox-session-end.test.ts
-index 136225ad8f..9b57119cf8 100644
+index 136225ad8f628cf8fdac6af0bb31d7c0c376017d..9b57119cf8cf59fa8d7e09e96cbbb1b5cff025ab 100644
 --- a/apps/hook/hooks/mod/inbox-session-end.test.ts
 +++ b/apps/hook/hooks/mod/inbox-session-end.test.ts
 @@ -54,7 +54,7 @@ async function world() {
@@ -361,7 +335,7 @@ index 136225ad8f..9b57119cf8 100644
      })
    ).structuredContent as { message_id: string; thread_id: string }
 diff --git a/apps/hook/hooks/mod/inbox-stopped-session.test.ts b/apps/hook/hooks/mod/inbox-stopped-session.test.ts
-index 83d8bcdf11..63807765a0 100644
+index 83d8bcdf11f553c4fcdbf7bea49655824d07ca38..63807765a0f06d7bd75de8acc9eabbce456a6937 100644
 --- a/apps/hook/hooks/mod/inbox-stopped-session.test.ts
 +++ b/apps/hook/hooks/mod/inbox-stopped-session.test.ts
 @@ -60,7 +60,7 @@ async function world() {
@@ -374,7 +348,7 @@ index 83d8bcdf11..63807765a0 100644
      })
    ).structuredContent as { message_id: string; thread_id: string }
 diff --git a/apps/hook/hooks/mod/inbox-take-back.test.ts b/apps/hook/hooks/mod/inbox-take-back.test.ts
-index e93fa2aeea..43de601989 100644
+index 4a9977f78e56e6cf565283101736cce20124e6e6..f0bc1140ace2ac6b7b9917ec4bf2c8bb6f62d96c 100644
 --- a/apps/hook/hooks/mod/inbox-take-back.test.ts
 +++ b/apps/hook/hooks/mod/inbox-take-back.test.ts
 @@ -47,7 +47,7 @@ async function world() {
@@ -387,7 +361,7 @@ index e93fa2aeea..43de601989 100644
      })
    ).structuredContent as { message_id: string; thread_id: string }
 diff --git a/apps/hook/hooks/mod/inbox-together.test.ts b/apps/hook/hooks/mod/inbox-together.test.ts
-index 13e1794a73..90bc88b935 100644
+index 912e59a6afa89af58d45410bb5538607a389ea35..5e740fd14213053f95783dcdf128dbea73b9aff4 100644
 --- a/apps/hook/hooks/mod/inbox-together.test.ts
 +++ b/apps/hook/hooks/mod/inbox-together.test.ts
 @@ -52,7 +52,7 @@ async function world() {
@@ -400,7 +374,7 @@ index 13e1794a73..90bc88b935 100644
      })
    ).structuredContent as { message_id: string; thread_id: string }
 diff --git a/apps/hook/hooks/mod/inbox.test.ts b/apps/hook/hooks/mod/inbox.test.ts
-index ed4a801e74..eab007960c 100644
+index 3c43bbb6d7b0a97c5abb02254e3e4da1398eb75e..4fb2cfd3a665fad4086c0331845c70eddd0e60d8 100644
 --- a/apps/hook/hooks/mod/inbox.test.ts
 +++ b/apps/hook/hooks/mod/inbox.test.ts
 @@ -162,7 +162,7 @@ async function thread(w: World, threadId: string): Promise<{ subject: string; th
@@ -412,7 +386,7 @@ index ed4a801e74..eab007960c 100644
    if ('deny' in answer) throw new Error(answer.deny)
    w.proof(`> plannotator_inbox send_message (session ${session.sessionId})\n${answer.text}\n`)
    const structured = JSON.parse(answer.text.slice(answer.text.indexOf('{'))) as { message_id: string; thread_id: string }
-@@ -1164,7 +1164,7 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
+@@ -1645,7 +1645,7 @@ describe('Claude Code ↔ Plannotator Inbox (real Inbox, real processes)', () =>
      startInbox(w)
      const session = await open(w, 'session-order')
      const first = await send(session, w, QUESTION)
@@ -422,10 +396,10 @@ index ed4a801e74..eab007960c 100644
      const secondId = (JSON.parse(second.text.slice(second.text.indexOf('{'))) as { message_id: string; thread_id: string })
      await session.startTurn('Refactor the handler.')
 diff --git a/apps/hook/server/cli.ts b/apps/hook/server/cli.ts
-index 05e374dea5..5fe1830697 100644
+index 288d5c17d945738282ce982f7e504ad28d34bd8e..1cf50cf0c4c75a4cc881104d5ac1c517c8d96755 100644
 --- a/apps/hook/server/cli.ts
 +++ b/apps/hook/server/cli.ts
-@@ -741,7 +741,7 @@ export const INBOX_PAIRED_CALL_USAGE = [
+@@ -741,7 +747,7 @@ export const INBOX_PAIRED_CALL_USAGE = [
    "",
    "  plannotator inbox call whoami        check the setup: who you are, or exactly what is wrong",
    "  plannotator inbox call read_thread '{\"thread_id\":\"msg_1\"}'",
@@ -435,7 +409,7 @@ index 05e374dea5..5fe1830697 100644
    "  plannotator inbox call send_message '{\"reply_to\":\"msg_2\",\"body\":\"The screenshot is below.\",\"attachments\":[\"shot.png\"]}'",
    "  plannotator inbox call fetch_file '{\"message_id\":\"msg_3\",\"file\":\"att_1\"}'",
 diff --git a/apps/hook/server/inbox-call-command.test.ts b/apps/hook/server/inbox-call-command.test.ts
-index bc2567a290..76df9425eb 100644
+index bc2567a2904ed7849b71fbe8154fc615af199851..76df9425eb82f1bcf67b64ca09761d6cccf1b1a5 100644
 --- a/apps/hook/server/inbox-call-command.test.ts
 +++ b/apps/hook/server/inbox-call-command.test.ts
 @@ -318,7 +318,7 @@ describe("what a script gets", () => {
@@ -513,7 +487,7 @@ index bc2567a290..76df9425eb 100644
      const { message_id, thread_id } = JSON.parse(sent.stdout) as { message_id: string; thread_id: string };
      const message = (await threadOf(w.server, thread_id)).messages.find((m) => m.id === message_id)!;
 diff --git a/apps/hook/server/inbox-call-command.ts b/apps/hook/server/inbox-call-command.ts
-index 7f65979c34..b4a51f030d 100644
+index 9d9e27324b0e6b491a150506699f844040564530..425f8b765fb99daa76d398a1928a7068f4689996 100644
 --- a/apps/hook/server/inbox-call-command.ts
 +++ b/apps/hook/server/inbox-call-command.ts
 @@ -50,6 +50,7 @@ import { INBOX_SPACE_TOOLS } from "@plannotator/shared/inbox/spaces/tools";
@@ -524,7 +498,7 @@ index 7f65979c34..b4a51f030d 100644
  import { INBOX_ANTIGRAVITY_HOST, INBOX_ANTIGRAVITY_SESSION_ENV, INBOX_HOST_NAMES, INBOX_QWEN_SESSION_ENV, INBOX_T3_HOST, INBOX_T3_THREAD_ENV, INBOX_VIBE_HOST, INBOX_VIBE_NAME, INBOX_VIBE_SESSION_ENV, inboxTidyMcpLine, parseInboxSessionRef, type InboxTidyMark } from "@plannotator/core/inbox-types";
  import { INBOX_MAX_REQUEST_BYTES, INBOX_OFF_TOOL_TEXT, INBOX_PEEK_META_KEY, inboxKeyedCall, inboxNoAnswerText, inboxOffRefuses, inboxRequestTooLargeMessage, inboxToolCallParams, mcpAnswerOfResponse } from "@plannotator/shared/inbox/connection";
  import { isInboxSessionOffOnFile } from "@plannotator/shared/inbox/session-off-file";
-@@ -471,6 +472,12 @@ async function runPairedCall(
+@@ -473,6 +474,12 @@ async function runPairedCall(
      await out(`${JSON.stringify(fetched.saved)}\n`);
      return 0;
    }
@@ -538,7 +512,7 @@ index 7f65979c34..b4a51f030d 100644
    // named by its file's name, which is what the door shows it by (packages/shared/inbox/agent-pictures.ts). A path
    // that is no file here is left as it is, for the Inbox to read on the person's computer. The body is send_message's,
 diff --git a/apps/hook/server/inbox-call-paired.test.ts b/apps/hook/server/inbox-call-paired.test.ts
-index 67520bd7d7..14a1304ec1 100644
+index 67520bd7d7577a11f6e1d634a008a793a1afda6a..14a1304ec154370276d3af2069b11db73c9d75c2 100644
 --- a/apps/hook/server/inbox-call-paired.test.ts
 +++ b/apps/hook/server/inbox-call-paired.test.ts
 @@ -78,6 +78,16 @@ describe("a paired cloud agent's commands go through its pairing", () => {
@@ -559,7 +533,7 @@ index 67520bd7d7..14a1304ec1 100644
      const m = cloudMachine();
      mkdirSync(join(m.cwd, "out"));
 diff --git a/apps/hook/server/inbox-cli.test.ts b/apps/hook/server/inbox-cli.test.ts
-index 5886438a29..b820ddac2f 100644
+index 5886438a2987b1e55175582e529341205af16719..b820ddac2fc8f18c6f831c54c7dc02e3af55a8cc 100644
 --- a/apps/hook/server/inbox-cli.test.ts
 +++ b/apps/hook/server/inbox-cli.test.ts
 @@ -672,7 +672,7 @@ describe("plannotator inbox mcp inside an agent session", () => {
@@ -608,7 +582,7 @@ index 5886438a29..b820ddac2f 100644
          () => null,
          (error: Error) => error,
 diff --git a/apps/hook/server/inbox-cli/questions.test.ts b/apps/hook/server/inbox-cli/questions.test.ts
-index be7f848292..2ec9fa5fbe 100644
+index be7f8482923c5b0cd20e89405a2be07c5c7d1100..2ec9fa5fbe5eaa95f96066fca76bdadc4317366e 100644
 --- a/apps/hook/server/inbox-cli/questions.test.ts
 +++ b/apps/hook/server/inbox-cli/questions.test.ts
 @@ -133,6 +133,9 @@ describe("questions and plans by command", () => {
@@ -622,7 +596,7 @@ index be7f848292..2ec9fa5fbe 100644
  
    test("a question the person picked is withdrawn or replaced only when named with its revision: a plain id is refused, the pick kept", async () => {
 diff --git a/apps/hook/server/inbox-cli/questions.ts b/apps/hook/server/inbox-cli/questions.ts
-index 1a3090ac4d..af2ee0817d 100644
+index 1a3090ac4d790902fa05a2373a19181cb00a2094..af2ee0817d4af4f58734781281f81898568a8782 100644
 --- a/apps/hook/server/inbox-cli/questions.ts
 +++ b/apps/hook/server/inbox-cli/questions.ts
 @@ -428,7 +428,8 @@ export const QUESTION_COMMANDS: readonly Command<Target>[] = [
@@ -636,7 +610,7 @@ index 1a3090ac4d..af2ee0817d 100644
        return { text: `Marked ${f.question.message_id}/${f.question.key} seen done in ${labelOf(f.thread)}.\n`, json: { message_id: result.message_id ?? null, done: result.done ?? [questionShape(f).id] }, ...wait, subject: f.question.prompt };
      },
 diff --git a/apps/hook/server/inbox-connection-command.test.ts b/apps/hook/server/inbox-connection-command.test.ts
-index 48e2bda784..4f03dbc8cc 100644
+index 744f283bea7c490caaae2e41e59b41610b03b487..d36335d23e98f1fb4b40514c26382a47d8f53cd5 100644
 --- a/apps/hook/server/inbox-connection-command.test.ts
 +++ b/apps/hook/server/inbox-connection-command.test.ts
 @@ -111,7 +111,7 @@ test("a Hermes session's message is signed as that session, and the person's rep
@@ -648,7 +622,7 @@ index 48e2bda784..4f03dbc8cc 100644
    const result = await pipe.next("result");
    expect(result.is_error).toBe(false);
    const messageId = /"message_id":"([^"]+)"/.exec(String(result.text))![1]!;
-@@ -200,7 +200,7 @@ test("a reply the host refused stays the person's to send again after the next o
+@@ -229,7 +229,7 @@ test("a reply the host refused stays the person's to send again after the next o
    const done = run(w.dataDir, pipe, ["--host", "amp", "--plugin-version", "0.1.0"]);
    await pipe.next("ready");
    pipe.send({ type: "open", session: "ses_owner1", cwd: w.project });
@@ -658,23 +632,29 @@ index 48e2bda784..4f03dbc8cc 100644
    pipe.send({ type: "state", session: "ses_owner1", busy: false });
    const first = await reply(w.server, messageId, "FIRST");
 diff --git a/apps/hook/server/inbox-help.ts b/apps/hook/server/inbox-help.ts
-index 660d65a09a..0ebc05ffec 100644
+index 2e2ec7ce026dea1c34eccb7185cb12e852896f66..919ad13388466f496139dc7ac0a56aa86ad5c93e 100644
 --- a/apps/hook/server/inbox-help.ts
 +++ b/apps/hook/server/inbox-help.ts
 @@ -36,7 +36,7 @@ import { INBOX_CONTRACT_EXAMPLE, INBOX_MCP_TOOLS, INBOX_TRADEOFFS_EXAMPLE, inbox
  import { INBOX_BODY_CUT_BYTES, INBOX_HEADER_CHOICES_CHARS, INBOX_HEADER_PROMPT_CHARS, INBOX_LINE_MAX_CHARS, INBOX_THREAD_LINES, INBOX_THREAD_WINDOW, INBOX_UNREAD_LINES, sizeText } from "@plannotator/server/inbox-mcp-read";
  import { INBOX_AGENT_SEARCH_LIMIT } from "@plannotator/server/inbox-mcp-search";
  import { INBOX_TOOL_DEFAULTS, INBOX_TOOL_HOSTS, INBOX_TOOL_OMP_DEFAULT } from "@plannotator/shared/config";
--import { inboxAgentWords, INBOX_FOR_AGENT_DESCRIPTION, INBOX_PRIORITY_FIELD_DESCRIPTION, INBOX_PULLS_FIELD_DESCRIPTION, INBOX_SETUP_COMMAND, INBOX_STEPS_LEAD, INBOX_STEPS_START_WAKE_LINE, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
+-import { inboxAgentWords, INBOX_PULLS_FIELD_DESCRIPTION, INBOX_SETUP_COMMAND, INBOX_STEPS_LEAD, INBOX_STEPS_START_WAKE_LINE, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
 +import { inboxAgentWords, INBOX_ASK_CARD_RULE, INBOX_FOR_AGENT_DESCRIPTION, INBOX_INFORMATIONAL_FIELD, INBOX_PRIORITY_FIELD_DESCRIPTION, INBOX_PULLS_FIELD_DESCRIPTION, INBOX_SETUP_COMMAND, INBOX_STEPS_LEAD, INBOX_STEPS_START_WAKE_LINE, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
  import { INBOX_REVIEW_FIELD_DESCRIPTION, INBOX_WALKTHROUGH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-review";
  import { INBOX_BRANCH_FIELD_DESCRIPTION } from "@plannotator/core/inbox-branch-reports";
  import { INBOX_CAPABILITY_AGENT_IDS } from "@plannotator/core/inbox-types";
-@@ -133,9 +133,10 @@ const PRIORITY_HELP_LINE = `- \`priority\`: ${INBOX_PRIORITY_FIELD_DESCRIPTION}`
+@@ -129,14 +129,15 @@ export const INBOX_REPLACES_EXAMPLE = [
+  */
+ export const INBOX_HELP_CODE_EXAMPLES = ["run.sh", "build.mjs", "app.ts", "main.py", "View.swift", "Makefile"] as const;
+ 
+-const PRIORITY_HELP_LINE = `- \`priority\`: ${INBOX_PRIORITY_ITEM_DESCRIPTION} ${INBOX_PRIORITY_COMMAND_LINE}`;
++const PRIORITY_HELP_LINE = `- \`priority\`: ${INBOX_PRIORITY_FIELD_DESCRIPTION}`;
+ 
  /** One block per MCP tool, in INBOX_MCP_TOOLS order. */
  export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
    send_message: {
--    args: ["body", "subject", "thread", "reply_to", "supersedes", "reason", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "for_agent", "key", "archive", "idempotency_key"],
+-    args: ["body", "subject", "thread", "reply_to", "supersedes", "reason", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "key", "archive", "idempotency_key"],
 +    args: ["body", "subject", "thread", "reply_to", "supersedes", "reason", "done", "answered_in_reply", "attachments", "approval", "pulls", "priority", "for_agent", "informational", "key", "archive", "idempotency_key"],
      lines: [
        "Post a markdown message to the person. `body` is required; question blocks in it render as answerable cards (see \"Asking the reviewer questions\").",
@@ -682,16 +662,8 @@ index 660d65a09a..0ebc05ffec 100644
        "- `subject`: used when the message starts a thread; one line of plain text (a line break or leaked tool-call text such as `</subject>` is refused with `validation_error`). Default: the first question's prompt, else the first line.",
        `- \`thread\`, \`reply_to\`: where it lands (see "Threads"). \`thread\` is a name: a message id there (\`msg_…\`) is refused with \`validation_error\`. To write in an existing thread, pass its id as \`reply_to\`; beside \`reply_to\`, leave \`thread\` out unless you are naming a thread the person started. ${INBOX_THREAD_NEW_ISSUE_RULE}`,
        "- Name a thread the person started: on your reply into it (`reply_to`), pass `thread` with a few words saying what it is about. The first name you give sets it, once; later ones are ignored. Only the session the thread is addressed to may name it (or, once the person sent it to another session, also the first agent that replied). Until then read_thread says `name_this_thread: true`, and a reply without a name says so in its result. The result's `named_thread` is the name set, or null while the thread stays unnamed. A name another open thread of the project already has is refused (`naming_refused: \"thread_name_taken\"`, an invalid one `\"invalid_thread_name\"`): pick another name and reply again with it.",
-@@ -147,6 +148,7 @@ export const TOOL_GUIDE: Record<InboxMcpToolName, InboxToolGuide> = {
-       `- \`pulls\`: ${INBOX_PULLS_FIELD_DESCRIPTION}`,
-       PRIORITY_HELP_LINE,
-       `- \`for_agent\`: ${INBOX_FOR_AGENT_DESCRIPTION}`,
-+      `- \`informational\`: ${INBOX_INFORMATIONAL_FIELD}`,
-       "- `idempotency_key`: any unique string. Sending again with the same key returns the first message instead of posting twice; the same key with another body, thread, `reply_to`, `supersedes`, `done` or `answered_in_reply` is refused.",
-       `- ${INBOX_SHOWING_RULE}`,
-       `- Pictures: ${INBOX_PICTURES_RULE}`,
 diff --git a/apps/hook/server/inbox-lifecycle-cli.test.ts b/apps/hook/server/inbox-lifecycle-cli.test.ts
-index 148db3d57f..fe609511bc 100644
+index 148db3d57f11361f7e6746d95b237665ea5f0a56..fe609511bc496b6b926dcd86df1635e212be7578 100644
 --- a/apps/hook/server/inbox-lifecycle-cli.test.ts
 +++ b/apps/hook/server/inbox-lifecycle-cli.test.ts
 @@ -406,7 +406,7 @@ describe("plannotator inbox restart", () => {
@@ -704,7 +676,7 @@ index 148db3d57f..fe609511bc 100644
      ).structuredContent;
      await client.close();
 diff --git a/apps/hook/server/inbox-muse-shim.test.ts b/apps/hook/server/inbox-muse-shim.test.ts
-index bedcc10d9d..0124ba5081 100644
+index bedcc10d9d4736bf5315f4134bfd68bb39a59b68..0124ba50814f87f102bf94f5999270e83493a8f4 100644
 --- a/apps/hook/server/inbox-muse-shim.test.ts
 +++ b/apps/hook/server/inbox-muse-shim.test.ts
 @@ -69,7 +69,7 @@ describe("a Muse Code session over plannotator inbox mcp", () => {
@@ -717,7 +689,7 @@ index bedcc10d9d..0124ba5081 100644
      const sent = result.structuredContent as { message_id: string; thread_id: string };
      const base = `http://127.0.0.1:${server.port}`;
 diff --git a/apps/hook/server/inbox-t3-shim.test.ts b/apps/hook/server/inbox-t3-shim.test.ts
-index c5c84ad6fb..e5777c39da 100644
+index c5c84ad6fbb9108f85ba857b6cddff2f4bb9d129..e5777c39da48616a404a4f478ad4dad298f65de8 100644
 --- a/apps/hook/server/inbox-t3-shim.test.ts
 +++ b/apps/hook/server/inbox-t3-shim.test.ts
 @@ -162,14 +162,14 @@ describe("the T3 thread as the shim's session", () => {
@@ -756,10 +728,10 @@ index c5c84ad6fb..e5777c39da 100644
      const sent = result.structuredContent as { message_id: string; thread_id: string };
      const base = `http://127.0.0.1:${server.port}`;
 diff --git a/apps/marketing/src/lib/inbox-cloud-agent.md b/apps/marketing/src/lib/inbox-cloud-agent.md
-index 99b2c75ffc..821db0d800 100644
+index 63627c57e05c795f7cc955eeb5de794609672576..821db0d8007ca45e1c519f1b74f67247a2edff1d 100644
 --- a/apps/marketing/src/lib/inbox-cloud-agent.md
 +++ b/apps/marketing/src/lib/inbox-cloud-agent.md
-@@ -97,7 +97,7 @@ Do what the person asked, with your own tools and repositories. Then answer in t
+@@ -94,7 +97,7 @@ Do what the person asked, with your own tools and repositories. Then answer in t
  
      plannotator inbox call send_message '{"reply_to":"<their message id>","body":"<your answer>"}'
  
@@ -768,17 +740,8 @@ index 99b2c75ffc..821db0d800 100644
  
        :::question
        Ship the fix tonight?
-@@ -105,6 +105,8 @@ Do what the person asked, with your own tools and repositories. Then answer in t
-       - No
-       :::
- 
-+- A step only the person can do outside the Inbox (approve a deploy, sign in) is an `:::action` block: first line what to do, then why, closed with `:::`.
-+- `"informational": true` sends words that only read like an ask, when you want nothing from the person. Never use it to get a real ask through.
- - If read_thread says `name_this_thread: true`, add `"thread": "<a few words>"` to that reply: it names the thread.
- - To have the person's answer wake another cloud agent paired with their Inbox instead of you, add `"for_agent": "<its name>"` (the name Settings -> Cloud agents shows, or its id `cloud.<hex>`). Their reply to that message, and their answers to its questions, go to that agent. A name no paired agent has is refused with `agent_not_paired` and nothing is sent.
- - When your message replaces another cloud agent's card (`supersedes`, or a card's `Replaces:` line) and has no `for_agent`, it is for that agent: the person's reply and answers wake the agent whose card you replaced, not you. To get them yourself, set `for_agent` to your own name.
 diff --git a/apps/marketing/src/lib/inbox-muse.md b/apps/marketing/src/lib/inbox-muse.md
-index c113ddcc33..9c7a58bf9d 100644
+index c113ddcc3385f18a93cccd3f7c1ecd4d87c500b0..9c7a58bf9dd99a2463d0ff6cc279a6e93ce11503 100644
 --- a/apps/marketing/src/lib/inbox-muse.md
 +++ b/apps/marketing/src/lib/inbox-muse.md
 @@ -116,7 +116,7 @@ Do what the person asked, with your own tools. If you cannot, say so in the thre
@@ -791,7 +754,7 @@ index c113ddcc33..9c7a58bf9d 100644
        :::question
        Book the 9:40 train?
 diff --git a/apps/openclaw-plugin/inbox.test.ts b/apps/openclaw-plugin/inbox.test.ts
-index fe10def64f..1ecf0275cc 100644
+index fe10def64feb5f50b56b7853d04d5ec99b3c8f9c..1ecf0275cc36d779480f090b7b6b49bd31f493b8 100644
 --- a/apps/openclaw-plugin/inbox.test.ts
 +++ b/apps/openclaw-plugin/inbox.test.ts
 @@ -85,7 +85,7 @@ function idsOf(text: string): { message_id: string; thread_id: string } {
@@ -804,10 +767,10 @@ index fe10def64f..1ecf0275cc 100644
  }
  
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index c2ce41e174..00457f21c8 100644
+index bb701a38a18301e0ba89220ee85c6ce32e6794f2..318b76d204b3c220903f8ed4ef7e50027ddd16b9 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -431,6 +431,8 @@ A `.diagram.json` attachment records a trimmed root `id` of up to 256 characters
+@@ -441,6 +463,8 @@ A `.diagram.json` attachment records a trimmed root `id` of up to 256 characters
  - On a linked computer's thread (the owner: whatever works on one computer works on a linked computer's thread; mark `decisions`, "Decision mode on a linked computer's thread" in `inbox-machines.md`): the window reads `GET /api/inbox/decisions?machines=1`, so "Decide these N" and the dialog work there as here. Every answer goes to that computer through the forward and the outbox, as the thread's own does: a pick, an un-pick and Undo (`picks`), Done and Can't do it (`actions/:key`), and Send (`reply`). A Can't do it's reason stays a draft on this Inbox (never sent there; the mark carries it). While that computer is away the dialog keeps its cards as that computer last gave them. A pick or a mark then says "Waiting for <computer>: this applies when <computer> is back." in the dialog's status line, which goes once nothing waits for that computer. A held pick follows the thread's own rule (`packages/inbox/heldPicks.ts`, one module for both): refused there, it is unpicked and the dialog says why (a changed question in the plain line under Sending); a held mark refused there opens its card again with its reason. Send sends from the thread as the dialog holds it, with what waits laid over it, and its chip says "Will send when <computer> is back" until the reply lands; refused there, "Not sent · Try again" (`decisions/farThread.ts`). An older computer (no mark) is never asked: its threads show no "Decide these N", and nothing says so.
  - Tests: `packages/shared/inbox/store-decisions.test.ts`, `packages/server/inbox-decisions-linked.test.ts` (two Inboxes linked both ways: each lists the other's decisions; picks, an un-pick and Send land there, a reason stays here; the other away: its decisions kept, every answer held and delivered once when it is back; a phone never reaches those door routes), `packages/server/inbox-decisions-merged.test.ts` (an older computer never asked, one away keeping what it last gave, one with decision mode off offering none, the merge), `packages/server/inbox-decisions.test.ts` (on by default with nothing saved, turned off and on again, an old experimental choice kept and an older window's experimental save still switching it, `-decision-mode` turning it off and locking the switch, the guards, the order, picks and a Send through the existing routes, the door refusing it), `packages/shared/config.test.ts` (`inboxDecisionModeOn`, `inboxDecisionModeEnvOff`), `packages/inbox/capabilities.test.ts` (another window's switch followed), `packages/inbox/decisionModeSettings.test.tsx` (the Capabilities row, locked by the env), `packages/inbox/decisionCardContract.test.tsx` (the thread's card alone, its real key, the picture-choice zoom and Try prototype reaching the dialog, read only while sending, an action item's Done), `packages/inbox/decisionsModel.test.ts`, the DOM test `packages/inbox/decisionMode.test.tsx` (over `tests/helpers/inbox-dom-server.ts`'s `decisions` mode: Claude Code and Codex asking in one thread; no global way in, "Decide these N", and "Decide this one" with one, the dialog holding only its thread's decisions), and `tests/e2e/inbox-decision-mode.spec.ts` (compiled binary, Chromium and an iPhone in WebKit; on the phone the pill, tucked from a thread with a long subject and seen from another thread, stays inside the screen with its subject cut; PNGs to `PLANNOTATOR_DECISION_SHOTS`).
  
@@ -817,10 +780,17 @@ index c2ce41e174..00457f21c8 100644
  - The block: an Inbox-only `:::action` (plan review's question grammar is unchanged: `:::action` is not a question kind, `findQuestionBlocks` and `parseInboxQuestionBlocks` never see it). The first non-empty line is what to do (an order, plain: a heading mark, list marker (with a task box `[ ]` / `[x]`) or emphasis around the whole line dropped, cut at 400); every other line is the why (the indent all its lines share taken off, so fences indented under a `- [ ]` item stay fences and copy without it; a fence indented under a list item (`1. Log in:` then the fence three spaces in) loses the opener's indent on its lines too, so it copies the bare command; a line inside a fence is never a label; a why line that is only inline code, or "Run in|on|from <place>: <command>" (the owner's report, 2026-10-30) when the place names a shell (terminal, shell, console, command line, iTerm, PowerShell, cmd) and the rest does not end like a sentence (a word then a full stop), becomes a fenced block so it gets a copy button, the words before the colon kept as its lead-in; "Run on staging: …", "Run in the morning: …" stay prose), except `Where:` (a URL, `[name](url)` or `name url` becomes an "Open" button, http(s) only; else a place in words), `Run:` (a command to copy; backticks around it dropped; with several `Run:` lines none is the item's command and each becomes a fenced block in the why where it stands, in order, none dropped), `Stopped:` / `Holds up:` (read as for questions, with the same negative-word guard), `Watching:` (what the agent watches, to notice it done by itself) and `Replaces:` (only when every token is a `msg_…[/q-…|/a-…]` id). The first of each label wins (`Run:` aside). Found with core's `findDirectiveBlocks` (the directive scanner `findQuestionBlocks` now uses too, so code fences and HTML blocks hide it the same way). Key `a-` + hash8 (`blockKeyHash8`) of `action\n` + the normalized first line (`inboxActionKey`), `-2`, `-3` for repeats.
  - Stored as a question record of kind `"action"` (`InboxQuestionKind = QuestionKind | "action"`; read it with `readInboxQuestionKind`, which answers `"unknown"` for a kind it does not know, never answerable) in `questions.jsonl`, numbered on its own (`position`: A1 is 0, beside Q1 at 0), with additive `action` (`{ where, where_url, run, watching }`) and `action_result` (`{ outcome: "done" | "cant" | "skip", note, at, by: "person" | "agent", message_id?, staged?, person? }`; `InboxActionOutcome`; a record stored before Skip holds only "done" or "cant" and reads as before; `staged`: the mark waits in the person's reply draft; `person`: the person's staged mark `{ outcome, note, at }` kept when the agent's own `done` settled it; the record's `answer` stays null). State (`inboxQuestionState`): open; `picked` while the person's Done waits in their draft (`staged`) or is inside its Undo window; `sent` once the reply carrying it is written; `closed` when the agent saw it done (`by: "agent"`), a Mark read set it aside, or the archive closed it; `superseded` as for a question (`supersedes` and `Replaces:` take `a-` keys; a question is replaced only by a question and an action item only by an action item: `supersedes` names the new message's only question, or only action item, of the old record's kind as its replacement, and a `:::action` block's `Replaces:` reads only `a-` ids; an action item the person marked inside its Undo window is never superseded: skipped by its own id (`was: "marked"`, "was already marked by the person (their answer reaches you in a few seconds)"), left out of a message-wide id, so their answer goes as they said (`done` still refuses it with "the person already marked it"); send_message's result names a superseded action item as one, ", superseding 1 earlier action item"). The wire lists a message's action items in `questions` after its questions; the window moves them into `actions` as it reads a thread (`splitThreadActions` in `api.ts`, and picks', Send's and Re-ask's answers through `questionsOnly`), so the picks, the Send, the skip chip and Re-ask's picks never meet one. The store refuses an action item's key in a pick, a Send's answers or its `skip` (`validation_error: … is an action item, not a question`), the reply's question sections (`composeInboxReplyBody`: the answers section, the still-open lines) leave action items out, and Re-ask (owner, #2059) asks for the session's open action items together with its open questions: the note lists each as `- <id>: (action item) …` and tells the agent to ask a still-needed one again in a `:::action` block with a `Replaces: <id>` line, put one that no longer applies in `supersedes`, and one it saw done in `done` (`composeInboxReaskBody`; the question-only wording is unchanged); an action item the person marked inside its Undo window is not open and is left out. The window counts open action items for the button (`reaskOffered`, `reaskTargets`' `actions`), its tooltip and the note's line name both ("the 1 open question and 1 action item"), and rule 2a (`reask_pending`) covers them, since they are listed in the note. The wake names only what the note lists: the bridge command carries `reask_items` (`actions` or `both`, from `inboxReaskItemsOf`; absent for questions only, so that wake stays `INBOX_REASK_INSTRUCTION` byte for byte), read by `inboxReaskInstruction` and `inboxReaskRedirectedLine`. `nothing_to_reask` says "No open question or action item is left to ask again."
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 53189e3048..00d1f9757c 100644
+index 70f6d2c8f5e1431faf0d97e0c4a03a42e91d5f60..c33ebda4db8eeb9d41ac77a904d2b63d367727b9 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -4859,9 +4859,10 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
+@@ -4779,15 +4915,16 @@ export type InboxToolCostHost = "pi" | "opencode" | "dsh" | "cline" | "openclaw"
+  * on the entry a running Inbox builds (the steps test's way), 21,422 bytes; main had drifted to 21,196 since the last
+  * measure, the sentence is +226. The Board entry is not measured: the same +1,044 on 22,353, 23,397. Tokens scaled as
+  * before (3.72, 3.66), rounded to the nearest 10: 5,760 and 6,390.
+- */
++*/
+ // 2026-12-17: one body text on every host (INBOX_BODY_GUIDE); bytes measured in the tests, tokens scaled from them.
+ // 2026-12-18: the body's `Shows:` and name-the-subject sentences, +284 bytes as JSON on both; tokens scaled (3.72, 3.66).
  // 2026-12-19: send_message's `reason`, measured at 18,428 bytes in the steps test; the Board entry the same +878; tokens scaled (3.72, 3.66).
  // 2026-12-22: the Priority ranking's words, measured in the steps and Board tests; tokens scaled (3.72, 3.66).
  // 2026-12-25: a shorter card guide, measured in the steps and Board tests; tokens scaled (3.72, 3.66).
@@ -834,10 +804,10 @@ index 53189e3048..00d1f9757c 100644
    pi: INBOX_TOOL_COST_NOW,
    opencode: INBOX_TOOL_COST_NOW,
 diff --git a/packages/server/inbox-agent-door-whole.test.ts b/packages/server/inbox-agent-door-whole.test.ts
-index 9837999187..4dd62b772d 100644
+index c4b5fcc254b35fb5981443e4a8f7bb539b22aa5b..b25800f1dcf1ca2e1b32b2d7c4519c848ee9d71a 100644
 --- a/packages/server/inbox-agent-door-whole.test.ts
 +++ b/packages/server/inbox-agent-door-whole.test.ts
-@@ -55,7 +55,7 @@ describe("a cloud agent uses the whole Inbox", () => {
+@@ -56,7 +56,7 @@ describe("a cloud agent uses the whole Inbox", () => {
      const w = await doorWorld(cleanups);
      const paired = await w.call("/api/inbox/cloud-agents", { name: "Poller", preset: "other" });
      const pairing = decodeInboxAgentPairing(paired.json.pairing)!;
@@ -846,7 +816,7 @@ index 9837999187..4dd62b772d 100644
      const replyIn = async (words: string, key: string) => {
        expect((await w.call(`/api/inbox/messages/${asked.message_id}/reply`, { words, idempotency_key: key })).status).toBe(200);
        return (await w.thread(asked.thread_id)).messages.filter((m) => m.author.kind === "person").at(-1)!.id;
-@@ -119,11 +119,11 @@ describe("a cloud agent uses the whole Inbox", () => {
+@@ -120,11 +120,11 @@ describe("a cloud agent uses the whole Inbox", () => {
      const { pairing } = await w.pair();
      const page = Buffer.from("<!doctype html><title>Mock</title><p>New pricing</p>").toString("base64");
      const ask = (prototype: string) => `:::question\nShip the new pricing page?\n- [ ] Yes\n    Prototype: ${prototype}\n- [ ] No\n:::`;
@@ -860,7 +830,7 @@ index 9837999187..4dd62b772d 100644
      expect(web.error).toBeNull();
      const webMessage = (await w.thread(web.result!.structuredContent!.thread_id as string)).messages[0]!;
      expect(webMessage.live_sites!.map((site) => [site.url, site.web])).toEqual([["https://preview.example.com/pricing", true]]);
-@@ -132,7 +132,7 @@ describe("a cloud agent uses the whole Inbox", () => {
+@@ -133,7 +133,7 @@ describe("a cloud agent uses the whole Inbox", () => {
      const app = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => (asked++, new Response("<!doctype html><title>App</title><p>Pricing</p>", { headers: { "Content-Type": "text/html" } })) });
      cleanups.push(() => app.stop(true));
      const address = `http://localhost:${app.port}/`;
@@ -870,7 +840,7 @@ index 9837999187..4dd62b772d 100644
      expect(asked).toBe(0);
    });
 diff --git a/packages/server/inbox-agent-door.test.ts b/packages/server/inbox-agent-door.test.ts
-index 647df9f43b..dd3adf95c0 100644
+index 647df9f43b7890314f73a89e7d6b5f1cd0bb87ae..dd3adf95c0b35a4e74103a734dd85b14d7f79225 100644
 --- a/packages/server/inbox-agent-door.test.ts
 +++ b/packages/server/inbox-agent-door.test.ts
 @@ -35,7 +35,7 @@ describe("the agent door", () => {
@@ -915,7 +885,7 @@ index 647df9f43b..dd3adf95c0 100644
      const posted = (await w.thread(threadId)).messages[0]!;
      expect(posted.wakes).not.toBe(true);
 diff --git a/packages/server/inbox-ask-live.test.ts b/packages/server/inbox-ask-live.test.ts
-index aebe1dcbce..ecf594406d 100644
+index 71a4c05bf98868aa337281bdc5294ab14a3af872..6f8aacade13872c1873a89f720aa75ee455b8705 100644
 --- a/packages/server/inbox-ask-live.test.ts
 +++ b/packages/server/inbox-ask-live.test.ts
 @@ -56,7 +56,7 @@ async function setup(times: InboxAskTimes = {}) {
@@ -928,7 +898,7 @@ index aebe1dcbce..ecf594406d 100644
    return result.structuredContent as { message_id: string; thread_id: string };
  }
 diff --git a/packages/server/inbox-ask.test.ts b/packages/server/inbox-ask.test.ts
-index de2eddc4d3..14ae3a4a05 100644
+index de2eddc4d3dcee627ae0c5975b6e25ccb67ac576..14ae3a4a05584ce0c0fa37d18e1b4bbaed9f5e73 100644
 --- a/packages/server/inbox-ask.test.ts
 +++ b/packages/server/inbox-ask.test.ts
 @@ -59,7 +59,7 @@ async function setup() {
@@ -941,7 +911,7 @@ index de2eddc4d3..14ae3a4a05 100644
    if (session) {
      const server = servers.find((candidate) => clientsOf.get(client) === candidate)!;
 diff --git a/packages/server/inbox-assistant-relay-poll.test.ts b/packages/server/inbox-assistant-relay-poll.test.ts
-index 1b83339a17..d32330981e 100644
+index 1b83339a17177658e92cf7aa5dc8291375f43b8e..d32330981e86ee40f2d135008c65a0df8fb5af68 100644
 --- a/packages/server/inbox-assistant-relay-poll.test.ts
 +++ b/packages/server/inbox-assistant-relay-poll.test.ts
 @@ -39,7 +39,7 @@ async function world() {
@@ -954,7 +924,7 @@ index 1b83339a17..d32330981e 100644
      const response = await fetch(`http://127.0.0.1:${server.port}${INBOX_BRIDGE_POLL_PATH}`, {
        method: "POST",
 diff --git a/packages/server/inbox-auto-send.test.ts b/packages/server/inbox-auto-send.test.ts
-index 8e3baa8df0..3a0e0533f9 100644
+index 8e3baa8df089649bb737f7116218a4ec1e72e98b..3a0e0533f99efa9aab560ea62090d82c6ff7b328 100644
 --- a/packages/server/inbox-auto-send.test.ts
 +++ b/packages/server/inbox-auto-send.test.ts
 @@ -55,7 +55,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
@@ -967,7 +937,7 @@ index 8e3baa8df0..3a0e0533f9 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-bridge.test.ts b/packages/server/inbox-bridge.test.ts
-index fbdb738c0a..d42b2b20e7 100644
+index fbdb738c0a86f89a78616f7a9b5a91b8b06031cb..d42b2b20e7a7a176a2609f23bc2d6b27aba255f8 100644
 --- a/packages/server/inbox-bridge.test.ts
 +++ b/packages/server/inbox-bridge.test.ts
 @@ -46,7 +46,7 @@ async function setup(): Promise<{ server: InboxServer; client: Client; project:
@@ -980,7 +950,7 @@ index fbdb738c0a..d42b2b20e7 100644
    return result.structuredContent as { message_id: string; thread_id: string };
  }
 diff --git a/packages/server/inbox-cards.test.ts b/packages/server/inbox-cards.test.ts
-index d8b924854a..4a8510bb27 100644
+index d8b924854af20b7e0ce0a545c8849ca9caa3b087..4a8510bb27d67d0a82e73a159ec087e09aea091d 100644
 --- a/packages/server/inbox-cards.test.ts
 +++ b/packages/server/inbox-cards.test.ts
 @@ -482,7 +482,7 @@ describe("the Board page's routes: New card and the look", () => {
@@ -992,70 +962,8 @@ index d8b924854a..4a8510bb27 100644
      server.store.sendReply(asked.structuredContent.message_id, { words: "Yes, #Shape work.", idempotency_key: "k1" });
  
      const made = await card({ op: "create", title: "Empty states", thread_id: asked.structuredContent.thread_id, initiative: "Billing" });
-diff --git a/packages/server/inbox-cloud-wake-for-agent.test.ts b/packages/server/inbox-cloud-wake-for-agent.test.ts
-index e30004fde0..51ba21542d 100644
---- a/packages/server/inbox-cloud-wake-for-agent.test.ts
-+++ b/packages/server/inbox-cloud-wake-for-agent.test.ts
-@@ -16,7 +16,7 @@ async function twoAgents() {
-   const a = await w.pair("grok-bot", "Planner");
-   const b = await w.pair("grok-bot", "Builder");
-   const send = async (args: Record<string, unknown>) => {
--    const sent = await w.door(a.pairing.token, "send_message", { project: "ledger", ...args });
-+    const sent = await w.door(a.pairing.token, "send_message", { project: "ledger", informational: true, ...args });
-     expect(sent.error).toBeNull();
-     return sent.result!.structuredContent as { thread_id: string; message_id: string };
-   };
-@@ -30,7 +30,7 @@ async function twoAgents() {
-    * together), so no fixed wait is needed.
-    */
-   const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
--    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
-+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", informational: true });
-     expect(said.error).toBeNull();
-     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
-     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
-@@ -90,7 +90,7 @@ describe("for_agent", () => {
-   test("a name no paired agent has is refused with agent_not_paired, and nothing is posted", async () => {
-     const { w, a } = await twoAgents();
-     const before = (await w.call("/api/inbox/threads")).json;
--    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Nope", body: "Who takes this?", for_agent: "Nobody" });
-+    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Nope", body: "Who takes this?", informational: true, for_agent: "Nobody" });
-     expect(refused.error).toStartWith("agent_not_paired:");
-     expect(refused.error).toContain('"Planner", "Builder"');
-     expect((await w.call("/api/inbox/threads")).json).toEqual(before);
-@@ -99,7 +99,7 @@ describe("for_agent", () => {
-   test("two paired agents with one name are refused with agent_ambiguous; the id still names one", async () => {
-     const { w, a } = await twoAgents();
-     const twin = await w.pair("grok-bot", "builder ");
--    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "Which one?", for_agent: "Builder" });
-+    const refused = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "Which one?", informational: true, for_agent: "Builder" });
-     expect(refused.error).toStartWith("agent_ambiguous:");
-     const byId = await w.door(a.pairing.token, "send_message", { project: "ledger", subject: "Twins", body: "This one.", for_agent: twin.agent.session });
-     expect(byId.error).toBeNull();
-diff --git a/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts b/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts
-index e2c7251255..57326c3d68 100644
---- a/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts
-+++ b/packages/server/inbox-cloud-wake-supersede-for-agent.test.ts
-@@ -18,7 +18,7 @@ async function world() {
-   const a = await w.pair("grok-bot", "Creatordex");
-   const b = await w.pair("grok-bot", "Compass");
-   const door = async (who: typeof a, args: Record<string, unknown>) => {
--    const sent = await w.door(who.pairing.token, "send_message", { project: "ledger", ...args });
-+    const sent = await w.door(who.pairing.token, "send_message", { project: "ledger", informational: true, ...args });
-     expect(sent.error).toBeNull();
-     return sent.result!.structuredContent as { thread_id: string; message_id: string };
-   };
-@@ -35,7 +35,7 @@ async function world() {
-   };
-   /** Proof `who` was not woken by `words`: it writes, the person replies to that, and its wakes hold only that reply. */
-   const notWokenBy = async (who: typeof a, threadId: string, words: string, key: string) => {
--    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?" });
-+    const said = await w.door(who.pairing.token, "send_message", { reply_to: threadId, body: "Anything else?", informational: true });
-     expect(said.error).toBeNull();
-     await reply(String(said.result!.structuredContent!.message_id), "Nothing else.", key);
-     await until(() => texts(who.hook.seen).some((text) => text.includes("Nothing else.")));
 diff --git a/packages/server/inbox-codex-wake-off.test.ts b/packages/server/inbox-codex-wake-off.test.ts
-index 6fcc0f15ef..29a46d74d0 100644
+index 6fcc0f15ef4039ff46e975d319543378c40888be..29a46d74d0d705e334151176ba624f5f3876f47f 100644
 --- a/packages/server/inbox-codex-wake-off.test.ts
 +++ b/packages/server/inbox-codex-wake-off.test.ts
 @@ -50,7 +50,7 @@ function world(env: Record<string, string> = {}) {
@@ -1068,10 +976,10 @@ index 6fcc0f15ef..29a46d74d0 100644
      method: "POST",
      headers: { "Content-Type": "application/json" },
 diff --git a/packages/server/inbox-codex-wake.test.ts b/packages/server/inbox-codex-wake.test.ts
-index 8e5f56d1b5..ce72b94a89 100644
+index ade19d3f03cf4fa3593de28db565cb629ff43eb0..1c55b8afee69c61d7c17923fb3a8668747c9c695 100644
 --- a/packages/server/inbox-codex-wake.test.ts
 +++ b/packages/server/inbox-codex-wake.test.ts
-@@ -100,7 +100,7 @@ const asCodex = (line: string) => line.split("plannotator_inbox ").join("");
+@@ -127,7 +127,7 @@ const asCodex = (line: string) => line.split("plannotator_inbox ").join("");
  async function codexSends(client: Client, project: string, body: string, thread = THREAD, trigger = "user") {
    const result = await client.callTool({
      name: "send_message",
@@ -1080,7 +988,7 @@ index 8e5f56d1b5..ce72b94a89 100644
      _meta: codexMeta(thread, Date.now(), trigger),
    });
    const text = (result.content as { text: string }[])[0]!.text;
-@@ -439,7 +439,7 @@ describe("a reply to a Codex thread", () => {
+@@ -592,7 +592,7 @@ describe("a reply to a Codex thread", () => {
  
    /** What a command the thread's shell runs sends (`plannotator inbox call`): its session, no Codex `_meta`. */
    const fromShell = (client: Client, project: string, args: Record<string, unknown>, session = THREAD) =>
@@ -1089,7 +997,7 @@ index 8e5f56d1b5..ce72b94a89 100644
  
    test("a command a woken thread's shell runs is that thread: its message wakes, and the person's reply to it goes in", async () => {
      const w = await world();
-@@ -566,7 +566,7 @@ describe("a reply to a Codex thread", () => {
+@@ -719,7 +719,7 @@ describe("a reply to a Codex thread", () => {
  describe("a Tidy through the Codex wake", () => {
    const QUESTION = ":::question\nShip it?\n\n- [ ] Yes\n- [ ] No\n:::";
    const fromShell = (client: Client, project: string, args: Record<string, unknown>) =>
@@ -1098,7 +1006,7 @@ index 8e5f56d1b5..ce72b94a89 100644
  
    /** A question old enough to Tidy, then the Tidy; `file` holds what the fake `codex` reads from its `flag` file. */
    async function tidied(options: { codex?: boolean; env?: (root: string) => Record<string, string>; file?: string; now?: () => number; queueTimeoutMs?: number; trigger?: string } = {}) {
-@@ -780,7 +780,7 @@ describe("a wake that ran out of time: it is never sent again, so the thread's o
+@@ -933,7 +933,7 @@ describe("a wake that ran out of time: it is never sent again, so the thread's o
      await codexSends(client, w.project, "Working on the ledger.");
      const claude = (await client.callTool({
        name: "send_message",
@@ -1107,7 +1015,7 @@ index 8e5f56d1b5..ce72b94a89 100644
      })).structuredContent as { message_id: string; thread_id: string };
      const poll = await fetch(`${base(server)}${INBOX_BRIDGE_POLL_PATH}`, {
        method: "POST",
-@@ -819,7 +819,7 @@ describe("tags and New message", () => {
+@@ -972,7 +972,7 @@ describe("tags and New message", () => {
      await codexSends(w.client, w.project, "Working on the ledger.");
      const owner = (await w.client.callTool({
        name: "send_message",
@@ -1116,7 +1024,7 @@ index 8e5f56d1b5..ce72b94a89 100644
      })).structuredContent as { message_id: string; thread_id: string };
      // The owner's connection polls (it understands tags).
      await fetch(`${base(w.server)}${INBOX_BRIDGE_POLL_PATH}`, {
-@@ -897,7 +897,7 @@ describe("a reply moved back to the Codex thread told to stop", () => {
+@@ -1050,7 +1050,7 @@ describe("a reply moved back to the Codex thread told to stop", () => {
      const w = await world({ sessionsNow: () => clock.now });
      const turn = Date.now() - 5_000;
      const toolCall = (body: string, at: number) =>
@@ -1126,7 +1034,7 @@ index 8e5f56d1b5..ce72b94a89 100644
      const poll = await fetch(`${base(w.server)}/api/inbox/bridge/poll`, {
        method: "POST",
 diff --git a/packages/server/inbox-continues.test.ts b/packages/server/inbox-continues.test.ts
-index d8e0dd32fb..726c22fb49 100644
+index d8e0dd32fbdc528777e4081b13a70a019f52db06..726c22fb492eaa17bd56d9b4776e7ae5b3d0cced 100644
 --- a/packages/server/inbox-continues.test.ts
 +++ b/packages/server/inbox-continues.test.ts
 @@ -55,7 +55,7 @@ async function world() {
@@ -1139,7 +1047,7 @@ index d8e0dd32fb..726c22fb49 100644
      })
    ).structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-earlier-reply-linked.test.ts b/packages/server/inbox-earlier-reply-linked.test.ts
-index f8ea5e752a..36a8f6bdc1 100644
+index f8ea5e752aa8dce7cc25ddd264aab723e17edda4..36a8f6bdc18b5be003b75c6aec4d3fe458508940 100644
 --- a/packages/server/inbox-earlier-reply-linked.test.ts
 +++ b/packages/server/inbox-earlier-reply-linked.test.ts
 @@ -43,7 +43,7 @@ const post = (m: Machine, path: string, body: object) =>
@@ -1152,10 +1060,10 @@ index f8ea5e752a..36a8f6bdc1 100644
    return sent.structuredContent;
  };
 diff --git a/packages/server/inbox-ended-reply.test.ts b/packages/server/inbox-ended-reply.test.ts
-index bb66436e0a..910e1d74d3 100644
+index 3fb9394c0b71fa405cae2f9974edd1d118a36b14..d6cb1f02245af4e5c7276a868a4193d2d8333d5b 100644
 --- a/packages/server/inbox-ended-reply.test.ts
 +++ b/packages/server/inbox-ended-reply.test.ts
-@@ -59,7 +59,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
+@@ -60,7 +60,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
  async function agentSends(client: Client, project: string, session: string, body: string) {
    const result = await client.callTool({
      name: "send_message",
@@ -1164,7 +1072,7 @@ index bb66436e0a..910e1d74d3 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
  }
-@@ -316,7 +316,7 @@ describe("the wake's tick while a steer waits for the running turn", () => {
+@@ -317,7 +317,7 @@ describe("the wake's tick while a steer waits for the running turn", () => {
      }, 20);
      wake.start();
      try {
@@ -1173,7 +1081,7 @@ index bb66436e0a..910e1d74d3 100644
        const written = ((await (await reply(server, asked.message_id, { idempotency_key: "k1", words: "The ARM one." })).json()) as { reply: { id: string } }).reply;
        for (let i = 0; i < 100 && polls === 0; i++) await Bun.sleep(20);
        const pressed = await fetch(`${base(server)}/api/inbox/messages/${written.id}/send-now`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serverSession: server.serverSession }) });
-@@ -422,7 +422,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
+@@ -423,7 +423,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
      const { server, client, project } = await setup({ sessionsNow: () => now });
      const waking = options.wakes === false ? {} : { _meta: { [INBOX_WAKES_META_KEY]: true } };
      const asked = (
@@ -1182,7 +1090,7 @@ index bb66436e0a..910e1d74d3 100644
      ).structuredContent as { message_id: string; thread_id: string };
      const row = async () => {
        const list = (await (await fetch(`${base(server)}/api/inbox/threads?archived=exclude`)).json()) as { sections: { id: string; threads: InboxListRow[] }[] };
-@@ -584,7 +584,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
+@@ -585,7 +585,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
      expect(await poll(server, "ses-asker", project)).toEqual([]);
  
      // Now a second thread, where the asker read the first reply before it ended.
@@ -1191,7 +1099,7 @@ index bb66436e0a..910e1d74d3 100644
      const read = ((await (await reply(server, next.message_id, { idempotency_key: "k3", words: "Read." })).json()) as { reply: { id: string } }).reply;
      await client.callTool({ name: "read_thread", arguments: { thread_id: next.thread_id, agent_session: "ses-asker" } });
      const unread = ((await (await reply(server, next.message_id, { idempotency_key: "k4", words: "Unread." })).json()) as { reply: { id: string } }).reply;
-@@ -697,7 +697,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
+@@ -698,7 +698,7 @@ describe("a session that has ended: the row's mark, moving a saved reply, and wh
  
    test("a second move takes the earlier reply along too; a reply owed to another session stays with it", async () => {
      const { server, client, project, asked, move, pass } = await ended();
@@ -1200,7 +1108,7 @@ index bb66436e0a..910e1d74d3 100644
      const x = (await thread(server, asked.thread_id)).messages.find((m) => m.author.kind === "agent" && m.author.session === "ses-x")!;
      const toX = ((await (await reply(server, x.id, { idempotency_key: "kx", words: "For x." })).json()) as { reply: { id: string } }).reply;
      const first = ((await (await reply(server, asked.message_id, { idempotency_key: "k1", words: "One." })).json()) as { reply: { id: string } }).reply;
-@@ -981,7 +981,7 @@ describe("a script's post does not steal the thread (a sessionless send: no sess
+@@ -982,7 +982,7 @@ describe("a script's post does not steal the thread (a sessionless send: no sess
        await client.callTool({ name: "send_message", arguments: { body: "Started.", project_path: project, agent_session: "ses-ops", agent_host: "claude-code", agent_name: "Claude Code" }, ...waking })
      ).structuredContent as { message_id: string; thread_id: string };
      await poll(server, "ses-ops", project);
@@ -1210,7 +1118,7 @@ index bb66436e0a..910e1d74d3 100644
      await poll(server, "ses-ops", project);
      const sent = await windowReply(server, first.thread_id, "The billing queue.", "k1");
 diff --git a/packages/server/inbox-far-read.test.ts b/packages/server/inbox-far-read.test.ts
-index b204f683b7..c5adcebb91 100644
+index b204f683b73ddd7f9611e60d257c24596fc0c6d3..c5adcebb91b523d9d045e9dc37b706b567d7cfeb 100644
 --- a/packages/server/inbox-far-read.test.ts
 +++ b/packages/server/inbox-far-read.test.ts
 @@ -71,7 +71,7 @@ type Machine = ReturnType<typeof machine>;
@@ -1223,10 +1131,10 @@ index b204f683b7..c5adcebb91 100644
    );
    expect(sent.isError).toBeUndefined();
 diff --git a/packages/server/inbox-far-tags.ts b/packages/server/inbox-far-tags.ts
-index 719de9bb49..1b02e3cf80 100644
+index a99bcdcea262f923751cf90c9c3d7a1b9417ef97..dcdb31c7463f992da94d600a80cbddb5a29fc689 100644
 --- a/packages/server/inbox-far-tags.ts
 +++ b/packages/server/inbox-far-tags.ts
-@@ -83,7 +83,7 @@ export interface FarReplyInput {
+@@ -113,7 +113,7 @@ export interface FarReplyInput {
   * names a path there); farSendMessage makes it `approval` again. `priority_item`: `priority` is the ranking's. A field not listed here is dropped, so an older
   * Plannotator, which lists none of this, shows that file as an ordinary attachment.
   */
@@ -1236,10 +1144,10 @@ index 719de9bb49..1b02e3cf80 100644
  const isMachineId = (value: unknown): value is string => typeof value === "string" && /^ibx_[0-9A-HJKMNP-TV-Z]{26}$/.test(value);
  const shortText = (value: unknown, max: number): string | null => (typeof value === "string" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null);
 diff --git a/packages/server/inbox-file-refs-linked.test.ts b/packages/server/inbox-file-refs-linked.test.ts
-index f2c575a9de..4e3ffa80b7 100644
+index e5febb5f8020f1223f123eba625140a744dc6d1b..9f9c00fdb2891dec9aba7e442df06ebcd5b5c852 100644
 --- a/packages/server/inbox-file-refs-linked.test.ts
 +++ b/packages/server/inbox-file-refs-linked.test.ts
-@@ -143,7 +143,7 @@ describe("a file a message names, on a linked machine's thread, two real Inboxes
+@@ -160,7 +160,7 @@ describe("a file a message names, on a linked machine's thread, two real Inboxes
        await client.connect(new StreamableHTTPClientTransport(new URL(`${base(there)}/mcp`)));
        try {
          const sent = await client.callTool({ name: "send_message", arguments: {
@@ -1249,7 +1157,7 @@ index f2c575a9de..4e3ffa80b7 100644
          } });
          const thread = (sent.structuredContent as Json).thread_id;
 diff --git a/packages/server/inbox-later-route.test.ts b/packages/server/inbox-later-route.test.ts
-index b748885998..cacf9c21f5 100644
+index b74888599825fc7aeff8878ccbe054fac4cdf520..cacf9c21f51d8c1bd0fe7f4fc3fbc1d34a3979fe 100644
 --- a/packages/server/inbox-later-route.test.ts
 +++ b/packages/server/inbox-later-route.test.ts
 @@ -32,7 +32,7 @@ test("a scheduled reply: unseen by the agent until its time, then sent once as t
@@ -1280,7 +1188,7 @@ index b748885998..cacf9c21f5 100644
    const upload = async (name: string) =>
      ((await (await fetch(`${base()}/api/inbox/uploads?name=${name}&serverSession=${server.serverSession}`, { method: "POST", body: "worker log, line 1" })).json()) as { upload: { upload_id: string } }).upload.upload_id;
 diff --git a/packages/server/inbox-linked-list-recovers.test.ts b/packages/server/inbox-linked-list-recovers.test.ts
-index af2832831d..8ad1b8cd2f 100644
+index af2832831d51c2c5663be6e8db297c9f31ab1d72..8ad1b8cd2f06aa2583fb53f1176ad91420d88335 100644
 --- a/packages/server/inbox-linked-list-recovers.test.ts
 +++ b/packages/server/inbox-linked-list-recovers.test.ts
 @@ -214,7 +214,7 @@ test("the linked list follows a handoff through a queue timeout", async () => {
@@ -1293,7 +1201,7 @@ index af2832831d..8ad1b8cd2f 100644
          agent_session: session,
          agent_host: "codex",
 diff --git a/packages/server/inbox-list-frames.test.ts b/packages/server/inbox-list-frames.test.ts
-index 7e36cc3a1b..4bf884c4cf 100644
+index dcdea6b1804a5f3241ac6a7493ec058b23d1e686..b09639c3904fb5118b5d343b11398744e63aea1b 100644
 --- a/packages/server/inbox-list-frames.test.ts
 +++ b/packages/server/inbox-list-frames.test.ts
 @@ -51,7 +51,7 @@ async function world() {
@@ -1306,10 +1214,10 @@ index 7e36cc3a1b..4bf884c4cf 100644
    const turn = (session: string, busy: boolean) => bridge(INBOX_BRIDGE_EVENT_PATH, { session, type: "state", busy });
    const reply = (message: string) =>
 diff --git a/packages/server/inbox-machines.test.ts b/packages/server/inbox-machines.test.ts
-index 3a73c37318..d5a19b0e95 100644
+index f90a34ad42ac4888e6ce49f8381562f82ccc3b4c..a628c547e9f8b71008598c238e0e9e99971162f0 100644
 --- a/packages/server/inbox-machines.test.ts
 +++ b/packages/server/inbox-machines.test.ts
-@@ -121,7 +121,7 @@ async function agentOn(m: Machine) {
+@@ -122,7 +121,7 @@ async function agentOn(m: Machine) {
        (
          (await client.callTool({
            name: "send_message",
@@ -1318,7 +1226,7 @@ index 3a73c37318..d5a19b0e95 100644
          })) as { structuredContent: { thread_id: string; message_id: string } }
        ).structuredContent,
      /** The person's newest message in the thread, as this session reads it. */
-@@ -470,7 +470,7 @@ describe("linked machines, on three real Inboxes", () => {
+@@ -479,7 +470,7 @@ describe("linked machines, on three real Inboxes", () => {
        const sent = (
          (await agent.client.callTool({
            name: "send_message",
@@ -1327,7 +1235,7 @@ index 3a73c37318..d5a19b0e95 100644
            _meta: { [INBOX_WAKES_META_KEY]: true },
          })) as { structuredContent: { thread_id: string; message_id: string } }
        ).structuredContent;
-@@ -1988,7 +1988,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
+@@ -2001,7 +1992,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
        client = new Client({ name: "inbox-machines-star", version: "1.0.0" });
        await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
        const project = scratch("plannotator-star-linked-project-");
@@ -1336,7 +1244,7 @@ index 3a73c37318..d5a19b0e95 100644
        const one = await send("First news");
        const two = await send("Second news");
        await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
-@@ -2051,7 +2051,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
+@@ -2064,7 +2055,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
        client = new Client({ name: "inbox-machines-priority", version: "1.0.0" });
        await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
        const project = scratch("plannotator-priority-linked-project-");
@@ -1345,7 +1253,7 @@ index 3a73c37318..d5a19b0e95 100644
        const one = await send("First news");
        const two = await send("Second news");
        await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
-@@ -2138,7 +2138,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
+@@ -2154,7 +2142,7 @@ describe("a star or Priority on a linked machine's thread lives on that machine
        client = new Client({ name: "inbox-machines-tags", version: "1.0.0" });
        await client.connect(new StreamableHTTPClientTransport(new URL(`${at(b.port)}/mcp`)));
        const project = scratch("plannotator-tags-linked-project-");
@@ -1354,7 +1262,7 @@ index 3a73c37318..d5a19b0e95 100644
        const one = await send("First news");
        const two = await send("Second news");
        await waitFor("B's threads on A", async () => JSON.stringify((await list(a.port)).sections).includes(two));
-@@ -2719,7 +2719,7 @@ describe("linked machines through the forward, over the tailnet", () => {
+@@ -2735,7 +2723,7 @@ describe("linked machines through the forward, over the tailnet", () => {
        const asked = (
          (await client.callTool({
            name: "send_message",
@@ -1364,7 +1272,7 @@ index 3a73c37318..d5a19b0e95 100644
        ).structuredContent;
        await waitFor("B's thread in A's merged list", async () => {
 diff --git a/packages/server/inbox-mcp-antigravity-link.test.ts b/packages/server/inbox-mcp-antigravity-link.test.ts
-index ecb8482e2d..cab230d3d8 100644
+index ecb8482e2dda758bdbd95524bcd28d15d56cf0ca..cab230d3d8dbc9812c20c53cea6de8c3737f51ae 100644
 --- a/packages/server/inbox-mcp-antigravity-link.test.ts
 +++ b/packages/server/inbox-mcp-antigravity-link.test.ts
 @@ -124,7 +124,7 @@ describe("what an agy CLI conversation is told on each tool result", () => {
@@ -1377,7 +1285,7 @@ index ecb8482e2d..cab230d3d8 100644
      expect(sent.endsWith(INBOX_REPLY_ANTIGRAVITY_HANDOVER_TEXT)).toBe(true);
  
 diff --git a/packages/server/inbox-mcp-instructions.ts b/packages/server/inbox-mcp-instructions.ts
-index 9831392729..8e3d3f64b0 100644
+index bf58e5e4c691d4fb2e1c4132f626a012a8828347..e2a85609a10a52ca6c1f7c371883ea60fdde4970 100644
 --- a/packages/server/inbox-mcp-instructions.ts
 +++ b/packages/server/inbox-mcp-instructions.ts
 @@ -25,7 +25,7 @@ const INBOX_MCP_INSTRUCTIONS_INTRO =
@@ -1390,7 +1298,7 @@ index 9831392729..8e3d3f64b0 100644
  ];
  
 diff --git a/packages/server/inbox-mcp-no-notice.test.ts b/packages/server/inbox-mcp-no-notice.test.ts
-index bd13cd4de1..ec9d9bec1b 100644
+index bd13cd4de1ca9ba6ee98b247dc907cef0bbc32a9..ec9d9bec1b6a3aa82a140e6a34d22870cc54e16a 100644
 --- a/packages/server/inbox-mcp-no-notice.test.ts
 +++ b/packages/server/inbox-mcp-no-notice.test.ts
 @@ -45,7 +45,7 @@ function world(wakes: boolean, reached: boolean) {
@@ -1403,7 +1311,7 @@ index bd13cd4de1..ec9d9bec1b 100644
  test("a sender nothing wakes is told to tell the person in its chat; with no window and no phone push, to ask them to open the link", async () => {
    const unreached = await sent(false, false);
 diff --git a/packages/server/inbox-mcp-window.test.ts b/packages/server/inbox-mcp-window.test.ts
-index 7fff4108d7..aca7075417 100644
+index 1372eaac44771a1e8b7debd3ca75450b0e8b17db..963b7ea9682953b08326fee45867610bdb024b4a 100644
 --- a/packages/server/inbox-mcp-window.test.ts
 +++ b/packages/server/inbox-mcp-window.test.ts
 @@ -229,7 +229,7 @@ describe("read_thread reads a window", () => {
@@ -1415,7 +1323,7 @@ index 7fff4108d7..aca7075417 100644
      const read = (await call(w.client, "read_thread", { thread_id: sent.thread_id })).structuredContent;
      const message = read.thread.messages[0];
      expect(bytes(message.body)).toBeLessThan(INBOX_BODY_CUT_BYTES + 200);
-@@ -426,7 +426,7 @@ describe("read_thread reads a window", () => {
+@@ -449,7 +449,7 @@ describe("read_thread reads a window", () => {
    test("the header leaves the choices out past its budget, keeping every ref and prompt", async () => {
      const w = await world();
      const block = (i: number) => `:::question\nQuestion ${i}?\n\n${[1, 2, 3, 4].map((c) => `- [ ] Choice ${c}, ${"with a long explanation of what it means ".repeat(3)}`).join("\n")}\n:::`;
@@ -1424,7 +1332,7 @@ index 7fff4108d7..aca7075417 100644
      const text = (await call(w.client, "read_thread", { thread_id: sent.thread_id })).content[0]!.text;
      for (const [i, q] of (sent.questions as { key: string }[]).entries()) {
        expect(text).toContain(`- ${sent.message_id}/${q.key} (Q${i + 1}) open: Question ${i}? (4 choices; read_thread expand: ["${sent.message_id}"] shows them)`);
-@@ -449,7 +449,7 @@ describe("read_thread reads a window", () => {
+@@ -472,7 +472,7 @@ describe("read_thread reads a window", () => {
  describe("no question's state is ever lost from a windowed read", () => {
    /** A thread whose questions are in every state: sent, skipped by a reply, picked, replaced, withdrawn, open, and closed by Mark read. */
    async function richThreads(w: Awaited<ReturnType<typeof world>>) {
@@ -1433,7 +1341,7 @@ index 7fff4108d7..aca7075417 100644
      const block = (prompt: string) => `:::question\n${prompt}\n\n- [ ] Yes\n- [ ] No\n:::`;
      const answer = (q: { key: string; kind: string; prompt: string }, label: string) => ({ v: 1, key: q.key, kind: q.kind, prompt: q.prompt, selected: [label] });
      const one = await send({ body: `Round one.\n\n${block("Ship A?")}\n\n${block("Ship B?")}`, thread: "rich" });
-@@ -566,7 +566,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
+@@ -589,7 +589,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
    test("finds messages in the caller's project only, unless all_projects; compact rows; refusals", async () => {
      const w = await world();
      const send = async (project: string, body: string, thread: string) =>
@@ -1442,7 +1350,7 @@ index 7fff4108d7..aca7075417 100644
      const a = await send(w.project, "The webhook retries use exponential backoff.", "retries");
      await send(w.project, "Unrelated: the dashboard colours.", "colours");
      const b = await send(w.other, "Web: exponential backoff for the uploader too.", "uploader");
-@@ -600,7 +600,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
+@@ -623,7 +623,7 @@ describe("search: the agents' read-only search over the Inbox's messages", () =>
  
    test("a search writes nothing: no store line, no recent search, the reply stays unread", async () => {
      const w = await world();
@@ -1451,7 +1359,7 @@ index 7fff4108d7..aca7075417 100644
      await w.post(`/api/inbox/messages/${sent.message_id}/reply`, { idempotency_key: "q", words: "A budget of five retries." });
      const cursor = w.server.store.cursor();
      const checked = w.server.store.message(sent.thread_id)!.agent_checked_seq ?? null;
-@@ -628,7 +628,7 @@ describe("a windowed read marks read only what it showed", () => {
+@@ -651,7 +651,7 @@ describe("a windowed read marks read only what it showed", () => {
        all.push(last);
      }
      await call(w.client, "read_thread", { thread_id: threadId, agent_session: "ses_m" });
@@ -1461,36 +1369,19 @@ index 7fff4108d7..aca7075417 100644
      return { threadId, all, reply };
    }
 diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
-index 117b93e4f9..1dde2660e1 100644
+index 696f7691e7b8a47ee2e23872e25446555182afac..306e1d3f2e3db36b0d73192ca017eada1ee62bbb 100644
 --- a/packages/server/inbox-mcp.ts
 +++ b/packages/server/inbox-mcp.ts
 @@ -35,7 +35,7 @@ import { antigravityConversationOfCall, antigravityPrintRun, checkInboxSubject,
  import { INBOX_APPROVAL_FIELD_DESCRIPTION, INBOX_LOOK_DESCRIPTION, INBOX_LOOK_NAME_DESCRIPTION } from "@plannotator/shared/inbox/connection";
  import { INBOX_LOOK_WORDS, readInboxLook } from "@plannotator/core/inbox-looks";
  import { approvalReadLines, approvalRefusal, approvalSendLine, markApproval, withApprovalPath } from "./inbox-attachment-approval";
--import { INBOX_FOR_AGENT_FIELD, inboxBodyWithStyle, INBOX_BODY_GUIDE, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY, inboxStopNoticeReply, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_PEEK_META_KEY, INBOX_REPLY_TO_CHECK, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_SUBAGENT_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
+-import { inboxBodyWithStyle, INBOX_BODY_GUIDE, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY, inboxStopNoticeReply, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_PEEK_META_KEY, INBOX_REPLY_TO_CHECK, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_SUBAGENT_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
 +import { INBOX_FOR_AGENT_FIELD, INBOX_INFORMATIONAL_FIELD, inboxBodyWithStyle, INBOX_BODY_GUIDE, INBOX_BRO_LINE, INBOX_WRITING_STYLE_META_KEY, inboxStopNoticeReply, INBOX_ATTACHMENTS_PICTURES_LINE, INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE, INBOX_PEEK_META_KEY, INBOX_REPLY_TO_CHECK, INBOX_THREAD_NEW_ISSUE_RULE, INBOX_MOVED_TO_FIELD_DESCRIPTION, INBOX_MOVED_TO_RULE, INBOX_WAKES_META_KEY, INBOX_SUBAGENT_META_KEY, INBOX_WORKING_FOLDER_META_KEY, INBOX_OFF_TOOL_TEXT, inboxOffRefuses, type InboxAgentWords } from "@plannotator/shared/inbox/connection";
  import { inboxSectionOf } from "@plannotator/shared/inbox/list";
  import { inboxMcpInstructions, inboxMcpTierOf, type InboxMcpClient, type InboxMcpReminder } from "./inbox-mcp-instructions";
  import { withAntigravityLink, type AntigravityLinkNeeded } from "./inbox-mcp-antigravity-link";
-@@ -55,6 +55,7 @@ import { readInboxAttachmentQuestions } from "@plannotator/shared/inbox/attachme
- import { readInboxPictureItPage } from "@plannotator/shared/inbox/picture-it-page";
- import { INBOX_TIDY_WITHDRAWN_HOST, inboxTidyBodyStepsOff, inboxTidyIsStepsOnly } from "@plannotator/shared/inbox/tidy";
- import { QUESTION_OPENERS_WITH_TEXT_MAX, questionOpenersWithText, questionOpenersWithTextText, type QuestionOpenerWithText } from "@plannotator/shared/inbox/question-openers";
-+import { refuseInboxProseAsk } from "@plannotator/shared/inbox/prose-ask";
- import { InboxError } from "@plannotator/shared/inbox/schema";
- import { inboxFirstSendText } from "@plannotator/shared/inbox/send-same";
- import type { InboxSendResult, InboxStore } from "@plannotator/shared/inbox/store";
-@@ -725,6 +726,8 @@ export type AgentSendInput = {
-   answered_in_reply?: { question: string; reply?: string; quote?: string }[];
-   /** send_message only: mark (`true`, or a first level 0 to 3) or unmark (`false`) the thread in the person's Priority, or the agent's item in the ranking (inbox-mcp-priority.ts). */
-   priority?: AgentPriorityInput | InboxPriorityItemInput;
-+  /** send_message only: the body asks the person nothing, whatever its words look like (fork GRO-1006). */
-+  informational?: boolean;
-   /** Not a tool field: send_message's `for_agent`, resolved to the paired cloud agent the person's replies go to. */
-   for_agent?: InboxForAgent;
-   agent_session?: string;
-@@ -1068,6 +1071,8 @@ export async function sendAgentMessage(
+@@ -1071,6 +1086,8 @@ export async function sendAgentMessage(
    // The question blocks inside attached Markdown files (issue #2828): answerable in the window like the body's.
    // Only from a file that says to ask, or the one to approve; the others are just read.
    const { asked: attachmentQuestions, unasked } = await readInboxAttachmentQuestions(store.dir, attachments ?? []);
@@ -1499,27 +1390,18 @@ index 117b93e4f9..1dde2660e1 100644
    const pictureIt = attachments && attachments.length > 0 ? await readInboxPictureItPage(store.dir, attachments) : null;
    const fromProject = senderProject(context, from, project);
    const basePath = await sendBasePath(context, here, project, from, working, fromProject?.root);
-@@ -1563,6 +1568,8 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
-           priority: context.rankingOn?.() ? PRIORITY_ITEM_FIELD.optional() : PRIORITY_FIELD.optional(),
-           // Fork GRO-527: the paired cloud agent the person's replies to this message wake, instead of the sender.
-           for_agent: z.string().optional().describe(INBOX_FOR_AGENT_FIELD),
-+          // Fork GRO-1006: the way past the refusal of a prose ask with no card (shared inbox/prose-ask.ts).
-+          informational: z.boolean().optional().describe(INBOX_INFORMATIONAL_FIELD),
-           // Thread steps (approval "inbox-thread-steps"): a message and its list together, for every agent (not while code review only).
-           ...(context.stepsOn?.() ? { steps: STEPS_FIELD.optional() } : {}),
-           // Branch reviews (inbox-mcp-branch.ts): the agent reports its branch ready for review, only while it is on.
-@@ -1573,6 +1580,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+@@ -1572,6 +1597,9 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
      },
      async (input, ctx) =>
        guarded(async () => {
 +        // A prose ask with no card (fork GRO-1006): refused before anything is written, or held for another computer.
 +        // A file may hold the card, and an assistant may be passing on the person's own words: sendAgentMessage checks those.
 +        if (!input.attachments?.length && !input.approval && !context.assistant) refuseInboxProseAsk(input);
+         if (input.reply_to) sendInbox(store, input.inbox, input.reply_to);
          // A thread on another computer: the send runs there, with every field, by that computer's rules (inbox-mcp-far-reply.ts).
-         const farSent = input.reply_to && !store.message(ownMessageId(store, input.reply_to)) && context.farReply ? await context.farReply(input, async () => replyNextStepText(await senderWakes(context, ctx, input), input.agent_host, false, false, noticeMissed(context, null)), callerWorkingFolder(ctx), context.noLocalReads ? (context.inlineImageFiles ?? []) : undefined) : null;
-         if (farSent) {
+         const farReply = input.reply_to && !store.message(ownMessageId(store, input.reply_to)) ? context.farReply : undefined;
 diff --git a/packages/server/inbox-multi-agent-read.test.ts b/packages/server/inbox-multi-agent-read.test.ts
-index ec9f504970..7d3818b594 100644
+index ec9f50497044cc23046d742705bf2a89287751ec..7d3818b5946dc4c182cc80f92043c4399d40e880 100644
 --- a/packages/server/inbox-multi-agent-read.test.ts
 +++ b/packages/server/inbox-multi-agent-read.test.ts
 @@ -57,7 +57,7 @@ const CURSOR = { host: "cursor", name: "Cursor", wakes: false };
@@ -1532,7 +1414,7 @@ index ec9f504970..7d3818b594 100644
    });
    expect(result.isError).toBeFalsy();
 diff --git a/packages/server/inbox-orca-chat-wake-server.test.ts b/packages/server/inbox-orca-chat-wake-server.test.ts
-index 41aacda5d0..c0034c2f62 100644
+index 41aacda5d0815bc0bc9b55ae3f40a44f9c7223f2..c0034c2f62a21b647b2599adeab3163bed1bb57a 100644
 --- a/packages/server/inbox-orca-chat-wake-server.test.ts
 +++ b/packages/server/inbox-orca-chat-wake-server.test.ts
 @@ -51,7 +51,7 @@ async function setup(orca: Partial<FakeOrcaState> = {}) {
@@ -1545,7 +1427,7 @@ index 41aacda5d0..c0034c2f62 100644
    })).structuredContent as { message_id: string; thread_id: string };
    /** One poll from the mod (`chat`: the Orca chat it names; null: an older mod): the ids it was handed. */
 diff --git a/packages/server/inbox-orca-wake.test.ts b/packages/server/inbox-orca-wake.test.ts
-index bd40a68fc0..e0a6497803 100644
+index bd40a68fc0d9c0c1bbaa8245a4a33cdc3e40dba9..e0a64978035ba095ae68170091829f9e43d62b4f 100644
 --- a/packages/server/inbox-orca-wake.test.ts
 +++ b/packages/server/inbox-orca-wake.test.ts
 @@ -45,7 +45,7 @@ async function world() {
@@ -1558,7 +1440,7 @@ index bd40a68fc0..e0a6497803 100644
    };
    const reply = async (messageId: string, words: string, key = "k1") => {
 diff --git a/packages/server/inbox-pins.test.ts b/packages/server/inbox-pins.test.ts
-index ebf3133057..39883896e3 100644
+index ebf3133057f5c8e93e3a380dc7de9ab993cda467..39883896e3f78852713309ea261f35e95237ddd6 100644
 --- a/packages/server/inbox-pins.test.ts
 +++ b/packages/server/inbox-pins.test.ts
 @@ -61,7 +61,7 @@ async function setup(extra: Partial<Parameters<typeof startInboxServer>[0]> = {}
@@ -1571,7 +1453,7 @@ index ebf3133057..39883896e3 100644
        }
      ).structuredContent;
 diff --git a/packages/server/inbox-priority.test.ts b/packages/server/inbox-priority.test.ts
-index 694d87ac37..7632ab4eed 100644
+index 8f2a8bc287cdbfb93f48bbd7b01c3cbe2a284201..7632ab4eed0d779a6644323236e21a5adb7076c9 100644
 --- a/packages/server/inbox-priority.test.ts
 +++ b/packages/server/inbox-priority.test.ts
 @@ -43,7 +43,7 @@ async function setup(extra: Partial<Parameters<typeof startInboxServer>[0]> = {}
@@ -1583,27 +1465,9 @@ index 694d87ac37..7632ab4eed 100644
          structuredContent: { thread_id: string; message_id: string };
        }
      ).structuredContent;
-@@ -184,7 +184,7 @@ describe("the person's Priority", () => {
-     const { dataDir, server, client } = await setup();
-     const project = join(dataDir, "..", "docs");
-     const send = async (body: string, extra: Record<string, unknown>) =>
--      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_r", agent_name: "Reviewer", body, ...extra } })) as {
-+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_r", agent_name: "Reviewer", body, informational: true, ...extra } })) as {
-         content: { text: string }[];
-         structuredContent: { thread_id: string; priority?: boolean };
-       };
-@@ -292,7 +292,7 @@ describe("the person's Priority", () => {
-     const { dataDir, server, client } = await setup();
-     const project = join(dataDir, "..", "docs");
-     const send = async (body: string, extra: Record<string, unknown>) =>
--      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, ...extra } })) as {
-+      (await client.callTool({ name: "send_message", arguments: { project_path: project, agent_session: "ses_l", agent_name: "Deployer", body, informational: true, ...extra } })) as {
-         content: { text: string }[];
-         isError?: boolean;
-         structuredContent: { thread_id: string; priority?: boolean; priority_level?: number };
 diff --git a/packages/server/inbox-prose-ask.test.ts b/packages/server/inbox-prose-ask.test.ts
 new file mode 100644
-index 0000000000..d85fcc48ae
+index 0000000000000000000000000000000000000000..d85fcc48ae8cda715dbfbd177e59d3d340d18053
 --- /dev/null
 +++ b/packages/server/inbox-prose-ask.test.ts
 @@ -0,0 +1,123 @@
@@ -1731,7 +1595,7 @@ index 0000000000..d85fcc48ae
 +  });
 +});
 diff --git a/packages/server/inbox-pulls.test.ts b/packages/server/inbox-pulls.test.ts
-index fe43f70737..2624b8c381 100644
+index fe43f707372f1a274a4a355235eb9a3a5d678db9..2624b8c381398ea35fec7a4632b516f9e7d360e9 100644
 --- a/packages/server/inbox-pulls.test.ts
 +++ b/packages/server/inbox-pulls.test.ts
 @@ -285,7 +285,7 @@ async function world(options: { codeReview?: boolean; answer?: unknown; tailscal
@@ -1744,7 +1608,7 @@ index fe43f70737..2624b8c381 100644
    };
    const pulls = async (query = "") => fetch(`${base}/api/inbox/pulls${query}`);
 diff --git a/packages/server/inbox-question-openers.test.ts b/packages/server/inbox-question-openers.test.ts
-index 5e5302ff58..1a20b8c289 100644
+index 5e5302ff583c9e0edaf4751a609e5dcdc4820a76..1a20b8c2895bc9d465605fcaf8fc9bb3514f33ca 100644
 --- a/packages/server/inbox-question-openers.test.ts
 +++ b/packages/server/inbox-question-openers.test.ts
 @@ -1,4 +1,7 @@
@@ -1784,7 +1648,7 @@ index 5e5302ff58..1a20b8c289 100644
    expect(structured.question_openers_with_text[0]).toEqual({ line: 1, directive: ":::question" });
    expect(structured.question_openers_with_text_more).toBe(3);
 diff --git a/packages/server/inbox-qwen-wake.test.ts b/packages/server/inbox-qwen-wake.test.ts
-index 5714e5c0d6..a5779aaee8 100644
+index 5714e5c0d6c4934471ac863f01bacf24c192b058..a5779aaee8cf7b6bb0ed0a32eca36b6e7ad3766e 100644
 --- a/packages/server/inbox-qwen-wake.test.ts
 +++ b/packages/server/inbox-qwen-wake.test.ts
 @@ -187,7 +187,7 @@ async function connect(server: InboxServer): Promise<Client> {
@@ -1797,7 +1661,7 @@ index 5714e5c0d6..a5779aaee8 100644
    });
    const text = (result.content as { text: string }[])[0]!.text;
 diff --git a/packages/server/inbox-recent-activity.test.ts b/packages/server/inbox-recent-activity.test.ts
-index 2cd2b32a34..6f6aed57d2 100644
+index 2cd2b32a34bb43e71629919e5ace6f46993ac283..6f6aed57d2b97a418de24a33cfe0b89c05ce9047 100644
 --- a/packages/server/inbox-recent-activity.test.ts
 +++ b/packages/server/inbox-recent-activity.test.ts
 @@ -39,7 +39,7 @@ async function start(dataDir: string) {
@@ -1819,7 +1683,7 @@ index 2cd2b32a34..6f6aed57d2 100644
      const posted = (await w.thread(askedId)).messages[0]!;
      expect((await w.call(`/api/inbox/messages/${posted.id}/reply`, { words: "Yes, fix it.", idempotency_key: "r1" })).status).toBe(200);
 diff --git a/packages/server/inbox-reload-hosts.test.ts b/packages/server/inbox-reload-hosts.test.ts
-index 50e305bf39..e5f4d4ad66 100644
+index 50e305bf39fd0c65b39f0a0ff465f936e464fee8..e5f4d4ad66c158179c33c33bf1b7529a7481c82b 100644
 --- a/packages/server/inbox-reload-hosts.test.ts
 +++ b/packages/server/inbox-reload-hosts.test.ts
 @@ -252,7 +252,7 @@ async function poll(server: InboxServer, host: string, session: string, body: Re
@@ -1832,7 +1696,7 @@ index 50e305bf39..e5f4d4ad66 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-reply-drafts-linked.test.ts b/packages/server/inbox-reply-drafts-linked.test.ts
-index ed3146e975..98f0c3431b 100644
+index ed3146e975a8b47daff3637f45815b9cea3b27b7..98f0c3431b1a3e29d665bbfae2f62ea4bc42f3c5 100644
 --- a/packages/server/inbox-reply-drafts-linked.test.ts
 +++ b/packages/server/inbox-reply-drafts-linked.test.ts
 @@ -52,7 +52,7 @@ async function agentAsks(m: Machine): Promise<{ id: string; thread: string }> {
@@ -1845,7 +1709,7 @@ index ed3146e975..98f0c3431b 100644
    } finally {
      await client.close().catch(() => {});
 diff --git a/packages/server/inbox-reply-drafts.test.ts b/packages/server/inbox-reply-drafts.test.ts
-index af1449b442..4b3b085b01 100644
+index af1449b44220f1fcad3a4c8a188920c6cfe36af4..4b3b085b017cccfa86037d4970d93374496515f3 100644
 --- a/packages/server/inbox-reply-drafts.test.ts
 +++ b/packages/server/inbox-reply-drafts.test.ts
 @@ -45,7 +45,7 @@ async function setup() {
@@ -1858,7 +1722,7 @@ index af1449b442..4b3b085b01 100644
        }
      ).structuredContent;
 diff --git a/packages/server/inbox-reply-next-step.test.ts b/packages/server/inbox-reply-next-step.test.ts
-index c7f0bc2bf9..c8e48a4e74 100644
+index c7f0bc2bf9c2590495bc5d8f43443398ee944ce6..c8e48a4e74c10e49bef6552cbeb11686752618bd 100644
 --- a/packages/server/inbox-reply-next-step.test.ts
 +++ b/packages/server/inbox-reply-next-step.test.ts
 @@ -54,7 +54,7 @@ const ARRIVES = /reply arrives in this session by itself/;
@@ -1880,7 +1744,7 @@ index c7f0bc2bf9..c8e48a4e74 100644
        expect(result.text).toMatch(READ_LATER);
        expect(result.text).not.toMatch(ARRIVES);
 diff --git a/packages/server/inbox-reply-recipient.test.ts b/packages/server/inbox-reply-recipient.test.ts
-index 01883b2bd4..e7d8df49d6 100644
+index 01883b2bd424f3b524449a09237f183716350679..e7d8df49d68835ae13e044450757bdfa112919a0 100644
 --- a/packages/server/inbox-reply-recipient.test.ts
 +++ b/packages/server/inbox-reply-recipient.test.ts
 @@ -49,7 +49,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
@@ -1893,7 +1757,7 @@ index 01883b2bd4..e7d8df49d6 100644
    });
    expect(result.isError).toBeFalsy();
 diff --git a/packages/server/inbox-restart.test.ts b/packages/server/inbox-restart.test.ts
-index b528c9ba0c..932fb57414 100644
+index b528c9ba0cb5b230b24db6d5891e5d4a43f2256b..932fb5741405031d1f33056de5274050770963a3 100644
 --- a/packages/server/inbox-restart.test.ts
 +++ b/packages/server/inbox-restart.test.ts
 @@ -365,7 +365,7 @@ async function poll(server: InboxServer, session: string, body: Record<string, u
@@ -1906,7 +1770,7 @@ index b528c9ba0c..932fb57414 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-reviews.test.ts b/packages/server/inbox-reviews.test.ts
-index 0ab4ce93e6..7b58da7f15 100644
+index 0ab4ce93e6f7c83f58b247ffd914c8daa67a3398..7b58da7f1516191d920c9fbb5b7e84d334b4d618 100644
 --- a/packages/server/inbox-reviews.test.ts
 +++ b/packages/server/inbox-reviews.test.ts
 @@ -581,7 +581,7 @@ describe("on", () => {
@@ -1919,7 +1783,7 @@ index 0ab4ce93e6..7b58da7f15 100644
      expect((await w.say(asked.message_id, "s2", "Thanks!")).status).toBe(200);
      expect(rowsOf(await w.reviews(), r1.thread_id)[0]).toMatchObject({ move: "ready", reason: "approved" });
 diff --git a/packages/server/inbox-row-delivery.test.ts b/packages/server/inbox-row-delivery.test.ts
-index d8270c7b41..3f8be8da5f 100644
+index d8270c7b41f96a1320b8ce850fffb2747e99e62c..3f8be8da5f8bd7833b974c87de0a6281ea1f5b76 100644
 --- a/packages/server/inbox-row-delivery.test.ts
 +++ b/packages/server/inbox-row-delivery.test.ts
 @@ -95,7 +95,7 @@ describe("the row's delivery through the server", () => {
@@ -1959,7 +1823,7 @@ index d8270c7b41..3f8be8da5f 100644
      await fetch(`${base(server)}/api/inbox/messages/${sent.message_id}/reply`, {
        method: "POST",
 diff --git a/packages/server/inbox-send-now.test.ts b/packages/server/inbox-send-now.test.ts
-index 4295c88385..f68bb6421e 100644
+index 9c07d56254c3b9ae442e85a6a82d648c095bcb25..f91f327f194b665b3e586f788cb5c318ac169cbe 100644
 --- a/packages/server/inbox-send-now.test.ts
 +++ b/packages/server/inbox-send-now.test.ts
 @@ -56,7 +56,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
@@ -1972,10 +1836,10 @@ index 4295c88385..f68bb6421e 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-session-off-linked.test.ts b/packages/server/inbox-session-off-linked.test.ts
-index 5e0a22c89f..7a1365385f 100644
+index faeda36300df4209955ae06e16f22c14968cde5f..21f6af1e7903a8b65abdc3162a29e908f3c63f86 100644
 --- a/packages/server/inbox-session-off-linked.test.ts
 +++ b/packages/server/inbox-session-off-linked.test.ts
-@@ -87,7 +87,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
+@@ -88,7 +88,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
        const sent = (
          await client.callTool({
            name: "send_message",
@@ -1984,7 +1848,7 @@ index 5e0a22c89f..7a1365385f 100644
            _meta: { [INBOX_WAKES_META_KEY]: true },
          })
        ).structuredContent as { message_id: string; thread_id: string };
-@@ -140,7 +140,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
+@@ -141,7 +141,7 @@ describe("a session on a linked computer: turned off, and a reply its Claude Cod
        const sent = (
          await client.callTool({
            name: "send_message",
@@ -1994,7 +1858,7 @@ index 5e0a22c89f..7a1365385f 100644
          })
        ).structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-session-off.test.ts b/packages/server/inbox-session-off.test.ts
-index 7b4489ed90..0b084baa6d 100644
+index 7b4489ed90e5f618c3aa95796804f72ae889b9e5..0b084baa6dd120098ee1fac700524992955bd456 100644
 --- a/packages/server/inbox-session-off.test.ts
 +++ b/packages/server/inbox-session-off.test.ts
 @@ -46,7 +46,7 @@ async function askAndReply(server: InboxServer, client: Client, project: string,
@@ -2016,7 +1880,7 @@ index 7b4489ed90..0b084baa6d 100644
        })
      ).structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-session-reads.test.ts b/packages/server/inbox-session-reads.test.ts
-index 71ae114c12..fefa7b0481 100644
+index 71ae114c1273c757a8fd193861cd0a58696a2319..fefa7b04814a71a6a0180e9961aa20f43163d193 100644
 --- a/packages/server/inbox-session-reads.test.ts
 +++ b/packages/server/inbox-session-reads.test.ts
 @@ -54,7 +54,7 @@ const text = (answer: ToolAnswer) => answer.content.map((part) => part.text).joi
@@ -2029,7 +1893,7 @@ index 71ae114c12..fefa7b0481 100644
  
  describe("send_message: the line naming a thread the session has not read", () => {
 diff --git a/packages/server/inbox-sessions-off.test.ts b/packages/server/inbox-sessions-off.test.ts
-index 6c1eb12041..2ccd7881dc 100644
+index 6c1eb120418c062d150215c0766c0d05f97ff4af..2ccd7881dcbdf60ef0ca4599ed3febf444a09a53 100644
 --- a/packages/server/inbox-sessions-off.test.ts
 +++ b/packages/server/inbox-sessions-off.test.ts
 @@ -65,7 +65,7 @@ describe("a CLI agent's session with its Inbox turned off", () => {
@@ -2060,7 +1924,7 @@ index 6c1eb12041..2ccd7881dc 100644
      })) as { isError?: boolean };
      expect(sent.isError).not.toBe(true);
 diff --git a/packages/server/inbox-subagents.test.ts b/packages/server/inbox-subagents.test.ts
-index 7d6e23ffb5..b459030b2a 100644
+index 7d6e23ffb5d2be3e00d35fb4dbe708e4a8d7936f..b459030b2ac6ddb37a3f3c067b10ca16b427414b 100644
 --- a/packages/server/inbox-subagents.test.ts
 +++ b/packages/server/inbox-subagents.test.ts
 @@ -362,7 +362,7 @@ test("what a subagent handed back is on it once it ended, and only for the one a
@@ -2073,7 +1937,7 @@ index 7d6e23ffb5..b459030b2a 100644
    const [command] = (await poll()).commands as { context: { replying_to?: unknown } }[];
    expect(command!.context.replying_to).toMatchObject({ id: asked.message_id, subagent: { id: "a1", name: "Job a1" } });
 diff --git a/packages/server/inbox-t3-wake.test.ts b/packages/server/inbox-t3-wake.test.ts
-index d361eb80ff..a16e3e571c 100644
+index d361eb80ff8cbaa949188960cef9d5994f1a1cbe..a16e3e571c9843d5ce933247218e0556b4f11384 100644
 --- a/packages/server/inbox-t3-wake.test.ts
 +++ b/packages/server/inbox-t3-wake.test.ts
 @@ -79,7 +79,7 @@ async function world(options: { grant?: boolean; threads?: string[]; now?: () =>
@@ -2104,7 +1968,7 @@ index d361eb80ff..a16e3e571c 100644
      };
      const reply = async (messageId: string, words: string, key: string) => {
 diff --git a/packages/server/inbox-tag-handoff.test.ts b/packages/server/inbox-tag-handoff.test.ts
-index 159dde9791..5fbb804585 100644
+index 159dde979179b6c7f0925ec09e13249a4ba3a7c1..5fbb804585c871ce79221264a968826fb7f6a554 100644
 --- a/packages/server/inbox-tag-handoff.test.ts
 +++ b/packages/server/inbox-tag-handoff.test.ts
 @@ -65,7 +65,7 @@ const HERDR_TAG = { host: "claude-code", session: HERDR, label: "Claude Code (he
@@ -2117,7 +1981,7 @@ index 159dde9791..5fbb804585 100644
    });
    return result.structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-tags.test.ts b/packages/server/inbox-tags.test.ts
-index 05726dde88..586e2c40f0 100644
+index 35be829b4c861d702706f9aad88b66f57493e56a..04c96fdcc7bb14c21b310fb3b2dac6eb7d501d52 100644
 --- a/packages/server/inbox-tags.test.ts
 +++ b/packages/server/inbox-tags.test.ts
 @@ -64,7 +64,7 @@ const base = (server: InboxServer) => `http://127.0.0.1:${server.port}`;
@@ -2139,7 +2003,7 @@ index 05726dde88..586e2c40f0 100644
      expect((await reply(server, asked.message_id, { idempotency_key: "k1", words: "@Codex check.", tags: [{ session: "ses-codex" }] })).status).toBe(200);
      expect((await row(server, asked.thread_id)).section).toBe("sent");
 diff --git a/packages/server/inbox-take-back-codex.test.ts b/packages/server/inbox-take-back-codex.test.ts
-index fe3dcb5b7c..997f0be14f 100644
+index fe3dcb5b7ca65e417bcc8f022549e4b83da170df..997f0be14fdb8a64fe62b05e44f9eaad0ad31fb9 100644
 --- a/packages/server/inbox-take-back-codex.test.ts
 +++ b/packages/server/inbox-take-back-codex.test.ts
 @@ -37,7 +37,7 @@ async function world() {
@@ -2152,7 +2016,7 @@ index fe3dcb5b7c..997f0be14f 100644
    const reply = async (key: string, words: string) => ((await (await post(`messages/${asked.message_id}/reply`, { idempotency_key: key, words })).json()) as { reply: { id: string } }).reply.id;
    const takeBack = async (id: string) => (await post(`messages/${id}/take-back`, {})).status === 200;
 diff --git a/packages/server/inbox-take-back-released.test.ts b/packages/server/inbox-take-back-released.test.ts
-index bcec47358a..7155d90d6f 100644
+index bcec47358acb6f88e2ac6c91f67de39b2b2482c3..7155d90d6f529979c2b5d76db24e7ac78ede8c6c 100644
 --- a/packages/server/inbox-take-back-released.test.ts
 +++ b/packages/server/inbox-take-back-released.test.ts
 @@ -57,7 +57,7 @@ describe.skipIf(!released && !process.env.CI)("take back against a released plug
@@ -2174,10 +2038,10 @@ index bcec47358a..7155d90d6f 100644
        for (let t = 0; t < 250 && !session.host.fetches.some((url) => url.includes(INBOX_BRIDGE_POLL_PATH)); t++) await Bun.sleep(20);
        const post = (path: string, body: Record<string, unknown>) =>
 diff --git a/packages/server/inbox-take-back.test.ts b/packages/server/inbox-take-back.test.ts
-index 604fa11d06..4e6c4d8609 100644
+index 615e7feaebd767410c2771f80a218324c87a8da3..0c2eda87407471b0499947725e46294d395271ff 100644
 --- a/packages/server/inbox-take-back.test.ts
 +++ b/packages/server/inbox-take-back.test.ts
-@@ -42,7 +42,7 @@ async function world(existing?: { root: string }) {
+@@ -43,7 +43,7 @@ async function world(existing?: { root: string }) {
      (
        await client.callTool({
          name: "send_message",
@@ -2187,7 +2051,7 @@ index 604fa11d06..4e6c4d8609 100644
        })
      ).structuredContent as { message_id: string; thread_id: string };
 diff --git a/packages/server/inbox-thread-naming.test.ts b/packages/server/inbox-thread-naming.test.ts
-index f334a0b5f1..a8f3719d43 100644
+index f334a0b5f157c5ac873601c4c5dbcba3d9113108..a8f3719d43e2d199a0b8ef160f608297c0f606d4 100644
 --- a/packages/server/inbox-thread-naming.test.ts
 +++ b/packages/server/inbox-thread-naming.test.ts
 @@ -145,7 +145,7 @@ describe("an agent names a thread the person started", () => {
@@ -2200,7 +2064,7 @@ index f334a0b5f1..a8f3719d43 100644
        method: "POST",
        headers: { "Content-Type": "application/json" },
 diff --git a/packages/server/inbox-usage-person.test.ts b/packages/server/inbox-usage-person.test.ts
-index 5419daf63a..7143353cc5 100644
+index 5419daf63a0c166c00049c6ac28f2f6c8984ed07..7143353cc5c7ff4a84907809cf38d75bd91bd1ff 100644
 --- a/packages/server/inbox-usage-person.test.ts
 +++ b/packages/server/inbox-usage-person.test.ts
 @@ -57,7 +57,7 @@ async function setup() {
@@ -2213,7 +2077,7 @@ index 5419daf63a..7143353cc5 100644
        }
      ).structuredContent;
 diff --git a/packages/server/inbox-worktree-projects.test.ts b/packages/server/inbox-worktree-projects.test.ts
-index 1b072fc88b..da3c712cfc 100644
+index 1b072fc88ba953c769aec5f5bb50bc59b7a8d393..da3c712cfc2daa87c35e690e5f1261664963e747 100644
 --- a/packages/server/inbox-worktree-projects.test.ts
 +++ b/packages/server/inbox-worktree-projects.test.ts
 @@ -142,7 +142,7 @@ test("a linked worktree of another repository replying into a thread keeps the w
@@ -2226,34 +2090,19 @@ index 1b072fc88b..da3c712cfc 100644
    const fromItsMain = await send(client, { project_path: other, reply_to: asked.message_id, body: "From its main checkout.", agent_session: "ses_other" });
    expect(server.store.message(fromTree.message_id)?.base_path).toBe(otherTree);
 diff --git a/packages/shared/inbox/connection.ts b/packages/shared/inbox/connection.ts
-index 4906953dae..985b226c6b 100644
+index a2c1253d46a3f0a6f649c5c8ca976dd27e9da8d8..17aac309293655dba74cf665f958810723f0ed94 100644
 --- a/packages/shared/inbox/connection.ts
 +++ b/packages/shared/inbox/connection.ts
-@@ -633,6 +633,14 @@ export const INBOX_FOR_AGENT_FIELD = "A paired cloud agent's name or `cloud.<hex
- export const INBOX_FOR_AGENT_DESCRIPTION =
-   "A paired cloud agent's name as Settings -> Cloud agents lists it (case and spacing ignored), or its id (`cloud.<hex>`): the person's reply to this message and their answers to its questions wake that agent instead of you. Omit it and they wake you, as always, except on a message whose `supersedes` (or a card's `Replaces:` line) replaces another cloud agent's card: that message is for the agent whose card it replaces (the first one, if several). Name yourself in `for_agent` to keep the replies. A name no cloud agent paired with this Inbox has is refused with `agent_not_paired` (two with that name: `agent_ambiguous`); nothing is sent.";
- 
-+/** What send_message refuses (fork GRO-1006, prose-ask.ts), in `body`'s description on every host. */
-+export const INBOX_ASK_CARD_RULE =
-+  "Anything you ask of the person must be a card: a body that asks in prose (a question, \"let me know\", \"please confirm\") with no `:::question` or `:::action` block is refused and nothing is sent.";
-+
-+/** send_message's `informational` (fork GRO-1006) in the tool schema. */
-+export const INBOX_INFORMATIONAL_FIELD =
-+  "Escape hatch, off by default: `true` only after a refusal for asking in prose, when you want nothing from the person. Never on a real ask: write its card.";
-+
- /** The `thread_pulls` tool's `add` field (approved text). */
- export const INBOX_THREAD_PULLS_ADD_DESCRIPTION = "PRs to add, any number in one call (a whole stack, or related ones), as send_message's `pulls`."
- 
-@@ -728,7 +736,7 @@ export const INBOX_SEARCH_FIRST_RULE = 'Search before you say something was neve
+@@ -716,7 +739,7 @@ export const INBOX_SEARCH_FIRST_RULE = 'Search before you say something was neve
   * OpenCode request carries it).
   */
  export const INBOX_AGENT_ACTION_LEADS: Readonly<Record<string, string>> = {
 -  send_message: "Message the person (markdown); with no reply_to or thread, it starts a new thread.",
 +  send_message: "Message the person; an ask with no card is refused. No reply_to or thread: a new thread.",
    resolve_message: "Archive a thread once nothing in it is left to read or answer, or its questions moved (moved_to).",
+   // An Inbox through 0.29.61 archives on it: INBOX_DONE_LEAD is for one whose own words say Done.
    // What a read shows lives on `thread_id` (a field description does not count toward the 2,048).
-   read_thread: 'Read a thread (thread_id); with no id, list your threads (asked_by "anyone": all).',
-@@ -920,7 +928,7 @@ export const INBOX_BODY_BLOCKS = [
+@@ -918,7 +941,7 @@ export const INBOX_BODY_BLOCKS = [
  ].join('\n')
  
  /** send_message's `body` on every host: the MCP server's (SEND_BODY_DESCRIPTION) and the agent tool's, one text. */
@@ -2264,7 +2113,7 @@ index 4906953dae..985b226c6b 100644
  export const INBOX_ATTACHMENTS_PROTOTYPE_CLAUSE =
 diff --git a/packages/shared/inbox/prose-ask.ts b/packages/shared/inbox/prose-ask.ts
 new file mode 100644
-index 0000000000..85fc8d7f29
+index 0000000000000000000000000000000000000000..85fc8d7f298748ebfa0d5cc53ceedf2bb8b316c5
 --- /dev/null
 +++ b/packages/shared/inbox/prose-ask.ts
 @@ -0,0 +1,114 @@
@@ -2383,10 +2232,10 @@ index 0000000000..85fc8d7f29
 +  if (refusal !== null) throw new InboxError("validation_error", refusal, { field: "body" });
 +}
 diff --git a/packages/shared/package.json b/packages/shared/package.json
-index 59b490b42a..f109b7bf86 100644
+index 2c28d4242cee0f32c44514ccc52cad52c7978f20..22da22ca46db9a6164388a8347d749bb6e408d47 100644
 --- a/packages/shared/package.json
 +++ b/packages/shared/package.json
-@@ -297,6 +297,7 @@
+@@ -304,6 +304,7 @@
      "./inbox/attachment-questions": "./inbox/attachment-questions.ts",
      "./inbox/picture-it-page": "./inbox/picture-it-page.ts",
      "./inbox/question-openers": "./inbox/question-openers.ts",
@@ -2395,7 +2244,7 @@ index 59b490b42a..f109b7bf86 100644
      "./inbox/questions-to-check": "./inbox/questions-to-check.ts",
      "./inbox/markups": "./inbox/markups.ts",
 diff --git a/packages/system/src/node/tick.ts b/packages/system/src/node/tick.ts
-index 70795af01d..5d91ccc816 100644
+index 70795af01df84f41270546bab84209c4c2820239..5d91ccc8161f7e7fa9fe119d2749b8529abd4557 100644
 --- a/packages/system/src/node/tick.ts
 +++ b/packages/system/src/node/tick.ts
 @@ -374,7 +374,8 @@ const commandAgent = (deps: TickDeps | undefined): RunAgent => async ({ setup, c
@@ -2409,7 +2258,7 @@ index 70795af01d..5d91ccc816 100644
    const r = await runCommand([plannotator, 'inbox', 'call', 'send_message', '-'], { cwd: project, stdin: JSON.stringify(message), env: { GIT_OPTIONAL_LOCKS: '0' }, timeoutMs: TICK_TIMEOUTS_MS.note });
    if (r.code !== 0 || r.timedOut) throw new Error(failure('plannotator inbox call send_message', r, TICK_TIMEOUTS_MS.note));
 diff --git a/scripts/inbox-sim.ts b/scripts/inbox-sim.ts
-index 57642f1907..c45ccce001 100644
+index 47dbb70ed6c38f41c149b2a5477de39b553adfe7..b2adcff476192f69d72d7272f85888bd4d0419d9 100644
 --- a/scripts/inbox-sim.ts
 +++ b/scripts/inbox-sim.ts
 @@ -21,6 +21,7 @@ import { dirname, join, resolve } from 'node:path';
@@ -2446,7 +2295,7 @@ index 57642f1907..c45ccce001 100644
      if (result.isError) throw new Error(`send_message: ${text}`);
      return { text, structured: result.structuredContent ?? {} };
 diff --git a/tests/e2e/inbox-action-run-calm.spec.ts b/tests/e2e/inbox-action-run-calm.spec.ts
-index 9ecc86032b..0c071531db 100644
+index 9ecc86032b24b337cd6f40dc14a3db4b5b051d58..0c071531dbc1ac469356d2d89528dc1db19ad990 100644
 --- a/tests/e2e/inbox-action-run-calm.spec.ts
 +++ b/tests/e2e/inbox-action-run-calm.spec.ts
 @@ -86,7 +86,7 @@ test.beforeAll(async () => {
@@ -2459,7 +2308,7 @@ index 9ecc86032b..0c071531db 100644
      const text = await res.text();
      return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } }).result.structuredContent;
 diff --git a/tests/e2e/inbox-ask-window.spec.ts b/tests/e2e/inbox-ask-window.spec.ts
-index c6aecaf30c..37aa7b95a5 100644
+index 00ea10105d71bdbc160dcdefcb3dc15b6bbfe7f9..923af4ee34e1be2dd3ae138d8ebdab88628fab85 100644
 --- a/tests/e2e/inbox-ask-window.spec.ts
 +++ b/tests/e2e/inbox-ask-window.spec.ts
 @@ -184,7 +184,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
@@ -2472,7 +2321,7 @@ index c6aecaf30c..37aa7b95a5 100644
    };
    const threads = {
 diff --git a/tests/e2e/inbox-boat-parity.spec.ts b/tests/e2e/inbox-boat-parity.spec.ts
-index 096c4b666f..02df6b76f9 100644
+index f343ffded6c47277067f57004c6653b5c8986dfe..a0f3ca3347722cf455b0b3c463a31e7bd5c21ac1 100644
 --- a/tests/e2e/inbox-boat-parity.spec.ts
 +++ b/tests/e2e/inbox-boat-parity.spec.ts
 @@ -181,7 +181,7 @@ async function agentSays(agent: Agent, args: Record<string, unknown>): Promise<R
@@ -2485,7 +2334,7 @@ index 096c4b666f..02df6b76f9 100644
    const text = await res.text();
    const json = JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent?: Record<string, any>; isError?: boolean; content?: { text: string }[] } };
 diff --git a/tests/e2e/inbox-compose.spec.ts b/tests/e2e/inbox-compose.spec.ts
-index 3332f3aa5d..3642532b30 100644
+index ee09669930b273b341a2af9d557327f54a6535e8..fe7be6d20e6b8a63cff2246b8a9c1ec9e5a4d4e3 100644
 --- a/tests/e2e/inbox-compose.spec.ts
 +++ b/tests/e2e/inbox-compose.spec.ts
 @@ -108,7 +108,7 @@ class Connection {
@@ -2498,7 +2347,7 @@ index 3332f3aa5d..3642532b30 100644
      });
      expect(response.status).toBe(200);
 diff --git a/tests/e2e/inbox-coordinator-box-answers.spec.ts b/tests/e2e/inbox-coordinator-box-answers.spec.ts
-index 65bbdae45d..50fe634077 100644
+index 08a320ce03d31f2e3821b3dcce0c79b19edb2702..9751bf2113ce1e1c3e645c6dca4ab94d1b38190a 100644
 --- a/tests/e2e/inbox-coordinator-box-answers.spec.ts
 +++ b/tests/e2e/inbox-coordinator-box-answers.spec.ts
 @@ -51,7 +51,7 @@ const cli = (m: Machine, ...args: string[]) => {
@@ -2511,7 +2360,7 @@ index 65bbdae45d..50fe634077 100644
    expect(res.status, await res.text()).toBe(200);
  }
 diff --git a/tests/e2e/inbox-coordinator-chat-box.spec.ts b/tests/e2e/inbox-coordinator-chat-box.spec.ts
-index e588d7325e..deeb3d5744 100644
+index e588d7325ebf78b09ef244e7df07cb8846ab19bd..deeb3d5744f0072293bb1ca387d8c511b8510d05 100644
 --- a/tests/e2e/inbox-coordinator-chat-box.spec.ts
 +++ b/tests/e2e/inbox-coordinator-chat-box.spec.ts
 @@ -61,7 +61,7 @@ const cli = (m: Machine, ...args: string[]) => {
@@ -2524,7 +2373,7 @@ index e588d7325e..deeb3d5744 100644
    expect(res.status, await res.text()).toBe(200);
  }
 diff --git a/tests/e2e/inbox-coordinator-feed.spec.ts b/tests/e2e/inbox-coordinator-feed.spec.ts
-index ca5ba67098..8bb6b1abfb 100644
+index ca5ba67098e729824e643ef9d958f52404c9ded6..8bb6b1abfb3571c2fcad2b52874fb9dd506d8ceb 100644
 --- a/tests/e2e/inbox-coordinator-feed.spec.ts
 +++ b/tests/e2e/inbox-coordinator-feed.spec.ts
 @@ -178,7 +178,7 @@ test('the coordinator chat is a message feed: the person on the right, the coord
@@ -2537,7 +2386,7 @@ index ca5ba67098..8bb6b1abfb 100644
      const text = await res.text();
      return JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } };
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index 677ca0d978..dc555bd83f 100644
+index 5fb78fd5c3679e5cbc8ca9f5506b3b454aeba8c2..dc555bd83fa5fbe7a62646ca20a508499a95aecc 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -124,7 +124,7 @@ async function say(session: string, subject: string, body: string, replyTo?: str
@@ -2550,7 +2399,7 @@ index 677ca0d978..dc555bd83f 100644
    const text = await res.text();
    return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string } } }).result.structuredContent.thread_id;
 diff --git a/tests/e2e/inbox-coordinator-threads-panel.spec.ts b/tests/e2e/inbox-coordinator-threads-panel.spec.ts
-index ba33ffc2a8..109c679052 100644
+index ba33ffc2a8b9ae0e6200539efc01c6f972702a25..109c679052244bc9dbf715bf66d58ba68682a395 100644
 --- a/tests/e2e/inbox-coordinator-threads-panel.spec.ts
 +++ b/tests/e2e/inbox-coordinator-threads-panel.spec.ts
 @@ -91,7 +91,7 @@ async function say(session: string, args: Record<string, unknown>, owner = lapto
@@ -2563,10 +2412,10 @@ index ba33ffc2a8..109c679052 100644
    const text = await res.text();
    const json = JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result?: { structuredContent?: { thread_id: string; message_id: string } } };
 diff --git a/tests/e2e/inbox-find-in-thread.spec.ts b/tests/e2e/inbox-find-in-thread.spec.ts
-index b0ea8b7140..1a7ffe0946 100644
+index ed9158def57dc2fb8353598ec901c77c133ea1d0..f3c0265123d5008fa02902b7011c64b010e23f72 100644
 --- a/tests/e2e/inbox-find-in-thread.spec.ts
 +++ b/tests/e2e/inbox-find-in-thread.spec.ts
-@@ -353,7 +353,7 @@ async function coordinator(): Promise<string> {
+@@ -359,7 +359,7 @@ async function coordinator(): Promise<string> {
      return text;
    };
    const say = (words: Record<string, unknown>) => post('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'send_message', arguments: {
@@ -2576,7 +2425,7 @@ index b0ea8b7140..1a7ffe0946 100644
    const sent = await say({ subject: 'Release desk', body: 'I am looking after the checkout work and its rollout.' });
    const { thread_id: chat, message_id: first } = (JSON.parse(sent.startsWith('{') ? sent : sent.split('\n').find((line) => line.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } }).result.structuredContent;
 diff --git a/tests/e2e/inbox-launch-claude.spec.ts b/tests/e2e/inbox-launch-claude.spec.ts
-index 25956b5472..f76a29841f 100644
+index ec641732a9cb416bcfb8be5e11b3aa0c20aea2d0..27df6b64d606c0a825dee27622ca253fc20a6e9f 100644
 --- a/tests/e2e/inbox-launch-claude.spec.ts
 +++ b/tests/e2e/inbox-launch-claude.spec.ts
 @@ -105,7 +105,7 @@ async function agentWrites(project: string, session: string, body: string): Prom
@@ -2589,7 +2438,7 @@ index 25956b5472..f76a29841f 100644
    expect(response.status).toBe(200);
    const text = await response.text();
 diff --git a/tests/e2e/inbox-launch-permission.spec.ts b/tests/e2e/inbox-launch-permission.spec.ts
-index bc597580a6..ae6cc1853a 100644
+index 3884a6a5018664b27d3bcd1a0d092bf10db53ac0..ae6cc1853a8ae621285ee19d62012d8d98c2f054 100644
 --- a/tests/e2e/inbox-launch-permission.spec.ts
 +++ b/tests/e2e/inbox-launch-permission.spec.ts
 @@ -152,7 +152,7 @@ async function agentWrites(project: string, session: string, body: string): Prom
@@ -2602,7 +2451,7 @@ index bc597580a6..ae6cc1853a 100644
    expect(response.status).toBe(200);
  }
 diff --git a/tests/e2e/inbox-launch-trust-compose.spec.ts b/tests/e2e/inbox-launch-trust-compose.spec.ts
-index eb24d2a8e9..977b188933 100644
+index f6e73a616bc9cc193a6db4c7e991e4551b353378..c2fc8aeec49b3ae16b37499e78e83c9b55d18841 100644
 --- a/tests/e2e/inbox-launch-trust-compose.spec.ts
 +++ b/tests/e2e/inbox-launch-trust-compose.spec.ts
 @@ -72,7 +72,7 @@ async function agentWrites(folder: string, session: string, body: string): Promi
@@ -2615,7 +2464,7 @@ index eb24d2a8e9..977b188933 100644
    expect(response.status).toBe(200);
    await response.text();
 diff --git a/tests/e2e/inbox-one-viewer.spec.ts b/tests/e2e/inbox-one-viewer.spec.ts
-index d2f3213718..804897ccc3 100644
+index d2f3213718b5bf7783dd825f45d01736da854389..804897ccc35262e896c6a374a9519bc56a625dc3 100644
 --- a/tests/e2e/inbox-one-viewer.spec.ts
 +++ b/tests/e2e/inbox-one-viewer.spec.ts
 @@ -77,7 +77,7 @@ async function start(m: Machine): Promise<void> {
@@ -2628,7 +2477,7 @@ index d2f3213718..804897ccc3 100644
    return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: never } }).result.structuredContent;
  }
 diff --git a/tests/e2e/inbox-openclaw.spec.ts b/tests/e2e/inbox-openclaw.spec.ts
-index 25116dafc2..fb58759776 100644
+index 25116dafc26f11591563052da3cc8d088f718813..fb58759776486d0d0e7b5fd93fe2322a38e30351 100644
 --- a/tests/e2e/inbox-openclaw.spec.ts
 +++ b/tests/e2e/inbox-openclaw.spec.ts
 @@ -30,7 +30,7 @@ let world: World;
@@ -2641,7 +2490,7 @@ index 25116dafc2..fb58759776 100644
    return { thread_id: /"thread_id":"([^"]+)"/.exec(text)![1]!, message_id: /"message_id":"([^"]+)"/.exec(text)![1]! };
  }
 diff --git a/tests/e2e/inbox-remote-launch-picker.spec.ts b/tests/e2e/inbox-remote-launch-picker.spec.ts
-index 3050d2092d..70b3c29747 100644
+index 4c0858831a7fbf38d67910878aec31b1f8408017..29c3fdaec177de119076770bc36987c0e10b0113 100644
 --- a/tests/e2e/inbox-remote-launch-picker.spec.ts
 +++ b/tests/e2e/inbox-remote-launch-picker.spec.ts
 @@ -128,7 +128,7 @@ async function projectOn(m: Machine, name: string, body: string): Promise<string
@@ -2654,7 +2503,7 @@ index 3050d2092d..70b3c29747 100644
    expect(response.status).toBe(200);
    await response.text();
 diff --git a/tests/e2e/inbox-remove-agent.spec.ts b/tests/e2e/inbox-remove-agent.spec.ts
-index 6e65ff3ad5..0d13a15a1b 100644
+index 8d5fc28eb9045faa54826e521aba300827b75f00..bb6b3813f85ff8a1658f23f730d0487fe9b1b0fc 100644
 --- a/tests/e2e/inbox-remove-agent.spec.ts
 +++ b/tests/e2e/inbox-remove-agent.spec.ts
 @@ -112,7 +112,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
@@ -2667,7 +2516,7 @@ index 6e65ff3ad5..0d13a15a1b 100644
      const text = await res.text();
      const line = text.split('\n').find((l) => l.startsWith('data:'));
 diff --git a/tests/e2e/inbox-review-only-by-its-button.spec.ts b/tests/e2e/inbox-review-only-by-its-button.spec.ts
-index ea199229b6..50f3b4d438 100644
+index ea199229b605c4aa7e579fb4a3795ced24450d42..50f3b4d4386998eca4fac57ee2ae461c5baa6b5e 100644
 --- a/tests/e2e/inbox-review-only-by-its-button.spec.ts
 +++ b/tests/e2e/inbox-review-only-by-its-button.spec.ts
 @@ -78,7 +78,7 @@ async function start(m: Machine): Promise<void> {
@@ -2680,7 +2529,7 @@ index ea199229b6..50f3b4d438 100644
    return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: never } }).result.structuredContent;
  }
 diff --git a/tests/e2e/inbox-send-lands-at-end.spec.ts b/tests/e2e/inbox-send-lands-at-end.spec.ts
-index 352e17a891..6113ded514 100644
+index 352e17a8914b6ea992c31736e9fce004ac4717a3..6113ded514d80e1218bc3e8df43642345cf3a39c 100644
 --- a/tests/e2e/inbox-send-lands-at-end.spec.ts
 +++ b/tests/e2e/inbox-send-lands-at-end.spec.ts
 @@ -85,7 +85,7 @@ async function say(m: Machine, args: Record<string, unknown>, meta?: Record<stri
@@ -2693,7 +2542,7 @@ index 352e17a891..6113ded514 100644
    expect(res.ok).toBe(true);
    return (await res.text()).match(/thread (msg_\w+)/)![1]!;
 diff --git a/tests/e2e/inbox-send-later-new.spec.ts b/tests/e2e/inbox-send-later-new.spec.ts
-index 7a4689db00..8f643428d5 100644
+index a41379cd63b1616af2c754fa7d42449be65b75a7..26ee372f48d75454853de61c1ca995208242c581 100644
 --- a/tests/e2e/inbox-send-later-new.spec.ts
 +++ b/tests/e2e/inbox-send-later-new.spec.ts
 @@ -74,7 +74,7 @@ function inbox() {
@@ -2706,7 +2555,7 @@ index 7a4689db00..8f643428d5 100644
      const text = await res.text();
      return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } }).result.structuredContent;
 diff --git a/tests/e2e/inbox-send-later.spec.ts b/tests/e2e/inbox-send-later.spec.ts
-index 72c67b815f..ce384670fc 100644
+index 72c67b815fc88658d6f5fa6512d4656215fe85e1..ce384670fc2e5d6952d61502adf2972192494135 100644
 --- a/tests/e2e/inbox-send-later.spec.ts
 +++ b/tests/e2e/inbox-send-later.spec.ts
 @@ -63,7 +63,7 @@ function inbox() {
@@ -2719,7 +2568,7 @@ index 72c67b815f..ce384670fc 100644
      const text = await res.text();
      return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string; message_id: string } } }).result.structuredContent;
 diff --git a/tests/e2e/inbox-send-quote-frames.spec.ts b/tests/e2e/inbox-send-quote-frames.spec.ts
-index 7b4fc364c6..878389148c 100644
+index 7b4fc364c6b5b3f499cfa55ba91cdc3758b35b61..878389148c4958e4ce7fdbf644d1b40696b8254f 100644
 --- a/tests/e2e/inbox-send-quote-frames.spec.ts
 +++ b/tests/e2e/inbox-send-quote-frames.spec.ts
 @@ -103,7 +103,7 @@ async function seed(owner: Machine, scenario: Scenario, prefix = '') {
@@ -2732,7 +2581,7 @@ index 7b4fc364c6..878389148c 100644
        } }),
      });
 diff --git a/tests/e2e/inbox-send-with-files.spec.ts b/tests/e2e/inbox-send-with-files.spec.ts
-index d03deeedd1..f891df74d7 100644
+index d03deeedd1886eebe83a7d865474901314d45f92..f891df74d761e73414573d05460d3366fe6db27a 100644
 --- a/tests/e2e/inbox-send-with-files.spec.ts
 +++ b/tests/e2e/inbox-send-with-files.spec.ts
 @@ -83,7 +83,7 @@ async function seed(owner: Machine, name: string, chat: boolean) {
@@ -2745,7 +2594,7 @@ index d03deeedd1..f891df74d7 100644
    const text = await response.text();
    const event = text.split('\n').find(line => line.startsWith('data:'));
 diff --git a/tests/e2e/inbox-session-label-surfaces.spec.ts b/tests/e2e/inbox-session-label-surfaces.spec.ts
-index 6529a18f0d..fb5db11ea8 100644
+index 84653c48c2d11246e6aaf8f33faef45c2313fd31..b2e941718ff1f37a6073e136f8fcbb73cfe79d89 100644
 --- a/tests/e2e/inbox-session-label-surfaces.spec.ts
 +++ b/tests/e2e/inbox-session-label-surfaces.spec.ts
 @@ -109,7 +109,7 @@ async function send(args: Record<string, unknown>): Promise<{ message_id: string
@@ -2758,7 +2607,7 @@ index 6529a18f0d..fb5db11ea8 100644
    });
    const text = await res.text();
 diff --git a/tests/e2e/inbox-ship-command.spec.ts b/tests/e2e/inbox-ship-command.spec.ts
-index 0ceac8f9f4..691db042f7 100644
+index 0ceac8f9f49347372c15a8e83c05bf96e48a6424..691db042f799078ed85a72125edc120dfc620bf5 100644
 --- a/tests/e2e/inbox-ship-command.spec.ts
 +++ b/tests/e2e/inbox-ship-command.spec.ts
 @@ -143,7 +143,7 @@ async function sessionThread(m: Machine, session: string, subject: string, body:
@@ -2771,7 +2620,7 @@ index 0ceac8f9f4..691db042f7 100644
    const text = await res.text();
    return (JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data: '))!.slice(6)) as { result: { structuredContent: { thread_id: string } } }).result.structuredContent.thread_id;
 diff --git a/tests/e2e/inbox-thread-panel.spec.ts b/tests/e2e/inbox-thread-panel.spec.ts
-index 7ccdcfe0a3..aabc513fe0 100644
+index 09d9b7192d5d90c9bcd1353b7a55600154b76137..2bfc8cbc7736c93b835106116a0e224887de5860 100644
 --- a/tests/e2e/inbox-thread-panel.spec.ts
 +++ b/tests/e2e/inbox-thread-panel.spec.ts
 @@ -84,7 +84,7 @@ async function send(w: World, agent: keyof typeof agents, args: Record<string, u
@@ -2784,7 +2633,7 @@ index 7ccdcfe0a3..aabc513fe0 100644
    const text = await res.text();
    expect(res.status, text).toBe(200);
 diff --git a/tests/e2e/inbox-turned-on.cases.ts b/tests/e2e/inbox-turned-on.cases.ts
-index eaabe047ea..589643b3c6 100644
+index eaabe047eace3bac90daffd93230f2e1fde42593..589643b3c6fca719c2239c8343f3d80f0dfdf360 100644
 --- a/tests/e2e/inbox-turned-on.cases.ts
 +++ b/tests/e2e/inbox-turned-on.cases.ts
 @@ -62,7 +62,7 @@ export function turnedOnCases(binary: string): void {
@@ -2797,7 +2646,7 @@ index eaabe047ea..589643b3c6 100644
        const answers = mcp.stdout.trim().split('\n').map((l) => JSON.parse(l) as { id?: number; result?: { tools?: unknown[] }; error?: { message: string } });
        expect(answers.find((a) => a.id === 2)?.result?.tools).toEqual([]);
 diff --git a/tests/helpers/fake-claude/fake-claude.cjs b/tests/helpers/fake-claude/fake-claude.cjs
-index 2e7b2ac8b1..140f64cdcc 100644
+index 61d40f40bb2e32e1d56c670488c7de779d6530ec..597bc52ef6a24901a404e3501f11806788ab4cf3 100644
 --- a/tests/helpers/fake-claude/fake-claude.cjs
 +++ b/tests/helpers/fake-claude/fake-claude.cjs
 @@ -571,7 +571,7 @@ async function session(sessionId) {
@@ -2810,10 +2659,10 @@ index 2e7b2ac8b1..140f64cdcc 100644
      })
        // Read the answer to its end, as a real session does: the Inbox answers with a stream, its headers at once
 diff --git a/tests/helpers/fake-codex-launch.ts b/tests/helpers/fake-codex-launch.ts
-index c9905d7d80..5b27c2d58d 100644
+index 7dbaa1be6731b2e2ceaa792dc54a985df67649cf..8388dbb7cba381577d33cd2668ad249f513700b9 100644
 --- a/tests/helpers/fake-codex-launch.ts
 +++ b/tests/helpers/fake-codex-launch.ts
-@@ -263,7 +263,7 @@ function runTurn(turn) {
+@@ -265,7 +265,7 @@ function runTurn(turn) {
        await fetch("http://127.0.0.1:" + inbox.port + "/mcp", {
          method: "POST",
          headers: { authorization: "Bearer " + inbox.token, "content-type": "application/json", accept: "application/json, text/event-stream" },
@@ -2823,10 +2672,10 @@ index c9905d7d80..5b27c2d58d 100644
        if (active !== turn) return;
      }
 diff --git a/tests/helpers/fake-opencode-launch.ts b/tests/helpers/fake-opencode-launch.ts
-index 3d2d15e452..9c28c427d5 100644
+index b8da6e90b8087fec269b5ae54ce703e335c1f188..9c28c427d5d1c4bc9277d210bf01a146c7576703 100644
 --- a/tests/helpers/fake-opencode-launch.ts
 +++ b/tests/helpers/fake-opencode-launch.ts
-@@ -206,7 +206,7 @@ async function turn(session, text, command) {
+@@ -205,7 +206,7 @@ async function turn(session, text, command) {
      await fetch("http://127.0.0.1:" + command.registry.port + "/mcp", {
        method: "POST",
        headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
@@ -2835,21 +2684,8 @@ index 3d2d15e452..9c28c427d5 100644
      }).catch(() => {});
    }
    s.busy = false;
-diff --git a/tests/helpers/fake-pi/fake-pi.cjs b/tests/helpers/fake-pi/fake-pi.cjs
-index 768bba4daf..24844a0bd0 100644
---- a/tests/helpers/fake-pi/fake-pi.cjs
-+++ b/tests/helpers/fake-pi/fake-pi.cjs
-@@ -644,7 +644,7 @@ async function extension() {
-     await fetch(`http://127.0.0.1:${registry.port}/mcp`, {
-       method: "POST",
-       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
--      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body, reply_to: command.id, project_path: cwd, agent_session: sessionId, agent_host: "pi", agent_name: "Pi" } } }),
-+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body, informational: true, reply_to: command.id, project_path: cwd, agent_session: sessionId, agent_host: "pi", agent_name: "Pi" } } }),
-     }).catch(() => {});
-     writeLine({ type: "message", message: { role: "assistant", provider: model?.provider, model: model?.id, content: [{ type: "text", text: body }], stopReason: "stop", timestamp: Date.now() } }, true);
-     busy = false;
 diff --git a/tests/hermes/e2e.py b/tests/hermes/e2e.py
-index 2561fd64c6..26a070c574 100644
+index 2561fd64c6ba6d815c0f7478468981982fc752a9..26a070c574e18cab2155cee4ddadc932f84b60ad 100644
 --- a/tests/hermes/e2e.py
 +++ b/tests/hermes/e2e.py
 @@ -15,7 +15,7 @@ hermes = host.FakeHermes()

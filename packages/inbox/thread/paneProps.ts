@@ -15,6 +15,7 @@ import type { TagOption } from '../tags';
 import type { Signal } from '../signal';
 import type { ThreadPullReview } from '../threadPulls/ThreadPulls';
 import type { OpenFileRef } from '../components/ReferencedFilePane';
+import type { PaneOnScreen } from '../panes/onScreen';
 import type { QuestionsExtra } from './questionsOnlyModel';
 
 export interface ThreadPaneProps {
@@ -69,7 +70,7 @@ export interface ThreadPaneProps {
   covered?: boolean;
   /** Kept off the page by a free layout (ThreadPanes): a recording in its reply box stops. */
   parked?: boolean;
-  onScreenChange?: (state: { threadId: string; covered: boolean } | null) => void;
+  onScreenChange?: (state: PaneOnScreen | null) => void;
   row?: InboxListRow | null;
   drawn?: InboxListGroupId | null;
   onMarkRead?: (read: boolean) => void;
@@ -77,6 +78,8 @@ export interface ThreadPaneProps {
   onAck?: (messageId: string, on: boolean, agent: string, reaction?: InboxReaction | null, was?: InboxReaction | null) => void;
   onAction?: (messageId: string, key: string, mark: ActionMark | null, threadId: string) => Promise<InboxQuestion[] | null>;
   onArchive?: (archived: boolean) => void;
+  inDone?: boolean;
+  onDone?: (done: boolean) => void;
   pinned?: boolean;
   onPin?: (pinned: boolean) => void | Promise<unknown>;
   priority?: ThreadPriorityItems;

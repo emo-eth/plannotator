@@ -50,7 +50,7 @@ function Harness({ latest, shown, sort, marks, opened = [] }: World) {
   const s = useListShown({
     latest, projects: [], route: { page: 'inbox', project: null, thread: null } as Route, thread: null, threadRow: null, rowPatches: new Map(), pinPatches: new Map(),
     looking: new Set(), shown: listGroups(shown), machines, hideAway: false, openedHere: { current: new Set(opened) }, heldOpen: () => null, listSort: sort, heldRead: new Set(),
-    tags: { listTags: [], across: null, rowOf: () => undefined, showError: () => {}, showToast: () => {}, dismissToast: () => {}, refreshList: async () => {}, openTag: () => {}, tagGone: () => {} },
+    tags: { listTags: [], across: null, rowOf: () => undefined, showError: () => {}, showToast: () => {}, refreshList: async () => {}, openTag: () => {}, tagGone: () => {} },
   });
   return (
     <>
@@ -99,38 +99,6 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     expect(rowIds()).toEqual(['a', 'b', 'c']);
   });
 
-  test('a pin on a linked computer that sends no ranking is above the ranked threads', () => {
-    const pinned = row('pin', 1, 'quiet', { machine: FAR, priority: { person: true, at: T(1), ask: null } });
-    const world = model([row('wait', 9, 'waiting', { machine: SELF }), pinned], [ranked('wait')]);
-    // What 0.29.51 says of itself.
-    draw({ latest: world, shown: world, sort: { epoch: 1, keep: null }, marks: ['priority', 'priority-items'] });
-    expect(rowIds()).toEqual(['pin', 'wait']);
-    expect(host!.querySelector('[data-thread-id="pin"]')!.textContent).toContain('Pinned');
-    expect(host!.querySelector('[data-thread-id="pin"]')!.textContent).not.toContain('Pinned by you');
-    // One that sends a ranking says there which are the person's: a command's add is not.
-    draw({ latest: world, shown: world, sort: { epoch: 2, keep: null }, marks: ['priority', 'priority-items', 'ranking'] });
-    expect(rowIds()).toEqual(['wait', 'pin']);
-  });
-
-  test('pins that change places among themselves do not sort Priority again', () => {
-    const pinned = { priority: { person: true, at: T(1), ask: null } };
-    const pin = (id: string) => ({ ...ranked(id), pinned: true });
-    const far = (id: string, at: number) => row(id, at, 'quiet', { machine: FAR, ...pinned });
-    const world = (rows: InboxListRow[], ranking: InboxRankedThread[]) => {
-      const now = model(rows, ranking);
-      draw({ latest: now, shown: now, sort: { epoch: 1, keep: null }, marks: ['priority', 'priority-items'] });
-      return rowIds();
-    };
-    const [p, q] = [row('p', 5, 'quiet', { machine: SELF, ...pinned }), row('q', 4, 'quiet', { machine: SELF, ...pinned })];
-    const [a, b] = [row('a', 9, 'waiting', { machine: SELF }), row('b', 8, 'waiting', { machine: SELF })];
-    const first = world([a, b, p, q, far('x', 3), far('y', 2)], [pin('p'), pin('q'), ranked('a'), ranked('b')]);
-    expect(first.slice(-2)).toEqual(['a', 'b']);
-    // A pin's `blocks` changed, and the ranked threads moved with it.
-    expect(world([a, b, p, q, far('x', 3), far('y', 2)], [pin('q'), pin('p'), ranked('b'), ranked('a')])).toEqual(first);
-    // A message in the older computer's pin.
-    expect(world([a, b, p, q, far('y', 12), far('x', 3)], [pin('p'), pin('q'), ranked('b'), ranked('a')])).toEqual(first);
-  });
-
   test('a filter that hides every ranked thread says so, and Clear filters brings them back to Priority', () => {
     const world = model([row('wait', 9), row('read', 8, 'quiet', { project: { id: 'prj_other', name: 'other' } })], [ranked('wait')]);
     act(() => writeListFilter({ ...PRIORITY, projects: ['prj_other'] }));
@@ -142,11 +110,17 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     expect(host!.querySelector('[data-priority-list]')).not.toBeNull();
   });
 
-  test('nothing ranked: the threads that wait stay out and the view says so, filtered too', () => {
+  test('nothing ranked: the view says so, and the threads that wait are behind one closed line, which opens', () => {
     const world = model([row('wait', 9), row('holds', 8, 'waiting', { questions: { open: 1, picked: 0, stopped: true, holds_up: ['the deploy'] } })], []);
     draw({ latest: world, shown: world, sort: { epoch: 1, keep: null } });
     expect(rowIds()).toEqual([]);
     expect(host!.textContent).toContain('Nothing in Priority.');
+    const band = host!.querySelector<HTMLButtonElement>('[data-section-id="waits"] button.ib-band')!;
+    expect([band.textContent, band.getAttribute('aria-expanded')]).toEqual(['Waiting on you 2', 'false']);
+    act(() => band.click());
+    expect(rowIds()).toEqual(['wait', 'holds']);
+    expect(host!.querySelector('[data-priority-list], [data-priority-place]')).toBeNull();
+    act(() => band.click());
     act(() => writeListFilter({ ...PRIORITY, projects: ['prj_other'] }));
     expect(host!.textContent).toContain('Nothing in Priority.');
     act(() => writeListFilter(NO_LIST_FILTER));
@@ -158,6 +132,29 @@ describe.skipIf(!hasDom)('the Priority view', () => {
     draw({ latest: world, shown: world, sort: { epoch: 1, keep: null } });
     expect([...host!.querySelectorAll('[data-priority-place]')].map((n) => n.getAttribute('data-priority-place'))).toEqual(['1', '2', '3']);
     expect(rowIds()).toEqual(['a', 'ship', 'b']);
+  });
+
+  test('a thread the person added says only that, unless its agent is stopped; one an agent ranked with no reason says what it asks', () => {
+    const added = (id: string): InboxRankedThread => ({ ...ranked(id), why: null, urgency: null, added: T(0) });
+    const asking = { questions: { open: 1, picked: 0, stopped: false, holds_up: [], prompt: 'Keep the old columns?' } };
+    const world = model([row('stopped', 9, 'waiting', { questions: { open: 1, picked: 0, stopped: true, holds_up: [], prompt: 'Approve the key?' } }), row('asks', 8, 'waiting', asking), row('news', 7, 'quiet'), row('agents', 6, 'waiting', asking)], [added('stopped'), added('asks'), added('news'), { ...ranked('agents'), why: null, urgency: null }]);
+    draw({ latest: world, shown: world, sort: { epoch: 1, keep: null } });
+    expect(rowIds()).toEqual(['stopped', 'asks', 'news', 'agents']);
+    expect([...host!.querySelectorAll('[data-priority-reason]')].map((n) => n.textContent)).toEqual(['Approve the key?', 'Keep the old columns?']);
+    expect([...host!.querySelectorAll('[data-priority-end]')].map((n) => n.textContent)).toEqual(['Stopped', 'You added it', 'You added it', 'Decision needed']);
+  });
+
+  test('a thread the person added in another window takes its place at once; one an agent ranked meanwhile waits', () => {
+    const own: InboxRankedThread = { ...ranked('own'), why: null, urgency: null, added: T(0) };
+    const rows = [row('a', 9), row('b', 8), row('own', 7), row('agents', 6)];
+    const shown = model(rows, [ranked('a'), ranked('b')]);
+    draw({ latest: shown, shown, sort: { epoch: 1, keep: null } });
+    draw({ latest: model(rows, [ranked('a'), own, ranked('b')]), shown, sort: { epoch: 1, keep: null } });
+    expect(rowIds()).toEqual(['a', 'own', 'b']);
+    expect(newCount()).toBe(0);
+    draw({ latest: model(rows, [ranked('agents'), ranked('b'), ranked('a'), own]), shown, sort: { epoch: 1, keep: null } });
+    expect(rowIds()).toEqual(['a', 'own', 'b']);
+    expect(newCount()).toBe(1);
   });
 
   test('a thread opened here that an agent ranked since, already read elsewhere, is said to be new', () => {

@@ -1,9 +1,9 @@
 diff --git a/.github/workflows/sim.yml b/.github/workflows/sim.yml
 new file mode 100644
-index 0000000000..1e14a07606
+index 0000000000000000000000000000000000000000..23537550750e7564b11ad41e4dd3cfe79df363e4
 --- /dev/null
 +++ b/.github/workflows/sim.yml
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,54 @@
 +name: Inbox simulation
 +
 +# Fork only (emo-eth/plannotator, PATCH.md gro-1135-inbox-sim): the Inbox server
@@ -47,6 +47,9 @@ index 0000000000..1e14a07606
 +      - name: Simulate
 +        run: bun sim/runner.ts --count 400
 +
++      - name: Simulate with the Wrangler route on
++        run: bun sim/runner.ts --count 200 --wrangler
++
 +      - name: Upload the traces
 +        if: failure()
 +        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -57,7 +60,7 @@ index 0000000000..1e14a07606
 +          retention-days: 14
 diff --git a/justfile b/justfile
 new file mode 100644
-index 0000000000..800068ab74
+index 0000000000000000000000000000000000000000..800068ab74d7373c107ddffdf1ebf93f4e64d04f
 --- /dev/null
 +++ b/justfile
 @@ -0,0 +1,7 @@
@@ -69,19 +72,21 @@ index 0000000000..800068ab74
 +test-sim:
 +    bun test ./sim
 diff --git a/scripts/ci-affected.ts b/scripts/ci-affected.ts
-index 182758e193..320e4ca88e 100644
+index 182758e19395b3c5b2ff285f7285e4a250969637..a7e543e8fa31e0919f03b732ec10c04bd0f1fbfe 100644
 --- a/scripts/ci-affected.ts
 +++ b/scripts/ci-affected.ts
-@@ -107,6 +107,8 @@ export const KNOWN_TOP = [
+@@ -107,6 +107,10 @@ export const KNOWN_TOP = [
    '.claude-plugin', '.factory-plugin', '.product', '.adr-dir', '.gitignore', '.gitattributes', '.gitleaks.toml', '.semgrep.yml', '.semgrepignore',
    'AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md', 'README.zh-CN.md', 'README.vi.md', 'SECURITY.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'bun.lock', 'bunfig.toml',
    'openpackage.yml', 'package.json',
++  // Fork only (emo-eth/plannotator, PATCH.md ci-picker-knows-patch-records): its patch record, read by no code or test.
++  'PATCH.md', '.patches',
 +  // Fork only (PATCH.md gro-1135-inbox-sim): the Inbox server's simulation and the command that starts it.
 +  'sim', 'justfile',
  ];
  
  /** File kinds the graph handles: code, or data a test reaches by an import, a path string or its name. Any other kind runs everything. */
-@@ -115,7 +117,7 @@ const KNOWN_EXT = new Set([
+@@ -115,7 +119,7 @@ const KNOWN_EXT = new Set([
    'css', 'html', 'astro', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'ico', 'icns', 'woff', 'woff2', 'mp4', 'webm',
    'sh', 'ps1', 'cmd', 'py', 'sql', 'qnt', 'patch', 'xml', 'plist', 'lock', 'bin', 'tgz', 'mmd',
  ]);
@@ -90,7 +95,16 @@ index 182758e193..320e4ca88e 100644
  // .plannotator-installed: the empty marker of a skill the installers own (apps/skills/core/diagram); it reaches the
  // code that names it (the installers, uninstall.ts, inbox-skills.ts) like any data file.
  
-@@ -384,6 +386,7 @@ export const JOB_MAP: Record<string, Record<string, string>> = {
+@@ -363,7 +367,7 @@ export const JOB_MAP: Record<string, Record<string, string>> = {
+     'install-cmd-windows': 'gate:install_cmd', 'install-ps1-windows': 'gate:install_ps1', 'install-scenarios-windows': 'gate:install_scenarios',
+   },
+   'release.yml': {
+-    'release-eligibility': 'tag', 'heavy-gate': 'tag', test: 'no-pr', build: 'no-pr', 'sign-macos': 'no-pr', 'smoke-binaries': 'no-pr', 'pi-extension-ai-runtime-windows': 'no-pr',
++    'release-eligibility': 'tag', 'heavy-gate': 'tag', 'test-plan': 'no-pr', test: 'no-pr', build: 'no-pr', 'sign-macos': 'no-pr', 'smoke-binaries': 'no-pr', 'pi-extension-ai-runtime-windows': 'no-pr',
+     'install-script-smoke': 'no-pr', attest: 'tag', 'viewer-pin-live': 'tag', release: 'tag', 'npm-package': 'no-pr',
+     'release-security': 'no-pr', 'npm-publish': 'tag',
+   },
+@@ -384,6 +388,7 @@ export const JOB_MAP: Record<string, Record<string, string>> = {
    'guides-show-deploy.yml': { publish: 'no-pr' },
    'main-look.yml': { look: 'no-pr' },
    'fork-look.yml': { look: 'fork' },
@@ -99,7 +113,7 @@ index 182758e193..320e4ca88e 100644
    'candidate.yml': { build: 'no-pr', roundtrip: 'no-pr', macos: 'no-pr', publish: 'no-pr' },
  };
 diff --git a/scripts/ci-never-bottleneck.test.ts b/scripts/ci-never-bottleneck.test.ts
-index d60da15d5c..aef6313084 100644
+index d60da15d5cb884c97eedf30608194ad29074d93f..aef631308496ec9642947b4926bf76fda6dc5ff6 100644
 --- a/scripts/ci-never-bottleneck.test.ts
 +++ b/scripts/ci-never-bottleneck.test.ts
 @@ -21,6 +21,8 @@ const WF_DIR = join(resolve(import.meta.dir, '..'), '.github/workflows');
@@ -122,17 +136,17 @@ index d60da15d5c..aef6313084 100644
        if ('push' in on) {
 diff --git a/sim/.gitignore b/sim/.gitignore
 new file mode 100644
-index 0000000000..ff6c9301fd
+index 0000000000000000000000000000000000000000..ff6c9301fd9ab8339e91c21eb4b2c986254f9855
 --- /dev/null
 +++ b/sim/.gitignore
 @@ -0,0 +1 @@
 +traces/
 diff --git a/sim/README.md b/sim/README.md
 new file mode 100644
-index 0000000000..d8b0108478
+index 0000000000000000000000000000000000000000..9570fd117988eb56cb6cbd87c60684604f46d768
 --- /dev/null
 +++ b/sim/README.md
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,107 @@
 +# sim
 +
 +Runs the real Inbox server on a simulated Mac. A seed decides everything that is left to chance: timing, ids, the order things happen in, and which faults strike and when. The same seed always gives the same history, so any failure can be replayed.
@@ -148,6 +162,7 @@ index 0000000000..d8b0108478
 +just sim --faults crash,disk_full     # a sweep with only these faults (or: none, all)
 +just sim --seed 24                    # run one seed, print its history, shrink its failures
 +just sim --seed 24 --faults crash     # the same seed with only this fault
++just sim --wrangler                   # with `inboxWrangler` on, against a fake Wrangler; also with --seed
 +just sim --replay sim/traces/seed-24.jsonl   # run a trace again and compare it byte for byte
 +just test-sim                         # tests of the simulator itself
 +```
@@ -156,7 +171,7 @@ index 0000000000..d8b0108478
 +
 +A sweep prints each broken rule, how many seeds broke it, and a command that replays the first one with only what it needs. `FAIL` makes the command exit 1. `KNOWN` is a recorded bug that is not fixed here; its reason is printed with it. Exit 2 means that the harness itself failed, or that a run was not deterministic.
 +
-+Every pull request runs 400 fixed seeds (`.github/workflows/sim.yml`).
++Every pull request runs 400 fixed seeds, and 200 with `--wrangler` (`.github/workflows/sim.yml`).
 +
 +## Traces
 +
@@ -171,6 +186,8 @@ index 0000000000..d8b0108478
 +- The person, with one window on the event stream: answers cards, replies, moves threads, sets Priority, archives.
 +
 +Everyone tries again until an answer arrives, with the same idempotency key, as the real clients do.
++
++With `--wrangler` the two local agents are Pi sessions, which claim a reply on the disk before they take it, and a fake Wrangler wakes them and the cloud agents with a pointer. It lists a session or not, says idle or working, and may refuse a wake or not know whether it went. Its socket has the faults of the webhook.
 +
 +## Faults
 +
@@ -209,6 +226,8 @@ index 0000000000..d8b0108478
 +| --- | --- |
 +| `answer-lost` | a reply has not reached the agent that it is for |
 +| `answer-misrouted` | a reply went to another agent |
++| `words-leaked` | with `--wrangler`: Wrangler was sent somebody's words or a key (checked at each request) |
++| `pointer-unreadable` | with `--wrangler`: an agent was pointed at a message that read_thread does not show (checked at each wake) |
 +| `stuck` | an operation never ended, or the Inbox does not serve |
 +
 +A wake that a crash interrupted may stay `uncertain`: the Inbox cannot know whether it arrived, says so to the person and does not send it again. That is not a failure.
@@ -224,6 +243,7 @@ index 0000000000..d8b0108478
 +| `machine.ts` | one simulated process |
 +| `world.ts` | the Inbox, its supervisor and the network; where faults strike |
 +| `inbox.ts` | the clients, the operations and the rules |
++| `wrangler.ts` | the fake Wrangler |
 +| `runner.ts` | sweeps, replays, traces, shrinking |
 +
 +**Not simulated:** power loss (a crash keeps everything that was written), linked machines, attachments, side agents, swarms and phones.
@@ -236,7 +256,7 @@ index 0000000000..d8b0108478
 +- A bug that is not fixed at once goes in `KNOWN` in `inbox.ts`, under a rule name of its own, with its ticket. Remove it with the fix.
 diff --git a/sim/disk.ts b/sim/disk.ts
 new file mode 100644
-index 0000000000..10a6f41612
+index 0000000000000000000000000000000000000000..10a6f416127220acec3a1a9fe7d9f42b3119b47d
 --- /dev/null
 +++ b/sim/disk.ts
 @@ -0,0 +1,568 @@
@@ -810,7 +830,7 @@ index 0000000000..10a6f41612
 +}
 diff --git a/sim/entry.ts b/sim/entry.ts
 new file mode 100644
-index 0000000000..15ba1125a7
+index 0000000000000000000000000000000000000000..15ba1125a7b1b701d84c77def7ba6fdf6ab5fff2
 --- /dev/null
 +++ b/sim/entry.ts
 @@ -0,0 +1,4 @@
@@ -820,10 +840,10 @@ index 0000000000..15ba1125a7
 +export { decodeInboxAgentPairing } from "../packages/shared/inbox/agent-pairing";
 diff --git a/sim/inbox.ts b/sim/inbox.ts
 new file mode 100644
-index 0000000000..897d25ea2a
+index 0000000000000000000000000000000000000000..675b4b4aee07187fb6ecc760971f29f653de5380
 --- /dev/null
 +++ b/sim/inbox.ts
-@@ -0,0 +1,661 @@
+@@ -0,0 +1,696 @@
 +/**
 + * The harness of the Inbox server: who uses it, what they do, and what must stay true.
 + *
@@ -833,11 +853,12 @@ index 0000000000..897d25ea2a
 + * it with what the Inbox holds after every step.
 + */
 +import type { InboxLine, InboxMessage, InboxQuestion } from "../packages/core/inbox-types";
-+import { INBOX_WAKES_META_KEY } from "../packages/shared/inbox/connection";
++import { INBOX_WAKES_META_KEY, inboxClaimName } from "../packages/shared/inbox/connection";
 +import type { InboxStore } from "../packages/shared/inbox/store";
 +import { type Dice, Kernel, type Limits } from "./kernel";
 +import { type Evaluate, HOME, Process } from "./machine";
 +import { type Answer, type Call, DATA, describe, Dropped, FAULTS, World } from "./world";
++import { Wrangler } from "./wrangler";
 +
 +export { FAULTS };
 +/** Rules that a recorded, unfixed bug breaks: why each one is not a failure here. */
@@ -861,6 +882,8 @@ index 0000000000..897d25ea2a
 +  strikes: readonly string[] | null;
 +  /** End as soon as this rule breaks: a shrunk run stops at its failure. */
 +  until: string | null;
++  /** `inboxWrangler` is on: the local agents are Pi sessions, and Wrangler sends the wakes it can. */
++  wrangler: boolean;
 +};
 +export type Result = { kernel: Kernel; ops: number[] };
 +
@@ -885,7 +908,7 @@ index 0000000000..897d25ea2a
 +/** Play one run. `begin` gets its kernel first, for what goes wrong outside the simulation's own calls. */
 +export async function simulate(run: Run, evaluate: Evaluate, begin: (kernel: Kernel) => void = () => {}): Promise<Result> {
 +  const ops = plan(run.seed).filter((op) => run.ops === null || run.ops.includes(op.id));
-+  const sim = new Simulation(run.seed, run, evaluate, run.until);
++  const sim = new Simulation(run.seed, run, evaluate, run.until, run.wrangler);
 +  begin(sim.kernel);
 +  await sim.play(ops);
 +  return { kernel: sim.kernel, ops: ops.map((op) => op.id) };
@@ -910,6 +933,7 @@ index 0000000000..897d25ea2a
 +  /** Those of them that an agent got by reading the thread, which anyone may. */
 +  private readonly readers = new Set<string>();
 +  private readonly busy = new Set<string>();
++  private readonly wrangler: Wrangler;
 +  private readonly reader: Reader;
 +  private readonly window: Window;
 +  /** Priority as it was when the last change to it ended, and how many changes are under way. */
@@ -920,15 +944,21 @@ index 0000000000..897d25ea2a
 +  private seen = new Map<string, { seq: number; json: string }>();
 +  private over = false;
 +
-+  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null) {
++  constructor(seed: number, limits: Limits, evaluate: Evaluate, private readonly until: string | null, wrangler: boolean) {
 +    this.world = new World(seed, limits, evaluate);
 +    this.kernel = this.world.kernel;
 +    this.reader = new Reader(this.world, evaluate);
 +    this.window = new Window(this.world);
 +    const agent = (name: string, session: string, host: string): Agent => ({ name, session, host, token: null, dice: this.kernel.stream(`agent/${name}`) });
-+    this.agents = [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code"), agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
++    const local = wrangler
++      ? [agent("Otter", "018f8f9b-a5ff-78ef-8043-a21b00000001", "pi"), agent("Heron", "018f8f9b-a5ff-78ef-8043-a21b00000002", "pi")]
++      : [agent("Otter", "ses-otter", "claude-code"), agent("Heron", "ses-heron", "claude-code")];
++    this.agents = [...local, agent("Compass", "", "cloud-grok"), agent("Beacon", "", "cloud-grok")];
++    if (wrangler) this.world.disk.put(`${DATA}/config.json`, JSON.stringify({ updateCheck: false, inboxWrangler: true }));
++    this.wrangler = new Wrangler(this.kernel, this.agents, (session, text) => void this.pointed(session, text));
 +    for (const name of PROJECTS) this.world.disk.folder(`${HOME}/code/${name}`);
 +    this.world.webhook = async (url, init) => {
++      if ("unix" in init) return this.wrangler.answer(url.split("/").at(-1)!, String(init.body));
 +      const to = this.agents.find((one) => url.endsWith(`/${one.name}`))!;
 +      const body = JSON.parse(String(init.body)) as { messages: { id: string; body: string }[] };
 +      for (const { id } of body.messages) {
@@ -1042,12 +1072,36 @@ index 0000000000..897d25ea2a
 +      const answer = await this.ask(agent.name, () => bridge("/api/inbox/bridge/poll", { waitMs: 25_000 }), agent.dice);
 +      const { commands } = JSON.parse(answer.text) as { commands: { id: string }[] };
 +      for (const { id } of commands) {
++        // Pi's connection claims a reply on the disk first, and leaves one that is claimed.
++        if (agent.host === "pi" && !this.world.disk.folder(`${DATA}/inbox/claims/${inboxClaimName(id, agent.session)}`)) continue;
 +        this.receive(agent, id, "poll");
 +        await this.kernel.sleep(agent.dice.between(1, 300));
 +        await this.ask(agent.name, () => bridge("/api/inbox/bridge/event", { type: "delivered", id }), agent.dice);
 +        this.handed.set(`${agent.session} ${id}`, "acknowledged");
 +      }
 +      await this.kernel.sleep(agent.dice.between(5, 200));
++    }
++  }
++
++  /** Wrangler's wake names a message; the agent reads it, and what else the thread shows. */
++  private async pointed(session: string, text: string): Promise<void> {
++    const agent = this.agents.find((one) => one.session === session)!;
++    const [, thread_id, message_id] = /in thread (msg_\w+)\..*message_id: (msg_\w+)/.exec(text) as unknown as [string, string, string];
++    this.receive(agent, message_id, "Wrangler");
++    this.handed.set(`${session} ${message_id}`, "acknowledged");
++    const name = `pointer-${message_id}`;
++    this.busy.add(name);
++    const read = await this.tool(agent, "read_thread", { thread_id, message_id }, this.kernel.stream(name));
++    if (read.error || !read.text.includes(message_id)) this.kernel.problem("pointer-unreadable", `${agent.name} was told of ${message_id} and read: ${(read.error ?? read.text).slice(0, 200)}`);
++    this.sees(agent, read.text);
++    this.busy.delete(name);
++  }
++
++  /** Reading a reply is receiving it, also one that the person has not heard back about yet. */
++  private sees(agent: Agent, text: string): void {
++    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
++      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
++      this.readers.add(`${agent.session} ${id}`);
 +    }
 +  }
 +
@@ -1202,11 +1256,7 @@ index 0000000000..897d25ea2a
 +    const agent = dice.pick(this.agents);
 +    const { error, text } = await this.tool(agent, "read_thread", { thread_id: thread.id }, dice);
 +    if (error) return this.refused("read", error, []);
-+    // Reading a reply is receiving it, also one that the person has not heard back about yet.
-+    for (const [id] of text.matchAll(/msg_[0-9A-Z]{26}/g)) {
-+      if (this.handed.get(`${agent.session} ${id}`) !== "acknowledged") this.handed.set(`${agent.session} ${id}`, "read");
-+      this.readers.add(`${agent.session} ${id}`);
-+    }
++    this.sees(agent, text);
 +    return `${agent.name} read ${thread.id}`;
 +  }
 +
@@ -1369,7 +1419,12 @@ index 0000000000..897d25ea2a
 +      const message = this.world.server?.store.message(id);
 +      // The Inbox cannot know whether an interrupted wake arrived. It says so to the person and does not send again.
 +      if (message?.cloud_wake?.state === "uncertain" && this.kernel.struck.length > 0) continue;
-+      const unrecorded = message?.cloud_wake?.state === "sending" && this.world.lastFull > 0;
++      // Nor one that Wrangler refused or could not vouch for, once the person is told.
++      const told = message?.cloud_wake ? /^(uncertain|failed)$/.test(message.cloud_wake.state) : this.world.disk.text(`${DATA}/inbox/claims/${inboxClaimName(id, owner)}/reported`) !== null;
++      if (told && this.wrangler.troubled.has(owner)) continue;
++      // With Wrangler's refusal the disk may have refused both records, `sending` and `failed`.
++      const none = !message?.cloud_wake && this.wrangler.troubled.has(owner) && this.agents.some((one) => one.session === owner && one.token);
++      const unrecorded = (message?.cloud_wake?.state === "sending" || none) && this.world.lastFull > 0;
 +      lost.push({
 +        rule: unrecorded ? "answer-lost-unrecorded" : "answer-lost",
 +        detail: `${key} (${id}) did not reach ${this.agents.find((one) => one.session === owner)!.name}${message?.cloud_wake ? `; its wake is ${message.cloud_wake.state}` : ""}`,
@@ -1487,7 +1542,7 @@ index 0000000000..897d25ea2a
 +}
 diff --git a/sim/kernel.ts b/sim/kernel.ts
 new file mode 100644
-index 0000000000..eb994da730
+index 0000000000000000000000000000000000000000..eb994da73031caea681aaa8bd4fd7cd7c3c14a49
 --- /dev/null
 +++ b/sim/kernel.ts
 @@ -0,0 +1,203 @@
@@ -1696,7 +1751,7 @@ index 0000000000..eb994da730
 +}
 diff --git a/sim/machine.ts b/sim/machine.ts
 new file mode 100644
-index 0000000000..71f46f5f46
+index 0000000000000000000000000000000000000000..71f46f5f46d80c15a697c2b683fa02aaed99e230
 --- /dev/null
 +++ b/sim/machine.ts
 @@ -0,0 +1,422 @@
@@ -2124,10 +2179,10 @@ index 0000000000..71f46f5f46
 +}
 diff --git a/sim/runner.ts b/sim/runner.ts
 new file mode 100644
-index 0000000000..e7693b59c6
+index 0000000000000000000000000000000000000000..144274585b661fa1192b7c31631af246de940f43
 --- /dev/null
 +++ b/sim/runner.ts
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,346 @@
 +/**
 + * Run the Inbox simulation over seeds, replay a seed or a trace, and shrink a failure to what it needs.
 + *
@@ -2149,6 +2204,7 @@ index 0000000000..e7693b59c6
 +just sim --minutes 30             sweep for this long instead of a count
 +just sim --seed 24                run one seed, print its history, shrink its failures
 +just sim --faults crash           only these faults (or: none, all), in a sweep or with --seed
++just sim --wrangler               with \`inboxWrangler\` on, against a fake Wrangler; also with --seed
 +just sim --replay <trace>         run a trace again and compare it byte for byte
 +
 +--quiet     with --seed or --replay: only the verdict, not the history
@@ -2166,7 +2222,7 @@ index 0000000000..e7693b59c6
 +type Found = Problem & { seed: number };
 +type Job = { first: number; count: number } | { shrink: number; rule: string; whole: boolean };
 +type Done = { seeds: number; hits: Record<string, number>; found: Found[] } | { rule: string; trace: string };
-+type SetUp = { text: string; hash: string; traces: string; faults: string[] | null };
++type SetUp = { text: string; hash: string; traces: string; faults: string[] | null; wrangler: boolean };
 +type ToWorker = SetUp | Job;
 +type FromWorker = { ready: true } | { done: Done } | { failed: string };
 +
@@ -2180,7 +2236,7 @@ index 0000000000..e7693b59c6
 +}
 +
 +/** `faults` null: the seed's own. */
-+const whole = (seed: number, faults: string[] | null): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null });
++const whole = (seed: number, { faults, wrangler }: Pick<SetUp, "faults" | "wrangler">): Run => ({ seed, faults: faults ?? faultsFor(seed), ops: null, strikes: null, until: null, wrangler });
 +
 +let running: Kernel | null = null;
 +process.on("unhandledRejection", (error) => {
@@ -2194,14 +2250,14 @@ index 0000000000..e7693b59c6
 +  try {
 +    return await simulate(run, code.evaluate, (kernel) => { running = kernel; });
 +  } catch (error) {
-+    throw new Error(`the harness itself failed; ${command(run.seed, run.faults)}: ${error instanceof Error ? error.stack : error}`);
++    throw new Error(`the harness itself failed; ${command(run)}: ${error instanceof Error ? error.stack : error}`);
 +  } finally {
 +    running = null;
 +  }
 +}
 +
 +function traceOf(run: Run, { kernel, ops }: Outcome, code: Code): string {
-+  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, history: kernel.digest(), problems: kernel.problems };
++  const header: Header = { sim: "inbox", code: code.hash, seed: run.seed, faults: run.faults, ops, strikes: kernel.struck, until: run.until, wrangler: run.wrangler, history: kernel.digest(), problems: kernel.problems };
 +  return [header, ...kernel.trace].map((line) => `${JSON.stringify(line)}\n`).join("");
 +}
 +
@@ -2212,7 +2268,7 @@ index 0000000000..e7693b59c6
 +  return relative(process.cwd(), path);
 +}
 +
-+const command = (seed: number, faults: readonly string[]) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}`;
++const command = ({ seed, faults, wrangler }: Run) => `just sim --seed ${seed} --faults ${faults.join(",") || "none"}${wrangler ? " --wrangler" : ""}`;
 +
 +/** The smallest part of `all` that still `breaks`, by leaving out halves, then quarters, down to single ones. */
 +async function fewer<T>(all: readonly T[], breaks: (some: T[]) => Promise<boolean>): Promise<T[]> {
@@ -2296,7 +2352,7 @@ index 0000000000..e7693b59c6
 +  const text = readFileSync(path, "utf8");
 +  const header = JSON.parse(text.slice(0, text.indexOf("\n"))) as Header;
 +  if (header.sim !== "inbox") throw new Error(`${path} is not a trace of this simulation`);
-+  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until };
++  const run: Run = { seed: header.seed, faults: header.faults, ops: header.ops, strikes: header.strikes, until: header.until, wrangler: header.wrangler };
 +  const outcome = await play(run, code);
 +  const { kernel } = outcome;
 +  if (!quiet) show(kernel.trace);
@@ -2319,15 +2375,16 @@ index 0000000000..e7693b59c6
 +
 +// ---- A sweep
 +
-+async function work(job: Job, code: Code, { traces, faults }: SetUp): Promise<Done> {
++async function work(job: Job, code: Code, setUp: SetUp): Promise<Done> {
++  const { traces } = setUp;
 +  if ("shrink" in job) {
-+    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, faults), job.rule, code, traces)}` };
-+    const { run } = await shrink(whole(job.shrink, faults), job.rule, code, false);
-+    return { rule: job.rule, trace: command(run.seed, run.faults) };
++    if (job.whole) return { rule: job.rule, trace: `just sim --replay ${await smallest(whole(job.shrink, setUp), job.rule, code, traces)}` };
++    const { run } = await shrink(whole(job.shrink, setUp), job.rule, code, false);
++    return { rule: job.rule, trace: command(run) };
 +  }
 +  const done = { seeds: job.count, hits: {} as Record<string, number>, found: [] as Found[] };
 +  for (let seed = job.first; seed < job.first + job.count; seed++) {
-+    const run = whole(seed, faults);
++    const run = whole(seed, setUp);
 +    const outcome = await play(run, code);
 +    save(traces, `seed-${seed}.jsonl`, traceOf(run, outcome, code));
 +    for (const [name, count] of Object.entries(outcome.kernel.hits())) done.hits[name] = (done.hits[name] ?? 0) + count;
@@ -2446,7 +2503,7 @@ index 0000000000..e7693b59c6
 +    args: process.argv.slice(2),
 +    options: {
 +      seed: { type: "string" }, faults: { type: "string" }, replay: { type: "string" }, start: { type: "string" }, count: { type: "string" }, minutes: { type: "string" },
-+      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
++      workers: { type: "string" }, traces: { type: "string" }, json: { type: "string" }, quiet: { type: "boolean", default: false }, wrangler: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
 +    },
 +  });
 +  if (values.help) {
@@ -2461,8 +2518,8 @@ index 0000000000..e7693b59c6
 +  const sources = readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts")).sort();
 +  const hash = [text, ...sources.map((name) => readFileSync(join(import.meta.dir, name), "utf8"))].reduce((sum, part) => sum.update(part), createHash("sha256")).digest("hex").slice(0, 16);
 +  if (values.replay !== undefined) return replay(values.replay, { evaluate: compile(text), hash }, values.quiet);
-+  if (seed !== null) return one(whole(seed, faults), { evaluate: compile(text), hash }, values.quiet, traces);
-+  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults });
++  if (seed !== null) return one(whole(seed, { faults, wrangler: values.wrangler }), { evaluate: compile(text), hash }, values.quiet, traces);
++  return sweep({ start: start ?? 0, count: count ?? (minutes === null ? 2000 : null), minutes, workers: Math.max(1, workers ?? availableParallelism()), json: values.json ?? null }, { text, hash, traces, faults, wrangler: values.wrangler });
 +}
 +
 +if (process.argv[2] === "--worker") worker();
@@ -2474,7 +2531,7 @@ index 0000000000..e7693b59c6
 +}
 diff --git a/sim/sim.test.ts b/sim/sim.test.ts
 new file mode 100644
-index 0000000000..01db5b3b64
+index 0000000000000000000000000000000000000000..01db5b3b644fcbd92b5ec6f1de31f343584259a7
 --- /dev/null
 +++ b/sim/sim.test.ts
 @@ -0,0 +1,95 @@
@@ -2575,7 +2632,7 @@ index 0000000000..01db5b3b64
 +});
 diff --git a/sim/tsconfig.json b/sim/tsconfig.json
 new file mode 100644
-index 0000000000..7b90422093
+index 0000000000000000000000000000000000000000..7b9042209364d08ccb8b811520ade9a7499c7804
 --- /dev/null
 +++ b/sim/tsconfig.json
 @@ -0,0 +1,5 @@
@@ -2586,7 +2643,7 @@ index 0000000000..7b90422093
 +}
 diff --git a/sim/world.ts b/sim/world.ts
 new file mode 100644
-index 0000000000..8f0cafbfdc
+index 0000000000000000000000000000000000000000..8f0cafbfdc57115e7cb6541ee1d9823cad90a268
 --- /dev/null
 +++ b/sim/world.ts
 @@ -0,0 +1,270 @@

@@ -1,8 +1,8 @@
 diff --git a/tests/e2e/inbox-mobile.spec.ts b/tests/e2e/inbox-mobile.spec.ts
-index 37447a4f82..870e963fd0 100644
+index 4b96892917945ee05f28af89b11704427fe09070..6ef4982d6abcd41eee49126664a33eabb051c32c 100644
 --- a/tests/e2e/inbox-mobile.spec.ts
 +++ b/tests/e2e/inbox-mobile.spec.ts
-@@ -367,7 +367,16 @@ for (const phone of [
+@@ -368,7 +368,16 @@ for (const phone of [
        await expect.poll(async () => settled === (settled = await place()), { intervals: [100] }).toBe(true);
        await expect(holdingRow).toBeInViewport({ ratio: 1 });
        const scrolled = await list.evaluate((el) => el.scrollTop);
@@ -20,7 +20,7 @@ index 37447a4f82..870e963fd0 100644
        await expect(pane).toBeVisible();
        await expect(page.locator('.ib-listcol')).toBeHidden();
 diff --git a/tests/e2e/inbox-video.spec.ts b/tests/e2e/inbox-video.spec.ts
-index 082b7ed1e9..71bbf24638 100644
+index 082b7ed1e9b454592d1e76af18d655ccb51faef5..71bbf2463844a520412384e3e533c31a54e3b6d9 100644
 --- a/tests/e2e/inbox-video.spec.ts
 +++ b/tests/e2e/inbox-video.spec.ts
 @@ -23,6 +23,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './in

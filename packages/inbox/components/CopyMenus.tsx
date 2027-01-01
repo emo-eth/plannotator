@@ -10,6 +10,7 @@ import { isEditableTarget, keyTarget } from '../shortcuts/guards';
 import { useShortcutAria } from '../shortcuts/hint';
 import { copyAuthor, copyMarkdown, messageMarkdown, threadMarkdown } from '../copyMarkdown';
 import { plural, shortAgentName, whenTime } from '../format';
+import { DONE_ITEMS, type DoneAction } from '../doneMenu';
 import { Icon } from '../icons';
 import { decisionExportUrl, threadHasQuestionCards } from '../decisionExport';
 import { canPostDecisionsOn, useThreadPulls } from '../threadPulls/ThreadPulls';
@@ -18,6 +19,8 @@ import { Tip } from './Tip';
 import { PhoneMenuSheet } from './PhoneMenuSheet';
 import { useThreadTags } from '../threadTags';
 import { AddTagItem, AddTagList } from './AddTagMenu';
+import { MoveToInboxItem, MoveToInboxList } from '../inboxes/MoveToInbox';
+import { heldRow } from '../inboxes/useInboxes';
 import { useMessageArm } from '../messageArming';
 import type { InboxToastModel } from './Toast';
 import { TAKE_BACK_LABEL } from '../takeBack';
@@ -243,6 +246,7 @@ export function MessageMenu(props: {
         aria-label={`More: ${named}`}
         data-phone={phone ? '' : undefined}
         data-message-more={message.id}
+        data-tip="More"
         onClick={() => {
           setOpen(true);
           arm.arm();
@@ -261,7 +265,15 @@ export function MessageMenu(props: {
     });
   }
   const trigger = (
-    <Menu.Root open={open} onOpenChange={setOpen} modal={false}>
+    <Menu.Root
+      open={open}
+      onOpenChange={(next, { reason, event }) => {
+        // The second press of a double press does not close what the first one opened.
+        if (!next && reason === 'trigger-press' && (event as MouseEvent).detail > 1) return;
+        setOpen(next);
+      }}
+      modal={false}
+    >
       <Tip content="More">
         <Menu.Trigger
           ref={more}
@@ -270,6 +282,7 @@ export function MessageMenu(props: {
           data-open={open ? '' : undefined}
           data-phone={phone ? '' : undefined}
           data-message-more={message.id}
+          data-tip="More"
         >
           <Icon name="dots" size={16} />
         </Menu.Trigger>
@@ -342,7 +355,7 @@ export function ThreadMore(
     markRead?: () => void;
     canMarkRead?: boolean;
     markUnread?: () => void;
-    archive?: { archived: boolean; onToggle: () => void };
+    archive?: { archived: boolean; onToggle: () => void; done?: { action: DoneAction; onPick: () => void } };
     snooze?: ThreadSnoozeProps;
     /** H (Thread.tsx): each new request opens the menu at Snooze's times. */
     snoozeRequest?: number;
@@ -359,7 +372,7 @@ export function ThreadMore(
     launch?: ThreadMoreLaunch | null;
     /** Details (parts/ThreadDetails.tsx): what the thread's top no longer says, one press away above Archive. */
     details?: ThreadDetailsProps;
-    /** Search this thread, where the bar has no room for its button. */
+    /** Search this thread: the bar has no button for it. */
     find?: () => void;
     /** The coordinator keeps space for the active tab and its neighbors. */
     chatActions?: {
@@ -380,6 +393,7 @@ export function ThreadMore(
   const ship = useThreadShipMenu(thread, phone, ref.current, props.onToast);
   // Add tag's list, swapped in as Snooze's times are (approval "inbox-thread-tags").
   const [tagView, setTagView] = useState(false);
+  const [moveView, setMoveView] = useState(false);
   const tags = useThreadTags();
   const tagging = !!tags?.can(thread.thread_id);
   // Priority level's list, swapped in the same way (GRO-244).
@@ -408,16 +422,18 @@ export function ThreadMore(
   const backed = useRef(false);
   const tagBack = useRef(false);
   const levelBack = useRef(false);
+  const moveBack = useRef(false);
   const popup = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (view !== null || exportView || tagView || levelView || !backed.current) return;
+    if (view !== null || exportView || tagView || levelView || moveView || !backed.current) return;
     backed.current = false;
-    const item = exportBack.current ? '[data-thread-export-item]' : tagBack.current ? '[data-add-tag-item]' : levelBack.current ? '[data-priority-level-item]' : '[data-thread-snooze-item]';
+    const item = exportBack.current ? '[data-thread-export-item]' : tagBack.current ? '[data-add-tag-item]' : levelBack.current ? '[data-priority-level-item]' : moveBack.current ? '[data-move-inbox-item]' : '[data-thread-snooze-item]';
     exportBack.current = false;
     tagBack.current = false;
     levelBack.current = false;
+    moveBack.current = false;
     return focusAfterSwap(() => popup.current?.querySelector<HTMLElement>(item));
-  }, [view, exportView, tagView, levelView]);
+  }, [view, exportView, tagView, levelView, moveView]);
   useLayoutEffect(() => {
     if (!exportView) return;
     return focusAfterSwap(() => popup.current?.querySelector<HTMLElement>('[data-decision-export]'));
@@ -531,6 +547,7 @@ export function ThreadMore(
       {priorityItem}
       {levels && <PriorityLevelItem shown={levels.shown} onOpen={() => setLevelView(true)} />}
       <AddTagItem threadId={thread.thread_id} onOpen={() => setTagView(true)} />
+      <MoveToInboxItem rows={[heldRow(thread.thread_id)]} onOpen={() => setMoveView(true)} />
     </>
   );
   // Whether anything leads the menu (the divider before Copy thread).
@@ -557,6 +574,7 @@ export function ThreadMore(
           setExportView(false);
           setTagView(false);
           setLevelView(false);
+          setMoveView(false);
         }
       }}
     >
@@ -588,7 +606,7 @@ export function ThreadMore(
                   onClose={() => setOpen(false)}
                 />
               </>
-            ) : levelView && levels ? (
+) : levelView && levels ? (
               <>
                 {phone && (
                   <div className="ib-pm-title" dir="auto" aria-hidden="true">
@@ -606,6 +624,15 @@ export function ThreadMore(
                   onMove={levels.onMove}
                 />
               </>
+            ) : moveView ? (
+              <MoveToInboxList
+                rows={[heldRow(thread.thread_id)]}
+                onBack={() => {
+                  backed.current = true;
+                  moveBack.current = true;
+                  setMoveView(false);
+                }}
+              />
             ) : tagView && tagging ? (
               <>
                 {phone && (
@@ -645,7 +672,7 @@ export function ThreadMore(
               </>
             ) : (
               // A phone: its rows outgrow a short screen, so a sheet with a head that stays and a way out (PhoneMenuSheet).
-              <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
+              <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); setMoveView(false); }}>
                 <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
                 {ship.items}
                 {launch && (launch.model || launch.changeModel || launch.copyAttach || launch.stop || launch.remove) && (
@@ -746,6 +773,12 @@ export function ThreadMore(
                 {archive && (
                   <>
                     <Menu.Separator className="ib-pm-sep" />
+                    {archive.done && (
+                      <Menu.Item className="ib-pmi" label={DONE_ITEMS[archive.done.action].label} onClick={archive.done.onPick} data-thread-done-item={archive.done.action}>
+                        <Icon name={DONE_ITEMS[archive.done.action].icon} size={15} />
+                        {DONE_ITEMS[archive.done.action].label}
+                      </Menu.Item>
+                    )}
                     <Menu.Item
                       className="ib-pmi"
                       label={archive.archived ? 'Unarchive thread' : 'Archive thread'}

@@ -1,5 +1,5 @@
 diff --git a/package.json b/package.json
-index 73f9d22a04..f82bb75212 100644
+index 41084039e27e2290e50776c2541f50ee4d7a0429..de9610760ec4aa93f86508567fe4d9a642d0db43 100644
 --- a/package.json
 +++ b/package.json
 @@ -49,6 +49,7 @@
@@ -12,7 +12,7 @@ index 73f9d22a04..f82bb75212 100644
      "gen:diagram-skill": "bun scripts/sync-diagram-skill.ts",
 diff --git a/tests/e2e/inbox-fork-baselines.spec.ts b/tests/e2e/inbox-fork-baselines.spec.ts
 new file mode 100644
-index 0000000000..5b916b3f37
+index 0000000000000000000000000000000000000000..5b916b3f37018ed8e15a112bbcc71d728f969736
 --- /dev/null
 +++ b/tests/e2e/inbox-fork-baselines.spec.ts
 @@ -0,0 +1,190 @@

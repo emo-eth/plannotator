@@ -16,6 +16,8 @@ import { drawnSection, listGroups, putRowBack, replaceHeldRow, settleThread } fr
 import { archivedRowPatch, patchShownRow, readRowPatch, shownRowOf } from './rowActions';
 import type { ArchiveLeave } from './archiveLeave';
 import { setAsideCount, type SetAsideCount } from './markRead';
+import { postDone, undoDone } from './data/doneApi';
+import { WROTE_SINCE, wroteSince, donePatch, doneRefusal, doneRows, setAsideWords } from './doneWrites';
 import { currentArchiveAllRows, currentMarkAllRows, currentReaskAllRows } from './markAllRead';
 import { postReaskAll } from './data/actions/reaskAll';
 import { reaskAllQuiet, reaskAllToast, tallyReaskAll } from './reaskAll';
@@ -23,7 +25,7 @@ import { newUuid } from '@plannotator/ui/utils/uuid';
 import { batchToastWhy, didNotChange } from './projectMenu';
 import type { RowWrites } from './data/actions/rows';
 import { errorToast } from './toastError';
-import type { InboxToastModel } from './components/Toast';
+import type { InboxToastModel, ToastShown } from './components/Toast';
 import type { BulkAction } from './rowPicks';
 import type { CombinesTracker } from './components/useCombines';
 import { hideThreadsWithUndo } from './pulls/hiddenPulls';
@@ -38,12 +40,12 @@ export interface BulkHost {
   setShown: Dispatch<SetStateAction<InboxListSection[] | null>>;
   shownRef: { readonly current: InboxListSection[] | null };
   latestRef: { readonly current: ListModel | null };
+  putLatest: (list: ListModel) => void;
   routeRef: { readonly current: { thread?: string | null } };
   listCovered: () => boolean;
   armSlide: () => void;
   afterWrite: (written?: readonly string[]) => Promise<unknown>;
-  showToast: (toast: Omit<InboxToastModel, 'id'>) => void;
-  dismissToast: () => void;
+  showToast: (toast: Omit<InboxToastModel, 'id'>) => ToastShown;
   say: (text: string) => void;
   warnSetAside: (count: SetAsideCount, bulk: boolean) => Promise<boolean>;
   restoreSnooze: (threadId: string, snooze: InboxListRow['snoozed']) => Promise<void>;
@@ -84,6 +86,8 @@ export async function eachRow<T, R = InboxListRow>(rows: readonly R[], write: (r
 }
 
 const WORDS: Record<BulkAction, (n: string) => string> = {
+  done: (n) => `Moved ${n} to Done`,
+  'not-done': (n) => `Moved ${n} out of Done`,
   archive: (n) => `Archived ${n}`,
   snooze: (n) => `Snoozed ${n}`,
   read: (n) => `Marked ${n} read`,
@@ -133,15 +137,14 @@ export function bulkToast(action: BulkAction, outcomes: readonly Outcome<unknown
  * refused: the warning icon when an agent was stopped or held up, a phone's words for it, and the agent's whole name
  * for the live region.
  */
-export function batchAllToast(action: 'read' | 'archive', outcomes: readonly Outcome<unknown>[]): Pick<InboxToastModel, 'icon' | 'lead' | 'phoneLead' | 'detail' | 'phoneDetail' | 'speech' | 'wrap'> | null {
-  const { why, warn, said, phoneDetail } = batchToastWhy(outcomes.flatMap((o) => (o.ok ? [o.row] : [])));
+export function batchAllToast(action: 'read' | 'archive', outcomes: readonly Outcome<unknown>[]): Pick<InboxToastModel, 'icon' | 'lead' | 'phoneLead' | 'detail' | 'speech' | 'wrap'> | null {
+  const { why, warn, said } = batchToastWhy(outcomes.flatMap((o) => (o.ok ? [o.row] : [])));
   const copy = bulkToast(action, outcomes, why || undefined);
   if (!copy) return null;
   const alone = copy.detail === why;
   return {
     ...copy,
     icon: warn ? 'warn' : copy.icon,
-    ...(phoneDetail && alone ? { phoneDetail } : {}),
     ...(why ? { speech: `${copy.lead}. ${said && alone ? said : copy.detail}.` } : {}),
   };
 }
@@ -155,7 +158,7 @@ export function tagsToast(outcomes: readonly Outcome<unknown>[], tag: string, on
 }
 
 export function bulkWrites(host: BulkHost) {
-  const { rowOf, rowWrites, setShown, shownRef, latestRef, routeRef, listCovered, armSlide, afterWrite, showToast, dismissToast, say } = host;
+  const { rowOf, rowWrites, setShown, shownRef, latestRef, routeRef, listCovered, armSlide, afterWrite, showToast, say } = host;
   const ids = <R extends { thread_id: string }>(outcomes: readonly Outcome<unknown, R>[]) => outcomes.filter((o) => o.ok).map((o) => o.row.thread_id);
   /** Every row refused: the window's error toast, as a single action's. */
   const allRefused = (outcomes: readonly Outcome<unknown, unknown>[]) => {
@@ -163,9 +166,7 @@ export function bulkWrites(host: BulkHost) {
     if (first && !first.ok) showToast(errorToast(first.cause, 'The threads did not change.'));
   };
   /** Undo: each made write taken back, then "Moved back." */
-  const undoWith = <R extends { thread_id: string } = InboxListRow>(outcomes: readonly Outcome<unknown, R>[], back: (o: Made<R>) => Promise<unknown>, after?: (written: string[]) => void) => () => {
-    dismissToast();
-    void (async () => {
+  const undoWith = <R extends { thread_id: string } = InboxListRow>(outcomes: readonly Outcome<unknown, R>[], back: (o: Made<R>) => Promise<unknown>, after?: (written: string[]) => void) => async () => {
       const made = outcomes.filter((o): o is Made<R> => o.ok);
       const undone = await eachRow(
         made.map((o) => o.row),
@@ -174,11 +175,12 @@ export function bulkWrites(host: BulkHost) {
       await afterWrite(ids(undone));
       after?.(ids(undone));
       const refused = undone.find((o) => !o.ok);
-      if (refused && !refused.ok) showToast(errorToast(refused.cause, 'Some threads did not move back.'));
-      else say('Moved back.');
-    })();
+      if (refused && !refused.ok) {
+        return showToast(errorToast(refused.cause, 'Some threads did not move back.'));
+      }
+      say('Moved back.');
   };
-  const finish = (action: BulkAction, outcomes: readonly Outcome<unknown, unknown>[], onUndo: () => void, detail?: string, all = false) => {
+  const finish = (action: BulkAction, outcomes: readonly Outcome<unknown, unknown>[], onUndo: () => unknown, detail?: string, all = false) => {
     const copy = all && (action === 'read' || action === 'archive') ? batchAllToast(action, outcomes as readonly Outcome<unknown>[]) : bulkToast(action, outcomes, detail);
     if (!copy) return allRefused(outcomes);
     showToast({ ...copy, onUndo });
@@ -252,6 +254,40 @@ export function bulkWrites(host: BulkHost) {
       ),
       undefined,
       all,
+    );
+  };
+
+  const doneShown = doneRows(host);
+  /** Done and Not done, each thread as its own button does it (doneWrites.ts). One an older linked computer cannot take is left as it is. */
+  const moveDone = async (picked: readonly InboxListRow[], done: boolean) => {
+    const rows = picked.map((row) => rowOf(row.thread_id) ?? row);
+    const seenAt = new Map(rows.map((row) => [row.thread_id, (shownRowOf(shownRef.current, row.thread_id) ?? row).last_at]));
+    const presses = new Map(rows.map((row) => [row.thread_id, newUuid()]));
+    const at = new Date().toISOString();
+    const takes = rows.filter((row) => doneRefusal(row.thread_id, done ? row : undefined) === null);
+    const drawings = new Map(takes.map((row) => [row.thread_id, rowWrites.draw(row.thread_id, { patch: donePatch(row, done, at) })] as const));
+    const before = doneShown.move(takes, done, at);
+    const outcomes = await eachRow(rows, async (row) => {
+      const refusal = doneRefusal(row.thread_id, done ? row : undefined);
+      if (refusal) throw new Error(refusal);
+      try {
+        return await postDone(row.thread_id, { done, press: presses.get(row.thread_id)!, ...(done ? { seen_at: seenAt.get(row.thread_id)! } : {}) });
+      } catch (cause) {
+        throw wroteSince(cause) ? new Error(WROTE_SINCE) : cause;
+      }
+    });
+    const refused = outcomes.filter((o) => !o.ok && drawings.has(o.row.thread_id)).map((o) => o.row.thread_id);
+    for (const id of refused) drawings.get(id)!.failed();
+    if (refused.length > 0) doneShown.back(before, refused);
+    if (done) doneShown.close(outcomes.flatMap((o) => (o.ok ? [o.row] : [])), at);
+    const landed = outcomes.filter((o) => !o.ok || o.held === null).map((o) => o.row.thread_id);
+    void afterWrite([...drawings.keys()]).then(() => doneShown.settle(landed)).finally(() => drawings.forEach((drawing) => drawing.done()));
+    const made = outcomes.flatMap((o) => (o.ok ? [o.row] : []));
+    finish(
+      done ? 'done' : 'not-done',
+      outcomes,
+      undoWith(outcomes, ({ row }) => undoDone(row.thread_id, presses.get(row.thread_id)!).finally(() => doneShown.back(before, [row.thread_id]))),
+      done ? (setAsideWords(made) ?? undefined) : undefined,
     );
   };
 
@@ -414,7 +450,7 @@ export function bulkWrites(host: BulkHost) {
   };
 
   // The window's toasts, live region and writes for the picks' other actions (Combine's tracker, useCombines.ts).
-  return { archive, archiveAll, snooze, markRead, markAllRead, reaskAll, markUnread, star, setPriority, hidePulls, nudge, host };
+  return { moveDone, archive, archiveAll, snooze, markRead, markAllRead, reaskAll, markUnread, star, setPriority, hidePulls, nudge, host };
 }
 
 /** With the Combines the window follows (useCombines.ts), which the picks' Combine… starts. */

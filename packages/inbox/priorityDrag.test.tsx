@@ -88,7 +88,7 @@ test.skipIf(!hasDom)('Priority row drag writes its new place and Undo restores i
   }) as typeof fetch;
   (globalThis as Record<string, unknown>).EventSource = class { addEventListener() {} close() {} };
   window.location.hash = '';
-  writeListView('grouped');
+  writeListView('smart');
   const host = document.createElement('div'); document.body.appendChild(host);
   act(() => { root = createRoot(host); root.render(<InboxApp />); });
   await until(() => order().length === 2 && !!row(ids.mixed), 'the list');

@@ -150,7 +150,7 @@ beforeEach(() => {
     close() {}
   };
   window.location.hash = '';
-  writeListView('grouped');
+  writeListView('smart');
 });
 
 afterEach(() => {

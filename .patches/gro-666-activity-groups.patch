@@ -1,5 +1,5 @@
 diff --git a/apps/mobile/contract/fixtures/rows.json b/apps/mobile/contract/fixtures/rows.json
-index bda212308a..f49c3ef448 100644
+index 4726c4859024dae6c3241fa3d65496dc42c9cc61..f49c3ef448bf66c5dc2af758719cac694fc2a3d0 100644
 --- a/apps/mobile/contract/fixtures/rows.json
 +++ b/apps/mobile/contract/fixtures/rows.json
 @@ -585,7 +585,7 @@
@@ -12,22 +12,22 @@ index bda212308a..f49c3ef448 100644
      {
        "thread_id": "msg_R0000000000000000000000021",
 diff --git a/apps/mobile/contract/flows/03-list.md b/apps/mobile/contract/flows/03-list.md
-index 673d1ac1f1..927b7a1676 100644
+index 3c90fd1f0499ff28d4ee05277f7189fceeb9ec74..51af54d8edba06b6342739ff7ebd2116884a37ff 100644
 --- a/apps/mobile/contract/flows/03-list.md
 +++ b/apps/mobile/contract/flows/03-list.md
 @@ -1,6 +1,6 @@
  # 3. The list
  
--On screen, top to bottom: the computer's name with its state dot; the pencil; the large title "Inbox"; the filter pills; then the sections in the Inbox's order with the Inbox's names: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. The Priority group comes first when it has rows. Starred threads sit above the sections as a row of pills (the window's "Keep starred above the list"; the window's default is the sidebar's Starred section, and the phone has no sidebar). The Snoozed band folds under Quiet, closed at first, as in the window. Empty sections are not drawn.
+-On screen, top to bottom: the computer's name with its state dot; the pencil; the large title "Inbox"; the filter pills; then the sections in the Inbox's order with the Inbox's names: Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet. Starred threads sit above the sections as a row of pills (the window's "Keep starred above the list"; the window's default is the sidebar's Starred section, and the phone has no sidebar). The Snoozed band folds under Quiet, closed at first, as in the window. Empty sections are not drawn.
 +The Inbox shows the computer's name and connection, the pencil, the title, and filters. The list follows without a state selector. Starred threads appear as pills above the groups. Each thread appears in one group. The row keeps its own unread, question, and delivery badges.
  
  A row is the window's phone row: the agent's picture, the thread's name (bold while unread), the time, the lead line (the project and the agents), the latest message in grey (the person's own as "You: …"), the first tag (with "+N" for the others), and at the end the star, the pull requests mark, a snooze's return and the count.
  
-@@ -19,8 +19,8 @@ Differs from the window: no sidebar; the count on the app icon is the window's t
+@@ -21,8 +21,8 @@ Once there are several Inboxes, a row says which one it is in (`inbox`) and its
  
  ## Checks
  
--- [list-01] The Priority group comes first, then the sections in the Inbox's order with the Inbox's names (Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet), then the Snoozed band under Quiet. Empty sections are not drawn. (packages/core/inbox-types.ts:1804; packages/inbox/held.ts:13; packages/inbox/components/InboxList.tsx:1279)
+-- [list-01] The sections come in the Inbox's order with the Inbox's names (Stopped on you, Holding up work, Waiting on you, New since you looked, Sent, Quiet), then the Snoozed band under Quiet. Empty sections are not drawn. (packages/core/inbox-types.ts:1804; packages/inbox/held.ts:13; packages/inbox/components/InboxList.tsx:1279)
 -- [list-02] Starred threads sit above the sections as pills, the window's "Keep starred above the list". The Snoozed band folds under Quiet, closed at first. phone differs: the pills are always on, because the window's default (the sidebar's Starred section) needs a sidebar (packages/inbox/starredPills.ts:2; packages/inbox/components/InboxList.tsx:1168)
 +- [list-01] Draw nonempty groups in order: Priority, Stopped on you, Holding up work, Waiting on you, New since you looked, Working, Stalled, Snoozed, Done. Keep the person's Priority order. A draft, picks waiting for Send, or an unanswered guide stays in New. Use the later of the latest message and checklist update for other work. A running launch or routine stays Working. Otherwise a thread is Stalled only after more than 48 hours. Both groups start open. Archived threads stay out of the list. (packages/inbox/held.ts:14; packages/inbox/listGroups.ts:19)
 +- [list-02] Starred threads sit above the sections as pills. Snoozed and Done start closed. phone differs: the pills are always on, because the window's default is the sidebar's Starred section. (packages/inbox/starredPills.ts:2; packages/inbox/components/InboxList.tsx:1056)
@@ -35,7 +35,7 @@ index 673d1ac1f1..927b7a1676 100644
  - [list-04] While the list is on screen, an agent's news does not move rows. "N new" and its Show apply them. (packages/inbox/held.ts:2; packages/inbox/components/HeldNoticeLine.tsx:25)
  - [list-05] Coming back from a thread settles the person's own reads and actions; an agent's news still waits behind "N new". (packages/inbox/held.ts:4; packages/inbox/settle.ts:5)
 diff --git a/docs/agent-guides/inbox-foundation.md b/docs/agent-guides/inbox-foundation.md
-index af447f0838..a0a805a1f4 100644
+index 864b6d83d3bf2b7cd5e259fd8c392c93ed3cd739..4bb2dbcff358d8aedb129f44fd953d6525a6b8a4 100644
 --- a/docs/agent-guides/inbox-foundation.md
 +++ b/docs/agent-guides/inbox-foundation.md
 @@ -243,6 +243,8 @@ More rules:
@@ -48,43 +48,30 @@ index af447f0838..a0a805a1f4 100644
  
  The strongest reason wins:
 diff --git a/packages/core/inbox-types.ts b/packages/core/inbox-types.ts
-index 548e289fce..2691e8bd12 100644
+index 70f6d2c8f5e1431faf0d97e0c4a03a42e91d5f60..c33ebda4db8eeb9d41ac77a904d2b63d367727b9 100644
 --- a/packages/core/inbox-types.ts
 +++ b/packages/core/inbox-types.ts
-@@ -3337,12 +3337,10 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
+@@ -3335,12 +3394,14 @@ export const INBOX_ROW_WAIT_HOLDS_MAX = 8;
  export const INBOX_ROW_WAIT_ENTRY_MAX = 120;
  
  /**
-- * A group the list draws: a section, the Priority group above them all (`INBOX_PRIORITY_GROUP`), or the Snoozed band
-- * under Quiet (`INBOX_SNOOZED_BAND`), or the Done band under it (`INBOX_DONE_BAND`). The server places no row in any of
-- * them: the window draws them from the row. The window's Archived group under them all (approval
-- * "inbox-archived-group") reads its own rows, never the list's. `landed`: a curated super thread's "Landed as they are".
 + * Display groups do not change the server section used for reads, counts and notifications.
-+ * Archived reads its own rows. A curated super thread can also show "Landed as they are".
+  * A group the list draws: a section, or the Snoozed band
+  * under Quiet (`INBOX_SNOOZED_BAND`), or the Done list (`INBOX_DONE_BAND`). The server places no row in any of
+  * them: the window draws them from the row. The window's Archived group under them all (approval
+  * "inbox-archived-group") reads its own rows, never the list's. `landed`: a curated super thread's "Landed as they are". `waits`: under Priority, what waits on the person and is not in it.
++ * Fork groups `working` and `stalled` (gro-666) and `priority` (gro-244) stay beside them.
   */
--export type InboxListGroupId = InboxSectionId | "snoozed" | "shipping" | "done" | "priority" | "archived" | "landed";
-+export type InboxListGroupId = InboxSectionId | "working" | "stalled" | "snoozed" | "shipping" | "done" | "priority" | "archived" | "landed";
+-export type InboxListGroupId = InboxSectionId | "snoozed" | "shipping" | "done" | "archived" | "landed" | "waits";
++export type InboxListGroupId = InboxSectionId | "working" | "stalled" | "snoozed" | "shipping" | "done" | "priority" | "archived" | "landed" | "waits";
  
  /**
   * A list of groups that names every section: one that misses a section (a new id) is a type error naming it, so no
-diff --git a/packages/core/usage-metrics.ts b/packages/core/usage-metrics.ts
-index 4508f6ce33..36e6405753 100644
---- a/packages/core/usage-metrics.ts
-+++ b/packages/core/usage-metrics.ts
-@@ -198,7 +198,7 @@ export type UsageArtifactKind = (typeof USAGE_ARTIFACT_KINDS)[number];
- export const USAGE_FILTERS = ["project", "agent", "tag", "updated", "not_seen", "routines", "pulls", "board_view"] as const;
- export type UsageFilter = (typeof USAGE_FILTERS)[number];
- 
--/** The list's views in the ⋮ menu (packages/inbox listView.ts: Simple list, Agents; `smart` was Smart groups, removed 2026-12-21, kept in the report's shape), counted on each day the list was shown in one. */
-+/** The list's views in the ⋮ menu (packages/inbox listView.ts: Smart groups, Simple list, Agents), counted on each day the list was shown in one. */
- export const USAGE_LIST_VIEWS = ["smart", "simple", "agents"] as const;
- export type UsageListView = (typeof USAGE_LIST_VIEWS)[number];
- 
 diff --git a/packages/inbox/App.tsx b/packages/inbox/App.tsx
-index 1c09e031e8..73f3ce1d9a 100644
+index f112d099af7f2483b93127a690373c9f77ead2ac..14622c6bd53fb14838f8864ec59deee1050bccb0 100644
 --- a/packages/inbox/App.tsx
 +++ b/packages/inbox/App.tsx
-@@ -47,6 +47,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
+@@ -48,6 +48,7 @@ import { useDecisionQueue } from './decisions/useDecisionQueue';
  import { useDecideSitting, type DecideSitting } from './app/useDecideSitting';
  import { decideAway, decideSent, tuckDecide } from './app/decideTuck';
  import { useSnoozeBack } from './app/useSnoozeBack';
@@ -92,7 +79,7 @@ index 1c09e031e8..73f3ce1d9a 100644
  import { usePageReload } from './app/usePageReload';
  import { cardById, takeBoardChanged } from './board/boardChanged';
  import { WarmWindowParts } from './lazyParts';
-@@ -233,7 +234,7 @@ import type { PinnedAction } from './components/PinnedRow';
+@@ -240,7 +241,7 @@ import type { PinnedAction } from './components/PinnedRow';
  import { copyTextToClipboard } from '@plannotator/ui/utils/clipboard';
  import { newBatchId, projectAllArchived, projectBatchToast, type ProjectAction } from './projectMenu';
  import { latestAgentSeq, loadLook, personOpened } from './seenOnSight';
@@ -101,7 +88,7 @@ index 1c09e031e8..73f3ce1d9a 100644
  import { installPasteFollowsField } from './pasteTarget';
  import { installPlainTextPaste } from '@plannotator/ui/utils/pasteInsert';
  import { useStack } from './stack';
-@@ -390,6 +391,7 @@ function Inbox() {
+@@ -400,6 +401,7 @@ function Inbox() {
    const setShown = useCallback<Dispatch<SetStateAction<InboxListSection[] | null>>>((next) => setShownState((current) => keepLeft(typeof next === 'function' ? next(current) : next, leaving)), [leaving]);
    const shownRef = useRef(shown);
    shownRef.current = shown;
@@ -109,7 +96,7 @@ index 1c09e031e8..73f3ce1d9a 100644
    /**
     * When the list on screen was last sorted whole (listView.ts `ListSort`): every settle and adopt moves it on, a
     * row shown in place or one row moved alone does not. The List view keeps each row's place until it moves.
-@@ -1846,11 +1848,11 @@ function Inbox() {
+@@ -1848,11 +1850,11 @@ function Inbox() {
      }
      closing.current = { threadId: closed, asOf: (latestRef.current ? listGroups(latestRef.current) : []).flatMap((section) => section.threads).find((row) => row.thread_id === closed) ?? null };
      // After a key: its row, else (archived here) the row now in its slot (settle.ts closedFocusRow); a thread from search
@@ -123,7 +110,7 @@ index 1c09e031e8..73f3ce1d9a 100644
        if (routeRef.current.thread || routeRef.current.page !== 'inbox') return;
        const to = closedFocusRow(closed, openSlot.current?.thread === closed ? openSlot.current.order : null, (id) => inList(body, id)) ?? listRowOrder(body)[0];
        if (to) focusRow(body, to);
-@@ -1867,9 +1869,9 @@ function Inbox() {
+@@ -1869,9 +1871,9 @@ function Inbox() {
        const groups = latestRef.current ? listGroups(latestRef.current) : [];
        const next = groups.flatMap((section) => section.threads).find((row) => row.thread_id === closed);
        if (next && shownRef.current && settlesOnBack(shownRef.current, next)) {
@@ -136,7 +123,7 @@ index 1c09e031e8..73f3ce1d9a 100644
          setShown((current) => (current ? settleThread(current, groups, closed) : current));
        }
        // The list no longer has it (archived or deleted while it was open): its row leaves (archiveLeave.ts).
-@@ -4529,7 +4531,7 @@ function Inbox() {
+@@ -4456,7 +4451,7 @@ function Inbox() {
    // The last order that drew the open thread's row, kept when that row leaves the rows on screen: J / K step from its slot.
    const openSlot = useRef<{ thread: string; order: readonly string[] } | null>(null);
    const focusAfterShow = useRef(false);
@@ -146,20 +133,22 @@ index 1c09e031e8..73f3ce1d9a 100644
    useLayoutEffect(() => {
      const body = listBody(rootRef.current);
 diff --git a/packages/inbox/agentsView/model.ts b/packages/inbox/agentsView/model.ts
-index 0d524e18ae..3a54f17e74 100644
+index bf3d18ca274d451e28c9e77eb98774f2e1468b79..3a54f17e7402ef9928474bc995f3f997133ec3a0 100644
 --- a/packages/inbox/agentsView/model.ts
 +++ b/packages/inbox/agentsView/model.ts
-@@ -261,7 +261,7 @@ export function agentsLayout(inputs: AgentsInputs, places: AgentPlaces | null, s
+@@ -260,8 +260,8 @@ export function agentsLayout(inputs: AgentsInputs, places: AgentPlaces | null, s
+   for (const section of inputs.sections) {
      if (section.id === INBOX_SNOOZED_BAND.id) continue;
      for (const row of section.threads) {
-       // A Done row stays under its agent as it was before the Done pile: drawn in its own section (Quiet or Sent).
+-      // A Done row stays under its agent as it was before the Done list: drawn in its own section (Quiet or Sent).
 -      const group: InboxListGroupId = section.id === INBOX_DONE_BAND.id ? row.section : section.id;
++      // A Done row stays under its agent as it was before the Done pile: drawn in its own section (Quiet or Sent).
 +      const group: InboxListGroupId = section.id === INBOX_DONE_BAND.id || section.id === 'working' || section.id === 'stalled' ? row.section : section.id;
        const old = places?.rows.get(row.thread_id);
        const holds = old !== undefined && old.group === group && (!sorted || row.thread_id === sort.keep);
        let agent: string | null;
 diff --git a/packages/inbox/app/focus.ts b/packages/inbox/app/focus.ts
-index dc91d6e4e9..9eada2d859 100644
+index dc91d6e4e9556359b651764a2a88bf486ce72619..9eada2d8592cfd3f37bfec20ad4e5a7f9d62d50e 100644
 --- a/packages/inbox/app/focus.ts
 +++ b/packages/inbox/app/focus.ts
 @@ -111,6 +111,13 @@ export function listCovered(): boolean {
@@ -178,7 +167,7 @@ index dc91d6e4e9..9eada2d859 100644
    return document.visibilityState === 'visible' && document.hasFocus();
 diff --git a/packages/inbox/app/useActivityClock.ts b/packages/inbox/app/useActivityClock.ts
 new file mode 100644
-index 0000000000..48fd5cf7c9
+index 0000000000000000000000000000000000000000..48fd5cf7c99a8d236fe1a149acaa7a47d646acfc
 --- /dev/null
 +++ b/packages/inbox/app/useActivityClock.ts
 @@ -0,0 +1,16 @@
@@ -199,7 +188,7 @@ index 0000000000..48fd5cf7c9
 +  }, [shown, open, setShown]);
 +}
 diff --git a/packages/inbox/backFocus.ts b/packages/inbox/backFocus.ts
-index 0751a74583..5be8f35268 100644
+index 0751a74583ae35a9f22709c7af9f0e57b82ec6fb..5be8f352684e8dabdd93a3ae2ed4a612cde9d2cf 100644
 --- a/packages/inbox/backFocus.ts
 +++ b/packages/inbox/backFocus.ts
 @@ -2,7 +2,7 @@
@@ -212,7 +201,7 @@ index 0751a74583..5be8f35268 100644
   *
   * Focus the traversal did not replace stays (focusKept).
 diff --git a/packages/inbox/components/ReactionTray.tsx b/packages/inbox/components/ReactionTray.tsx
-index 93638aae2f..3ef510dea0 100644
+index 93638aae2f04b31604e4fbaa5e80dd67280ab3d5..3ef510dea02c60a420fa5b014a9465f1d81609e3 100644
 --- a/packages/inbox/components/ReactionTray.tsx
 +++ b/packages/inbox/components/ReactionTray.tsx
 @@ -437,6 +437,7 @@ export function ReactionTray({ messageId, agent, on, current, phone, onAck, open
@@ -224,47 +213,26 @@ index 93638aae2f..3ef510dea0 100644
  
    return (
 diff --git a/packages/inbox/components/listDrops.test.tsx b/packages/inbox/components/listDrops.test.tsx
-index e7a7fdce22..26780b9cfe 100644
+index 0ba4ec9f8089176ca8f5b6d017c1508ade6527f0..ad3fe59e32d454a697d9aa19a2a85423a4aabf36 100644
 --- a/packages/inbox/components/listDrops.test.tsx
 +++ b/packages/inbox/components/listDrops.test.tsx
-@@ -1,7 +1,7 @@
- /**
-  * The list's places for a dragged thread (approval "inbox-drag-threads", drag-system.html; listDrops.tsx) and the
-  * empty thread panel as a place (EmptyThreadPanel.tsx), as the person does it: a row pressed and carried by the
-- * window's one thread drag (../threadDrag.ts) onto Archive or Mark read at the list's bottom, held on
-+ * window's one thread drag (../threadDrag.ts) onto Priority at the list's top, Archive or Mark read at its bottom, held on
-  * another row, or onto the empty panel.
-  *
-  * What regresses: a place showing when nothing is carried, or staying after; a drop that two places take, or that
-@@ -206,7 +206,8 @@ const live = () => document.querySelector('[data-thread-drag-live]')?.textConten
- const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
- 
- /**
-- * Where the pointer is: the list's rows are 100 px tall from y 0 (in ALL's order); below them (y > 2000) Archive (x < 200) or Mark read; right of it (x > 1000) the empty panel.
-+ * Where the pointer is: the list's rows are 100 px tall from y 0 (in ALL's order); above the list (y < 0) is the
-+ * Priority place, below it (y > 2000) Archive (x < 200) or Mark read; right of it (x > 1000) the empty panel.
-  */
- function standIn() {
-   ALL.forEach((row, i) => {
-@@ -214,6 +215,7 @@ function standIn() {
+@@ -212,6 +213,7 @@ function standIn() {
    });
    setThreadDragHitTestForTests((x, y) => {
      if (x > 1000) return document.querySelector('.ib-pempty');
 +    if (y < 0) return slot('priority');
-     if (y > 2000) return x < 200 ? slot('archive') : slot('quiet');
+     if (y > 2000) return x < 200 ? slot('done') : slot('quiet');
      const row = ALL[Math.floor(y / 100)];
      return row ? rowEl(row.thread_id).querySelector('.ib-title') : null;
-@@ -251,14 +253,32 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -249,6 +251,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      expect(document.querySelector('.ib-tedge')).toBeNull();
      pickUp(RATE.thread_id);
      expect(threadDragging()).toBe(true);
 +    expect(slot('priority')?.textContent).toBe('Priority');
-     expect(slot('archive')?.textContent).toBe('Archive');
+     expect(slot('done')?.textContent).toBe('Done');
      expect(slot('quiet')?.textContent).toBe('Mark read');
--    // Archive left of Mark read, as the phone's swipe pairs them.
-+    // The top place is docked above the bottom one's pair: Archive left of Mark read, as the phone's swipe pairs them.
-     expect([...document.querySelectorAll('.ib-tedge-bottom [data-thread-place]')].map((el) => el.getAttribute('data-thread-place'))).toEqual(['archive', 'quiet']);
-     release(500, 1500);
+     // Done left of Mark read, as the phone's swipe pairs them.
+@@ -257,6 +260,22 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      expect(document.querySelector('.ib-tedge')).toBeNull();
    });
  
@@ -277,7 +245,6 @@ index e7a7fdce22..26780b9cfe 100644
 +    release(300, -10);
 +    expect(actions).toEqual([[RATE.thread_id, 'priority-add']]);
 +    expect(opened).toEqual([]);
-+    // The menu's twin: the same call.
 +    await act(async () => void rowEl(RATE.thread_id).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 150 })));
 +    for (let i = 0; i < 40 && !document.querySelector('[data-row-menu]'); i++) await wait(25);
 +    const item = document.querySelector<HTMLElement>('[data-row-menu] [data-row-action="priority-add"]')!;
@@ -285,10 +252,10 @@ index e7a7fdce22..26780b9cfe 100644
 +    expect(actions).toEqual([[RATE.thread_id, 'priority-add'], [RATE.thread_id, 'priority-add']]);
 +  });
 +
-   test('Archive and Mark read: each drop runs its menu action once; Archive is red only under the pointer', async () => {
+   test('Done and Mark read: each drop runs its menu action once; Done lights only under the pointer', async () => {
      draw();
      pickUp(SEARCH.thread_id);
-@@ -293,17 +313,24 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+@@ -291,17 +310,27 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
  
    test('a place that cannot take the thread shows greyed and says why; a drop there changes nothing and says so', async () => {
      draw();
@@ -303,58 +270,53 @@ index e7a7fdce22..26780b9cfe 100644
 +    release(300, -10);
 +    await wait(50);
 +    expect(live()).toBe('Already in Priority. Nothing changed.');
-     // An archived thread (the Archived group's row): Archive and Mark read each say why.
+     // An archived thread (the Archived group's row): Done and Mark read each say why.
      pickUp(OLD.thread_id);
-     expect(slot('archive')!.textContent).toBe('ArchiveAlready archived');
+     expect(slot('done')!.textContent).toBe('DoneAlready archived');
      expect(slot('quiet')!.textContent).toBe('Mark readArchived: nothing to mark read');
 +    expect(slot('priority')!.textContent).toBe('PriorityUnarchive it first');
      move(100, 2100);
--    expect(slot('archive')!.hasAttribute('data-hot')).toBe(false);
--    expect(ghost()!.hasAttribute('data-refused')).toBe(true);
--    expect(ghostWord()).toBe('');
+     expect(slot('done')!.hasAttribute('data-hot')).toBe(false);
+     expect(ghost()!.hasAttribute('data-refused')).toBe(true);
+     expect(ghostWord()).toBe('');
      release(100, 2100);
 -    await wait(50);
 -    expect(live()).toBe('Already archived. Nothing changed.');
      expect(actions).toEqual([]);
    });
  
-@@ -313,16 +340,21 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
-     cmdClick(SEARCH.thread_id);
-     pickUp(SEARCH.thread_id);
-     expect(ghost()!.classList.contains('ib-tdrag-stack')).toBe(true);
--    const unarchived = () => writes.filter((w) => w.includes('/resolve') && w.includes('"resolved":false')).map((w) => ALL.find((row) => w.includes(row.thread_id))?.thread_id);
--    move(100, 2100);
--    release(100, 2100);
+@@ -323,8 +352,30 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+     expect(undone().sort()).toEqual([RATE.thread_id, SEARCH.thread_id].sort());
+     // The drop ended picking (drag-system.html: picks clear after any drop).
+     expect(document.querySelector('[data-pick-bar]')).toBeNull();
++    // Picked again: the Priority place adds both together and takes its Undo.
++    writes = [];
++    toasts.length = 0;
++    cmdClick(RATE.thread_id);
++    cmdClick(SEARCH.thread_id);
++    pickUp(SEARCH.thread_id);
++    expect(ghost()!.classList.contains('ib-tdrag-stack')).toBe(true);
 +    expect(slot('priority')!.textContent).toBe('Priority');
 +    move(300, -10);
 +    release(300, -10);
-     await wait(20);
-     expect(actions).toEqual([]);
--    expect(toasts.map((t) => t.lead)).toEqual(['Archived 2 threads']);
++    await wait(20);
 +    expect(writes.filter((w) => w.includes('/priority'))).toEqual([
 +      `POST /api/inbox/threads/${RATE.thread_id}/priority {"priority":true}`,
 +      `POST /api/inbox/threads/${SEARCH.thread_id}/priority {"priority":true}`,
 +    ]);
 +    expect(toasts.map((t) => t.lead)).toEqual(['Added 2 threads to Priority']);
-     writes = [];
-     act(() => toasts[0]!.onUndo!());
-     await wait(20);
--    expect(unarchived().sort()).toEqual([RATE.thread_id, SEARCH.thread_id].sort());
++    writes = [];
++    act(() => void toasts[0]!.onUndo!());
++    await wait(20);
 +    expect(writes.filter((w) => w.includes('/priority')).length).toBe(2);
 +    expect(writes.every((w) => w.includes('"restore"'))).toBe(true);
-     // The drop ended picking (drag-system.html: picks clear after any drop).
-     expect(document.querySelector('[data-pick-bar]')).toBeNull();
-     // Picked again: exactly those two go to the archive together, and picking ends again.
-@@ -335,7 +367,7 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
-     await wait(20);
-     const archived = writes.filter((w) => w.includes('/resolve')).map((w) => ALL.find((row) => w.includes(row.thread_id))?.thread_id);
-     expect(archived.sort()).toEqual([FLAKY.thread_id, RATE.thread_id].sort());
--    expect(toasts.map((t) => t.lead)).toEqual(['Archived 2 threads', 'Archived 2 threads']);
-+    expect(toasts.map((t) => t.lead)).toEqual(['Added 2 threads to Priority', 'Archived 2 threads']);
-     expect(actions).toEqual([]);
-     expect(document.querySelector('[data-pick-bar]')).toBeNull();
-   });
-@@ -346,10 +378,10 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
+     // Picked again: exactly those two go to Done together, and picking ends again.
+     writes = [];
++    toasts.length = 0;
+     cmdClick(RATE.thread_id);
+     cmdClick(FLAKY.thread_id);
+     pickUp(RATE.thread_id);
+@@ -344,10 +395,10 @@ describe.skipIf(!hasDom)('the list edges take a carried thread', () => {
      cmdClick(SEARCH.thread_id);
      expect(document.querySelector('[data-pick-bar]')).not.toBeNull();
      pickUp(FLAKY.thread_id);
@@ -363,41 +325,13 @@ index e7a7fdce22..26780b9cfe 100644
 +    move(300, -10);
 +    release(300, -10);
      await wait(20);
--    expect(actions).toEqual([[FLAKY.thread_id, 'archive']]);
+-    expect(actions).toEqual([[FLAKY.thread_id, 'done']]);
 +    expect(actions).toEqual([[FLAKY.thread_id, 'priority-add']]);
      expect(document.querySelector('[data-pick-bar]')).toBeNull();
    });
  
-@@ -674,12 +706,12 @@ describe.skipIf(!hasDom)("a row's drag role and help: only where a drag can happ
-     const row = menu({ canMarkRead: false });
-     expect(row.getAttribute('aria-roledescription')).toBe('draggable thread');
-     expect(row.getAttribute('aria-describedby')).toBe('ib-badge-words ib-thread-drag-help');
--    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, or to the bottom for Archive. Or open the menu with Shift F10.');
-+    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, to the top for Priority, or to the bottom for Archive. Or open the menu with Shift F10.');
-   });
- 
-   test('the full list (Mark read, Combine): the help names Mark read and Combine', () => {
-     draw();
--    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, to the bottom for Mark read or Archive, or hold over another thread to combine. Or open the menu with Shift F10.');
-+    expect(document.getElementById('ib-thread-drag-help')!.textContent).toBe('Drag to the reply box to mention it, to the top for Priority, to the bottom for Mark read or Archive, or hold over another thread to combine. Or open the menu with Shift F10.');
-   });
- 
-   test('no row actions: no role words, no help, the badge words kept, and no id pointing at nothing', () => {
-diff --git a/packages/inbox/components/listDrops.tsx b/packages/inbox/components/listDrops.tsx
-index f6c73241ff..c0fdeb329c 100644
---- a/packages/inbox/components/listDrops.tsx
-+++ b/packages/inbox/components/listDrops.tsx
-@@ -101,7 +101,7 @@ export const THREAD_DRAG_HELP_ID = 'ib-thread-drag-help';
- 
- /** The drag help's words: only the places this list offers (Mark read where it marks read, Combine where it combines). */
- export function dragHelp(canMarkRead: boolean, combines: boolean): string {
--  const ways = ['to the reply box to mention it', canMarkRead ? 'to the bottom for Mark read or Archive' : 'to the bottom for Archive'];
-+  const ways = ['to the reply box to mention it', 'to the top for Priority', canMarkRead ? 'to the bottom for Mark read or Archive' : 'to the bottom for Archive'];
-   if (combines) ways.push('hold over another thread to combine');
-   return `Drag ${ways.slice(0, -1).join(', ')}, or ${ways.at(-1)}. Or open the menu with Shift F10.`;
- }
 diff --git a/packages/inbox/data/keptThreads.test.tsx b/packages/inbox/data/keptThreads.test.tsx
-index f5d9e2b37c..ebae804cf9 100644
+index f5d9e2b37c6f88e695238a84c4747d69255f4fc0..ebae804cf93555bfdfdf0ba55a6ca185e593f41a 100644
 --- a/packages/inbox/data/keptThreads.test.tsx
 +++ b/packages/inbox/data/keptThreads.test.tsx
 @@ -21,7 +21,7 @@ const put = (client: QueryClient, id: string, at: number, words?: number, extra?
@@ -410,65 +344,63 @@ index f5d9e2b37c..ebae804cf9 100644
  test('the least recently read go first, by count, by size and by age; the one on screen stays', () => {
    const t = Date.now() - 1_000;
 diff --git a/packages/inbox/doneBand.test.ts b/packages/inbox/doneBand.test.ts
-index 85906cd7a4..92f8f9da1e 100644
+index 4220d00d02e02007a5e82220dd1e45ac210de7ef..77d77ec235ba7667cc384ca32378765766593e19 100644
 --- a/packages/inbox/doneBand.test.ts
 +++ b/packages/inbox/doneBand.test.ts
-@@ -6,7 +6,7 @@
- import { describe, expect, test } from 'bun:test';
- import type { InboxRowDone } from '@plannotator/core/inbox-types';
- import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
--import { listGroups, settleOwn, settlesOnBack } from './held';
-+import { listGroups as groupAt, settleOwn, settlesOnBack } from './held';
- import { flatRows } from './listView';
- import { doneBandWords } from './components/DoneEnd';
- 
-@@ -37,6 +37,7 @@ const model = (rows: InboxListRow[], snoozed: InboxListRow[] = []) => ({
+@@ -36,29 +37,34 @@ const model = (rows: InboxListRow[], snoozed: InboxListRow[] = []) => ({
    sections: (['new', 'sent', 'quiet'] as const).map((id) => ({ id, label: id, threads: rows.filter((r) => r.section === id) })),
    snoozed,
  });
 +const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.parse(T));
  const ids = (groups: InboxListSection[], id: string) => groups.find((g) => g.id === id)?.threads.map((r) => r.thread_id);
  
- describe('listGroups: the Done band', () => {
-@@ -47,17 +48,14 @@ describe('listGroups: the Done band', () => {
+-describe('listGroups: the Done rows', () => {
+-  test('done rows leave New, Sent and Quiet, the latest to end first', () => {
++describe('listGroups: the Done band', () => {
++  test('done rows leave Quiet and Sent for the band under Snoozed, the latest to end first', () => {
+     const groups = listGroups(
+       model(
+-        [row('a', 'quiet', { done: merged(1, at(-60)) }), row('b', 'sent', { done: merged(2) }), row('c', 'quiet'), row('d', 'new', { unread: true, unseen: 1, done: merged(3, at(-1)) })],
++        [row('a', 'quiet', { done: merged(1, at(-60)) }), row('b', 'sent', { done: merged(2) }), row('c', 'quiet'), row('d', 'new', { unread: true, unseen: 1, done: merged(3) })],
          [row('z', 'quiet', { snoozed: { until: at(600), at: T } })],
        ),
      );
--    expect(groups.map((g) => g.id)).toEqual(['priority', 'new', 'sent', 'quiet', 'snoozed', 'done']);
+-    expect(groups.map((g) => g.id)).toEqual(['new', 'sent', 'quiet', 'snoozed', 'done']);
 +    expect(groups.map((g) => g.id)).toEqual(['priority', 'new', 'working', 'stalled', 'snoozed', 'done']);
-     expect(ids(groups, 'done')).toEqual(['b', 'a']);
+     expect(ids(groups, 'done')).toEqual(['b', 'd', 'a']);
 -    expect(ids(groups, 'quiet')).toEqual(['c']);
 -    expect(ids(groups, 'sent')).toEqual([]);
--    // News wins: the unread row stays in New, done or not.
--    expect(ids(groups, 'new')).toEqual(['d']);
-+    expect(ids(groups, 'working')).toEqual(['c', 'd']);
+-    expect(ids(groups, 'new')).toEqual([]);
++    expect(ids(groups, 'working')).toEqual(['c']);
    });
  
-   test('a row that came back (someone wrote after the end) is in its own group', () => {
-     const groups = listGroups(model([row('a', 'quiet', { done: { ...merged(1), back: true } })]));
--    expect(ids(groups, 'quiet')).toEqual(['a']);
+-  test('a held row drawn in Done stays there while the person reads; Back moves one the person wrote in', () => {
++  test('a done row that news has come back on is no longer in the band', () => {
++    const groups = listGroups(model([row('a', 'quiet', { unread: true, done: { ...merged(1), answer_unread: true } })]));
 +    expect(ids(groups, 'working')).toEqual(['a']);
-     expect(ids(groups, 'done')).toEqual([]);
-   });
- 
-@@ -66,7 +64,7 @@ describe('listGroups: the Done band', () => {
++    expect(ids(groups, 'done')).toEqual([]);
++  });
++
++  test('a held row drawn in Done stays there while the person reads; Back moves one that came back', () => {
+     const shown = listGroups(model([row('a', 'quiet', { done: merged(1) })]));
      // The person's own read elsewhere settles the list: the row the read still shows done stays in the band.
      expect(ids(settleOwn(shown, listGroups(model([row('a', 'quiet', { done: merged(1) })]))), 'done')).toEqual(['a']);
-     const back = row('a', 'sent', { done: { ...merged(1), back: true }, last_author: 'person', last_at: at(5) });
+-    const back = row('a', 'sent', { done: merged(1), sent: { at: at(5), checked_at: null }, last_author: 'person', last_at: at(5) } as Partial<InboxListRow>);
 -    expect(ids(settleOwn(shown, listGroups(model([back]))), 'sent')).toEqual(['a']);
++    const back = row('a', 'sent', { unread: true, done: { ...merged(1), answer_unread: true }, last_author: 'person', last_at: at(5) });
 +    expect(ids(settleOwn(shown, listGroups(model([back]))), 'working')).toEqual(['a']);
      expect(settlesOnBack(shown, back)).toBe(true);
    });
  });
 diff --git a/packages/inbox/held.test.ts b/packages/inbox/held.test.ts
-index 8864c75612..6fceec01cd 100644
+index 6b354f945ce07f66100a2be8dad3ea0e4e45ab7c..6fceec01cd76d2b853bc6b9bcc6a0e167ff78739 100644
 --- a/packages/inbox/held.test.ts
 +++ b/packages/inbox/held.test.ts
 @@ -5,14 +5,14 @@
   */
  import { describe, expect, test } from 'bun:test';
  import type { InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
--import { addOwnThreads, adoptKeepingOpen, createLeftRows, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, shownAfter, snoozeChangedRows } from './held';
+-import { addOwnThreads, adoptKeepingOpen, createLeftRows, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleOwn, settlesOnBack, settleThread, shownAfter, snoozeChangedRows } from './held';
 +import { nextActivityChange, regroupActivity, showLandsIn, addOwnThreads, adoptKeepingOpen, createLeftRows, drawnSection, goneRows, heldNotice, listGroups, markHeldRowLooked, priorityChangedRows, putReadRowBack, putRowBack, refreshHeldRows, replaceHeldRow, settleLateLook, settleOwn, settlesOnBack, settleThread, shownAfter, snoozeChangedRows } from './held';
  
  /** A row drawn archived on screen: the held rules still take one (the person's own archive leaves at once, archiveLeave.ts). */
@@ -485,7 +417,7 @@ index 8864c75612..6fceec01cd 100644
    test("an agent's message in a snoozed thread is never news; its return is, and waits behind \"N new\" in the band", () => {
      const a = row('a', 'billing-svc', '2026-10-07T10:00:00Z', 'agent');
      const shown = model([], [asleep(a)]);
--    expect(shown.map((s) => s.id)).toEqual(['priority', 'waiting', 'snoozed', 'done']);
+-    expect(shown.map((s) => s.id)).toEqual(['waiting', 'snoozed', 'done']);
 +    expect(shown.map((s) => s.id)).toEqual(['priority', 'waiting', 'working', 'stalled', 'snoozed', 'done']);
      // The agent asks again while it sleeps: nothing to show.
      const asked = model([], [asleep({ ...a, last_at: '2026-10-07T11:00:00Z', last_agent_at: '2026-10-07T11:00:00Z' } as InboxListRow)]);
@@ -499,92 +431,7 @@ index 8864c75612..6fceec01cd 100644
      // Read now: a snoozed in another tab, c unsnoozed there, d back by the clock, b still read.
      const back = { ...d, snooze_back: '2026-10-08T12:00:00Z', last_at: '2026-10-08T12:00:00Z' } as InboxListRow;
      const latest = model([readB, { ...c, section: 'waiting' } as InboxListRow, back], [asleep(a)]);
-@@ -679,6 +679,35 @@ describe('the Priority group', () => {
-   const ids = (list: InboxListSection[]) => list.filter((s) => s.threads.length).map((s) => `${s.id}:${s.threads.map((t) => t.thread_id).join(',')}`);
-   const asleep = (x: InboxListRow) => ({ ...x, snoozed: { until: '2026-10-08T12:00:00Z', at: at(0) } }) as InboxListRow;
- 
-+  test('old questions keep their own groups while local and linked work cross the 48-hour boundary once', () => {
-+    const now = Date.parse('2026-10-09T10:00:00.000Z');
-+    const earlier = new Date(now - 48 * 3_600_000 - 1).toISOString();
-+    const old = { last_at: earlier };
-+    const edge = new Date(now - 48 * 3_600_000).toISOString();
-+    const rows = [
-+      r('s', 'stopped', 0, old), r('h', 'holding', 0, old), r('w', 'waiting', 0, old),
-+      r('draft', 'new', 0, { ...old, answered_not_sent: true }),
-+      r('guide', 'new', 0, { ...old, guide_unanswered: true }),
-+      r('edge', 'quiet', 0, { last_at: edge }), r('reply', 'sent', 2), r('news', 'new', 3),
-+      r('far', 'quiet', 0, { ...old, machine: 'ibx_studio' }),
-+      r('step', 'quiet', 0, { ...old, steps_progress: { at: at(1), doing: 'Building', done: 1, total: 2 } }),
-+      r('busy', 'quiet', 0, { ...old, run: 'working' }), r('routine', 'new', 0, { ...old, scheduled_running: true }),
-+      r('archived', 'quiet', 3, { resolved_at: at(4) }),
-+    ];
-+    const groups = listGroups({ sections: six(...rows) }, now);
-+    expect(ids(groups)).toEqual(['stopped:s', 'holding:h', 'waiting:w', 'new:draft,guide', 'working:news,reply,edge,busy,routine,step', 'stalled:far']);
-+    expect(nextActivityChange(groups, null, now)).toBe(now + 1);
-+    expect(drawnSection(regroupActivity(groups, 'edge', now + 1), 'edge')).toBe('working');
-+    const after = regroupActivity(groups, null, now + 1);
-+    expect(drawnSection(after, 'edge')).toBe('stalled');
-+    expect(after.flatMap((s) => s.threads).filter((row) => row.thread_id === 'edge')).toHaveLength(1);
-+    const update = r('far', 'new', 5, { machine: 'ibx_studio', last_at: new Date(now).toISOString(), unseen: 1 });
-+    const fresh = listGroups({ sections: six(update) }, now);
-+    expect(drawnSection(settleOwn(groups, fresh), 'far')).toBe('stalled');
-+    expect(showLandsIn(groups, fresh)).toEqual(['working']);
-+    expect(drawnSection(settleThread(groups, fresh, 'far'), 'far')).toBe('working');
-+  });
-+
-   test('Priority comes first, newest first, and its rows leave their sections; a snoozed or archived row is not in it', () => {
-     const list = listGroups({
-       sections: six(r('stop', 'stopped', 1, { priority: on(2) }), r('q', 'quiet', 9, { priority: on(1) }), r('w', 'waiting', 5), r('gone', 'quiet', 8, { priority: on(3), resolved_at: at(8) })),
-@@ -686,17 +715,17 @@ describe('the Priority group', () => {
-     });
-     expect(list[0]!.id).toBe('priority');
-     expect(list[0]!.label).toBe('Priority');
--    expect(ids(list)).toEqual(['priority:q,stop', 'waiting:w', 'quiet:gone', 'snoozed:nap']);
-+    expect(ids(list)).toEqual(['priority:q,stop', 'waiting:w', 'snoozed:nap']);
-     // None added: the group is empty, so it is not drawn.
--    expect(listGroups({ sections: six(r('w', 'waiting', 5)) })[0]!.threads).toEqual([]);
-+    expect(listGroups({ sections: six(r('w', 'waiting', 5)) }, Date.parse('2026-10-12T00:00:00Z'))[0]!.threads).toEqual([]);
-   });
- 
-   test('a held row drawn in Priority stays there at a settle; agent news in it waits for Show', () => {
--    const shown = listGroups({ sections: six(r('a', 'waiting', 1, { priority: on(1) }), r('b', 'new', 2)) });
-+    const shown = listGroups({ sections: six(r('a', 'waiting', 1, { priority: on(1) }), r('b', 'new', 2)) }, Date.parse('2026-10-12T00:00:00Z'));
-     // An agent wrote in `a`: the latest read has it in Stopped and unseen. It is held in Priority, counted as news.
--    const latest = listGroups({ sections: six(r('a', 'stopped', 6, { priority: on(1), unseen: 1 }), r('b', 'new', 2)) });
-+    const latest = listGroups({ sections: six(r('a', 'stopped', 6, { priority: on(1), unseen: 1 }), r('b', 'new', 2)) }, Date.parse('2026-10-12T00:00:00Z'));
-     const settled = settleOwn(shown, latest);
--    expect(ids(settled)).toEqual(['priority:a', 'new:b']);
-+    expect(ids(settled)).toEqual(['priority:a', 'stalled:b']);
-     expect(heldNotice(settled, latest).count).toBe(1);
-     expect(priorityChangedRows(shown, latest)).toEqual([]);
-   });
-@@ -705,20 +734,20 @@ describe('the Priority group', () => {
-     const a = r('a', 'waiting', 5);
-     const b = r('b', 'quiet', 4, { priority: on(1) });
-     const c = r('c', 'new', 3);
--    const shown = listGroups({ sections: six(a, b, c) });
--    const latest = listGroups({ sections: six({ ...a, priority: on(9) }, { ...b, priority: null }, c) });
-+    const shown = listGroups({ sections: six(a, b, c) }, Date.parse('2026-10-12T00:00:00Z'));
-+    const latest = listGroups({ sections: six({ ...a, priority: on(9) }, { ...b, priority: null }, c) }, Date.parse('2026-10-12T00:00:00Z'));
-     const moving = priorityChangedRows(shown, latest);
-     expect(moving.sort()).toEqual(['a', 'b']);
-     const next = moving.reduce((list, id) => settleThread(list, latest, id), shown);
--    expect(ids(next)).toEqual(['priority:a', 'new:c', 'quiet:b']);
-+    expect(ids(next)).toEqual(['priority:a', 'stalled:b,c']);
-     expect(priorityChangedRows(next, latest)).toEqual([]);
-   });
- 
-   test('settlesOnBack: a thread added or removed while open moves on Back; one only read in Priority stays', () => {
-     const a = r('a', 'waiting', 5);
--    const inWaiting = listGroups({ sections: six(a) });
-+    const inWaiting = listGroups({ sections: six(a) }, Date.parse('2026-10-12T00:00:00Z'));
-     expect(settlesOnBack(inWaiting, { ...a, priority: on(6) })).toBe(true);
--    const inPriority = listGroups({ sections: six({ ...a, priority: on(6) }) });
-+    const inPriority = listGroups({ sections: six({ ...a, priority: on(6) }) }, Date.parse('2026-10-12T00:00:00Z'));
-     expect(settlesOnBack(inPriority, { ...a, priority: null })).toBe(true);
-     expect(settlesOnBack(inPriority, { ...a, priority: on(6) })).toBe(false);
-     // Waiting on the person, drawn in Priority: that is its place, not another group.
-@@ -774,3 +803,23 @@ describe('markHeldRowLooked', () => {
+@@ -694,3 +803,23 @@ describe('markHeldRowLooked', () => {
      expect(rowIn(looked, 'p')).toMatchObject({ unseen: 0, unread: true });
    });
  });
@@ -609,17 +456,23 @@ index 8864c75612..6fceec01cd 100644
 +  });
 +});
 diff --git a/packages/inbox/held.ts b/packages/inbox/held.ts
-index c03a2cd4e2..ad53b0af4d 100644
+index bd878bda21dace1187e543476da24ec01ae6c692..6c16881b85b011b95107f0e357b3b597ea03bcd7 100644
 --- a/packages/inbox/held.ts
 +++ b/packages/inbox/held.ts
-@@ -11,31 +11,85 @@ import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
+@@ -6,33 +6,90 @@
+  * closes (`settleOwn`; when that happens and how it moves: settle.ts). Pure.
+  */
+ 
+-import { inboxGroupWaitsOnPerson, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
++import { INBOX_PRIORITY_GROUP, inboxGroupWaitsOnPerson, inboxHasUnsent, inboxPriorityOrder, inboxRowArchived, inboxRowInPriority, type InboxListGroupId, type InboxListRow, type InboxListSection } from '@plannotator/core/inbox-types';
+ import { INBOX_SNOOZED_BAND } from '@plannotator/core/inbox-snooze';
  import { INBOX_SHIPPING_BAND } from '@plannotator/core/inbox-ship-it';
- import { INBOX_DONE_BAND, inboxDoneOrder, inboxRowInDone } from '@plannotator/core/inbox-types';
+-import { INBOX_DONE_BAND, inboxDoneOrder, inboxRowInDone } from '@plannotator/core/inbox-types';
++import { INBOX_DONE_BAND, INBOX_SECTIONS, inboxDoneOrder, inboxRowInDone } from '@plannotator/core/inbox-types';
  
 -/**
-- * What the list draws from a read: the Priority group, the sections without
-- * the rows Priority took, then the Snoozed band under Quiet. Only the list
-- * goes through here: neither group is a section, so what counts sections (the
+- * What the list draws from a read: the sections, then the Snoozed and Done bands under Quiet. Only the list
+- * goes through here: neither band is a section, so what counts sections (the
 - * sidebar, the tab, notifications) counts a row wherever it is drawn. The
 - * held rules below treat both as more groups, so a row in either settles,
 - * holds and comes back as any other row does.
@@ -648,17 +501,16 @@ index c03a2cd4e2..ad53b0af4d 100644
 +}
 +
 +export function listGroups(model: { sections: readonly InboxListSection[]; snoozed?: readonly InboxListRow[] }, now = Date.now()): InboxListSection[] {
-   const first: InboxListRow[] = [];
++  const first: InboxListRow[] = [];
 +  const working: InboxListRow[] = [];
 +  const stalled: InboxListRow[] = [];
    const done: InboxListRow[] = [];
 -  const sections = model.sections.map((section) => {
--    if (!section.threads.some((row) => inboxRowInPriority(row) || inboxRowInDone(row))) return section;
--    first.push(...section.threads.filter(inboxRowInPriority));
+-    if (!section.threads.some(inboxRowInDone)) return section;
 -    done.push(...section.threads.filter(inboxRowInDone));
--    return { ...section, threads: section.threads.filter((row) => !inboxRowInPriority(row) && !inboxRowInDone(row)) };
+-    return { ...section, threads: section.threads.filter((row) => !inboxRowInDone(row)) };
 -  });
--  return [{ ...INBOX_PRIORITY_GROUP, threads: first.sort(newestFirst) }, ...sections, { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }, { ...INBOX_DONE_BAND, threads: done.sort(inboxDoneOrder) }];
+-  return [...sections, { ...INBOX_SNOOZED_BAND, threads: [...(model.snoozed ?? [])] }, { ...INBOX_DONE_BAND, threads: done.sort(inboxDoneOrder) }];
 +  const sections: InboxListSection[] = [];
 +  for (const section of model.sections) {
 +    const threads: InboxListRow[] = [];
@@ -686,7 +538,7 @@ index c03a2cd4e2..ad53b0af4d 100644
 -function groupOf(row: InboxListRow): InboxListGroupId {
 -  if (row.snoozed) return INBOX_SNOOZED_BAND.id;
 -  if (inboxRowInDone(row)) return INBOX_DONE_BAND.id;
--  return inboxRowInPriority(row) ? INBOX_PRIORITY_GROUP.id : row.section;
+-  return row.section;
 +// A step can resume a stalled thread without any new message. Only move work already on screen,
 +// never release unseen activity or take the selected row away from its reader.
 +export function nextActivityChange(shown: readonly InboxListSection[], open: string | null, now: number): number {
@@ -718,16 +570,15 @@ index c03a2cd4e2..ad53b0af4d 100644
 +  return shown.map((s) => s.id === 'working' || s.id === 'stalled' ? { ...s, threads: groups[s.id].sort(newestFirst) } : s);
  }
  
- /** A folded band under the groups (Snoozed, Simple list's Shipping, Done): Simple list and Agents draw it as the groups do, and it holds nothing the person reads in place. */
-@@ -343,12 +397,9 @@ export function settleOwn(
+ /** The rows in the Done list alone. */
+@@ -345,11 +424,9 @@ export function settleOwn(
    openedHere?: ReadonlySet<string>,
    open?: OpenThread | null,
  ): InboxListSection[] {
 -  const before = rowsById(shown);
 -  const known = new Set<string>(latest.map((section) => section.id));
--  // A row held in the band or in Priority stays there: its own `section` says where it was, not where it is drawn.
+-  // A row held in a band stays there: its own `section` says where it was, not where it is drawn.
 -  const inBand = new Set(shown.find((section) => section.id === INBOX_SNOOZED_BAND.id)?.threads.map((row) => row.thread_id));
--  const inPriority = new Set(shown.find((section) => section.id === INBOX_PRIORITY_GROUP.id)?.threads.map((row) => row.thread_id));
 -  const inDone = new Set(shown.find((section) => section.id === INBOX_DONE_BAND.id)?.threads.map((row) => row.thread_id));
 +  const before = new Map<string, { row: InboxListRow; group: InboxListGroupId }>();
 +  for (const section of shown) for (const row of section.threads) before.set(row.thread_id, { row, group: section.id });
@@ -735,7 +586,7 @@ index c03a2cd4e2..ad53b0af4d 100644
    const buckets = new Map<string, InboxListRow[]>();
    const put = (sectionId: string, row: InboxListRow) => {
      const bucket = buckets.get(sectionId);
-@@ -357,7 +408,8 @@ export function settleOwn(
+@@ -358,7 +435,8 @@ export function settleOwn(
    };
    for (const section of latest) {
      for (const row of section.threads) {
@@ -745,7 +596,7 @@ index c03a2cd4e2..ad53b0af4d 100644
        // The thread just closed settles where its state puts it, an agent
        // message that arrived while it was open included: seen, by its state
        // (often Quiet); not yet seen, back as unread (New, or Waiting when it asks).
-@@ -367,20 +419,7 @@ export function settleOwn(
+@@ -368,18 +446,7 @@ export function settleOwn(
        // back unread when not seen): the archive settles (the row leaves) and that message waits behind
        // "N new", like any agent activity.
        else if (old && (old.resolved_at ?? null) !== null && old.back_from_archive !== true) continue;
@@ -754,34 +605,18 @@ index c03a2cd4e2..ad53b0af4d 100644
 -        put(
 -          inBand.has(old.thread_id) && known.has(INBOX_SNOOZED_BAND.id)
 -            ? INBOX_SNOOZED_BAND.id
--            : inPriority.has(old.thread_id) && known.has(INBOX_PRIORITY_GROUP.id)
--              ? INBOX_PRIORITY_GROUP.id
--              : inDone.has(old.thread_id) && known.has(INBOX_DONE_BAND.id)
--                ? INBOX_DONE_BAND.id
--                : known.has(old.section)
--                  ? old.section
--                  : section.id,
+-            : inDone.has(old.thread_id) && known.has(INBOX_DONE_BAND.id)
+-              ? INBOX_DONE_BAND.id
+-              : known.has(old.section)
+-                ? old.section
+-                : section.id,
 -          old,
 -        );
 +      else if (held) put(known.has(held.group) ? held.group : section.id, held.row);
      }
    }
    return latest.map((section) => ({ ...section, threads: (buckets.get(section.id) ?? []).sort(orderOf(section.id)) }));
-@@ -401,9 +440,10 @@ function soonestBack(left: InboxListRow, right: InboxListRow): number {
-  * else moves. Without a row for it in `latest` the list stays as it is.
-  */
- export function settleThread(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadId: string): InboxListSection[] {
--  const next = rowsById(latest).get(threadId);
--  if (!next) return shown.map((section) => ({ ...section }));
--  const place = groupOf(next);
-+  const group = latest.find((s) => s.threads.some((row) => row.thread_id === threadId));
-+  if (!group) return shown.map((section) => ({ ...section }));
-+  const place = group.id;
-+  const next = group.threads.find((row) => row.thread_id === threadId)!;
-   return shown.map((section) => {
-     const threads = section.threads.filter((row) => row.thread_id !== threadId);
-     if (section.id !== place) return { ...section, threads };
-@@ -435,7 +475,8 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
+@@ -428,7 +522,8 @@ export function settleLateLook(shown: readonly InboxListSection[], latest: reado
    if (!next) return shown as InboxListSection[];
    const own = isOpenRow(next, closed);
    if (own && next.unseen > 0) return undefined;
@@ -791,17 +626,21 @@ index c03a2cd4e2..ad53b0af4d 100644
    return settleThread(shown, latest, closed.threadId);
  }
  
-@@ -502,7 +543,8 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+@@ -470,9 +588,12 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+   const drawn = shown.find((section) => section.threads.some((other) => other.thread_id === row.thread_id));
+   if (drawn && (drawn.id === INBOX_SNOOZED_BAND.id) !== !!row.snoozed) return true;
    if (row.snoozed) return false;
-   if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
++  if (drawn && (drawn.id === INBOX_PRIORITY_GROUP.id) !== inboxRowInPriority(row)) return true;
    if (drawn?.id === INBOX_DONE_BAND.id && !inboxRowInDone(row)) return true;
 -  if (row.scheduled_running === true && (drawn?.id === 'quiet' || drawn?.id === 'sent')) return true;
 +  if (drawn?.id === 'stalled' && workGroup(row, Date.now()) !== STALLED) return true;
 +  if (row.scheduled_running && (drawn?.id === 'quiet' || drawn?.id === 'sent')) return true;
    if (row.unseen > 0) return true;
-   if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;
++  if (drawn?.id === INBOX_PRIORITY_GROUP.id) return false;
    const onYou = inboxGroupWaitsOnPerson;
-@@ -524,18 +566,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
+   if (!onYou(row.section)) return onYou(drawn?.id);
+   return drawn?.id !== row.section;
+@@ -492,18 +613,19 @@ export function settlesOnBack(shown: readonly InboxListSection[], row: InboxList
   * after the list settled without the row); a snoozed one goes into the band.
   */
  export function addOwnThreads(shown: readonly InboxListSection[], latest: readonly InboxListSection[], threadIds: readonly string[]): InboxListSection[] {
@@ -829,7 +668,7 @@ index c03a2cd4e2..ad53b0af4d 100644
    });
  }
  
-@@ -687,30 +730,20 @@ export function laterRowsFollow(shown: readonly InboxListSection[], latest: read
+@@ -663,30 +785,20 @@ export function laterRowsFollow(shown: readonly InboxListSection[], latest: read
  }
  
  /**
@@ -838,7 +677,7 @@ index c03a2cd4e2..ad53b0af4d 100644
 - * person's message, not agent activity, so the held rules would leave it out (a thread not on screen) or folded where
 - * it was (Quiet, Sent) until a reload; a run going is shown, not news held back. Only a row the read places in New
 - * for its run (`scheduled_running`, shared/inbox/list.ts) moves, and only from Quiet or Sent or from off screen: a row
-- * the person put in Priority or snoozed, or one drawn in New or above, stays; the open thread's row never moves under
+- * the person snoozed, or one drawn in New or above, stays; the open thread's row never moves under
 - * the reader (it settles when it closes); and a row with agent words the list on screen does not show still waits
 - * behind "N new", so nothing else comes out of hold this way. When the run ends the row stays where it is on screen
 - * until the list settles, as every row does.
@@ -871,12 +710,12 @@ index c03a2cd4e2..ad53b0af4d 100644
    if (entering.size === 0) return shown as InboxListSection[];
    return addOwnThreads(withoutRows(shown, entering), latest, [...entering]);
 diff --git a/packages/inbox/listGroups.test.tsx b/packages/inbox/listGroups.test.tsx
-index 288078689f..ab3d3f70c6 100644
+index 28a97e6e8f4306006d57a4a6f17aaab31a85ca09..9923340c107deb00cb9335ddd917881186b8ce8a 100644
 --- a/packages/inbox/listGroups.test.tsx
 +++ b/packages/inbox/listGroups.test.tsx
 @@ -1,13 +1,19 @@
  /**
-- * The list's folded bands (Snoozed, Shipping, Done) close and open by a click on their header (approval
+- * The list's folded bands (Snoozed, Shipping) close and open by a click on their header (approval
 - * "inbox-list-groups-close"). What is proved, on the window's own InboxList: a band's header is a button with
 - * aria-expanded that hides and shows its rows; its only chevron is a decorative one that shows at once while the
 - * pointer is on the header, or on keyboard focus, never on a touch (owner, 2026-11-08: no wait, as the sidebar's
@@ -918,7 +757,7 @@ index 288078689f..ab3d3f70c6 100644
      setItem: (key, value) => void stored.set(key, value),
      removeItem: (key) => void stored.delete(key),
    });
-+  stored.set(LIST_VIEW_COOKIE, 'grouped');
++  stored.set(LIST_VIEW_COOKIE, 'smart');
 +  resetListViewForTests();
  });
  afterEach(() => {
@@ -927,7 +766,7 @@ index 288078689f..ab3d3f70c6 100644
    } as InboxListRow;
  }
  
--const LABELS = { snoozed: 'Snoozed', shipping: 'Shipping', done: 'Done' } as const;
+-const LABELS = { snoozed: 'Snoozed', shipping: 'Shipping' } as const;
 -type Band = keyof typeof LABELS;
 -const GROUPS = Object.keys(LABELS) as Band[];
 -/** Three rows in the list, one in every band (the Snoozed band's a snoozed Stopped row), plus `more` rows by band. */
@@ -939,7 +778,7 @@ index 288078689f..ab3d3f70c6 100644
 -    ...GROUPS.map((id) => ({ id, label: LABELS[id], threads: [row(`t_${id}`, id === 'snoozed' ? 'stopped' : 'quiet'), ...(more[id] ?? [])] })),
 -  ];
 +// This Inbox's own groups: Tagged you comes only from a Spaces server (listTaggedSection.test.tsx); Landed only in a curated super thread.
-+const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'shipping' | 'done' | 'landed'>, string> = {
++const LABELS: Record<Exclude<InboxListGroupId, 'priority' | 'archived' | 'tagged' | 'shipping' | 'done' | 'landed' | 'waits'>, string> = {
 +  stopped: 'Stopped on you',
 +  holding: 'Holding up work',
 +  waiting: 'Waiting on you',
@@ -961,7 +800,15 @@ index 288078689f..ab3d3f70c6 100644
  }
  
  function draw(list: InboxListSection[], opts: { remember?: boolean } = {}): void {
-@@ -128,7 +145,7 @@ function remount(list: InboxListSection[], opts: { remember?: boolean } = {}): v
+@@ -107,6 +124,7 @@ function draw(list: InboxListSection[], opts: { remember?: boolean } = {}): void
+             title="Inbox"
+             path={null}
+             sections={list}
++            sort={{ epoch: 0, keep: null, whole: true }}
+             filtered={false}
+             narrow={false}
+             selectedThreadId={null}
+@@ -128,7 +146,7 @@ function remount(list: InboxListSection[], opts: { remember?: boolean } = {}): v
    draw(list, opts);
  }
  
@@ -970,7 +817,7 @@ index 288078689f..ab3d3f70c6 100644
  const header = (id: InboxListGroupId) => group(id).querySelector<HTMLButtonElement>('button.ib-band')!;
  const isOpen = (id: InboxListGroupId) => header(id).getAttribute('aria-expanded') === 'true';
  const rowsIn = (id: InboxListGroupId) => group(id).querySelectorAll('[data-thread-id]').length;
-@@ -137,29 +154,33 @@ const click = (el: HTMLElement) => act(() => el.click());
+@@ -137,29 +155,33 @@ const click = (el: HTMLElement) => act(() => el.click());
  /** The header's icons but the closed group's warning triangle and its decorative chevron. */
  const otherIcons = (id: InboxListGroupId) => [...header(id).querySelectorAll('svg')].filter((svg) => !svg.closest('.ib-zband-tri') && !svg.classList.contains('ib-band-chev'));
  
@@ -1014,20 +861,20 @@ index 288078689f..ab3d3f70c6 100644
  });
  
  /** The header's chevron is showing (inbox.css fades it in on `data-chev`). */
-@@ -178,102 +199,143 @@ test.skipIf(!hasDom)('a header shows its chevron at once while the pointer is on
+@@ -178,102 +200,143 @@ test.skipIf(!hasDom)('a header shows its chevron at once while the pointer is on
      draw(sections());
      const cascade = loadCascade(CSS);
      const chev = (id: InboxListGroupId) => header(id).querySelector('svg.ib-band-chev')!;
 -    // The pointer on the header: shown with no wait, and drawn (opacity 1), closed or open; gone on leave.
--    pointer(header('done'), 'pointerover');
--    expect(chevShown('done')).toBe(true);
--    expect(cascade.resolved(chev('done'), 'opacity')).toBe('1');
+-    pointer(header('shipping'), 'pointerover');
+-    expect(chevShown('shipping')).toBe(true);
+-    expect(cascade.resolved(chev('shipping'), 'opacity')).toBe('1');
 -    expect(chevShown('snoozed')).toBe(false);
--    click(header('done'));
--    expect(isOpen('done')).toBe(true);
--    expect(chevShown('done')).toBe(true);
--    pointer(header('done'), 'pointerout');
--    expect(chevShown('done')).toBe(false);
+-    click(header('shipping'));
+-    expect(isOpen('shipping')).toBe(true);
+-    expect(chevShown('shipping')).toBe(true);
+-    pointer(header('shipping'), 'pointerout');
+-    expect(chevShown('shipping')).toBe(false);
 +    // The pointer on the header: shown with no wait, and drawn (opacity 1), open or closed; gone on leave.
 +    pointer(header('waiting'), 'pointerover');
 +    expect(chevShown('waiting')).toBe(true);
@@ -1066,11 +913,11 @@ index 288078689f..ab3d3f70c6 100644
 +test.skipIf(!hasDom)('the chevron is hidden until shown, and points right on a closed group and down on an open one', () => {
    if (!hasDom) return;
    draw(sections());
--  click(header('done'));
+-  click(header('shipping'));
    const cascade = loadCascade(CSS);
    const chev = (id: InboxListGroupId) => header(id).querySelector('svg.ib-band-chev')!;
--  expect(cascade.resolved(chev('done'), 'opacity')).toBe('0');
--  expect(cascade.resolved(chev('done'), 'rotate')).toBe('90deg');
+-  expect(cascade.resolved(chev('shipping'), 'opacity')).toBe('0');
+-  expect(cascade.resolved(chev('shipping'), 'rotate')).toBe('90deg');
 -  expect(cascade.resolved(chev('snoozed'), 'rotate') ?? 'none').not.toBe('90deg');
 +  expect(cascade.resolved(chev('stopped'), 'opacity')).toBe('0');
 +  expect(cascade.resolved(chev('stopped'), 'rotate')).toBe('90deg');
@@ -1083,15 +930,15 @@ index 288078689f..ab3d3f70c6 100644
 -  stored.set(LIST_GROUPS_COOKIE, 'waiting:1762400000000,quiet:open');
    draw(sections());
 -  expect(group('list').querySelectorAll('[data-thread-id]')).toHaveLength(3);
--  click(header('done'));
--  expect(stored.get(LIST_GROUPS_COOKIE)).toContain('done:open');
+-  click(header('shipping'));
+-  expect(stored.get(LIST_GROUPS_COOKIE)).toContain('shipping:open');
 +  click(header('waiting'));
 +  click(header('new'));
 +  click(header('quiet'));
 +  expect(stored.get(LIST_GROUPS_COOKIE)).toMatch(/waiting:\d+/);
    remount(sections());
--  expect(GROUPS.filter(isOpen)).toEqual(['done']);
--  expect(rowsIn('done')).toBe(1);
+-  expect(GROUPS.filter(isOpen)).toEqual(['shipping']);
+-  expect(rowsIn('shipping')).toBe(1);
 -  // The tour draws every band closed whatever this browser chose, and does not keep its toggles.
 +  expect(isOpen('waiting')).toBe(false);
 +  expect(isOpen('new')).toBe(false);
@@ -1119,21 +966,21 @@ index 288078689f..ab3d3f70c6 100644
 +test.skipIf(!hasDom)('something new inside a closed group bolds its count and never opens it', () => {
    if (!hasDom) return;
    draw(sections());
--  expect(count('done').hasAttribute('data-new')).toBe(false);
+-  expect(count('shipping').hasAttribute('data-new')).toBe(false);
 +  click(header('new'));
 +  click(header('waiting'));
 +  expect(count('new').hasAttribute('data-new')).toBe(false);
    const now = new Date(Date.now() + 1000).toISOString();
--  // Done: an agent's message. Shipping: only an old row the person marked unread (no new message).
--  const news = { done: [row('t_news', 'new', { last_at: now, last_agent_at: now })], shipping: [row('t_old', 'waiting', { last_at: now })] };
+-  // Shipping: an agent's message. Snoozed: only an old row the person marked unread (no new message).
+-  const news = { shipping: [row('t_news', 'new', { last_at: now, last_agent_at: now })], snoozed: [row('t_old', 'waiting', { last_at: now })] };
 -  draw(sections(news));
--  expect(isOpen('done')).toBe(false);
--  expect(rowsIn('done')).toBe(0);
--  expect(count('done').hasAttribute('data-new')).toBe(true);
+-  expect(isOpen('shipping')).toBe(false);
+-  expect(rowsIn('shipping')).toBe(0);
+-  expect(count('shipping').hasAttribute('data-new')).toBe(true);
+-  expect(count('snoozed').hasAttribute('data-new')).toBe(false);
+-  click(header('shipping'));
 -  expect(count('shipping').hasAttribute('data-new')).toBe(false);
--  click(header('done'));
--  expect(count('done').hasAttribute('data-new')).toBe(false);
--  expect(rowsIn('done')).toBe(2);
+-  expect(rowsIn('shipping')).toBe(2);
 +  // New: an agent's message after the close. Waiting: only an old row the person marked unread (no new message).
 +  draw(
 +    sections({
@@ -1161,8 +1008,8 @@ index 288078689f..ab3d3f70c6 100644
 +test.skipIf(!hasDom)('closed Stopped and Holding up work keep the warning triangle; other closed groups have none', () => {
    if (!hasDom) return;
    draw(sections());
--  click(header('done'));
--  act(() => group('done').querySelector<HTMLElement>('[data-thread-id]')!.focus());
+-  click(header('shipping'));
+-  act(() => group('shipping').querySelector<HTMLElement>('[data-thread-id]')!.focus());
 +  const tri = (id: InboxListGroupId) => header(id).querySelector('[data-folded-blocker]');
 +  for (const id of ['stopped', 'holding', 'waiting'] as const) expect(tri(id)).toBeNull();
 +  for (const id of ['stopped', 'holding', 'waiting'] as const) click(header(id));
@@ -1180,9 +1027,9 @@ index 288078689f..ab3d3f70c6 100644
 +  const focusable = group('waiting').querySelector<HTMLElement>('[data-thread-id]')!;
 +  act(() => focusable.focus());
    // A click that does not move focus itself (Safari does not focus a clicked button).
--  click(header('done'));
--  expect(isOpen('done')).toBe(false);
--  expectFocusOn(header('done'), 'the Done header');
+-  click(header('shipping'));
+-  expect(isOpen('shipping')).toBe(false);
+-  expectFocusOn(header('shipping'), 'the Shipping header');
 +  click(header('waiting'));
 +  expect(isOpen('waiting')).toBe(false);
 +  expectFocusOn(header('waiting'), 'the Waiting header');
@@ -1200,13 +1047,13 @@ index 288078689f..ab3d3f70c6 100644
 +test.skipIf(!hasDom)('with storage that keeps nothing (cookies blocked), a header still closes and opens its group', () => {
    if (!hasDom) return;
    setStorageBackend({ getItem: () => null, setItem: () => {}, removeItem: () => {} });
-+  writeListView('grouped');
++  writeListView('smart');
    draw(sections());
--  click(header('done'));
--  expect(isOpen('done')).toBe(true);
--  expect(rowsIn('done')).toBe(1);
--  click(header('done'));
--  expect(isOpen('done')).toBe(false);
+-  click(header('shipping'));
+-  expect(isOpen('shipping')).toBe(true);
+-  expect(rowsIn('shipping')).toBe(1);
+-  click(header('shipping'));
+-  expect(isOpen('shipping')).toBe(false);
 +  click(header('waiting'));
 +  expect(isOpen('waiting')).toBe(false);
 +  expect(rowsIn('waiting')).toBe(0);
@@ -1215,7 +1062,7 @@ index 288078689f..ab3d3f70c6 100644
  });
  
  /** What a list key reaches from `from`, in words. */
-@@ -297,54 +359,43 @@ const drawnRects = () => {
+@@ -297,54 +360,43 @@ const drawnRects = () => {
    return () => void (Element.prototype.getClientRects = real);
  };
  
@@ -1290,7 +1137,7 @@ index 288078689f..ab3d3f70c6 100644
    } finally {
      restore();
    }
-@@ -353,16 +404,20 @@ test.skipIf(!hasDom)('J K with no thread open go along the threads only: past a
+@@ -353,15 +405,20 @@ test.skipIf(!hasDom)('J K with no thread open go along the threads only: past a
  test.skipIf(!hasDom)('a closed header looks as an open one: same fill, words, weight and no outline; only a new count is bold', () => {
    if (!hasDom) return;
    draw(sections());
@@ -1298,17 +1145,16 @@ index 288078689f..ab3d3f70c6 100644
 +  click(header('waiting'));
 +  click(header('new'));
    const now = new Date(Date.now() + 1000).toISOString();
--  draw(sections({ done: [row('t_news', 'new', { last_at: now, last_agent_at: now })] }));
+-  draw(sections({ shipping: [row('t_news', 'new', { last_at: now, last_agent_at: now })] }));
 -  expect(GROUPS.filter(isOpen)).toEqual(['snoozed']);
 +  draw(sections({ new: [row('t_news', 'new', { last_at: now, last_agent_at: now })] }));
 +  expect(isOpen('stopped')).toBe(true);
    const cascade = loadCascade(CSS);
    const look = (el: Element) =>
      ['background', 'background-color', 'color', 'font-weight', 'box-shadow', 'border', 'outline', 'opacity'].map((prop) => `${prop}: ${cascade.resolved(el, prop) ?? '-'}`);
--  // Closed (Shipping), and closed with something new inside (Done), against open Snoozed.
--  for (const id of ['shipping', 'done'] as const) expect(look(header(id))).toEqual(look(header('snoozed')));
--  expect(look(count('shipping'))).toEqual(look(count('snoozed')));
--  expect(cascade.resolved(count('done'), 'font-weight')).toBe('700');
+-  // Closed with something new inside (Shipping), against open Snoozed.
+-  expect(look(header('shipping'))).toEqual(look(header('snoozed')));
+-  expect(cascade.resolved(count('shipping'), 'font-weight')).toBe('700');
 -  expect(cascade.resolved(count('snoozed'), 'font-weight')).not.toBe('700');
 +  // Closed by the person (Waiting), closed by default (Quiet), and with something new inside (New), against open Stopped.
 +  for (const id of ['waiting', 'quiet', 'new'] as const) {
@@ -1319,110 +1165,28 @@ index 288078689f..ab3d3f70c6 100644
 +  expect(cascade.resolved(count('new'), 'font-weight')).toBe('700');
 +  expect(cascade.resolved(count('stopped'), 'font-weight')).not.toBe('700');
  });
-diff --git a/packages/inbox/listGroups.ts b/packages/inbox/listGroups.ts
-index ed79ae43c6..ed19b11907 100644
---- a/packages/inbox/listGroups.ts
-+++ b/packages/inbox/listGroups.ts
-@@ -16,7 +16,7 @@ import { storage } from '@plannotator/ui/utils/storage';
- export const LIST_GROUPS_COOKIE = 'plannotator-inbox-list-groups';
- 
- // Tagged you (drawn only from a Spaces server) folds like any group and starts open.
--const GROUPS: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed']);
-+const GROUPS: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'working', 'stalled', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed']);
- const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'shipping', 'done']);
- const PAGE_LOADED = Date.now();
- 
-@@ -83,6 +83,8 @@ export function useListGroups(remember = true): {
-   toggle: (id: InboxListGroupId) => void;
-   /** Back to its default (closed), as the Snoozed band comes back folded each time it shows. */
-   reset: (id: InboxListGroupId) => void;
-+  /** Open each of these groups that is closed, as a click on its header does (Show opens the groups its rows land in). */
-+  open: (ids: readonly InboxListGroupId[]) => void;
- } {
-   const raw = useSyncExternalStore(subscribe, read, () => '');
-   const [local, setLocal] = useState<Choices>(() => new Map());
-@@ -108,9 +110,25 @@ export function useListGroups(remember = true): {
-         return next;
-       });
-     },
-+    open: (ids) => {
-+      if (remember) {
-+        const now = parseListGroups(read());
-+        const next = opened(now, ids);
-+        if (next !== now) write(next);
-+        return;
-+      }
-+      setLocal((last) => opened(last, ids));
-+    },
-   };
- }
- 
-+/** The choices with each of `ids` open: the toggle's change for each one closed; the same choices when none is. */
-+function opened(choices: Choices, ids: readonly InboxListGroupId[]): Choices {
-+  let next = choices;
-+  for (const id of ids) if (!groupState(next, id).open) next = toggled(next, id, Date.now());
-+  return next;
-+}
-+
- /** Tests only: forget every choice (the cookie and the page's own copy), so each test starts at the defaults. */
- export function resetListGroupsForTests(): void {
-   storage.removeItem(LIST_GROUPS_COOKIE);
-diff --git a/packages/inbox/listLook.test.tsx b/packages/inbox/listLook.test.tsx
-index 5a850e52cf..379b833141 100644
---- a/packages/inbox/listLook.test.tsx
-+++ b/packages/inbox/listLook.test.tsx
-@@ -488,6 +488,7 @@ describe.if(hasDom)('the ⋮ menu', () => {
-       ['menuitem', 'Tidy', null],
-       ['menuitem', 'Refresh', null],
-       ['menuitemradio', 'Simple list', 'true'],
-+      ['menuitemradio', 'Smart groups', 'false'],
-       ['menuitemradio', 'Agents', 'false'],
-       // The agent status switch (owner, 2026-11-18): its own item after the View group, off by default, the same as Settings' row.
-       ['menuitemcheckbox', 'Show agent status', 'false'],
 diff --git a/packages/inbox/listRecentView.test.tsx b/packages/inbox/listRecentView.test.tsx
-index 6e3ba0b591..c6fe3a5a41 100644
+index 32f59e0063bc13708a0ed0a632dc75ba82dfa834..02484214721b1dcfaae1892f8e0bd8c89b48bbd2 100644
 --- a/packages/inbox/listRecentView.test.tsx
 +++ b/packages/inbox/listRecentView.test.tsx
-@@ -513,5 +513,5 @@ test("the folded Done band holds only threads acted in lately: an open one never
+@@ -514,5 +514,5 @@ test("the folded Done band holds only threads acted in lately: an open one never
    const kept = listed.map((section) => ({ ...section, threads: [...section.threads] }));
    const shown = recentViewSections(listed, kept, (_listed, recent) => recent, NOW.getTime());
    expect(shown.find((section) => section.id === 'done')?.threads.map((r) => r.thread_id)).toEqual(['t-done-acted']);
 -  expect(shown.find((section) => section.id === 'quiet')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
 +  expect(shown.find((section) => section.id === 'working')?.threads.map((r) => r.thread_id)).toEqual(['t-ledger']);
  });
-diff --git a/packages/inbox/listUsage.ts b/packages/inbox/listUsage.ts
-index 8439ba3927..4c1d3dbd10 100644
---- a/packages/inbox/listUsage.ts
-+++ b/packages/inbox/listUsage.ts
-@@ -1,7 +1,7 @@
- /**
-  * The anonymous usage totals' list facts (usageApi.ts; the list of facts is @plannotator/core/usage-metrics):
-  *
-- *  - Which view the list is in (listView.ts: Simple list, Agents): counted once a UTC day per view while
-+ *  - Which view the list is in (listView.ts: Smart groups, Simple list, Agents): counted once a UTC day per view while
-  *    the window is shown, and again on the next day the window is shown or focused (windowUsage.ts), so a day's report
-  *    says which views the list was in that day (as `inbox.caps.*` says which switches were on), not only that one was
-  *    picked.
-@@ -15,6 +15,7 @@ import type { ListView } from './listView';
- import { countUsage, type UsageWindowFact } from './usageApi';
- 
- const VIEW_FACTS: Readonly<Record<ListView, UsageWindowFact>> = {
-+  grouped: 'inbox.list.view_smart',
-   list: 'inbox.list.view_simple',
-   agents: 'inbox.list.view_agents',
- };
 diff --git a/packages/inbox/listView.test.ts b/packages/inbox/listView.test.ts
-index 02770d77db..cda2c05b82 100644
+index f9159cb5c458966287483b53ee9e105a80eb7e0a..e2c64d5477fc2e5e413c6554e9e44b410543bdc3 100644
 --- a/packages/inbox/listView.test.ts
 +++ b/packages/inbox/listView.test.ts
-@@ -11,12 +11,12 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+@@ -11,11 +11,11 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
  import type { InboxListRow, InboxListSection, InboxListGroupId } from '@plannotator/core/inbox-types';
  import { resetStorageBackend, setStorageBackend } from '@plannotator/ui/utils/storage';
  import { listGroups, refreshHeldRows, settleOwn } from './held';
 -import { flatRows, LIST_VIEW_COOKIE, readListView, resetListViewForTests, shippingPile, writeListView, type ListPlaces } from './listView';
 +import { flatRows, LIST_START_COOKIE, LIST_VIEW_COOKIE, readListView, resetListViewForTests, shippingPile, writeListView, type ListPlaces } from './listView';
  import { countWords } from './components/rowParts';
- import { doneBandWords } from './components/DoneEnd';
  
  function row(id: string, last_at: string, section: InboxListRow['section'], extra: Partial<InboxListRow> = {}): InboxListRow {
 -  return { thread_id: id, project: { id: 'prj_a', name: 'a' }, last_at, last_agent_at: last_at, last_author: 'agent', sent: null, section, ...extra } as InboxListRow;
@@ -1430,7 +1194,7 @@ index 02770d77db..cda2c05b82 100644
  }
  
  const T = (minute: number) => `2026-11-05T10:${String(minute).padStart(2, '0')}:00Z`;
-@@ -62,7 +62,7 @@ describe('flatRows', () => {
+@@ -61,7 +61,7 @@ describe('flatRows', () => {
      const first = flatRows(shown, null, { epoch: 1, keep: null });
      // An agent writes again in the oldest row and starts a new thread: the held list keeps both out.
      const latest = listGroups({
@@ -1439,7 +1203,7 @@ index 02770d77db..cda2c05b82 100644
        snoozed: [],
      });
      const heldList = refreshHeldRows(shown, latest);
-@@ -116,13 +116,13 @@ describe('Ship it in List', () => {
+@@ -115,13 +115,13 @@ describe('Ship it in List', () => {
    const main = (sections: readonly InboxListSection[]) => ids(flatRows(sections, null, { epoch: 0, keep: null }).rows);
    const shipping = (id: string, at: string) => row(id, at, 'quiet', { ship_it: SHIP, resolved_at: null });
  
@@ -1455,7 +1219,7 @@ index 02770d77db..cda2c05b82 100644
    });
  
    test('its agent asks the person something, or says it is stuck: back in the main list, no pile', () => {
-@@ -166,10 +166,15 @@ describe('the remembered choice', () => {
+@@ -162,10 +162,15 @@ describe('the remembered choice', () => {
      resetListViewForTests();
    });
  
@@ -1464,30 +1228,32 @@ index 02770d77db..cda2c05b82 100644
      expect(readListView()).toBe('list');
      expect(stored.size).toBe(0);
      stored.set(LIST_VIEW_COOKIE, 'grouped');
-+    expect(readListView()).toBe('grouped');
++    expect(readListView()).toBe('smart');
 +    stored.clear();
 +    stored.set(LIST_START_COOKIE, 'grouped');
-+    expect(readListView()).toBe('grouped');
++    expect(readListView()).toBe('smart');
 +    stored.set(LIST_VIEW_COOKIE, 'list');
      expect(readListView()).toBe('list');
    });
  
 diff --git a/packages/inbox/listView.ts b/packages/inbox/listView.ts
-index 95617e4ae3..43104b7576 100644
+index f7b813714546d350398d127c63ba269712ce1505..901dcd21ee5335ed2eb3b3137e468218b7bf2b94 100644
 --- a/packages/inbox/listView.ts
 +++ b/packages/inbox/listView.ts
-@@ -1,7 +1,7 @@
+@@ -1,8 +1,8 @@
  /**
-- * The list's view: Simple list, every thread in one list newest first, or Agents (agentsView/). A choice in the list's
-- * ⋮ menu, remembered per browser as a cookie through `storage`, never on the server. Smart groups, the list in section
-- * bands, was removed on 2026-12-21: a browser that kept it ("grouped") reads as Simple list.
+- * The list's view: Simple list (the default), every thread in one list newest first; Smart groups (smartGroups.ts), All
+- * in section bands; or Agents (agentsView/). A choice in the list's ⋮ menu, remembered per browser as a cookie through
+- * `storage`, never on the server. Smart groups was away from 2026-12-21 to 2026-12-29: a browser that kept it from
+- * before ("grouped") reads as Simple list, so everyone starts on the default and picks Smart groups again themselves.
 + * The list's view: Simple list, every thread in one list newest first, Smart groups, the list in bands (held.ts
 + * `listGroups`), or Agents (agentsView/). A choice in the list's ⋮ menu, remembered per browser as a cookie through
-+ * `storage`, never on the server.
++ * `storage`, never on the server. Fork: Smart groups is kept across upgrades, and a browser that kept "grouped" from
++ * before reads as Smart groups (GRO-283, PR #56).
   *
   * The list never hides a thread: every section's rows are in it. Snoozed rows stay in their folded Snoozed band under
   * the list, and archived threads stay out.
-@@ -13,7 +13,7 @@
+@@ -14,7 +14,7 @@
   *
   * This file holds no routes or server calls, so another host can share the rule.
   */
@@ -1496,20 +1262,7 @@ index 95617e4ae3..43104b7576 100644
  import type { InboxListGroupId, InboxListRow, InboxListSection } from '@plannotator/core/inbox-types';
  import { INBOX_SHIPPING_BAND, shipItOn } from '@plannotator/core/inbox-ship-it';
  import { INBOX_DONE_BAND, inboxRowArchived } from '@plannotator/core/inbox-types';
-@@ -22,7 +22,7 @@ import { foldedBand } from './held';
- import { countListViewSwitched } from './listUsage';
- import type { PriorityInfo } from './priorityView/model';
- 
--export type ListView = 'list' | 'agents';
-+export type ListView = 'grouped' | 'list' | 'agents';
- 
- export const LIST_VIEW_COOKIE = 'plannotator-inbox-list-view';
- 
-@@ -33,16 +33,38 @@ export const LIST_VIEW_COOKIE = 'plannotator-inbox-list-view';
- export const LIST_VIEW_LABEL = 'View';
- export const LIST_VIEW_OPTIONS: ReadonlyArray<{ value: ListView; label: string }> = [
-   { value: 'list', label: 'Simple list' },
-+  { value: 'grouped', label: 'Smart groups' },
+@@ -38,14 +38,36 @@ export const LIST_VIEW_OPTIONS: ReadonlyArray<{ value: ListView; label: string }
    { value: 'agents', label: 'Agents' },
  ];
  
@@ -1520,9 +1273,11 @@ index 95617e4ae3..43104b7576 100644
 +
 +const kept = (cookie: string): ListView | null => {
    try {
--    return storage.getItem(LIST_VIEW_COOKIE) === 'agents' ? 'agents' : 'list';
+-    const kept = storage.getItem(LIST_VIEW_COOKIE);
+-    return kept === 'agents' || kept === 'smart' ? kept : 'list';
 +    const view = storage.getItem(cookie);
-+    return LIST_VIEW_OPTIONS.find((option) => option.value === view)?.value ?? null;
++    const normalized = view === 'grouped' ? 'smart' : view;
++    return LIST_VIEW_OPTIONS.find((option) => option.value === normalized)?.value ?? null;
    } catch {
 -    return 'list';
 +    return null;
@@ -1533,7 +1288,8 @@ index 95617e4ae3..43104b7576 100644
 +export const readListView = (): ListView => kept(LIST_VIEW_COOKIE) ?? kept(LIST_START_COOKIE) ?? 'list';
 +
 +/** The server named the Inbox's start view: a browser that picked nothing draws it. */
-+export function useListStart(start: 'list' | 'grouped' | undefined): void {
++export function useListStart(start: 'list' | 'smart' | 'grouped' | undefined): void {
++  if (start === 'grouped') start = 'smart';
 +  useEffect(() => {
 +    if (!start || kept(LIST_START_COOKIE) === start || (start === 'list' && kept(LIST_START_COOKIE) === null)) return;
 +    try {
@@ -1548,7 +1304,7 @@ index 95617e4ae3..43104b7576 100644
  }
  
  const listeners = new Set<() => void>();
-@@ -143,7 +165,8 @@ export function flatRows(sections: readonly InboxListSection[], places: ListPlac
+@@ -148,7 +170,8 @@ export function flatRows(sections: readonly InboxListSection[], places: ListPlac
    return { rows: rows.map(({ row, drawn }) => ({ row, drawn })), places: { epoch: sort.epoch, keys, by: sort.by, ranked: !!sort.priority } };
  }
  
@@ -1558,7 +1314,7 @@ index 95617e4ae3..43104b7576 100644
  
  /**
   * List has no Quiet to put a thread set to Ship it in (core inbox-ship-it.ts): while it ships and waits on nobody, it
-@@ -153,7 +176,7 @@ const shippingQuiet = (section: InboxListSection, row: InboxListRow) => section.
+@@ -158,7 +181,7 @@ const shippingQuiet = (section: InboxListSection, row: InboxListRow) => section.
  export function shippingPile(sections: readonly InboxListSection[]): readonly InboxListSection[] {
    const shipping = sections.flatMap((section) => section.threads.filter((row) => shippingQuiet(section, row)));
    if (shipping.length === 0) return sections;
@@ -1568,7 +1324,7 @@ index 95617e4ae3..43104b7576 100644
    const pile = { ...INBOX_SHIPPING_BAND, threads: shipping.sort((l, r) => r.last_at.localeCompare(l.last_at) || l.thread_id.localeCompare(r.thread_id)) };
    return at < 0 ? [...out, pile] : [...out.slice(0, at), pile, ...out.slice(at)];
 diff --git a/packages/inbox/listViewMenu.test.tsx b/packages/inbox/listViewMenu.test.tsx
-index 72cc6364fc..05324f706d 100644
+index 5f0f44ad6c160e9b08aa95aa797b5f5977be966f..05324f706dd30d7a4f465c00b313602113f8e395 100644
 --- a/packages/inbox/listViewMenu.test.tsx
 +++ b/packages/inbox/listViewMenu.test.tsx
 @@ -4,8 +4,7 @@
@@ -1581,21 +1337,7 @@ index 72cc6364fc..05324f706d 100644
   * Rows not moving in a real browser, keyboard steps and the phone are proved against the compiled binary by
   * tests/e2e/inbox-list-view.spec.ts.
   *
-@@ -145,33 +144,36 @@ const rowIds = (el: HTMLElement) => [...el.querySelectorAll('.ib-lbody [data-thr
- const bands = (el: HTMLElement) => [...el.querySelectorAll('.ib-lbody .ib-band')].map((node) => node.closest('[data-section-id]')!.getAttribute('data-section-id'));
- 
- describe.skipIf(!hasDom)('the ⋮ menu choice', () => {
--  test('two choices a screen reader hears with their state, Simple list chosen in an untouched browser', async () => {
-+  test('three choices a screen reader hears with their state, Simple list chosen in an untouched browser', async () => {
-     const popup = await openMenu(render());
-     const radios = [...popup.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
--    expect(radios.map((radio) => radio.textContent)).toEqual(['Simple list', 'Agents']);
--    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['true', 'false']);
-+    expect(radios.map((radio) => radio.textContent)).toEqual(['Simple list', 'Smart groups', 'Agents']);
-+    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
-     // Under its own label, before the rows' options, as the menu's other groups are.
-     const group = radios[0]!.closest('[role="group"]')!;
-     expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('View');
+@@ -156,16 +155,19 @@ describe.skipIf(!hasDom)('the ⋮ menu choice', () => {
      expect(popup.textContent!.indexOf('View')).toBeLessThan(popup.textContent!.indexOf('Rows'));
    });
  
@@ -1625,18 +1367,11 @@ index 72cc6364fc..05324f706d 100644
  
    test('the choice is remembered, and the menu stays open on a pick', async () => {
      let el = render();
-     const popup = await openMenu(el);
-     await pick(popup, 'agents');
--    expect([...popup.querySelectorAll('[role="menuitemradio"]')].map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'true']);
-+    expect([...popup.querySelectorAll('[role="menuitemradio"]')].map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true']);
-     expect(document.querySelector('[data-tidy-menu-popup]')).not.toBeNull();
-     expect(stored.get(LIST_VIEW_COOKIE)).toBe('agents');
-     unmount();
 diff --git a/packages/inbox/markRead.ts b/packages/inbox/markRead.ts
-index ccbb480264..416ea28c43 100644
+index 48881e45dcbb73e19a0b83070350d55a704dc31c..cf9adde104c66dbb7a2e519a6ec088ce1147fdb1 100644
 --- a/packages/inbox/markRead.ts
 +++ b/packages/inbox/markRead.ts
-@@ -216,7 +216,7 @@ export type MarkReadPlace = 'open' | 'held';
+@@ -212,7 +212,7 @@ export type MarkReadPlace = 'open' | 'held';
   * pane. What the agent is told is the thread's Read banner's to say.
   */
  export function markReadToast(
@@ -1644,9 +1379,9 @@ index ccbb480264..416ea28c43 100644
 +  before: Pick<InboxListRow, 'subject' | 'author' | 'questions' | 'participants'> & { resolved_at?: string | null; unsent?: InboxListRow['unsent'] },
    place: MarkReadPlace,
  ): MarkReadToast {
-   const subject = `“${before.subject ?? '(no subject)'}”`;
+   const name = before.subject ?? '(no subject)';
 diff --git a/packages/inbox/openStaysPut.test.tsx b/packages/inbox/openStaysPut.test.tsx
-index 9f092761e7..64d386d113 100644
+index 9f092761e7193e3b668ce4b7e05466ed1ba948e1..64d386d113a0f636cc20a5eb0670fc03128314e6 100644
 --- a/packages/inbox/openStaysPut.test.tsx
 +++ b/packages/inbox/openStaysPut.test.tsx
 @@ -625,64 +625,23 @@ async function closeMenu() {
@@ -1742,7 +1477,7 @@ index 9f092761e7..64d386d113 100644
    // Never marked read (no /read written): read by opening, so the header's ⋯ offers Mark unread.
    expect(await headerReads(el)).toContain('Mark unread');
 diff --git a/packages/inbox/openThreadReads.test.ts b/packages/inbox/openThreadReads.test.ts
-index aed7942a9e..4d7724d762 100644
+index aed7942a9eba79018abdba430f7594fa86ed3e4e..4d7724d76280ab131f839cf4bbf0cf234d357f52 100644
 --- a/packages/inbox/openThreadReads.test.ts
 +++ b/packages/inbox/openThreadReads.test.ts
 @@ -150,7 +150,7 @@ describe('records the cache applied to the open thread: no read of it, its files
@@ -1755,11 +1490,11 @@ index aed7942a9e..4d7724d762 100644
  
    test('a row in any section, or among the snoozed, counts', () => {
 diff --git a/packages/inbox/rowSwipeList.test.tsx b/packages/inbox/rowSwipeList.test.tsx
-index 799bbde413..b785cca8b5 100644
+index 9ddb542b9c47f32c76b5fb7f9278421af4c31aec..9303aaa67b52468fbe3a84645ae2c78d83087ae7 100644
 --- a/packages/inbox/rowSwipeList.test.tsx
 +++ b/packages/inbox/rowSwipeList.test.tsx
-@@ -237,7 +237,7 @@ test.skipIf(!hasDom)('a row open on Archive that leaves the list lets go of the
-   expect(layer().querySelector('[data-row-swipe="trail"]')!.getAttribute('aria-label')).toBe('Archive: Thread 4');
+@@ -236,7 +236,7 @@ test.skipIf(!hasDom)('a row open on Done that leaves the list lets go of the lay
+   expect(layer().querySelector('[data-row-swipe="trail"]')!.getAttribute('aria-label')).toBe('Done: Thread 4');
  });
  
 -test.skipIf(!hasDom)('a short slow swipe right rests open on Quiet (Mark read); its tap marks the row read', async () => {
@@ -1768,7 +1503,7 @@ index 799bbde413..b785cca8b5 100644
    const el = rowEl('msg_3');
    await swipe(el, 90);
 diff --git a/packages/inbox/scheduled/runEntersHeld.test.tsx b/packages/inbox/scheduled/runEntersHeld.test.tsx
-index c201733aef..66ae8dd52c 100644
+index f5ba987869361818733985da796676e996e2472f..ce0b8eba3e4f828eead02faf964b2e33273f1e6b 100644
 --- a/packages/inbox/scheduled/runEntersHeld.test.tsx
 +++ b/packages/inbox/scheduled/runEntersHeld.test.tsx
 @@ -1,6 +1,6 @@
@@ -1780,14 +1515,7 @@ index c201733aef..66ae8dd52c 100644
   * until the run ends"). The list read is put on screen the way the window puts every read that is not an action
   * (held.ts `shownAfter`), then drawn by the real list. What regresses: a later run's thread left folded in Quiet, a
   * first run's thread not drawn at all, until a reload (release QA, 0.29.4); the run held behind "N new" or counted
-@@ -10,13 +10,14 @@
-  *
-  * DOM-gated: runs under DOM_TESTS=1 (happy-dom), from tests/dom-test-list.txt.
-  */
--import { afterEach, expect, test } from 'bun:test';
-+import { afterEach, beforeEach, expect, test } from 'bun:test';
- import { act } from 'react';
- import { createRoot, type Root } from 'react-dom/client';
+@@ -16,7 +16,8 @@ import { createRoot, type Root } from 'react-dom/client';
  import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
  import { INBOX_LOCAL_SECTIONS } from '@plannotator/core/inbox-types';
  import type { BulkWrites } from '../bulkWrites';
@@ -1797,15 +1525,19 @@ index c201733aef..66ae8dd52c 100644
  import { inboxTabCount } from '../tabCount';
  import { lastRun, scheduledRow } from './testRows';
  
-@@ -77,14 +78,18 @@ const routine = (state: 'running' | 'ended', machine?: string) =>
+@@ -78,6 +79,7 @@ const routine = (state: 'running' | 'ended', machine?: string) =>
    });
  
  /** A list read that is not an action, put on screen as the window does (App.tsx `refreshList`, `takeRecordList`). */
 +const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.parse(RUN2) + 3 * 86_400_000);
  const after = (shown: InboxListSection[], rows: InboxListRow[], open: OpenThread | null = null) => shownAfter(shown, listGroups(model(rows)), { adopt: false, keep: null, open, gone: new Set() });
  
+ /** Settings → Rows' "What the agent is doing" on: Running shows on a row only then. */
+@@ -88,11 +90,14 @@ beforeEach(() => {
+ });
+ 
  let root: Root | null = null;
-+beforeEach(() => writeListView('grouped'));
++beforeEach(() => writeListView('smart'));
  afterEach(() => {
    act(() => root?.unmount());
    root = null;
@@ -1813,10 +1545,18 @@ index c201733aef..66ae8dd52c 100644
    resetScheduledForTests(null, false);
 +  writeListView('list');
 +  resetListViewForTests();
+   adoptSavedRows(['smallNames'], 2);
+   resetListLookForTests();
  });
- 
- function draw(sections: InboxListSection[], phone = false): HTMLElement {
-@@ -102,33 +107,36 @@ function draw(sections: InboxListSection[], phone = false): HTMLElement {
+@@ -105,40 +110,43 @@ function draw(sections: InboxListSection[], phone = false): HTMLElement {
+     root!.render(
+       <SidebarProvider>
+         <div className="pn-inbox">
+-          <InboxList title="Inbox" path={null} sections={sections} filtered={false} narrow={phone} selectedThreadId={null} notice={null} onShowNew={() => {}} onOpen={() => {}} phone={phone} onRowAction={() => {}} bulk={{} as BulkWrites} onMarkRead={() => {}} />
++          <InboxList title="Inbox" path={null} sections={sections} sort={{ epoch: 0, keep: null, whole: true }} filtered={false} narrow={phone} selectedThreadId={null} notice={null} onShowNew={() => {}} onOpen={() => {}} phone={phone} onRowAction={() => {}} bulk={{} as BulkWrites} onMarkRead={() => {}} />
+         </div>
+       </SidebarProvider>,
+     ),
    );
    return host;
  }
@@ -1861,7 +1601,7 @@ index c201733aef..66ae8dd52c 100644
    expect(badge(draw(next))).toBe('running');
  });
  
-@@ -136,7 +144,7 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
+@@ -146,7 +154,7 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
    const shown = listGroups(model([read, row('msg_asks', { section: 'waiting', unread: true })]));
    // The run's agent already wrote (news the list does not show): it waits behind "N new" as any agent's message does.
    const wrote = running({ last_author: 'agent', last_agent_at: RUN2, sent: null, unseen: 1, unread: true });
@@ -1870,7 +1610,7 @@ index c201733aef..66ae8dd52c 100644
    expect(heldNotice(shown, listGroups(model([wrote]))).count).toBe(1);
    // A New message launch working (no routine): never brought in by this path.
    const launched = row('msg_launch', { section: 'new', run: 'working', last_agent_at: null, last_author: 'person', sent: { at: RUN2, checked_at: RUN2, wakes: true } });
-@@ -146,21 +154,21 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
+@@ -156,21 +164,21 @@ test.skipIf(!hasDom)('nothing else comes out of hold: agent words not shown, a l
    expect(placed(after(shown, [read, asks]), 'msg_asks')).toBe('waiting');
    // The thread the person has open never moves under them; it settles when it closes.
    const open = after(shown, [running()], { threadId: 'msg_nightly' });
@@ -1898,7 +1638,7 @@ index c201733aef..66ae8dd52c 100644
  });
  
  test.skipIf(!hasDom)('a routine on a linked computer comes in the same way; an older linked computer (no run fact, Quiet) is left as it was', () => {
-@@ -168,8 +176,8 @@ test.skipIf(!hasDom)('a routine on a linked computer comes in the same way; an o
+@@ -178,8 +186,8 @@ test.skipIf(!hasDom)('a routine on a linked computer comes in the same way; an o
    const far = (r: InboxListRow) => ({ ...r, machine: 'mac-studio' });
    const shown = listGroups(model([far(read), news]));
    const next = after(shown, [far(running()), news]);
@@ -1910,7 +1650,7 @@ index c201733aef..66ae8dd52c 100644
 +  expect(placed(after(shown, [older, news]))).toBe('stalled');
  });
 diff --git a/packages/inbox/tour/model.test.ts b/packages/inbox/tour/model.test.ts
-index 5dde8e2e1c..8c5e1b505d 100644
+index 5dde8e2e1c8e446fff8321d934f6b2f96c33299e..8c5e1b505d7a6d39d94397f8c10fd538f80af561 100644
 --- a/packages/inbox/tour/model.test.ts
 +++ b/packages/inbox/tour/model.test.ts
 @@ -369,21 +369,21 @@ describe('the coach', () => {
@@ -1944,18 +1684,18 @@ index 5dde8e2e1c..8c5e1b505d 100644
      const row = tourSections(fixture, tourStateAt(6, REAL, fixture)).flatMap((s) => s.threads).find((r) => r.thread_id === TOUR_THREAD)!;
      expect(row.unsent).toEqual({ reply_at: null, picks: 1, comments: 2 });
 diff --git a/packages/inbox/tour/model.ts b/packages/inbox/tour/model.ts
-index f6493e5220..d0826f55ec 100644
+index b9921ecfec836c7e45411ecc2a9060adaf951f07..152b53e00cc089923fc28cd427684b31de59b40e 100644
 --- a/packages/inbox/tour/model.ts
 +++ b/packages/inbox/tour/model.ts
-@@ -32,6 +32,7 @@ import { INBOX_LOCAL_SECTIONS, readInboxAttachmentKind } from '@plannotator/core
+@@ -33,6 +33,7 @@ import { INBOX_LOCAL_SECTIONS, readInboxAttachmentKind } from '@plannotator/core
  import { derivePersonThreadSubject, suggestPersonThreadName } from '@plannotator/core/inbox-questions';
  import type { QuestionAnswer } from '@plannotator/core/question-block';
  import { tourAssetLoaded, tourAssetUrl } from './assets';
 +import { listGroups } from '../held';
  
  export const TOUR_STEPS = 11;
- /** Step 9: New message, the person starts a thread (then "That's the loop" and "Also in your Inbox"). */
-@@ -1198,7 +1199,7 @@ export function tourSections(fixture: TourFixture, state: TourState, now: Date =
+ /** Step 9: New thread, the person starts a thread (then "That's the loop" and "Also in your Inbox"). */
+@@ -1199,7 +1200,7 @@ export function tourSections(fixture: TourFixture, state: TourState, now: Date =
      add(section, row(fixture, a, state, section, now));
    }
    // The tour's list is this Inbox's: no Tagged you.
@@ -1965,7 +1705,7 @@ index f6493e5220..d0826f55ec 100644
  
  /** The sidebar's count for the tour project: threads waiting on the person. */
 diff --git a/packages/inbox/usageApi.ts b/packages/inbox/usageApi.ts
-index b3f494e21c..b25d1b1b06 100644
+index bac449cd701dc2f349d5c46b23c653281d117029..85b44e8e2058992bb2305dd734fe63b51ea54105 100644
 --- a/packages/inbox/usageApi.ts
 +++ b/packages/inbox/usageApi.ts
 @@ -23,6 +23,7 @@ export type UsageWindowFact =
@@ -1974,10 +1714,10 @@ index b3f494e21c..b25d1b1b06 100644
    | 'inbox.filters.board_view'
 +  | 'inbox.list.view_smart'
    | 'inbox.list.view_simple'
+   | 'inbox.list.view_smart'
    | 'inbox.list.view_agents'
-   | 'inbox.list.view_switched'
 diff --git a/scripts/mobile/vectors-actions.ts b/scripts/mobile/vectors-actions.ts
-index 37188a0792..ee4f557789 100644
+index 37188a0792c04c1927cb140cd86ee3e0df6bee76..ee4f55778977ea4bf84cfb6556bd8ffe9cadf37a 100644
 --- a/scripts/mobile/vectors-actions.ts
 +++ b/scripts/mobile/vectors-actions.ts
 @@ -40,7 +40,7 @@ export function actVectors(about: string): unknown {
@@ -1990,7 +1730,7 @@ index 37188a0792..ee4f557789 100644
      })),
      set_aside: fixture.set_aside.map((count) => ({ count, one: setAsideWarning(count, false), bulk: setAsideWarning(count, true) })),
 diff --git a/scripts/mobile/vectors.ts b/scripts/mobile/vectors.ts
-index bbf15e1d85..b257d04e1b 100644
+index b4a37d6040fcd6517e42de21a1e10f8837048e3b..b257d04e1b147895d287596cb82a64c83441f134 100644
 --- a/scripts/mobile/vectors.ts
 +++ b/scripts/mobile/vectors.ts
 @@ -247,7 +247,7 @@ export function rowVectors(): unknown {
@@ -2003,11 +1743,11 @@ index bbf15e1d85..b257d04e1b 100644
    const count = inboxTabCount(shown.sections);
    const pins = fixture.pins.map((id) => byId.get(id)!);
 diff --git a/tests/e2e/inbox-compose.spec.ts b/tests/e2e/inbox-compose.spec.ts
-index 81ba989928..3332f3aa5d 100644
+index ee09669930b273b341a2af9d557327f54a6535e8..fe7be6d20e6b8a63cff2246b8a9c1ec9e5a4d4e3 100644
 --- a/tests/e2e/inbox-compose.spec.ts
 +++ b/tests/e2e/inbox-compose.spec.ts
-@@ -265,8 +265,10 @@ test('no agent is running: compose says so, Send sends nothing, a file attaches,
-     await expect(sheet.locator('.ib-cp-bar [data-compose-save]')).toHaveText('Save draft');
+@@ -263,8 +263,10 @@ test('no agent is running: compose says so, Send sends nothing, a file attaches,
+     await expect(sheet.locator('.ib-cp-bar [data-compose-saved]')).toBeVisible();
      await sheet.getByRole('textbox', { name: 'Message' }).blur();
      await shot(mobile, '10b-phone-no-agent', ['dark', 'light']);
 -    // Emptied, Cancel closes keeping nothing (with words it keeps a draft: composeEscape.test.tsx).
@@ -2017,8 +1757,8 @@ index 81ba989928..3332f3aa5d 100644
 +    await deleted;
      await sheet.locator('[data-compose-cancel]').click();
      await expect(sheet).toHaveCount(0);
-   } finally {
-@@ -343,7 +345,7 @@ test('an agent connects: the draft (saved with nobody in To) reopens with To emp
+     // The draft it had saved goes with the words, before this phone's browser does.
+@@ -344,7 +346,7 @@ test('an agent connects: the draft (saved with nobody in To) reopens with To emp
  // the inbox list at all."): with a thread open, the held list took no new
  // row, so the thread the person just started was missing until they closed
  // the one they were reading.
@@ -2027,7 +1767,7 @@ index 81ba989928..3332f3aa5d 100644
    const { page } = world;
    const { port } = registry();
    const list = async () => (await (await fetch(`http://127.0.0.1:${port}/api/inbox/threads?archived=exclude`)).json()) as { sections: { id: string; threads: { thread_id: string; subject: string }[] }[] };
-@@ -395,8 +397,10 @@ test('⌘K: the Actions group opens compose for "Message <agent> in <project>";
+@@ -396,8 +398,10 @@ test('⌘K: the Actions group opens compose for "Message <agent> in <project>";
    await expect(dialog.locator('.ib-cp-tobtn')).toHaveAttribute('data-compose-to', 'ses-other');
    await dialog.getByRole('textbox', { name: 'Message' }).fill('Billing: retry the Stripe webhook on a 409 instead of failing the run.');
    await shot(page, '01b-compose-from-palette');
@@ -2040,7 +1780,7 @@ index 81ba989928..3332f3aa5d 100644
    await expect(dialog).toHaveCount(0);
    await expect(page.locator('[data-drafts-nav]')).toHaveCount(0);
 diff --git a/tests/e2e/inbox-coordinator-linked.spec.ts b/tests/e2e/inbox-coordinator-linked.spec.ts
-index 5fb78fd5c3..1d393c4971 100644
+index 5fb78fd5c3679e5cbc8ca9f5506b3b454aeba8c2..dc555bd83fa5fbe7a62646ca20a508499a95aecc 100644
 --- a/tests/e2e/inbox-coordinator-linked.spec.ts
 +++ b/tests/e2e/inbox-coordinator-linked.spec.ts
 @@ -238,6 +238,7 @@ test("2. Made a coordinator on Laptop: its workers leave Studio's list, and its
@@ -2052,7 +1792,7 @@ index 5fb78fd5c3..1d393c4971 100644
    }
    await say(CHAT_SESSION, '', 'The signing fix passed. Alice Moreno still has the changelog.', chat);
 diff --git a/tests/e2e/inbox-list-focus-return.spec.ts b/tests/e2e/inbox-list-focus-return.spec.ts
-index 033cac4c04..84d67087dd 100644
+index 033cac4c0491ac72659448177c10abb7790057f3..84d67087ddf41df8b5bfac36386ab4fec0ae00aa 100644
 --- a/tests/e2e/inbox-list-focus-return.spec.ts
 +++ b/tests/e2e/inbox-list-focus-return.spec.ts
 @@ -70,7 +70,8 @@ for (const arm of ['main', 'ours']) {
@@ -2066,7 +1806,7 @@ index 033cac4c04..84d67087dd 100644
        await expect(row(page, FAR)).toBeFocused();
      });
 diff --git a/tests/e2e/inbox-list-scale.spec.ts b/tests/e2e/inbox-list-scale.spec.ts
-index 91af24b701..0ad3c9ad2c 100644
+index 5ff28f3c1661936c3291cdb5afa92577f0bbfa72..9a530b35f5a4bc8b1a304253e10daf034e5c7bd5 100644
 --- a/tests/e2e/inbox-list-scale.spec.ts
 +++ b/tests/e2e/inbox-list-scale.spec.ts
 @@ -140,6 +140,7 @@ test.beforeAll(async ({ browser }) => {
@@ -2078,7 +1818,7 @@ index 91af24b701..0ad3c9ad2c 100644
    page = await context.newPage();
    await page.goto(url);
 diff --git a/tests/e2e/inbox-list-view.spec.ts b/tests/e2e/inbox-list-view.spec.ts
-index 673f252782..099e098e62 100644
+index 1c0cf25ca89f80fd7af6ba67814038650d09f08c..79f5cb4032ad06e1b4838af5269e9c4502b549fa 100644
 --- a/tests/e2e/inbox-list-view.spec.ts
 +++ b/tests/e2e/inbox-list-view.spec.ts
 @@ -6,7 +6,7 @@
@@ -2090,23 +1830,7 @@ index 673f252782..099e098e62 100644
   *  - R7: a hover Mark read with news waiting behind "N new" brings none of it in: the row stays where it is, not
   *    bold; Undo makes it bold again in place; Show still works after. With a read waiting in place, a snooze made
   *    elsewhere moves only its own row (#2716 review P1); an Archive's Undo after the list settled brings the row
-@@ -225,13 +225,13 @@ test('the ⋮ menu: View, Simple list or Agents, each heard with its state; Simp
-   const { page, threads } = world;
-   await openMenu(page);
-   const radios = page.locator('[data-tidy-menu-popup] [role="menuitemradio"]');
--  await expect(radios.locator('.ib-pmi-l')).toHaveText(['Simple list', 'Agents']);
-+  await expect(radios.locator('.ib-pmi-l')).toHaveText(['Simple list', 'Smart groups', 'Agents']);
-   await expect(radios.nth(0)).toHaveAttribute('aria-checked', 'true');
-   await page.mouse.move(1300, 400);
-   await page.waitForTimeout(200);
-   await shot(page, 'menu-open');
-   await page.locator('[data-tidy-menu-popup] [data-list-view="agents"]').click();
--  await expect(radios.nth(1)).toHaveAttribute('aria-checked', 'true');
-+  await expect(radios.nth(2)).toHaveAttribute('aria-checked', 'true');
-   await expect(page.locator('.ib-listcol [data-agent-head]').first()).toBeVisible();
-   await page.locator('[data-tidy-menu-popup] [data-list-view="list"]').click();
-   await expect(radios.nth(0)).toHaveAttribute('aria-checked', 'true');
-@@ -257,12 +257,14 @@ test('the ⋮ menu: View, Simple list or Agents, each heard with its state; Simp
+@@ -264,12 +264,14 @@ test('the ⋮ menu: View, Simple list, Smart groups or Agents, each heard with i
    await settled(page);
    await expect(page.locator('.ib-listcol .ib-lbody .ib-band')).toHaveCount(1);
    expect(await shownIds(page)).toEqual(listed);
@@ -2124,7 +1848,7 @@ index 673f252782..099e098e62 100644
    await closeMenu(page);
  });
 diff --git a/tests/e2e/inbox-list-window.spec.ts b/tests/e2e/inbox-list-window.spec.ts
-index 1c92f5e132..297e595f34 100644
+index 4d4a86244b75839886ce0da06917f51140c281be..db598d5ca44911368b574ec29d967b294973ac21 100644
 --- a/tests/e2e/inbox-list-window.spec.ts
 +++ b/tests/e2e/inbox-list-window.spec.ts
 @@ -97,6 +97,7 @@ test.beforeAll(async ({ browser }) => {
@@ -2136,10 +1860,10 @@ index 1c92f5e132..297e595f34 100644
    await context.addInitScript(() => {
      const w = window as unknown as { __frames: unknown[] };
 diff --git a/tests/e2e/inbox-machines.spec.ts b/tests/e2e/inbox-machines.spec.ts
-index 8844917883..1fdbc9d9e2 100644
+index 63a7b964e972537123b2bf1a85d09fc2fb950477..e74a14bbbe71b3f5d8f7fd4e796074b5dac96ca8 100644
 --- a/tests/e2e/inbox-machines.spec.ts
 +++ b/tests/e2e/inbox-machines.spec.ts
-@@ -284,6 +284,20 @@ test('2b. the merged list labels another machine\'s rows like the project label;
+@@ -286,6 +286,20 @@ test('2b. the merged list labels another machine\'s rows like the project label;
    await expect(row(macThread)).toBeVisible();
    await expect(row(macWaiting)).toBeVisible();
    await expect(row(miniThread)).toBeVisible();
@@ -2158,13 +1882,13 @@ index 8844917883..1fdbc9d9e2 100644
 +  await context.clearCookies({ name: 'plannotator-inbox-list-view' });
 +  await page.reload();
    // The same folder name on two machines is two machines, not a clash.
-   await expect(label(ownThread)).toHaveText('billing-svc');
-   await expect(label(macThread)).toHaveText('billing-svc · MacBook');
+   await expectLabel(ownThread, 'billing-svc');
+   await expectLabel(macThread, 'billing-svc · MacBook');
 diff --git a/tests/e2e/inbox-open-stays-put.spec.ts b/tests/e2e/inbox-open-stays-put.spec.ts
-index d0e8a1104b..63104162ee 100644
+index 39daffc7879fb2da2ee040e85dbc35653c473b16..9dd7948c1eb963c0f1121217ac160cdde9aaa183 100644
 --- a/tests/e2e/inbox-open-stays-put.spec.ts
 +++ b/tests/e2e/inbox-open-stays-put.spec.ts
-@@ -348,11 +348,9 @@ for (const layout of [
+@@ -350,11 +350,9 @@ for (const layout of [
        // As left: same order, the read row no longer bold.
        expect(await rowsOf(page)).toEqual(before);
        expect(await isBold(page, first!)).toBe(false);
@@ -2179,7 +1903,7 @@ index d0e8a1104b..63104162ee 100644
          await page.mouse.move(2, 450);
          await expect(page.locator('.ib-lbody [data-row-mark-read]:visible')).toHaveCount(0);
        }
-@@ -436,9 +434,8 @@ for (const layout of [
+@@ -438,9 +436,8 @@ for (const layout of [
        // Its open questions show on the row: holding up work, as the server says.
        expect(await sectionOf(page, first)).toBe('holding');
        await expect(waitMark(page, first)).toBeVisible();
@@ -2191,7 +1915,7 @@ index d0e8a1104b..63104162ee 100644
        await shot(page, `08-${layout.key}-questions-read-after-back`);
      } finally {
        await context.close();
-@@ -529,8 +526,8 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
+@@ -531,8 +528,8 @@ test('a thread opened wide, its window narrowed to stacked while it is open: Bac
      await expect(page.locator('section.ib-pane')).toHaveCount(0);
      await page.waitForTimeout(BEAT_MS + 300);
      expect(await sectionOf(page, first)).toBe('holding');
@@ -2202,7 +1926,7 @@ index d0e8a1104b..63104162ee 100644
      await shot(page, '10-resized-after-back');
    } finally {
      await context.close();
-@@ -592,7 +589,7 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
+@@ -594,7 +591,7 @@ test('desktop, the mouse: a close hands no row focus, no Mark read action shows,
  // A plain update the person opened: Quiet on the server (the look), still drawn in New while the thread is
  // open. Mark read stays on it (the row menu, E) and says so, with nothing to write; the row's hover action and the
  // header's button are Mark unread (the owner, 2026-11-02: the person read it).
@@ -2211,7 +1935,7 @@ index d0e8a1104b..63104162ee 100644
    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
    const page = await context.newPage();
    const errors: string[] = [];
-@@ -624,26 +621,22 @@ test('desktop: a seen update held in New keeps Mark read; it says so, writes not
+@@ -626,26 +623,22 @@ test('desktop: a seen update held in New keeps Mark read; it says so, writes not
    await expect(page.locator('[data-thread-menu]')).toHaveCount(0);
    const moreBox = (await more.boundingBox())!;
  
@@ -2248,7 +1972,7 @@ index d0e8a1104b..63104162ee 100644
    // Nothing was written (the thread was already Quiet), and the close leaves it where it is.
    expect(written).toEqual([]);
 diff --git a/tests/e2e/inbox-phone-list-window-webkit.spec.ts b/tests/e2e/inbox-phone-list-window-webkit.spec.ts
-index b24753f682..e90bbf1e91 100644
+index 076e33be365fb756ebd317abaacc7797a34a9ff3..7cac8b747c8f8a2e274e951a0dd67bed1c0ca51c 100644
 --- a/tests/e2e/inbox-phone-list-window-webkit.spec.ts
 +++ b/tests/e2e/inbox-phone-list-window-webkit.spec.ts
 @@ -79,6 +79,7 @@ test.beforeAll(async ({ browser }) => {
@@ -2260,19 +1984,10 @@ index b24753f682..e90bbf1e91 100644
    await page.goto(url);
    await expect(page.locator('.ib-lbody [data-thread-id]').first()).toBeVisible({ timeout: 30_000 });
 diff --git a/tests/e2e/inbox-thread-drags.spec.ts b/tests/e2e/inbox-thread-drags.spec.ts
-index 3fee1b9d4d..f45edec53f 100644
+index f1d2fae3ae6b1d7b402c011f3549130694ecc521..d24cc8acb4441c1fe65ff8ed28c466351611a114 100644
 --- a/tests/e2e/inbox-thread-drags.spec.ts
 +++ b/tests/e2e/inbox-thread-drags.spec.ts
-@@ -76,7 +76,7 @@ test.afterAll(async () => {
- 
- const body = (page: Page) => page.locator('.ib-listcol .ib-lbody');
- const row = (page: Page, id: string) => body(page).locator(`[data-thread-id="${id}"]`);
--const place = (page: Page, name: 'archive' | 'quiet') => page.locator(`[data-thread-place="${name}"]`);
-+const place = (page: Page, name: 'priority' | 'archive' | 'quiet') => page.locator(`[data-thread-place="${name}"]`);
- const toast = (page: Page) => page.locator('[data-inbox-toast]');
- 
- /** A box once it stops moving (rows slide into place after a list read): two reads a frame apart agree. */
-@@ -117,7 +117,7 @@ async function onServer(page: Page, inbox: Inbox, id: string) {
+@@ -121,7 +121,7 @@ async function onServer(page: Page, inbox: Inbox, id: string) {
    return null;
  }
  
@@ -2281,7 +1996,7 @@ index 3fee1b9d4d..f45edec53f 100644
    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
    const page = await context.newPage();
    const errors: string[] = [];
-@@ -130,16 +130,31 @@ test('the list edges: shown only while a row is carried; Archive and Mark read e
+@@ -134,16 +134,31 @@ test('the list edges: shown only while a row is carried; Archive and Mark read e
    await expect(row(page, third)).toBeVisible({ timeout: 30_000 });
    await expect(page.locator('.ib-tedge')).toHaveCount(0);
  
@@ -2289,7 +2004,7 @@ index 3fee1b9d4d..f45edec53f 100644
    await pickUp(page, first);
    // Each place that takes the row is its name alone, no description line.
 +  await expect(place(page, 'priority')).toHaveText('Priority');
-   await expect(place(page, 'archive')).toHaveText('Archive');
+   await expect(place(page, 'done')).toHaveText('Done');
    await expect(place(page, 'quiet')).toHaveText('Mark read');
 -  await page.keyboard.press('Escape');
 +  await carryTo(page, centre(await settledBox(place(page, 'priority'))));
@@ -2307,16 +2022,16 @@ index 3fee1b9d4d..f45edec53f 100644
 +  await page.locator('[data-row-menu] [data-row-action="priority-add"]').click();
 +  await expect(toast(page)).toContainText('Added to Priority');
  
--  // Archive: red only under the pointer; the row leaves the list, and Undo brings it back.
+-  // Done lights only under the pointer; the row leaves All, and Undo brings it back.
 +  // Archive while that toast is still up over the list's bottom (the places draw above it and a drop never lands on
 +  // it): red only under the pointer; the row leaves the list, and Undo brings it back.
    await pickUp(page, third);
 +  await expect(toast(page)).toBeVisible();
-   await carryTo(page, centre(await settledBox(place(page, 'archive'))));
-   await expect(place(page, 'archive')).toHaveAttribute('data-hot', '');
+   await carryTo(page, centre(await settledBox(place(page, 'done'))));
+   await expect(place(page, 'done')).toHaveAttribute('data-hot', '');
    await expect(place(page, 'quiet')).not.toHaveAttribute('data-hot', '');
-@@ -150,6 +165,16 @@ test('the list edges: shown only while a row is carried; Archive and Mark read e
-   await expect.poll(async () => (await onServer(page, off, third))?.section ?? null).not.toBeNull();
+@@ -155,6 +170,16 @@ test('the list edges: shown only while a row is carried; Archive and Mark read e
+   await expect.poll(() => markedDone(page, off, third)).toBe(false);
    await expect(row(page, third)).toBeVisible();
  
 +  await pickUp(page, second);
