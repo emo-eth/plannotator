@@ -2452,7 +2452,7 @@ index 0ba4ec9f8089176ca8f5b6d017c1508ade6527f0..ad3fe59e32d454a697d9aa19a2a85423
  
    test('no row actions: no role words, no help, the badge words kept, and no id pointing at nothing', () => {
 diff --git a/packages/inbox/components/listDrops.tsx b/packages/inbox/components/listDrops.tsx
-index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..7c157a25946d230d3f947aff57d27d05f551e8a3 100644
+index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..52eb52f250c8b763218925037fd8f06fbb3725c1 100644
 --- a/packages/inbox/components/listDrops.tsx
 +++ b/packages/inbox/components/listDrops.tsx
 @@ -1,10 +1,11 @@
@@ -2636,7 +2636,7 @@ index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..7c157a25946d230d3f947aff57d27d05
            {bottom.length > 0 && (
              <div className="ib-tedge ib-tedge-bottom" style={{ left: frame.left, right: frame.right, bottom: frame.bottom }} aria-hidden="true" data-thread-edge="bottom">
                {bottom.map(slot)}
-@@ -291,6 +331,36 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
+@@ -291,6 +331,37 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
    /** The row a drop at the pointer lands on (`takesAt`'s answer), kept past the drag's end: the engine ends it (`over`
     * null, `show` null) before it hands over the drop. */
    let landed: string | null = null;
@@ -2658,7 +2658,8 @@ index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..7c157a25946d230d3f947aff57d27d05
 +    const id = el?.getAttribute('data-thread-id');
 +    const target = config.rows.find((r) => r.thread_id === id);
 +    if (!source || !target || !el || source === target || !config.takes(source) || !config.takes(target) || (source.machine ?? null) !== (target.machine ?? null)) return null;
-+    if (sourceEl?.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority' || el.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority') return null;
++    const inPriority = (node: Element | null | undefined) => !!node?.closest('[data-priority-list], [data-section-id="priority"]');
++    if (!inPriority(sourceEl) || !inPriority(el)) return null;
 +    const box = el.getBoundingClientRect();
 +    if (!box.height) return null;
 +    const fraction = (point.y - box.top) / box.height;
@@ -2673,7 +2674,7 @@ index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..7c157a25946d230d3f947aff57d27d05
    const clear = () => {
      if (timer) clearTimeout(timer);
      timer = null;
-@@ -344,15 +414,34 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
+@@ -344,15 +415,34 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
    return registerThreadDropTarget({
      element: () => live.current.body.current,
      layer: THREAD_DROP_LAYER.list,
@@ -2710,7 +2711,7 @@ index ef2bb86adb8901ed9327df8a0335db2d6b3b1d48..7c157a25946d230d3f947aff57d27d05
        const next = point ? candidate(point) : null;
        if (next === row) return;
        clear();
-@@ -373,10 +462,19 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
+@@ -373,10 +463,19 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
        }, COMBINE_DWELL_MS);
      },
      takesAt: (point) => {
@@ -7580,7 +7581,7 @@ index 78df7f114873c0db04cc84e5a9672b5efde6be43..1a9de2dbf5cb3e3e49f3556837fb401b
  packages/inbox/rowWatchers.test.tsx
  packages/inbox/actionDraftSend.test.tsx
 diff --git a/tests/e2e/inbox-priority-view.spec.ts b/tests/e2e/inbox-priority-view.spec.ts
-index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a11c9343ac 100644
+index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e38f25d92 100644
 --- a/tests/e2e/inbox-priority-view.spec.ts
 +++ b/tests/e2e/inbox-priority-view.spec.ts
 @@ -61,16 +61,7 @@ async function start(m: Machine) {
@@ -7601,7 +7602,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
  const ranking = async () => ((await read<{ ranking?: Ranked[] }>(desk, '/api/inbox/threads?machines=1')).ranking ?? []).map((r) => r.thread_id);
  
  async function open(browser: Browser, { width = 1900, height = 1000, scheme = 'dark', touch = false, priority = true }: { width?: number; height?: number; scheme?: 'dark' | 'light'; touch?: boolean; priority?: boolean } = {}): Promise<Page> {
-@@ -141,35 +132,19 @@ test('the ranked list, a linked computer\'s rows in it; what only waits, here or
+@@ -141,35 +132,20 @@ test('the ranked list, a linked computer\'s rows in it; what only waits, here or
    expect(health.serverSession).toBeTruthy();
    await expect.poll(ranking, { timeout: 30_000 }).toContain(ids.linked);
  
@@ -7632,8 +7633,6 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
 -  await page.screenshot({ path: join(shots, 'old-marks-row-menu.png') });
 -  await page.keyboard.press('Escape');
 -  await to('[data-view-switch-to="priority"]');
--  await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toHaveText('waiting on your yes / no to clear harbor CI');
--  await expect(listRow(page, ids.linked).locator('[data-priority-end]')).toHaveText('Holds up 5');
 +  const whole = [ids.pin, ids.stopped, ids.linked, ids.palette];
 +  // The person's own pin, from the row's menu.
 +  await page.locator('[data-view-switch-new]').click();
@@ -7645,11 +7644,13 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
 +  await toPriority(page);
 +  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked, ids.palette]);
 +  await expect(page.locator('[data-priority-place]')).toHaveText(['', '1', '2', '3']);
-+  await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toContainText('Blocks 2 agents');
+   await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toHaveText('waiting on your yes / no to clear harbor CI');
+-  await expect(listRow(page, ids.linked).locator('[data-priority-end]')).toHaveText('Holds up 5');
++  await expect(listRow(page, ids.linked).locator('[data-priority-end]')).toContainText('Holds up 5');
    await page.mouse.move(1500, 960);
    await page.screenshot({ path: join(shots, 'priority-list.png') });
  
-@@ -200,7 +175,7 @@ test('the ranked list, a linked computer\'s rows in it; what only waits, here or
+@@ -200,7 +176,7 @@ test('the ranked list, a linked computer\'s rows in it; what only waits, here or
  
  test('Remove from Priority takes out a row that still asks at once, and Undo brings it back to its place, on a linked computer too', async ({ browser }) => {
    const page = await open(browser);
@@ -7658,7 +7659,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
    await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual(whole);
    for (const id of [ids.stopped, ids.linked]) {
      await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
-@@ -218,24 +193,27 @@ test('Remove from Priority takes out a row that still asks at once, and Undo bri
+@@ -218,24 +194,28 @@ test('Remove from Priority takes out a row that still asks at once, and Undo bri
  
  test('Add to Priority on a thread here and on a linked computer: each in its place, saying the person added it, through a reload, until Remove from Priority', async ({ browser }) => {
    const page = await open(browser);
@@ -7685,15 +7686,15 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
 -  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([...whole, ...added]);
 +  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
    for (const id of added) {
--    await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
-+    await expect(listRow(page, id).locator('[data-priority-reason]')).toContainText('Pinned by you');
+     await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
++    await expect(listRow(page, id).locator('[data-priority-end]')).toContainText('Pinned by you');
      await listRow(page, id).locator('[data-priority-open]').click();
 -    await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('You added this thread.');
 +    await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('Pinned by you.');
      await listRow(page, id).locator('[data-priority-open]').click();
    }
    // The linked computer's own window has it too: one copy, kept there.
-@@ -276,7 +254,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
+@@ -276,7 +256,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
    for (const scheme of ['dark', 'light'] as const)
      for (const width of [320, 390, 700, 1024, 1440]) {
        const page = await open(browser, { width, height: 844, scheme, touch: width < 500 });
@@ -7702,7 +7703,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
        const arrow = listRow(page, ids.linked).locator('[data-priority-open]');
        if (width < 500) await expect(arrow).toHaveCSS('opacity', '1');
        await arrow.click();
-@@ -291,7 +269,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
+@@ -291,7 +271,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
  test('an answered thread leaves; the linked computer away keeps its rows; the thread it held up says so no more', async ({ browser }) => {
    test.setTimeout(120_000);
    const page = await open(browser);
@@ -7711,7 +7712,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
    await listRow(page, ids.palette).locator('[data-thread-id]').click();
    const pane = page.locator('section.ib-pane');
    await pane.getByText('Yes', { exact: true }).first().click();
-@@ -302,7 +280,7 @@ test('an answered thread leaves; the linked computer away keeps its rows; the th
+@@ -302,7 +282,7 @@ test('an answered thread leaves; the linked computer away keeps its rows; the th
    await page.waitForTimeout(3000);
    await page.goto(base(desk));
    await toPriority(page);
@@ -7720,7 +7721,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..bc6a8db80bdde6a557cca90f609de5a1
    await page.screenshot({ path: join(shots, 'linked-away.png') });
  });
  
-@@ -310,14 +288,14 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
+@@ -310,14 +290,14 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
    test.setTimeout(120_000);
    await start(tower);
    const page = await open(browser);

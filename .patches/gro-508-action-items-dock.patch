@@ -742,3 +742,15 @@ index 85b70da589ffbb3978ff486f4d82e11a1845d184..b9108e16bb03898b960a53034c6dca15
    const page = await context.newPage();
    await page.goto(started.stdout.trim());
    world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };
+diff --git a/packages/inbox/look.css b/packages/inbox/look.css
+index 59d25fe6eb..a880cea8e2 100644
+--- a/packages/inbox/look.css
++++ b/packages/inbox/look.css
+@@ -363,6 +363,7 @@
+ .pn-inbox .ib-pfoot { border-top-color: transparent; background: transparent; box-shadow: none; }
+ @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn { height: calc(32px * var(--look-t)); padding: 0 12px; border-color: transparent; border-radius: 6px; background: var(--look-step); box-shadow: none; font-weight: 500; }
++  html:root .pn-inbox .ib-pfoot .ib-aidock-jump { border-radius: 6px; }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri ~ [data-reply-button] { margin-inline-start: 0; }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn:not(.ib-pri):hover { background: var(--look-step-2); }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri { background: var(--primary); color: var(--primary-foreground); }

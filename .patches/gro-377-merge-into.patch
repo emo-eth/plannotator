@@ -694,7 +694,7 @@ index 2e22c9d8ed0c9f693206a885eda1c19eceb87eb1..dbbae1da8788183bfbdf76bfb7efb88d
    await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 diff --git a/tests/e2e/inbox-project-merge.spec.ts b/tests/e2e/inbox-project-merge.spec.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8087423f98aba915213dd9fa9894b1070ed8660
+index 0000000000000000000000000000000000000000..27c91b2c2a4f4fa0abae2525fc3b010d464c539a
 --- /dev/null
 +++ b/tests/e2e/inbox-project-merge.spec.ts
 @@ -0,0 +1,156 @@
@@ -735,7 +735,7 @@ index 0000000000000000000000000000000000000000..c8087423f98aba915213dd9fa9894b10
 +const row = (page: Page, name: string) => page.locator('.ib-projrow', { has: page.locator('.ib-name', { hasText: new RegExp(`^${name}$`) }) });
 +const menu = (page: Page) => page.locator('[data-project-menu]');
 +const dialog = (page: Page) => page.locator('[data-dialog="project-merge"]');
-+const toast = (page: Page) => page.locator('.ib-toast');
++const toast = (page: Page) => page.locator('[data-inbox-toast]');
 +const get = async (path: string) => (await fetch(`${world.url}${path}`)).json() as Promise<any>;
 +const session = async (): Promise<string> => (await get('/api/inbox/projects')).serverSession;
 +
