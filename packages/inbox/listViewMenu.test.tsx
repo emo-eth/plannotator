@@ -164,7 +164,7 @@ describe.skipIf(!hasDom)('the ⋮ menu choice', () => {
 
   test('a browser that kept Smart groups still draws the bands', () => {
     stored.set(LIST_VIEW_COOKIE, 'grouped');
-    const el = render();
+    const el = render({ sort: { epoch: 1, keep: null, whole: true } });
     expect(el.querySelector('[data-flat-list]')).toBeNull();
     expect(bands(el)).toEqual(['waiting', 'new', 'sent', 'quiet', 'snoozed']);
   });
