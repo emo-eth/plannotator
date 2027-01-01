@@ -21,7 +21,8 @@ const VERSION = '0.30.0';
 const past = '2026-10-01T10:00:00.000Z';
 const shots: string | null = process.env.PLANNOTATOR_E2E_PROOF_DIR ? resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR, 'list-default') : null;
 const DIALOG = '[data-dialog="list-default"]';
-const GROUPS = ['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'];
+// The fork's activity groups, with the person's Priority rows drawn first.
+const GROUPS = ['priority', 'stopped', 'holding', 'waiting', 'working', 'stalled'];
 
 let scratch = '';
 let binary = '';
@@ -216,9 +217,8 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
   await page.mouse.move(1500, 990);
   await expect(flat(page)).toHaveCount(0);
   expect((await groups(page)).slice(0, 6)).toEqual(GROUPS);
-  await expect(group(page, 'stopped').locator('[data-thread-id]')).toHaveCount(2);
-  await expect(group(page, 'quiet').locator('.ib-band')).toHaveAttribute('aria-expanded', 'false');
-  await expect(group(page, 'quiet').locator('[data-thread-id]')).toHaveCount(0);
+  await expect(group(page, 'priority').locator('[data-thread-id]')).toHaveCount(2);
+  await expect(group(page, 'stopped').locator('[data-thread-id]')).toHaveCount(1);
   await shot(page, 'smart-groups');
 
   await page.locator('[data-view-switch-to="notSeen"]').click();
@@ -226,9 +226,9 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
   await page.locator('[data-view-switch-new]').click();
   await expect(flat(page)).toHaveCount(0);
 
-  // New closes; the next message in it waits behind the line, and Show opens the group again.
-  await group(page, 'new').locator('.ib-band').click();
-  await expect(group(page, 'new').locator('[data-thread-id]')).toHaveCount(0);
+  // Working closes; the next message in it waits behind the line, and Show opens the group again.
+  await group(page, 'working').locator('.ib-band').click();
+  await expect(group(page, 'working').locator('[data-thread-id]')).toHaveCount(0);
   const agent = await SimAgent.connect({ binary, env: w.env, name: 'Codex', host: 'codex' });
   await agent.send({ project_path: join(w.root, 'src', 'storefront'), subject: 'Size guide in centimetres', body: 'Every size has centimetres now.' });
   await agent.close();
@@ -236,8 +236,8 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
   await expect(show).toBeVisible({ timeout: 20_000 });
   await show.focus();
   await page.keyboard.press('Enter');
-  await expect(group(page, 'new').locator('.ib-band')).toHaveAttribute('aria-expanded', 'true');
-  await expect(group(page, 'new').getByText('Size guide in centimetres').first()).toBeVisible();
+  await expect(group(page, 'working').locator('.ib-band')).toHaveAttribute('aria-expanded', 'true');
+  await expect(group(page, 'working').getByText('Size guide in centimetres').first()).toBeVisible();
   await expect(page.locator('.ib-lbody :focus')).toContainText('Size guide in centimetres');
 
   await page.locator(`.ib-lbody [data-thread-id="${w.ids['Loyalty points at checkout']}"]`).first().click();
@@ -249,7 +249,7 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
   const listed = (await (await fetch(`${new URL(w.url).origin}/api/inbox/threads`)).json()) as { sections: { threads: { project: { id: string; name: string } }[] }[] };
   const help = listed.sections.flatMap((section) => section.threads).find((row) => row.project.name === 'help-center')!.project.id;
   const one = await open(browser, `${w.url.replace(/\/$/, '')}/#project=${help}`, { view: 'smart' });
-  await expect(group(one, 'quiet')).toBeVisible();
+  await expect(group(one, 'stalled')).toBeVisible();
   await expect(flat(one)).toHaveCount(0);
   await one.mouse.move(1500, 990);
   await shot(one, 'smart-groups-project');

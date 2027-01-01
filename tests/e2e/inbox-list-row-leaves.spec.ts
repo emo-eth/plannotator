@@ -222,7 +222,7 @@ for (const { at, places, act, picking, from = plain } of ways)
   });
 
 test('Shift+E in a thread open from Priority: the list comes back with the next thread in its place', async () => {
-  for (const place of [3, 8, 10]) {
+  for (const place of [2, 5, 7]) {
     await inPriority();
     const before = await seen();
     const { id } = before[place]!;

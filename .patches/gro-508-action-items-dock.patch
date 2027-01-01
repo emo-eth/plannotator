@@ -532,6 +532,18 @@ index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10
  /* ── Place badge (@plannotator/ui components/inbox-thread/PlaceBadge.tsx; Paper "Agent mark · status and place").
     Over its icon's box: the place's disc on the corner, 62.5% of the icon and a quarter past its edge. With a status
     mark: 10 s, the status first, each fading in 200 ms (2%); opacity only, paused off screen (data-place-off). */
+diff --git a/packages/inbox/look.css b/packages/inbox/look.css
+index 59d25fe6ebbe753509bea8518560ae57fc4752d6..a880cea8e2a96aad566bfe557502910e917b14a6 100644
+--- a/packages/inbox/look.css
++++ b/packages/inbox/look.css
+@@ -363,6 +363,7 @@
+ .pn-inbox .ib-pfoot { border-top-color: transparent; background: transparent; box-shadow: none; }
+ @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn { height: calc(32px * var(--look-t)); padding: 0 12px; border-color: transparent; border-radius: 6px; background: var(--look-step); box-shadow: none; font-weight: 500; }
++  html:root .pn-inbox .ib-pfoot .ib-aidock-jump { border-radius: 6px; }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri ~ [data-reply-button] { margin-inline-start: 0; }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn:not(.ib-pri):hover { background: var(--look-step-2); }
+   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri { background: var(--primary); color: var(--primary-foreground); }
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
 index 78df7f114873c0db04cc84e5a9672b5efde6be43..1a9de2dbf5cb3e3e49f3556837fb401b8db3928a 100644
 --- a/tests/dom-test-list.txt
@@ -742,15 +754,3 @@ index 85b70da589ffbb3978ff486f4d82e11a1845d184..b9108e16bb03898b960a53034c6dca15
    const page = await context.newPage();
    await page.goto(started.stdout.trim());
    world = { context, page, claude, project, threadId: first.thread_id, messageId: first.message_id };
-diff --git a/packages/inbox/look.css b/packages/inbox/look.css
-index 59d25fe6eb..a880cea8e2 100644
---- a/packages/inbox/look.css
-+++ b/packages/inbox/look.css
-@@ -363,6 +363,7 @@
- .pn-inbox .ib-pfoot { border-top-color: transparent; background: transparent; box-shadow: none; }
- @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
-   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn { height: calc(32px * var(--look-t)); padding: 0 12px; border-color: transparent; border-radius: 6px; background: var(--look-step); box-shadow: none; font-weight: 500; }
-+  html:root .pn-inbox .ib-pfoot .ib-aidock-jump { border-radius: 6px; }
-   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri ~ [data-reply-button] { margin-inline-start: 0; }
-   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn:not(.ib-pri):hover { background: var(--look-step-2); }
-   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri { background: var(--primary); color: var(--primary-foreground); }

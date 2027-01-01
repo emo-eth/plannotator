@@ -1791,6 +1791,71 @@ index 5fb78fd5c3679e5cbc8ca9f5506b3b454aeba8c2..dc555bd83fa5fbe7a62646ca20a50849
      await expect.poll(() => drawn(page), { timeout: 30_000 }).toEqual([other, chat]);
    }
    await say(CHAT_SESSION, '', 'The signing fix passed. Alice Moreno still has the changelog.', chat);
+diff --git a/tests/e2e/inbox-list-default.spec.ts b/tests/e2e/inbox-list-default.spec.ts
+index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba74c871cbc 100644
+--- a/tests/e2e/inbox-list-default.spec.ts
++++ b/tests/e2e/inbox-list-default.spec.ts
+@@ -133,11 +133,15 @@ test.afterAll(async () => {
+ 
+ test('everyone gets the dialog once, on the new default; a tab shows in the picture; Use Smart groups holds', async ({ browser }) => {
+   const w = world('main', { shown: false });
+-  // This browser picked Smart groups before they were taken away.
++  // Fork: this browser picked Smart groups before, and the Inbox already in use keeps them.
+   const page = await open(browser, w.url, { view: 'grouped' });
+-  await expect(flat(page)).toBeVisible();
++  await expect(flat(page)).toHaveCount(0);
++  expect((await groups(page)).slice(0, 6)).toEqual(GROUPS);
+   await dialogOpens(page);
+   await page.mouse.move(1500, 60);
++  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
++  await page.locator(`${DIALOG} [data-list-default-pick="list"]`).click();
++  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
+   // The picture goes through the tabs once, then rests on All.
+   await page.clock.runFor(12_000);
+   await expect(page.locator(`${DIALOG} [data-list-default-picture="all"] [data-thread-id]`).first()).toBeVisible();
+@@ -147,9 +151,8 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
+     await expect(page.locator(`${DIALOG} [data-list-default-picture="${key}"]`)).toBeVisible();
+     await shot(page, `dialog-${key}`);
+   }
+-  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Simple list');
+   await page.locator(`${DIALOG} [data-list-default-pick="smart"]`).click();
+-  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Smart groups');
++  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
+   await shot(page, 'dialog-smart-picked');
+   await page.locator(`${DIALOG} [data-list-default="main"]`).click();
+   await expect(page.locator(DIALOG)).toHaveCount(0);
+@@ -158,9 +161,10 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
+   await page.reload();
+   await expect(group(page, 'waiting')).toBeVisible({ timeout: 30_000 });
+   await page.context().close();
+-  // Another browser of the same Inbox: today's list, and no second dialog.
++  // Another browser of the same Inbox: the fork's Smart groups, and no second dialog.
+   const other = await open(browser, w.url);
+-  await expect(flat(other)).toBeVisible();
++  await expect(flat(other)).toHaveCount(0);
++  await expect(group(other, 'waiting')).toBeVisible();
+   for (let i = 0; i < 12; i++) {
+     await other.clock.fastForward(5_000);
+     await other.waitForTimeout(150);
+@@ -177,7 +181,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
+   await shot(dark, 'dialog-dark');
+   await dark.keyboard.press('Escape');
+   await expect(dark.locator(DIALOG)).toHaveCount(0);
+-  await expect(flat(dark)).toBeVisible();
++  await expect(flat(dark)).toHaveCount(0);
++  expect((await groups(dark)).slice(0, 6)).toEqual(GROUPS);
+   await dark.context().close();
+ 
+   const phone = await open(browser, world('main', { shown: false }).url, { phone: true });
+@@ -188,6 +193,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
+   expect(box.x).toBeGreaterThanOrEqual(0);
+   expect(box.x + box.width).toBeLessThanOrEqual(390);
+   expect(box.y).toBeGreaterThanOrEqual(0);
++  await phone.locator(`${DIALOG} [data-list-default-pick="list"]`).tap();
++  await expect(phone.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
+   await phone.locator(`${DIALOG} [data-list-default-tab="notSeen"]`).tap();
+   await expect(phone.locator(`${DIALOG} [data-list-default-picture="notSeen"]`)).toBeVisible();
+   await phone.locator(`${DIALOG} [data-list-default="main"]`).tap();
 diff --git a/tests/e2e/inbox-list-focus-return.spec.ts b/tests/e2e/inbox-list-focus-return.spec.ts
 index 033cac4c0491ac72659448177c10abb7790057f3..84d67087ddf41df8b5bfac36386ab4fec0ae00aa 100644
 --- a/tests/e2e/inbox-list-focus-return.spec.ts
@@ -1805,6 +1870,29 @@ index 033cac4c0491ac72659448177c10abb7790057f3..84d67087ddf41df8b5bfac36386ab4fe
        await drawn(page);
        await expect(row(page, FAR)).toBeFocused();
      });
+diff --git a/tests/e2e/inbox-list-row-leaves.spec.ts b/tests/e2e/inbox-list-row-leaves.spec.ts
+index 3705b0a932ab58b783bbd799add3a2717cf87357..7a8139dc92c53f2cb0a5f442d43e764afd205e07 100644
+--- a/tests/e2e/inbox-list-row-leaves.spec.ts
++++ b/tests/e2e/inbox-list-row-leaves.spec.ts
+@@ -37,7 +37,8 @@ test.beforeAll(async ({ browser }) => {
+   // Each in Priority, for the tests that stand in it.
+   for (const { thread_id } of store.listRows()) store.setPriority(thread_id, true);
+   const config = join(dataDir, 'config.json');
+-  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true }));
++  // The fork opens an Inbox already in use on Smart groups; these row tests measure Simple list.
++  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true, inboxListStart: 'list' }));
+   const env = { ...scratch, PATH: process.env.PATH ?? '', PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0', PLANNOTATOR_UPDATE_CHECK: '0', PLANNOTATOR_INBOX_NOTES: '0', PLANNOTATOR_TEST_SANDBOX: root };
+   const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
+   expect(started.status, started.stderr).toBe(0);
+@@ -221,7 +222,7 @@ for (const { at, places, act, picking, from = plain } of ways)
+   });
+ 
+ test('Shift+E in a thread open from Priority: the list comes back with the next thread in its place', async () => {
+-  for (const place of [3, 9, 12]) {
++  for (const place of [3, 8, 10]) {
+     await inPriority();
+     const before = await seen();
+     const { id } = before[place]!;
 diff --git a/tests/e2e/inbox-list-scale.spec.ts b/tests/e2e/inbox-list-scale.spec.ts
 index 5ff28f3c1661936c3291cdb5afa92577f0bbfa72..9a530b35f5a4bc8b1a304253e10daf034e5c7bd5 100644
 --- a/tests/e2e/inbox-list-scale.spec.ts
@@ -2047,91 +2135,3 @@ index f1d2fae3ae6b1d7b402c011f3549130694ecc521..d24cc8acb4441c1fe65ff8ed28c46635
    // Mark read on a row with an open question takes it, its name alone (its own warning names what it sets aside;
    // no drop here).
    await pickUp(page, ask);
-diff --git a/tests/e2e/inbox-list-default.spec.ts b/tests/e2e/inbox-list-default.spec.ts
-index ee2c2c63ca..416500ccc7 100644
---- a/tests/e2e/inbox-list-default.spec.ts
-+++ b/tests/e2e/inbox-list-default.spec.ts
-@@ -133,11 +133,15 @@ test.afterAll(async () => {
- 
- test('everyone gets the dialog once, on the new default; a tab shows in the picture; Use Smart groups holds', async ({ browser }) => {
-   const w = world('main', { shown: false });
--  // This browser picked Smart groups before they were taken away.
-+  // Fork: this browser picked Smart groups before, and the Inbox already in use keeps them.
-   const page = await open(browser, w.url, { view: 'grouped' });
--  await expect(flat(page)).toBeVisible();
-+  await expect(flat(page)).toHaveCount(0);
-+  expect((await groups(page)).slice(0, 6)).toEqual(GROUPS);
-   await dialogOpens(page);
-   await page.mouse.move(1500, 60);
-+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
-+  await page.locator(`${DIALOG} [data-list-default-pick="list"]`).click();
-+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
-   // The picture goes through the tabs once, then rests on All.
-   await page.clock.runFor(12_000);
-   await expect(page.locator(`${DIALOG} [data-list-default-picture="all"] [data-thread-id]`).first()).toBeVisible();
-@@ -147,9 +151,8 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
-     await expect(page.locator(`${DIALOG} [data-list-default-picture="${key}"]`)).toBeVisible();
-     await shot(page, `dialog-${key}`);
-   }
--  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Simple list');
-   await page.locator(`${DIALOG} [data-list-default-pick="smart"]`).click();
--  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Smart groups');
-+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
-   await shot(page, 'dialog-smart-picked');
-   await page.locator(`${DIALOG} [data-list-default="main"]`).click();
-   await expect(page.locator(DIALOG)).toHaveCount(0);
-@@ -158,9 +161,10 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
-   await page.reload();
-   await expect(group(page, 'waiting')).toBeVisible({ timeout: 30_000 });
-   await page.context().close();
--  // Another browser of the same Inbox: today's list, and no second dialog.
-+  // Another browser of the same Inbox: the fork's Smart groups, and no second dialog.
-   const other = await open(browser, w.url);
--  await expect(flat(other)).toBeVisible();
-+  await expect(flat(other)).toHaveCount(0);
-+  await expect(group(other, 'waiting')).toBeVisible();
-   for (let i = 0; i < 12; i++) {
-     await other.clock.fastForward(5_000);
-     await other.waitForTimeout(150);
-@@ -177,7 +181,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
-   await shot(dark, 'dialog-dark');
-   await dark.keyboard.press('Escape');
-   await expect(dark.locator(DIALOG)).toHaveCount(0);
--  await expect(flat(dark)).toBeVisible();
-+  await expect(flat(dark)).toHaveCount(0);
-+  expect((await groups(dark)).slice(0, 6)).toEqual(GROUPS);
-   await dark.context().close();
- 
-   const phone = await open(browser, world('main', { shown: false }).url, { phone: true });
-@@ -188,6 +193,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
-   expect(box.x).toBeGreaterThanOrEqual(0);
-   expect(box.x + box.width).toBeLessThanOrEqual(390);
-   expect(box.y).toBeGreaterThanOrEqual(0);
-+  await phone.locator(`${DIALOG} [data-list-default-pick="list"]`).tap();
-+  await expect(phone.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
-   await phone.locator(`${DIALOG} [data-list-default-tab="notSeen"]`).tap();
-   await expect(phone.locator(`${DIALOG} [data-list-default-picture="notSeen"]`)).toBeVisible();
-   await phone.locator(`${DIALOG} [data-list-default="main"]`).tap();
-diff --git a/tests/e2e/inbox-list-row-leaves.spec.ts b/tests/e2e/inbox-list-row-leaves.spec.ts
-index 3705b0a932..7a8139dc92 100644
---- a/tests/e2e/inbox-list-row-leaves.spec.ts
-+++ b/tests/e2e/inbox-list-row-leaves.spec.ts
-@@ -37,7 +37,8 @@ test.beforeAll(async ({ browser }) => {
-   // Each in Priority, for the tests that stand in it.
-   for (const { thread_id } of store.listRows()) store.setPriority(thread_id, true);
-   const config = join(dataDir, 'config.json');
--  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true }));
-+  // The fork opens an Inbox already in use on Smart groups; these row tests measure Simple list.
-+  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true, inboxListStart: 'list' }));
-   const env = { ...scratch, PATH: process.env.PATH ?? '', PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0', PLANNOTATOR_UPDATE_CHECK: '0', PLANNOTATOR_INBOX_NOTES: '0', PLANNOTATOR_TEST_SANDBOX: root };
-   const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
-   expect(started.status, started.stderr).toBe(0);
-@@ -221,7 +222,7 @@ for (const { at, places, act, picking, from = plain } of ways)
-   });
- 
- test('Shift+E in a thread open from Priority: the list comes back with the next thread in its place', async () => {
--  for (const place of [3, 9, 12]) {
-+  for (const place of [3, 8, 10]) {
-     await inPriority();
-     const before = await seen();
-     const { id } = before[place]!;

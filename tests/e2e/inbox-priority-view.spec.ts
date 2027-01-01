@@ -212,7 +212,8 @@ test('Add to Priority on a thread here and on a linked computer: each in its pla
   await toPriority(page);
   await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
   for (const id of added) {
-    await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
+    if (id === ids.waits) await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveText('Keep the old CSV columns?');
+    else await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
     await expect(listRow(page, id).locator('[data-priority-end]')).toContainText('Pinned by you');
     await listRow(page, id).locator('[data-priority-open]').click();
     await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('Pinned by you.');
@@ -293,7 +294,8 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
   await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
   await listRow(page, ids.stopped).locator('[data-thread-id]').click({ button: 'right' });
   await page.locator('[data-row-menu] [data-row-action="select"]').click();
-  await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveCount(0);
+  // The fork's rank badge stays on the row while picking (it is the row's own place, not a hidden label).
+  await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
   await page.screenshot({ path: join(shots, 'picking.png') });
   await page.keyboard.press('Escape');
   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
