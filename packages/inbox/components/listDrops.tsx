@@ -349,7 +349,8 @@ function registerCombine(live: { current: ListDropsProps }, setLabel: (box: Labe
     const id = el?.getAttribute('data-thread-id');
     const target = config.rows.find((r) => r.thread_id === id);
     if (!source || !target || !el || source === target || !config.takes(source) || !config.takes(target) || (source.machine ?? null) !== (target.machine ?? null)) return null;
-    if (sourceEl?.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority' || el.closest('[data-section-id]')?.getAttribute('data-section-id') !== 'priority') return null;
+    const inPriority = (node: Element | null | undefined) => !!node?.closest('[data-priority-list], [data-section-id="priority"]');
+    if (!inPriority(sourceEl) || !inPriority(el)) return null;
     const box = el.getBoundingClientRect();
     if (!box.height) return null;
     const fraction = (point.y - box.top) / box.height;

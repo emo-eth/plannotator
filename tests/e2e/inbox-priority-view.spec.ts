@@ -144,7 +144,8 @@ test('the ranked list, a linked computer\'s rows in it; what only waits, here or
   await toPriority(page);
   await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ids.stopped, ids.linked, ids.palette]);
   await expect(page.locator('[data-priority-place]')).toHaveText(['', '1', '2', '3']);
-  await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toContainText('Blocks 2 agents');
+  await expect(listRow(page, ids.linked).locator('[data-priority-reason]')).toHaveText('waiting on your yes / no to clear harbor CI');
+  await expect(listRow(page, ids.linked).locator('[data-priority-end]')).toContainText('Holds up 5');
   await page.mouse.move(1500, 960);
   await page.screenshot({ path: join(shots, 'priority-list.png') });
 
@@ -211,7 +212,8 @@ test('Add to Priority on a thread here and on a linked computer: each in its pla
   await toPriority(page);
   await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
   for (const id of added) {
-    await expect(listRow(page, id).locator('[data-priority-reason]')).toContainText('Pinned by you');
+    await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
+    await expect(listRow(page, id).locator('[data-priority-end]')).toContainText('Pinned by you');
     await listRow(page, id).locator('[data-priority-open]').click();
     await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('Pinned by you.');
     await listRow(page, id).locator('[data-priority-open]').click();

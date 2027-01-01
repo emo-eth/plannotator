@@ -363,6 +363,7 @@
 .pn-inbox .ib-pfoot { border-top-color: transparent; background: transparent; box-shadow: none; }
 @media (min-width: 1024px), (min-width: 768px) and (min-height: 501px), (min-width: 768px) and (pointer: fine) {
   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn { height: calc(32px * var(--look-t)); padding: 0 12px; border-color: transparent; border-radius: 6px; background: var(--look-step); box-shadow: none; font-weight: 500; }
+  html:root .pn-inbox .ib-pfoot .ib-aidock-jump { border-radius: 6px; }
   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri ~ [data-reply-button] { margin-inline-start: 0; }
   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-btn:not(.ib-pri):hover { background: var(--look-step-2); }
   html:root .pn-inbox .ib-pfoot .ib-footbtns > .ib-pri { background: var(--primary); color: var(--primary-foreground); }
@@ -379,6 +380,8 @@
   html:root .pn-inbox .ib-side [data-coordinator-group] ~ .ib-agentsec .ib-sbagent .ib-proj { gap: 7px; }
   html:root .pn-inbox .ib-side .ib-sbagent .am { transform: translateX(-2px) scale(0.667); }
   html:root .pn-inbox .ib-side .ib-co-nav .ib-co-face { transform: scale(0.82); }
+  html:root .pn-inbox .ib-side .ib-co-navrow[data-renaming] { height: calc(28px * var(--look-t)); padding: 0; }
+  html:root .pn-inbox .ib-side .ib-co-navrow[data-renaming] .ib-proj-rename { height: calc(28px * var(--look-t)); }
   html:root .pn-inbox .ib-side .ib-side-sec { height: calc(28px * var(--look-t)); font-size: var(--ib-fs-12-5, 12.5px); font-weight: 500; color: var(--look-quiet); }
   html:root .pn-inbox .ib-side .ib-nav.ib-on .ib-ic { color: var(--foreground); }
   html:root .pn-inbox .ib-side .ib-brand { padding-left: 9px; }

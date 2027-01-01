@@ -133,11 +133,15 @@ test.afterAll(async () => {
 
 test('everyone gets the dialog once, on the new default; a tab shows in the picture; Use Smart groups holds', async ({ browser }) => {
   const w = world('main', { shown: false });
-  // This browser picked Smart groups before they were taken away.
+  // Fork: this browser picked Smart groups before, and the Inbox already in use keeps them.
   const page = await open(browser, w.url, { view: 'grouped' });
-  await expect(flat(page)).toBeVisible();
+  await expect(flat(page)).toHaveCount(0);
+  expect((await groups(page)).slice(0, 6)).toEqual(GROUPS);
   await dialogOpens(page);
   await page.mouse.move(1500, 60);
+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
+  await page.locator(`${DIALOG} [data-list-default-pick="list"]`).click();
+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
   // The picture goes through the tabs once, then rests on All.
   await page.clock.runFor(12_000);
   await expect(page.locator(`${DIALOG} [data-list-default-picture="all"] [data-thread-id]`).first()).toBeVisible();
@@ -147,9 +151,8 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
     await expect(page.locator(`${DIALOG} [data-list-default-picture="${key}"]`)).toBeVisible();
     await shot(page, `dialog-${key}`);
   }
-  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Simple list');
   await page.locator(`${DIALOG} [data-list-default-pick="smart"]`).click();
-  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Smart groups');
+  await expect(page.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Keep Smart groups');
   await shot(page, 'dialog-smart-picked');
   await page.locator(`${DIALOG} [data-list-default="main"]`).click();
   await expect(page.locator(DIALOG)).toHaveCount(0);
@@ -158,9 +161,10 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
   await page.reload();
   await expect(group(page, 'waiting')).toBeVisible({ timeout: 30_000 });
   await page.context().close();
-  // Another browser of the same Inbox: today's list, and no second dialog.
+  // Another browser of the same Inbox: the fork's Smart groups, and no second dialog.
   const other = await open(browser, w.url);
-  await expect(flat(other)).toBeVisible();
+  await expect(flat(other)).toHaveCount(0);
+  await expect(group(other, 'waiting')).toBeVisible();
   for (let i = 0; i < 12; i++) {
     await other.clock.fastForward(5_000);
     await other.waitForTimeout(150);
@@ -177,7 +181,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
   await shot(dark, 'dialog-dark');
   await dark.keyboard.press('Escape');
   await expect(dark.locator(DIALOG)).toHaveCount(0);
-  await expect(flat(dark)).toBeVisible();
+  await expect(flat(dark)).toHaveCount(0);
+  expect((await groups(dark)).slice(0, 6)).toEqual(GROUPS);
   await dark.context().close();
 
   const phone = await open(browser, world('main', { shown: false }).url, { phone: true });
@@ -188,6 +193,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(box.y).toBeGreaterThanOrEqual(0);
+  await phone.locator(`${DIALOG} [data-list-default-pick="list"]`).tap();
+  await expect(phone.locator(`${DIALOG} [data-list-default="main"]`)).toHaveText('Use Simple list');
   await phone.locator(`${DIALOG} [data-list-default-tab="notSeen"]`).tap();
   await expect(phone.locator(`${DIALOG} [data-list-default-picture="notSeen"]`)).toBeVisible();
   await phone.locator(`${DIALOG} [data-list-default="main"]`).tap();

@@ -37,7 +37,8 @@ test.beforeAll(async ({ browser }) => {
   // Each in Priority, for the tests that stand in it.
   for (const { thread_id } of store.listRows()) store.setPriority(thread_id, true);
   const config = join(dataDir, 'config.json');
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true }));
+  // The fork opens an Inbox already in use on Smart groups; these row tests measure Simple list.
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), inboxStraightIn: true, inboxListStart: 'list' }));
   const env = { ...scratch, PATH: process.env.PATH ?? '', PLANNOTATOR_BROWSER: NO_BROWSER, PLANNOTATOR_INBOX_CONNECT: '0', PLANNOTATOR_UPDATE_CHECK: '0', PLANNOTATOR_INBOX_NOTES: '0', PLANNOTATOR_TEST_SANDBOX: root };
   const started = spawnSync(binary, ['inbox', '--background'], { env, encoding: 'utf8', timeout: 60_000 });
   expect(started.status, started.stderr).toBe(0);
@@ -221,7 +222,7 @@ for (const { at, places, act, picking, from = plain } of ways)
   });
 
 test('Shift+E in a thread open from Priority: the list comes back with the next thread in its place', async () => {
-  for (const place of [3, 9, 12]) {
+  for (const place of [3, 8, 10]) {
     await inPriority();
     const before = await seen();
     const { id } = before[place]!;
