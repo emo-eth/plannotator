@@ -134,17 +134,20 @@ index 0000000000000000000000000000000000000000..d2274b35a2977630a8f6f84a8aa3052f
 +  );
 +}
 diff --git a/packages/inbox/components/ProjectRow.tsx b/packages/inbox/components/ProjectRow.tsx
-index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc9aa17e90 100644
+index 2d38823a01eedda87f694311e0b5cde6efd0f88b..f351e5862bc70b538cee7521c23d4988c1ea549d 100644
 --- a/packages/inbox/components/ProjectRow.tsx
 +++ b/packages/inbox/components/ProjectRow.tsx
-@@ -16,6 +16,7 @@ import { useProjectTagSwap } from './ProjectTagMenu';
- import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
+@@ -17,8 +17,9 @@ import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/comme
  import { LazyBlockBoundary } from '@plannotator/ui/components/LazyBlockBoundary';
  import { Failed, lazyPart } from '../lazyParts';
-+import { ProjectMergeDialog } from './ProjectMergeDialog';
  
- // Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
+-// Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
++// Set icon… and Merge into… dialogs are their own chunks (lazyParts.tsx `lazyPart`): neither is in the Inbox's first chunk.
  const IconDialogPart = lazyPart(async () => ({ default: (await import('./ProjectIconDialog')).ProjectIconDialog }));
++const MergeDialogPart = lazyPart(async () => ({ default: (await import('./ProjectMergeDialog')).ProjectMergeDialog }));
+ 
+ export interface ProjectRowProps {
+   project: ProjectFolder;
 @@ -83,6 +84,9 @@ export interface ProjectRowProps {
   * saved. Reset name, offered only once a name is set, goes back to the
   * folder's name. Focus goes back to ⋯ after Enter, Escape or Reset name; a
@@ -155,15 +158,23 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
   */
  export function ProjectRow(props: ProjectRowProps) {
    const [menuOpen, setMenuOpen] = useState(false);
-@@ -92,6 +96,7 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -92,10 +96,13 @@ export function ProjectRow(props: ProjectRowProps) {
    const [iconOpen, setIconOpen] = useState(false);
    // A fresh boundary per open after its chunk failed to load (SearchHost.tsx's pattern).
    const [iconAttempt, setIconAttempt] = useState(0);
+-  // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
++  const [mergeAttempt, setMergeAttempt] = useState(0);
 +  const [mergeOpen, setMergeOpen] = useState(false);
-   // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
++  // The dialogs' chunks are fetched as either menu opens, so they open at once.
    useEffect(() => {
      if ((menuOpen || contextOpen) && props.onPicture) void IconDialogPart.preload().catch(() => undefined);
-@@ -140,6 +145,7 @@ export function ProjectRow(props: ProjectRowProps) {
+-  }, [menuOpen, contextOpen, props.onPicture]);
++    if ((menuOpen || contextOpen) && props.onCombine) void MergeDialogPart.preload().catch(() => undefined);
++  }, [menuOpen, contextOpen, props.onPicture, props.onCombine]);
+   // Set icon… was picked: the closing menu leaves focus where it is (the dialog takes it, then gives it back to ⋯).
+   const toDialog = useRef(false);
+   const more = useRef<HTMLButtonElement>(null);
+@@ -140,6 +147,7 @@ export function ProjectRow(props: ProjectRowProps) {
        rename={onRename !== undefined}
        named={typeof project.display_name === 'string' && project.display_name !== ''}
        picture={projectMarks && props.onPicture ? (hasSetPicture(project.id) ? 'set' : 'none') : null}
@@ -171,7 +182,7 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
        onAction={(action) => {
          setMenuOpen(false);
          setContextOpen(false);
-@@ -159,6 +165,12 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -159,6 +167,12 @@ export function ProjectRow(props: ProjectRowProps) {
            setRenaming(true);
            return;
          }
@@ -184,7 +195,7 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
          if (action === 'reset') {
            void onRename?.(null);
            return;
-@@ -274,11 +286,19 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -274,11 +288,29 @@ export function ProjectRow(props: ProjectRowProps) {
      </Suspense>
      </LazyBlockBoundary>
    );
@@ -192,8 +203,18 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
 +    toDialog.current = false;
 +    setMergeOpen(false);
 +  };
++  const mergeFailed = () => {
++    MergeDialogPart.retry();
++    setMergeAttempt((n) => n + 1);
++    closeMerge();
++    more.current?.focus();
++  };
 +  const mergeDialog = mergeOpen && props.onCombine && (
-+    <ProjectMergeDialog project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
++    <LazyBlockBoundary key={mergeAttempt} fallback={() => <Failed run={mergeFailed} />}>
++      <Suspense fallback={null}>
++        <MergeDialogPart.Part project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
++      </Suspense>
++    </LazyBlockBoundary>
 +  );
    if (props.phone)
      return (
@@ -204,7 +225,7 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
        </>
      );
    return (
-@@ -295,17 +315,18 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -295,17 +327,18 @@ export function ProjectRow(props: ProjectRowProps) {
        </ContextMenu.Portal>
      </ContextMenu.Root>
      {dialog}
@@ -226,7 +247,7 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
   */
  function ProjectMenuItems(props: {
    projectId: string;
-@@ -313,6 +334,8 @@ function ProjectMenuItems(props: {
+@@ -313,6 +346,8 @@ function ProjectMenuItems(props: {
    readable: boolean;
    rename: boolean;
    named: boolean;
@@ -235,7 +256,7 @@ index 2d38823a01eedda87f694311e0b5cde6efd0f88b..bb7de708246eb9199258ffa6731909dc
    /** Set icon… is offered (null: not; "set": a picture is set, so it can also be taken away). */
    picture: 'none' | 'set' | null;
    onAction: (action: ProjectMenuAction) => void;
-@@ -376,6 +399,15 @@ function ProjectMenuItems(props: {
+@@ -376,6 +411,15 @@ function ProjectMenuItems(props: {
            )}
          </>
        )}
