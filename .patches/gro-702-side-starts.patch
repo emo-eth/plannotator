@@ -42,7 +42,7 @@ index 58b097eef6364794df14aba077434bf26af40fb1..0c5159334a9f6eed807cc88866ec5f93
              }
            />
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -10397,6 +10412,8 @@ body:has([data-diagram-popout]) .ib-ask-layer { z-index: 55; }

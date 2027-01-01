@@ -650,19 +650,145 @@ index 0000000000000000000000000000000000000000..5f93be5efb71771a8d3cee68730c05e1
 +.ib-agdef-act { display: flex; justify-content: flex-end; gap: 8px; }
 +[data-launch-defaults] .ib-aghead b { flex: none; }
 +[data-launch-defaults] .ib-agvia { margin-left: 0; }
+diff --git a/packages/inbox/compose/LaunchChoiceMenu.tsx b/packages/inbox/compose/LaunchChoiceMenu.tsx
+index 27a4c9015188b9cd7b1f7e78aabbad284036f7d9..c8fd9b13704b88f9da900e8727e534fee3791a28 100644
+--- a/packages/inbox/compose/LaunchChoiceMenu.tsx
++++ b/packages/inbox/compose/LaunchChoiceMenu.tsx
+@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
+ import type { InboxLaunchChoice, InboxLaunchChoices } from '@plannotator/core/inbox-launch-choice';
+ import { Icon } from '../icons';
+ import { launchEffortsFor } from '@plannotator/core/inbox-launch-choice';
+-import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchModelProvider, launchModelRows, pickLaunchModel, shortLaunchModel } from './launchChoice';
++import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchInboxEffort, launchModelRows, pickLaunchModel } from './launchChoice';
+ import { filterLaunchModels, LAUNCH_MODEL_FILTER_FROM } from './modelFilter';
+ import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
+ 
+@@ -93,12 +93,13 @@ export function LaunchChoiceMenu({
+     button?.focus();
+   };
+   const effortWord = choices.effort_word;
++  // The Inbox's own effort, where Default stands for it (the model it would run on lists it).
++  const inboxEffort = launchInboxEffort(choices, choice.model);
+   const column = (field: 'model' | 'effort' | 'primary_agent', caption: string, values: string[], show: (value: string) => string, notice: string | null = null) => (
+     <div className="ib-cp-list ib-cp-lchcol" role="group" aria-label={caption} data-compose-choice-menu={field}>
+       <div className="ib-cp-cap">{caption}</div>
+       {[null, ...values].map((value) => {
+         const on = (choice[field] ?? null) === value;
+-        const provider = field === 'model' && value !== null ? launchModelProvider(value, choices) : null;
+         return (
+           <button
+             key={value ?? ''}
+@@ -118,15 +119,10 @@ export function LaunchChoiceMenu({
+               onChoice(next);
+             }}
+           >
+-            {value === null && field === 'model' ? (
+-              <DefaultName choices={choices} />
+-            ) : provider ? (
+-              <span className="ib-cp-op ib-cp-lchname">
+-                <span>{show(value!)}</span>
+-                <span className="ib-cp-lchprov">{provider}</span>
+-              </span>
++            {field === 'model' ? (
++              value === null ? <DefaultName choices={choices} /> : <ModelName model={value} />
+             ) : (
+-              <span className="ib-cp-op">{value === null ? 'Default' : show(value)}</span>
++              <span className="ib-cp-op">{value === null ? (field === 'effort' && inboxEffort ? `Default (${inboxEffort})` : 'Default') : show(value)}</span>
+             )}
+             <span className="ib-cp-check" aria-hidden="true">
+               {on && <Icon name="check" size={15} />}
+@@ -159,7 +155,7 @@ export function LaunchChoiceMenu({
+         {models.length >= LAUNCH_MODEL_FILTER_FROM ? (
+           <ModelFilterColumn models={models} picked={choice.model ?? null} choices={choices} onPick={(value) => onChoice(pickLaunchModel(choice, choices, value))} />
+         ) : (
+-          (models.length > 0 || notice) && column('model', 'Model', models, shortLaunchModel, notice)
++          (models.length > 0 || notice) && column('model', 'Model', models, (v) => v, notice)
+         )}
+         {efforts.length > 0 && column('effort', effortWord, efforts, (v) => v)}
+         {/* OpenCode's own agents (build, plan, …), the session's from its start. */}
+@@ -172,6 +168,16 @@ export function LaunchChoiceMenu({
+ const providerOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(0, model.indexOf('/')) : null);
+ const idOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(model.indexOf('/') + 1) : model);
+ 
++/** A model row: its name, with its provider muted after it, so cliproxyapi/claude-opus-5-5 and anthropic/claude-opus-5-5 read apart. */
++function ModelName({ model }: { model: string }) {
++  return (
++    <span className="ib-cp-op ib-cp-lchname">
++      <span>{idOf(model)}</span>
++      {providerOf(model) && <span className="ib-cp-lchprov">{providerOf(model)}</span>}
++    </span>
++  );
++}
++
+ /** The model menu's Default row: "Default (big-pickle)" with its provider muted after it (under it in a narrow column). */
+ function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
+   const row = launchDefaultRow(choices);
+@@ -184,31 +190,35 @@ function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
+   );
+ }
+ 
+-function ModelFilterColumn({ models, picked, choices, onPick }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void }) {
++export function ModelFilterColumn({ models, picked, choices, onPick, sessionOnly = false }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void; sessionOnly?: boolean }) {
+   const uid = useId();
+   const [query, setQuery] = useState('');
+   const [typing, setTyping] = useState(false);
+   const shown = query.trim() ? filterLaunchModels(models, query) : models;
+-  const rows: (string | null)[] = [null, ...shown];
++  const rows: (string | null)[] = sessionOnly ? shown : [null, ...shown];
+   const [hl, setHl] = useState(() => Math.max(0, rows.indexOf(picked)));
+   const list = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (sessionOnly && !window.matchMedia?.('(pointer: coarse)').matches) list.current?.querySelector('input')?.focus();
++  }, [sessionOnly]);
+   useEffect(() => {
+     list.current?.querySelector<HTMLElement>(`[data-row="${hl}"]`)?.scrollIntoView({ block: 'nearest' });
+   }, [hl, query]);
+   const onFilter = (next: string) => {
+     setQuery(next);
+-    const found = next.trim() ? filterLaunchModels(models, next) : models;
+-    setHl(next.trim() ? (found.length > 0 ? 1 : 0) : Math.max(0, [null, ...found].indexOf(picked)));
++    if (sessionOnly) setHl(next.trim() ? 0 : Math.max(0, models.indexOf(picked ?? '')));
++    else setHl(next.trim() ? (filterLaunchModels(models, next).length ? 1 : 0) : Math.max(0, [null, ...models].indexOf(picked)));
+   };
+   const pick = (value: string | null) => {
+     setQuery('');
+-    setHl(Math.max(0, [null, ...models].indexOf(value)));
++    if (!sessionOnly) setHl(Math.max(0, [null, ...models].indexOf(value)));
+     onPick(value);
+   };
+   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+     if (holdsImeEscape(event) || isImeCompositionKey(event)) return;
+     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+       event.preventDefault();
++      if (!rows.length) return;
+       const step = event.key === 'ArrowDown' ? 1 : -1;
+       setHl((at) => (at + step + rows.length) % rows.length);
+     } else if (event.key === 'Enter') {
+@@ -232,7 +242,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
+           aria-expanded="true"
+           aria-autocomplete="list"
+           aria-controls={`${uid}-rows`}
+-          aria-activedescendant={`${uid}-${hl}`}
++          aria-activedescendant={rows.length ? `${uid}-${hl}` : undefined}
+           aria-label="Find a model"
+           placeholder="Find a model"
+           autoComplete="off"
+@@ -262,10 +272,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
+             {value === null ? (
+               <DefaultName choices={choices} />
+             ) : (
+-              <span className="ib-cp-op ib-cp-lchname">
+-                <span>{idOf(value)}</span>
+-                {providerOf(value) && <span className="ib-cp-lchprov">{providerOf(value)}</span>}
+-              </span>
++              <ModelName model={value} />
+             )}
+             <span className="ib-cp-check" aria-hidden="true">
+               {picked === value && <Icon name="check" size={15} />}
 diff --git a/packages/inbox/compose/launchChoice.test.ts b/packages/inbox/compose/launchChoice.test.ts
-index acd058c1507ff7db15235e82ff6f601077652025..602996574aecc9f9a3c8fc958e741eeff822105e 100644
+index acd058c1507ff7db15235e82ff6f601077652025..0fe88b84add63b749aa106a8bc8720789de8a05b 100644
 --- a/packages/inbox/compose/launchChoice.test.ts
 +++ b/packages/inbox/compose/launchChoice.test.ts
-@@ -20,7 +20,7 @@ describe("the model button names OpenCode's default", () => {
- 
-   test('a picked model shows itself, never the default', () => {
-     expect(launchChoiceButtonParts({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBeNull();
--    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('qwen2.5-coder:32b');
-+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('ollama/qwen2.5-coder:32b');
-   });
- 
-   test("an unknown default reads exactly as before: \"Default model\"; a host with no models still reads its effort's word", () => {
 @@ -70,3 +70,25 @@ describe("the menu says why OpenCode's models are not there", () => {
      expect(launchChoiceNotice(unread('later' as InboxLaunchChoices['unread']))).toBe("Couldn't read OpenCode's models: OpenCode stopped with an error.");
    });
@@ -685,10 +811,87 @@ index acd058c1507ff7db15235e82ff6f601077652025..602996574aecc9f9a3c8fc958e741eef
 +  });
 +
 +  test('a picked model shows itself; a host with no models still names the Inbox model', () => {
-+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('ollama/qwen2.5-coder:32b');
++    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('qwen2.5-coder:32b');
 +    expect(launchChoiceButton({}, { models: [], efforts: ['low'], effort_word: 'Thinking', inbox_default: { model: 'cliproxyapi/claude-opus-5-5' } })).toBe('Default (cliproxyapi/claude-opus-5-5)');
 +  });
 +});
+diff --git a/packages/inbox/compose/launchChoice.ts b/packages/inbox/compose/launchChoice.ts
+index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..9b847d0e101adff96b30e94014a121808c6e375e 100644
+--- a/packages/inbox/compose/launchChoice.ts
++++ b/packages/inbox/compose/launchChoice.ts
+@@ -22,33 +22,57 @@ export function launchModelProvider(model: string, choices: InboxLaunchChoices):
+ export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
+ 
+ /**
+- * The button's words in three parts, so the model's name gives way first on a narrow line: "Default (" + name +
+- * ") · high · build", or a picked name + " · openai · high" when two providers list that name. Null when a picked
+- * model's name says enough, or the default is unknown.
++ * The Inbox's own default effort, when the model it would run on lists it (the picked model's, else the Inbox's or the
++ * agent's own): one another model can't take is left off, as the server leaves it off.
++ */
++export function launchInboxEffort(choices: InboxLaunchChoices, model: string | undefined): string | undefined {
++  const effort = choices.inbox_default?.effort;
++  return effort && launchEffortsFor(choices, model).includes(effort) ? effort : undefined;
++}
++
++/** The effort Default stands for: the Inbox's, while none is picked. */
++export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLaunchChoice) => (choice.effort ? undefined : launchInboxEffort(choices, choice.model));
++
++/**
++ * The button's words in three parts, so only the default's name gives way on a narrow line: "Default (" + name +
++ * ") · high · build". Null when no named default shows (a model is picked, or the default is unknown). The Inbox's
++ * own default wins over the folder's and is named whole, provider included (cliproxyapi/claude-opus-5-5 is not
++ * anthropic/claude-opus-5-5), even where the agent lists no models; the folder's is named by its model alone.
+  */
+ export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
+-  const model = choice.model ?? choices.default_model;
+-  if (!model || !launchChoiceHasModels(choices)) return null;
+-  const provider = launchModelProvider(model, choices);
+-  if (choice.model && !provider) return null;
+-  const from = provider ? ` · ${provider}` : '';
+-  const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
+-  return choice.model
+-    ? { lead: '', name: shortLaunchModel(model), tail: from + rest }
+-    : { lead: 'Default (', name: shortLaunchModel(model), tail: `${from})${rest}` };
++  const inbox = choices.inbox_default?.model;
++  if (choice.model) {
++    const provider = launchModelProvider(choice.model, choices);
++    if (!provider) return null;
++    const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
++    return { lead: '', name: shortLaunchModel(choice.model), tail: ` · ${provider}${rest}` };
++  }
++  const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
++  if (!model) return null;
++  const provider = !inbox ? launchModelProvider(model, choices) : null;
++  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
++  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `${provider ? ` · ${provider}` : ''})${rest ? ` · ${rest}` : ''}` };
+ }
+ 
+ export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
+   const parts = launchChoiceButtonParts(choice, choices);
+   if (parts) return parts.lead + parts.name + parts.tail;
++  // The Inbox's effort reads where Default's effort is the Inbox's; the Send still omits it.
++  const effort = choice.effort ?? launchDefaultEffort(choices, choice);
++  const shown = effort === choice.effort ? choice : { ...choice, effort };
+   const models = launchChoiceHasModels(choices);
+   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
+-  if (!choice.model && models) return choice.effort || choice.primary_agent ? ['Default model', choice.effort, choice.primary_agent].filter(Boolean).join(' · ') : fallback;
+-  return launchChoiceLine(choice, shortLaunchModel) ?? fallback;
++  if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
++  return launchChoiceLine(shown, shortLaunchModel) ?? fallback;
+ }
+ 
+-/** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
++/**
++ * The model menu's Default row: "Default", or with the default named "Default (big-pickle)" and its provider. The
++ * Inbox's own default wins over the folder's and is named whole ("Default (cliproxyapi/claude-opus-5-5)").
++ */
+ export function launchDefaultRow(choices: InboxLaunchChoices): { name: string; provider: string | null } {
++  const inbox = choices.inbox_default?.model;
++  if (inbox) return { name: `Default (${inbox})`, provider: null };
+   const model = choices.default_model;
+   if (!model) return { name: 'Default', provider: null };
+   const at = model.indexOf('/');
 diff --git a/packages/inbox/compose/useLaunchChoice.tsx b/packages/inbox/compose/useLaunchChoice.tsx
 index 1c01dd40a2ad5b6954184dc2988887172df0ef4d..11a162c228ee9af490e1403e256b72cdc1bcadfc 100644
 --- a/packages/inbox/compose/useLaunchChoice.tsx
@@ -741,7 +944,7 @@ index 0000000000000000000000000000000000000000..40b67c2344e726b2036b96d34a74baf9
 +/** `{}` clears the agent's entry: New message starts it on the agent's own default again. Answers the launch settings as they stand. */
 +export const launchDefaults = (agent: string, defaults: InboxLaunchDefault) => post<{ launch: InboxLaunchSettings }>(inboxUrl('/launch/settings'), { agent, defaults });
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -13926,6 +13988,24 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklab, var(-
@@ -769,6 +972,87 @@ index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e
  .pn-inbox .ib-rsl-sum { margin-top: 2px; padding: 2px 4px; margin-left: -4px; border: 0; background: none; color: inherit; font: inherit; border-radius: 5px; cursor: pointer; }
  .pn-inbox .ib-rsl-sum:hover, .pn-inbox .ib-rsl-sum[data-popup-open] { color: var(--foreground); background: color-mix(in oklab, var(--muted) 70%, transparent); }
  .ib-rsl-done { margin-top: 8px; padding-left: 0; }
+diff --git a/packages/inbox/launchChoiceStates.test.tsx b/packages/inbox/launchChoiceStates.test.tsx
+index ed0c326ae8e2f639455171f1a1cd79cf82041f11..9aa3fdf1594c2dc60671b9b934b53c9c2b8f458a 100644
+--- a/packages/inbox/launchChoiceStates.test.tsx
++++ b/packages/inbox/launchChoiceStates.test.tsx
+@@ -71,7 +71,7 @@ test.skipIf(!hasDom)('a known default is named on the button and on the Default
+   expect(row.querySelector('.ib-cp-lchprov')!.textContent).toBe('opencode');
+   expect(t.notice()).toBeNull();
+   act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="ollama/qwen2.5-coder:32b"]')!.click());
+-  expect(t.button()!.dataset.composeChoice).toBe('qwen2.5-coder:32b');
++  expect(t.button()!.textContent).toContain('ollama/qwen2.5-coder:32b');
+   expect(t.button()!.querySelector('.ib-cp-lchw')).toBeNull();
+   expect(sent).toEqual({ model: 'ollama/qwen2.5-coder:32b' });
+ });
+@@ -89,9 +89,9 @@ test.skipIf(!hasDom)('a short list tells two providers\' models of one name apar
+   const row = (model: string) => t.menu()!.querySelector<HTMLButtonElement>(`[data-compose-choice-value="${model}"]`)!;
+   expect(row('cliproxyapi/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('cliproxyapi');
+   expect(row('openai/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('openai');
+-  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5');
++  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5openai');
+   act(() => row('openai/gpt-6.3-astra').click());
+-  expect(t.button()!.textContent).toBe('gpt-6.3-astra · openai');
++  expect(t.button()!.textContent).toBe('openai/gpt-6.3-astra');
+ });
+ 
+ test.skipIf(!hasDom)('an unknown default reads as before: "Default model" and a plain Default row', () => {
+@@ -193,3 +193,55 @@ test.skipIf(!hasDom)('the notice is a menu item named by its line, and the Defau
+   expect(said.at(-1)).toBe('Model, variant and agent');
+   expect(t.menu()!.querySelector('[data-compose-choice-value="default"]')!.hasAttribute('aria-describedby')).toBe(false);
+ });
++
++const pair: InboxLaunchChoices = {
++  models: ['cliproxyapi/claude-opus-5-5', 'anthropic/claude-opus-5-5'],
++  efforts: ['low', 'high'],
++  effort_word: 'Thinking',
++  model_efforts: { 'cliproxyapi/claude-opus-5-5': ['low', 'high'], 'anthropic/claude-opus-5-5': ['low'] },
++};
++const modelRows = (t: ReturnType<typeof mount>) => [...t.menu()!.querySelectorAll<HTMLElement>('[data-compose-choice-menu="model"] [data-compose-choice-value]')].map((row) => row.textContent);
++
++test.skipIf(!hasDom)("the Inbox's default is named whole on the button and Default row, wins over the folder's and stays through a folder switch; a short list tells same-named models apart; Default sends nothing", () => {
++  const t = mount({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } });
++  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
++  expect(sent).toEqual({});
++  t.open();
++  expect(modelRows(t)).toEqual(['Default (cliproxyapi/claude-opus-5-5)', 'claude-opus-5-5cliproxyapi', 'claude-opus-5-5anthropic']);
++  expect(t.menu()!.querySelector('[data-compose-choice-menu="effort"] [data-compose-choice-value="default"]')!.textContent).toBe('Default (high)');
++  // To names another folder: its OpenCode default is not read yet, the Inbox's is the owner's and stays.
++  t.rerender({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } }, 'prj_billing');
++  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
++  // An explicit pick wins, and an explicit one leaves Default sending nothing again.
++  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
++  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
++  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
++  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-menu="model"] [data-compose-choice-value="default"]')!.click());
++  expect(sent).toEqual({});
++});
++
++test.skipIf(!hasDom)("an Inbox default of only an effort keeps the folder's own default model in the name, and leaves the effort off another model that can't take it", () => {
++  const choices: InboxLaunchChoices = { ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { effort: 'high' } };
++  const t = mount(choices);
++  expect(t.button()!.dataset.composeChoice).toBe('Default (big-pickle) · high');
++  expect(sent).toEqual({});
++  t.rerender(choices, 'prj_billing');
++  expect(t.button()!.dataset.composeChoice).toBe('Default model · high');
++  t.open();
++  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
++  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
++  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
++});
++
++test.skipIf(!hasDom)("a remembered pick and an explicit effort win over the Inbox's default; its model is named while OpenCode's list is being read", () => {
++  const inbox = { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' };
++  const t = mount({ ...pair, inbox_default: inbox, last: { model: 'anthropic/claude-opus-5-5', effort: 'low' } });
++  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5 · low');
++  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5', effort: 'low' });
++  t.rerender({ ...pair, inbox_default: inbox, last: { effort: 'low' } });
++  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · low');
++  expect(sent).toEqual({ effort: 'low' });
++  t.rerender({ ...reading, inbox_default: inbox });
++  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5)');
++  expect(sent).toEqual({});
++});
 diff --git a/packages/inbox/launchSettingsModel.ts b/packages/inbox/launchSettingsModel.ts
 index 33f5d1ad439a39e3993b74080d61de49b3fba04a..e1ac998ae8352037617925eb10913cfc23a4b3c3 100644
 --- a/packages/inbox/launchSettingsModel.ts
@@ -3571,289 +3855,3 @@ index f4482aff4fc1e970365edac177f60141cfc8a99c..85c801e9b2b92afbb5f65b71d3038490
    modelsMs?: number;
  }
  
-diff --git a/packages/inbox/compose/LaunchChoiceMenu.tsx b/packages/inbox/compose/LaunchChoiceMenu.tsx
-index 27a4c9015188b9cd7b1f7e78aabbad284036f7d9..c8fd9b13704b88f9da900e8727e534fee3791a28 100644
---- a/packages/inbox/compose/LaunchChoiceMenu.tsx
-+++ b/packages/inbox/compose/LaunchChoiceMenu.tsx
-@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEv
- import type { InboxLaunchChoice, InboxLaunchChoices } from '@plannotator/core/inbox-launch-choice';
- import { Icon } from '../icons';
- import { launchEffortsFor } from '@plannotator/core/inbox-launch-choice';
--import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchModelProvider, launchModelRows, pickLaunchModel, shortLaunchModel } from './launchChoice';
-+import { launchChoiceButton, launchChoiceButtonParts, launchChoiceMenuName, launchChoiceNotice, launchDefaultRow, launchInboxEffort, launchModelRows, pickLaunchModel } from './launchChoice';
- import { filterLaunchModels, LAUNCH_MODEL_FILTER_FROM } from './modelFilter';
- import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
- 
-@@ -93,12 +93,13 @@ export function LaunchChoiceMenu({
-     button?.focus();
-   };
-   const effortWord = choices.effort_word;
-+  // The Inbox's own effort, where Default stands for it (the model it would run on lists it).
-+  const inboxEffort = launchInboxEffort(choices, choice.model);
-   const column = (field: 'model' | 'effort' | 'primary_agent', caption: string, values: string[], show: (value: string) => string, notice: string | null = null) => (
-     <div className="ib-cp-list ib-cp-lchcol" role="group" aria-label={caption} data-compose-choice-menu={field}>
-       <div className="ib-cp-cap">{caption}</div>
-       {[null, ...values].map((value) => {
-         const on = (choice[field] ?? null) === value;
--        const provider = field === 'model' && value !== null ? launchModelProvider(value, choices) : null;
-         return (
-           <button
-             key={value ?? ''}
-@@ -118,15 +119,10 @@ export function LaunchChoiceMenu({
-               onChoice(next);
-             }}
-           >
--            {value === null && field === 'model' ? (
--              <DefaultName choices={choices} />
--            ) : provider ? (
--              <span className="ib-cp-op ib-cp-lchname">
--                <span>{show(value!)}</span>
--                <span className="ib-cp-lchprov">{provider}</span>
--              </span>
-+            {field === 'model' ? (
-+              value === null ? <DefaultName choices={choices} /> : <ModelName model={value} />
-             ) : (
--              <span className="ib-cp-op">{value === null ? 'Default' : show(value)}</span>
-+              <span className="ib-cp-op">{value === null ? (field === 'effort' && inboxEffort ? `Default (${inboxEffort})` : 'Default') : show(value)}</span>
-             )}
-             <span className="ib-cp-check" aria-hidden="true">
-               {on && <Icon name="check" size={15} />}
-@@ -159,7 +155,7 @@ export function LaunchChoiceMenu({
-         {models.length >= LAUNCH_MODEL_FILTER_FROM ? (
-           <ModelFilterColumn models={models} picked={choice.model ?? null} choices={choices} onPick={(value) => onChoice(pickLaunchModel(choice, choices, value))} />
-         ) : (
--          (models.length > 0 || notice) && column('model', 'Model', models, shortLaunchModel, notice)
-+          (models.length > 0 || notice) && column('model', 'Model', models, (v) => v, notice)
-         )}
-         {efforts.length > 0 && column('effort', effortWord, efforts, (v) => v)}
-         {/* OpenCode's own agents (build, plan, …), the session's from its start. */}
-@@ -172,6 +168,16 @@ export function LaunchChoiceMenu({
- const providerOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(0, model.indexOf('/')) : null);
- const idOf = (model: string) => (model.indexOf('/') > 0 ? model.slice(model.indexOf('/') + 1) : model);
- 
-+/** A model row: its name, with its provider muted after it, so cliproxyapi/claude-opus-5-5 and anthropic/claude-opus-5-5 read apart. */
-+function ModelName({ model }: { model: string }) {
-+  return (
-+    <span className="ib-cp-op ib-cp-lchname">
-+      <span>{idOf(model)}</span>
-+      {providerOf(model) && <span className="ib-cp-lchprov">{providerOf(model)}</span>}
-+    </span>
-+  );
-+}
-+
- /** The model menu's Default row: "Default (big-pickle)" with its provider muted after it (under it in a narrow column). */
- function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
-   const row = launchDefaultRow(choices);
-@@ -184,31 +190,35 @@ function DefaultName({ choices }: { choices: InboxLaunchChoices }) {
-   );
- }
- 
--function ModelFilterColumn({ models, picked, choices, onPick }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void }) {
-+export function ModelFilterColumn({ models, picked, choices, onPick, sessionOnly = false }: { models: string[]; picked: string | null; choices: InboxLaunchChoices; onPick: (value: string | null) => void; sessionOnly?: boolean }) {
-   const uid = useId();
-   const [query, setQuery] = useState('');
-   const [typing, setTyping] = useState(false);
-   const shown = query.trim() ? filterLaunchModels(models, query) : models;
--  const rows: (string | null)[] = [null, ...shown];
-+  const rows: (string | null)[] = sessionOnly ? shown : [null, ...shown];
-   const [hl, setHl] = useState(() => Math.max(0, rows.indexOf(picked)));
-   const list = useRef<HTMLDivElement>(null);
-+  useEffect(() => {
-+    if (sessionOnly && !window.matchMedia?.('(pointer: coarse)').matches) list.current?.querySelector('input')?.focus();
-+  }, [sessionOnly]);
-   useEffect(() => {
-     list.current?.querySelector<HTMLElement>(`[data-row="${hl}"]`)?.scrollIntoView({ block: 'nearest' });
-   }, [hl, query]);
-   const onFilter = (next: string) => {
-     setQuery(next);
--    const found = next.trim() ? filterLaunchModels(models, next) : models;
--    setHl(next.trim() ? (found.length > 0 ? 1 : 0) : Math.max(0, [null, ...found].indexOf(picked)));
-+    if (sessionOnly) setHl(next.trim() ? 0 : Math.max(0, models.indexOf(picked ?? '')));
-+    else setHl(next.trim() ? (filterLaunchModels(models, next).length ? 1 : 0) : Math.max(0, [null, ...models].indexOf(picked)));
-   };
-   const pick = (value: string | null) => {
-     setQuery('');
--    setHl(Math.max(0, [null, ...models].indexOf(value)));
-+    if (!sessionOnly) setHl(Math.max(0, [null, ...models].indexOf(value)));
-     onPick(value);
-   };
-   const onKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-     if (holdsImeEscape(event) || isImeCompositionKey(event)) return;
-     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-       event.preventDefault();
-+      if (!rows.length) return;
-       const step = event.key === 'ArrowDown' ? 1 : -1;
-       setHl((at) => (at + step + rows.length) % rows.length);
-     } else if (event.key === 'Enter') {
-@@ -232,7 +242,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
-           aria-expanded="true"
-           aria-autocomplete="list"
-           aria-controls={`${uid}-rows`}
--          aria-activedescendant={`${uid}-${hl}`}
-+          aria-activedescendant={rows.length ? `${uid}-${hl}` : undefined}
-           aria-label="Find a model"
-           placeholder="Find a model"
-           autoComplete="off"
-@@ -262,10 +272,7 @@ function ModelFilterColumn({ models, picked, choices, onPick }: { models: string
-             {value === null ? (
-               <DefaultName choices={choices} />
-             ) : (
--              <span className="ib-cp-op ib-cp-lchname">
--                <span>{idOf(value)}</span>
--                {providerOf(value) && <span className="ib-cp-lchprov">{providerOf(value)}</span>}
--              </span>
-+              <ModelName model={value} />
-             )}
-             <span className="ib-cp-check" aria-hidden="true">
-               {picked === value && <Icon name="check" size={15} />}
-diff --git a/packages/inbox/compose/launchChoice.ts b/packages/inbox/compose/launchChoice.ts
-index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..22065dd294877db694ae49e0c5ca0f70e36f66ef 100644
---- a/packages/inbox/compose/launchChoice.ts
-+++ b/packages/inbox/compose/launchChoice.ts
-@@ -22,33 +22,50 @@ export function launchModelProvider(model: string, choices: InboxLaunchChoices):
- export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
- 
- /**
-- * The button's words in three parts, so the model's name gives way first on a narrow line: "Default (" + name +
-- * ") · high · build", or a picked name + " · openai · high" when two providers list that name. Null when a picked
-- * model's name says enough, or the default is unknown.
-+ * The Inbox's own default effort, when the model it would run on lists it (the picked model's, else the Inbox's or the
-+ * agent's own): one another model can't take is left off, as the server leaves it off.
-+ */
-+export function launchInboxEffort(choices: InboxLaunchChoices, model: string | undefined): string | undefined {
-+  const effort = choices.inbox_default?.effort;
-+  return effort && launchEffortsFor(choices, model).includes(effort) ? effort : undefined;
-+}
-+
-+/** The effort Default stands for: the Inbox's, while none is picked. */
-+export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLaunchChoice) => (choice.effort ? undefined : launchInboxEffort(choices, choice.model));
-+
-+/**
-+ * The button's words in three parts, so only the default's name gives way on a narrow line: "Default (" + name +
-+ * ") · high · build". Null when no named default shows (a model is picked, or the default is unknown). The Inbox's
-+ * own default wins over the folder's and is named whole, provider included (cliproxyapi/claude-opus-5-5 is not
-+ * anthropic/claude-opus-5-5), even where the agent lists no models; the folder's is named by its model alone.
-  */
- export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
--  const model = choice.model ?? choices.default_model;
--  if (!model || !launchChoiceHasModels(choices)) return null;
--  const provider = launchModelProvider(model, choices);
--  if (choice.model && !provider) return null;
--  const from = provider ? ` · ${provider}` : '';
--  const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
--  return choice.model
--    ? { lead: '', name: shortLaunchModel(model), tail: from + rest }
--    : { lead: 'Default (', name: shortLaunchModel(model), tail: `${from})${rest}` };
-+  const inbox = choices.inbox_default?.model;
-+  const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
-+  if (choice.model || !model) return null;
-+  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
-+  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
- }
- 
- export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
-   const parts = launchChoiceButtonParts(choice, choices);
-   if (parts) return parts.lead + parts.name + parts.tail;
-+  // The Inbox's effort reads where Default's effort is the Inbox's; the Send still omits it.
-+  const effort = choice.effort ?? launchDefaultEffort(choices, choice);
-+  const shown = effort === choice.effort ? choice : { ...choice, effort };
-   const models = launchChoiceHasModels(choices);
-   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
--  if (!choice.model && models) return choice.effort || choice.primary_agent ? ['Default model', choice.effort, choice.primary_agent].filter(Boolean).join(' · ') : fallback;
--  return launchChoiceLine(choice, shortLaunchModel) ?? fallback;
-+  if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
-+  return launchChoiceLine(shown) ?? fallback;
- }
- 
--/** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
-+/**
-+ * The model menu's Default row: "Default", or with the default named "Default (big-pickle)" and its provider. The
-+ * Inbox's own default wins over the folder's and is named whole ("Default (cliproxyapi/claude-opus-5-5)").
-+ */
- export function launchDefaultRow(choices: InboxLaunchChoices): { name: string; provider: string | null } {
-+  const inbox = choices.inbox_default?.model;
-+  if (inbox) return { name: `Default (${inbox})`, provider: null };
-   const model = choices.default_model;
-   if (!model) return { name: 'Default', provider: null };
-   const at = model.indexOf('/');
-diff --git a/packages/inbox/launchChoiceStates.test.tsx b/packages/inbox/launchChoiceStates.test.tsx
-index ed0c326ae8e2f639455171f1a1cd79cf82041f11..9aa3fdf1594c2dc60671b9b934b53c9c2b8f458a 100644
---- a/packages/inbox/launchChoiceStates.test.tsx
-+++ b/packages/inbox/launchChoiceStates.test.tsx
-@@ -71,7 +71,7 @@ test.skipIf(!hasDom)('a known default is named on the button and on the Default
-   expect(row.querySelector('.ib-cp-lchprov')!.textContent).toBe('opencode');
-   expect(t.notice()).toBeNull();
-   act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="ollama/qwen2.5-coder:32b"]')!.click());
--  expect(t.button()!.dataset.composeChoice).toBe('qwen2.5-coder:32b');
-+  expect(t.button()!.textContent).toContain('ollama/qwen2.5-coder:32b');
-   expect(t.button()!.querySelector('.ib-cp-lchw')).toBeNull();
-   expect(sent).toEqual({ model: 'ollama/qwen2.5-coder:32b' });
- });
-@@ -89,9 +89,9 @@ test.skipIf(!hasDom)('a short list tells two providers\' models of one name apar
-   const row = (model: string) => t.menu()!.querySelector<HTMLButtonElement>(`[data-compose-choice-value="${model}"]`)!;
-   expect(row('cliproxyapi/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('cliproxyapi');
-   expect(row('openai/gpt-6.3-astra').querySelector('.ib-cp-lchprov')!.textContent).toBe('openai');
--  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5');
-+  expect(row('openai/gpt-5.5').textContent).toBe('gpt-5.5openai');
-   act(() => row('openai/gpt-6.3-astra').click());
--  expect(t.button()!.textContent).toBe('gpt-6.3-astra · openai');
-+  expect(t.button()!.textContent).toBe('openai/gpt-6.3-astra');
- });
- 
- test.skipIf(!hasDom)('an unknown default reads as before: "Default model" and a plain Default row', () => {
-@@ -193,3 +193,55 @@ test.skipIf(!hasDom)('the notice is a menu item named by its line, and the Defau
-   expect(said.at(-1)).toBe('Model, variant and agent');
-   expect(t.menu()!.querySelector('[data-compose-choice-value="default"]')!.hasAttribute('aria-describedby')).toBe(false);
- });
-+
-+const pair: InboxLaunchChoices = {
-+  models: ['cliproxyapi/claude-opus-5-5', 'anthropic/claude-opus-5-5'],
-+  efforts: ['low', 'high'],
-+  effort_word: 'Thinking',
-+  model_efforts: { 'cliproxyapi/claude-opus-5-5': ['low', 'high'], 'anthropic/claude-opus-5-5': ['low'] },
-+};
-+const modelRows = (t: ReturnType<typeof mount>) => [...t.menu()!.querySelectorAll<HTMLElement>('[data-compose-choice-menu="model"] [data-compose-choice-value]')].map((row) => row.textContent);
-+
-+test.skipIf(!hasDom)("the Inbox's default is named whole on the button and Default row, wins over the folder's and stays through a folder switch; a short list tells same-named models apart; Default sends nothing", () => {
-+  const t = mount({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } });
-+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
-+  expect(sent).toEqual({});
-+  t.open();
-+  expect(modelRows(t)).toEqual(['Default (cliproxyapi/claude-opus-5-5)', 'claude-opus-5-5cliproxyapi', 'claude-opus-5-5anthropic']);
-+  expect(t.menu()!.querySelector('[data-compose-choice-menu="effort"] [data-compose-choice-value="default"]')!.textContent).toBe('Default (high)');
-+  // To names another folder: its OpenCode default is not read yet, the Inbox's is the owner's and stays.
-+  t.rerender({ ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' } }, 'prj_billing');
-+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · high');
-+  // An explicit pick wins, and an explicit one leaves Default sending nothing again.
-+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
-+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
-+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
-+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-menu="model"] [data-compose-choice-value="default"]')!.click());
-+  expect(sent).toEqual({});
-+});
-+
-+test.skipIf(!hasDom)("an Inbox default of only an effort keeps the folder's own default model in the name, and leaves the effort off another model that can't take it", () => {
-+  const choices: InboxLaunchChoices = { ...pair, default_model: 'opencode/big-pickle', default_for: PROJECT, inbox_default: { effort: 'high' } };
-+  const t = mount(choices);
-+  expect(t.button()!.dataset.composeChoice).toBe('Default (big-pickle) · high');
-+  expect(sent).toEqual({});
-+  t.rerender(choices, 'prj_billing');
-+  expect(t.button()!.dataset.composeChoice).toBe('Default model · high');
-+  t.open();
-+  act(() => t.menu()!.querySelector<HTMLButtonElement>('[data-compose-choice-value="anthropic/claude-opus-5-5"]')!.click());
-+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5');
-+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5' });
-+});
-+
-+test.skipIf(!hasDom)("a remembered pick and an explicit effort win over the Inbox's default; its model is named while OpenCode's list is being read", () => {
-+  const inbox = { model: 'cliproxyapi/claude-opus-5-5', effort: 'high' };
-+  const t = mount({ ...pair, inbox_default: inbox, last: { model: 'anthropic/claude-opus-5-5', effort: 'low' } });
-+  expect(t.button()!.dataset.composeChoice).toBe('anthropic/claude-opus-5-5 · low');
-+  expect(sent).toEqual({ model: 'anthropic/claude-opus-5-5', effort: 'low' });
-+  t.rerender({ ...pair, inbox_default: inbox, last: { effort: 'low' } });
-+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5) · low');
-+  expect(sent).toEqual({ effort: 'low' });
-+  t.rerender({ ...reading, inbox_default: inbox });
-+  expect(t.button()!.dataset.composeChoice).toBe('Default (cliproxyapi/claude-opus-5-5)');
-+  expect(sent).toEqual({});
-+});

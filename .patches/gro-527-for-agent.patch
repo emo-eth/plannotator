@@ -679,7 +679,7 @@ index e32ada8d4476110d908c727ecac0e3d71eee904c..d6ba507b53b6ebc0dd89101f5b460468
  
  // ─────────────────────────────── Chips ───────────────────────────────
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -5637,6 +5650,8 @@ dialog.ib-cp:not([data-phone], [data-review-box]):not(:has(> .ib-cp-card)) > .ib

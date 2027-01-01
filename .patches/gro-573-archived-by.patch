@@ -39,10 +39,10 @@ index d1a444573da54ac4ff6703ddae3436c17cccfef6..4452bb1d849d74b7d326158ac1a0564f
        projectRootOf: local.projectRootOf ? (path) => (store.projectByRoot(path) && path !== homeRoot ? local.projectRootOf!(path) : Promise.reject(new Error("no root"))) : undefined,
 diff --git a/packages/server/inbox-archived-by.test.ts b/packages/server/inbox-archived-by.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3537365241162d3ee25bb1e1b12b1c36adc2dc12
+index 0000000000000000000000000000000000000000..79e5674db3f72ff46f4eb2ea846ae59a9566230f
 --- /dev/null
 +++ b/packages/server/inbox-archived-by.test.ts
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,132 @@
 +/**
 + * Who archived a thread (GRO-573), on a real Inbox (temp data dir, loopback) with the official MCP client: the
 + * window's Archive records the person, an agent's resolve_message records the agent by the name its session wrote
@@ -97,7 +97,11 @@ index 0000000000000000000000000000000000000000..3537365241162d3ee25bb1e1b12b1c36
 +    expect(answer.isError ?? false).toBe(false);
 +    return { text: answer.content.map((c) => c.text).join("\n"), json: answer.structuredContent! };
 +  };
-+  return { root, server, call, send, windowResolve, read };
++  const ask = async (subject: string) => {
++    const sent = await call("send_message", { project_path: project, agent_session: "ses_arch", agent_name: "compass", subject, body: ":::question\nWhich?\n\n- [ ] Yes\n- [ ] No\n:::" });
++    return String(sent.structuredContent!.thread_id);
++  };
++  return { root, server, call, send, ask, windowResolve, read };
 +}
 +
 +describe("who archived a thread", () => {
@@ -119,10 +123,11 @@ index 0000000000000000000000000000000000000000..3537365241162d3ee25bb1e1b12b1c36
 +    expect(open.json.thread.resolved_by).toBeUndefined();
 +  });
 +
-+  test("an agent's resolve_message records the agent by the name its session wrote under", async () => {
-+    const { server, call, send, read } = await setup();
++  test("an agent's resolve_message with moved_to archives it under the name its session wrote under", async () => {
++    const { server, call, send, ask, read } = await setup();
 +    const thread = await send("Agent archive");
-+    const answer = await call("resolve_message", { message_id: thread, agent_session: "ses_arch" });
++    const brief = await ask("Brief");
++    const answer = await call("resolve_message", { message_id: thread, agent_session: "ses_arch", moved_to: brief });
 +    expect(answer.isError ?? false).toBe(false);
 +    expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: "compass", session: "ses_arch" });
 +    const archived = await read(thread);
@@ -131,9 +136,9 @@ index 0000000000000000000000000000000000000000..3537365241162d3ee25bb1e1b12b1c36
 +  });
 +
 +  test("an agent with no session or name still reads as an agent, not the person", async () => {
-+    const { server, call, send, read } = await setup();
++    const { server, send, read } = await setup();
 +    const thread = await send("Anonymous archive");
-+    await call("resolve_message", { message_id: thread });
++    server.store.resolveThread(thread, true, { kind: "agent", name: null, session: null });
 +    expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: null, session: null });
 +    expect((await read(thread)).text).toMatch(/Archived .+ by an agent/);
 +  });

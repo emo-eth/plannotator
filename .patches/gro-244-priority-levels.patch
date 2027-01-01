@@ -3191,7 +3191,7 @@ index bd878bda21dace1187e543476da24ec01ae6c692..6c16881b85b011b95107f0e357b3b597
   * routine's run that started while it was open (`scheduled_running`) and is
   * drawn in Quiet or Sent comes up under New, as `routineRunsEnter` brings it in
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -839,7 +839,7 @@ html[data-pn-inbox] [data-skill-human-only-notice] > p { padding-left: 0; }
@@ -4368,7 +4368,7 @@ index 6f7ce70ca011cb0e6bfd95f11e87683fee33a3de..4bdf33cc561a220296091911ae6bbdb2
    const sections = ['waiting', 'new', 'quiet'].map((id) => ({ id, label: id, threads: rows.filter((r) => r.section === id) })) as InboxListSection[];
    return { sections, snoozed: [], projects: [], ranking } as unknown as ListModel;
 diff --git a/packages/inbox/priorityView/priorityView.css b/packages/inbox/priorityView/priorityView.css
-index ae262cd7f61e90e153c57536cc00c1578cefebb7..40b30647b5f14803198e01d5497975f820371fdc 100644
+index ae262cd7f61e90e153c57536cc00c1578cefebb7..fb2d08206a8ee8a95593b9ddcba0a7ae2b46ab4d 100644
 --- a/packages/inbox/priorityView/priorityView.css
 +++ b/packages/inbox/priorityView/priorityView.css
 @@ -4,11 +4,24 @@
@@ -4388,10 +4388,10 @@ index ae262cd7f61e90e153c57536cc00c1578cefebb7..40b30647b5f14803198e01d5497975f8
 +.ib-rk-lead { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
 +.ib-rk-why:has(> .ib-rk-rest) > .ib-rk-lead { flex-shrink: 0; max-width: 75%; }
 +.ib-rk-rest { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-+.ib-rk-why:not([data-tone="pin"])::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-rk-tone, color-mix(in oklch, var(--muted-foreground) 65%, transparent)); }
++.ib-rk-why:not([data-tone="pin"])::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-rk-tone, color-mix(in oklab, var(--muted-foreground) 65%, transparent)); }
 +.ib-rk-why[data-tone="pin"] > .ib-rk-lead { color: var(--foreground); }
-+[data-tone="stop"] { --ib-rk-tone: color-mix(in oklab, var(--destructive) 80%, var(--foreground)); --ib-rk-fill: color-mix(in oklch, var(--destructive) 13%, transparent); }
-+[data-tone="hold"] { --ib-rk-tone: color-mix(in oklab, var(--warning) 65%, var(--foreground)); --ib-rk-fill: color-mix(in oklch, var(--warning) 13%, transparent); }
++[data-tone="stop"] { --ib-rk-tone: color-mix(in oklab, var(--destructive) 80%, var(--foreground)); --ib-rk-fill: color-mix(in oklab, var(--destructive) 13%, transparent); }
++[data-tone="hold"] { --ib-rk-tone: color-mix(in oklab, var(--warning) 65%, var(--foreground)); --ib-rk-fill: color-mix(in oklab, var(--warning) 13%, transparent); }
 +.ib-rk-why:is([data-tone="stop"], [data-tone="hold"]) > .ib-rk-lead { color: var(--ib-rk-tone); }
  
  .pn-inbox .ib-prw-why { display: flex; min-width: 0; font-size: var(--ib-fs-13, 13px); line-height: calc(18px * var(--look-t)); color: var(--look-mute); }

@@ -802,7 +802,7 @@ index 1a4f3728bb3ba4084fa0ed79c4152932a62b0db6..352dbd391662504e1a0abaeb142994bb
    await act(async () => {
      requestItem()!.click();
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -13890,6 +13911,47 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklab, var(-
@@ -812,8 +812,8 @@ index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e
 +/* Priority levels (GRO-244): a row in Priority leads its title with its level ("P1"), the menus' level items carry
 +   the same chip. P0 in the destructive hue, P1 in the warning hue, P2 and P3 quiet, so the most urgent stand out. */
 +.ib-plevel { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ib-fs-10-5, 10.5px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.02em; color: var(--muted-foreground); background: var(--ib-fill); }
-+.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklch, var(--destructive) 16%, transparent); }
-+.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklch, var(--warning) 18%, transparent); }
++.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklab, var(--destructive) 16%, transparent); }
++.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklab, var(--warning) 18%, transparent); }
 +.ib-plevel[data-priority-level="3"] { opacity: 0.75; }
 +.ib-lm-tt[data-take="level"] { gap: 6px; }
 +.ib-mrow .ib-lm-tt[data-take="level"] > .ib-plevel, .ib-nrow .ib-l2 > .ib-lm-tt[data-take="level"] > .ib-plevel { margin-top: 1px; }
@@ -830,7 +830,7 @@ index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e
 +/* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
 +   name and path are cut (GRO-498). A row keeps its content's height; the list scrolls. */
 +.ib-tmv-opt { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
-+.ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
++.ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklab, var(--muted) 80%, transparent); }
 +:root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
 +.ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
 +.ib-tmv-root { color: var(--muted-foreground); font-size: var(--ib-fs-12, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }

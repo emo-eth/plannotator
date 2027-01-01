@@ -185,7 +185,7 @@ index 0000000000000000000000000000000000000000..9ce2e7514262bccfe23aa450babf8d81
 +  );
 +}
 diff --git a/packages/inbox/inbox.css b/packages/inbox/inbox.css
-index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e862d0f35 100644
+index da036efebca2882973d72082f5637f061c1eed26..0c7cdf691d06cc54823a090d192a1c10e4170f13 100644
 --- a/packages/inbox/inbox.css
 +++ b/packages/inbox/inbox.css
 @@ -1977,6 +1977,15 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }
@@ -193,7 +193,7 @@ index da036efebca2882973d72082f5637f061c1eed26..eea6cb85835096e24a7ce2fe634f152e
  .ib-snav { width: 184px; }
  .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 +.ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
-+.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
++.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 18%, transparent); }
 +.ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
 +.pn-inbox .ib-sfind input:focus { outline: none; }
 +.ib-sfind input::-webkit-search-cancel-button { display: none; }
