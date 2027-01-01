@@ -1152,6 +1152,19 @@ index a99bcdcea262f923751cf90c9c3d7a1b9417ef97..dcdb31c7463f992da94d600a80cbddb5
  
  const isMachineId = (value: unknown): value is string => typeof value === "string" && /^ibx_[0-9A-HJKMNP-TV-Z]{26}$/.test(value);
  const shortText = (value: unknown, max: number): string | null => (typeof value === "string" && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value) ? value : null);
+diff --git a/packages/server/inbox-far-wake-files.test.ts b/packages/server/inbox-far-wake-files.test.ts
+index 30ceac239fe766e6549a00fe60c15d13e4e54b6a..919ec143de0692b25d9f114f8438df8180a0b800 100644
+--- a/packages/server/inbox-far-wake-files.test.ts
++++ b/packages/server/inbox-far-wake-files.test.ts
+@@ -40,7 +40,7 @@ const post = (m: Machine, path: string, body: object) =>
+ const says = async (m: Machine, args: Json) => {
+   const client = new Client({ name: "far-wake-files", version: "1.0.0" });
+   await client.connect(new StreamableHTTPClientTransport(new URL(`${at(m)}/mcp`)));
+-  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
++  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, informational: true, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
+   await client.close();
+   expect(said.isError, said.content[0]?.text).toBeFalsy();
+   return said.structuredContent!;
 diff --git a/packages/server/inbox-file-refs-linked.test.ts b/packages/server/inbox-file-refs-linked.test.ts
 index e5febb5f8020f1223f123eba625140a744dc6d1b..9f9c00fdb2891dec9aba7e442df06ebcd5b5c852 100644
 --- a/packages/server/inbox-file-refs-linked.test.ts
@@ -1218,6 +1231,54 @@ index d5260480ba6363a7c1ea3e1292919f0ac9630774..1f749ab00e732144f951ec4a51804ff7
        await waitFor(`${agent}: still offered on A`, async () => ((await getJson(a, `/api/inbox/threads/${again}/taggable`)).sessions as Json[]).some((row) => row.session === session && row.kind === "live"), 20_000);
        const tagged = await windowPost(a, `/api/inbox/messages/${again}/reply`, { idempotency_key: `tag-${agent}-stopped`, words: `Start again, ${agent}.`, questions: [], seen_through_seq: (await getJson(a, `/api/inbox/threads/${again}`)).cursor, tags: [{ host, session, machine: B }] });
        expect([agent, tagged.status]).toEqual([agent, 200]);
+diff --git a/packages/server/inbox-launch-conductor-linked.test.ts b/packages/server/inbox-launch-conductor-linked.test.ts
+index 5dbcaaea32d33d678b267ee8085a5151f151e543..6abaafa03fd419f93557a3f216d633fe21211cd6 100644
+--- a/packages/server/inbox-launch-conductor-linked.test.ts
++++ b/packages/server/inbox-launch-conductor-linked.test.ts
+@@ -111,7 +111,7 @@ describe("a Conductor agent from another linked computer", () => {
+     // Offered in A's "@", and tagged with a file in a thread of A: its words and the file, no command, which nothing in Conductor could run.
+     const client = new Client({ name: "conductor-linked", version: "1.0.0" });
+     await client.connect(new StreamableHTTPClientTransport(new URL(url(a, "/mcp"))));
+-    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
++    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", informational: true, agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
+     await client.close();
+     const inA = asked.structuredContent.message_id as string;
+     const session = [...fake.sessions.keys()][0]!;
+@@ -145,7 +145,7 @@ describe("a Conductor agent from another linked computer", () => {
+     for (const [name, server, dataDir, machine] of [["own", b, dataB, undefined], ["linked", a, dataA, B], ["archived", a, dataA, B]] as const) {
+       const asker = new Client({ name: "conductor-stopped", version: "1.0.0" });
+       await asker.connect(new StreamableHTTPClientTransport(new URL(url(server, "/mcp"))));
+-      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
++      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", informational: true, agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
+       await asker.close();
+       if (name === "linked") {
+         await windowPost(b, `/api/inbox/launch/${rootB.launch!.id}/stop`, { idempotency_key: "conductor-stop-again" });
+diff --git a/packages/server/inbox-launch-tag-busy-gone.test.ts b/packages/server/inbox-launch-tag-busy-gone.test.ts
+index 892680a8aeb61582c9209d2d152d8b02576e6659..27c707445f417461a7ba81648ed6b56e7ca5bb49 100644
+--- a/packages/server/inbox-launch-tag-busy-gone.test.ts
++++ b/packages/server/inbox-launch-tag-busy-gone.test.ts
+@@ -92,7 +92,7 @@ type Agent = Awaited<ReturnType<typeof agentOnB>>;
+ const PLACES = ["own", "linked"] as const;
+ type Place = (typeof PLACES)[number];
+ const at = (place: Place) => (place === "own" ? b : a);
+-const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", agent_session: by.session, agent_host: by.host });
++const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", informational: true, agent_session: by.session, agent_host: by.host });
+ const offered = (place: Place, thread: string, agent: Agent) =>
+   waitFor(`${place}: offered`, async () => ((await getJson(at(place), `/api/inbox/threads/${thread}/taggable`)).sessions as Json[]).filter((row) => row.session === agent.session && row.kind === "live" && row.project?.name === "project").length === 1, 20_000);
+ const tagIn = async (place: Place, thread: string, agent: Agent, words: string, mode?: "add" | "handoff") =>
+diff --git a/packages/server/inbox-linked-agent-wakes.test.ts b/packages/server/inbox-linked-agent-wakes.test.ts
+index ecc662b562761a77cf29f46232210b691ac2ca49..adc6dbe3d6e57d8083ffc450936d2c18db9c38c4 100644
+--- a/packages/server/inbox-linked-agent-wakes.test.ts
++++ b/packages/server/inbox-linked-agent-wakes.test.ts
+@@ -96,7 +96,7 @@ async function linked(offers: "agent" | "thread", ran: { source: string; origina
+   const writes = async (body: string, trigger = "user"): Promise<{ id: string; text: string }> => {
+     const said = (await client.callTool({
+       name: "send_message",
+-      arguments: { body, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
++      arguments: { body, informational: true, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
+       _meta: { threadId: THREAD, "x-codex-turn-metadata": { thread_id: THREAD, turn_started_at_unix_ms: Date.now(), turn_trigger: trigger, codex_version: "0.178.0" } },
+     })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
+     expect(said.isError, said.content[0]?.text).toBeFalsy();
 diff --git a/packages/server/inbox-linked-list-recovers.test.ts b/packages/server/inbox-linked-list-recovers.test.ts
 index af2832831d51c2c5663be6e8db297c9f31ab1d72..8ad1b8cd2f06aa2583fb53f1176ad91420d88335 100644
 --- a/packages/server/inbox-linked-list-recovers.test.ts
@@ -2046,6 +2107,19 @@ index fe3dcb5b7ca65e417bcc8f022549e4b83da170df..997f0be14fdb8a64fe62b05e44f9eaad
      .structuredContent as { message_id: string; thread_id: string };
    const reply = async (key: string, words: string) => ((await (await post(`messages/${asked.message_id}/reply`, { idempotency_key: key, words })).json()) as { reply: { id: string } }).reply.id;
    const takeBack = async (id: string) => (await post(`messages/${id}/take-back`, {})).status === 200;
+diff --git a/packages/server/inbox-take-back-kill.test.ts b/packages/server/inbox-take-back-kill.test.ts
+index d55918bc8183ca7f3f6e6a888602e5f950c6a683..6bd16d39c57551c30d3425c2f453c80405cfe941 100644
+--- a/packages/server/inbox-take-back-kill.test.ts
++++ b/packages/server/inbox-take-back-kill.test.ts
+@@ -66,7 +66,7 @@ for (const place of ["own", "linked"] as const)
+     const press = (path: string, body: Json) => (other ? post(other, `/api/inbox/m/${far}${path}`, body) : post(owner.at, `/api/inbox${path}`, body));
+     await waitFor("the computer is online", online, 30_000);
+ 
+-    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
++    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", informational: true, project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
+     const thread = /msg_[0-9A-Z]{26}/.exec(await asked.text())![0];
+     const messages = async () => (await getJson(owner.at, `/api/inbox/threads/${thread}`)).thread.messages as InboxMessageWire[];
+     const line = async () => (await messages()).find((m) => m.started_with);
 diff --git a/packages/server/inbox-take-back-released.test.ts b/packages/server/inbox-take-back-released.test.ts
 index bcec47358acb6f88e2ac6c91f67de39b2b2482c3..7155d90d6f529979c2b5d76db24e7ac78ede8c6c 100644
 --- a/packages/server/inbox-take-back-released.test.ts
@@ -2728,77 +2802,3 @@ index 2561fd64c6ba6d815c0f7478468981982fc752a9..26a070c574e18cab2155cee4ddadc932
      say({"sent": sent})
      sys.stdin.readline()
  woken = hermes.injected_event.wait(30)
-diff --git a/packages/server/inbox-far-wake-files.test.ts b/packages/server/inbox-far-wake-files.test.ts
-index 30ceac239fe766e6549a00fe60c15d13e4e54b6a..919ec143de0692b25d9f114f8438df8180a0b800 100644
---- a/packages/server/inbox-far-wake-files.test.ts
-+++ b/packages/server/inbox-far-wake-files.test.ts
-@@ -40,7 +40,7 @@ const post = (m: Machine, path: string, body: object) =>
- const says = async (m: Machine, args: Json) => {
-   const client = new Client({ name: "far-wake-files", version: "1.0.0" });
-   await client.connect(new StreamableHTTPClientTransport(new URL(`${at(m)}/mcp`)));
--  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
-+  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, informational: true, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
-   await client.close();
-   expect(said.isError, said.content[0]?.text).toBeFalsy();
-   return said.structuredContent!;
-diff --git a/packages/server/inbox-launch-conductor-linked.test.ts b/packages/server/inbox-launch-conductor-linked.test.ts
-index 5dbcaaea32d33d678b267ee8085a5151f151e543..6abaafa03fd419f93557a3f216d633fe21211cd6 100644
---- a/packages/server/inbox-launch-conductor-linked.test.ts
-+++ b/packages/server/inbox-launch-conductor-linked.test.ts
-@@ -111,7 +111,7 @@ describe("a Conductor agent from another linked computer", () => {
-     // Offered in A's "@", and tagged with a file in a thread of A: its words and the file, no command, which nothing in Conductor could run.
-     const client = new Client({ name: "conductor-linked", version: "1.0.0" });
-     await client.connect(new StreamableHTTPClientTransport(new URL(url(a, "/mcp"))));
--    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
-+    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", informational: true, agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
-     await client.close();
-     const inA = asked.structuredContent.message_id as string;
-     const session = [...fake.sessions.keys()][0]!;
-@@ -145,7 +145,7 @@ describe("a Conductor agent from another linked computer", () => {
-     for (const [name, server, dataDir, machine] of [["own", b, dataB, undefined], ["linked", a, dataA, B], ["archived", a, dataA, B]] as const) {
-       const asker = new Client({ name: "conductor-stopped", version: "1.0.0" });
-       await asker.connect(new StreamableHTTPClientTransport(new URL(url(server, "/mcp"))));
--      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
-+      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", informational: true, agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
-       await asker.close();
-       if (name === "linked") {
-         await windowPost(b, `/api/inbox/launch/${rootB.launch!.id}/stop`, { idempotency_key: "conductor-stop-again" });
-diff --git a/packages/server/inbox-launch-tag-busy-gone.test.ts b/packages/server/inbox-launch-tag-busy-gone.test.ts
-index 892680a8aeb61582c9209d2d152d8b02576e6659..27c707445f417461a7ba81648ed6b56e7ca5bb49 100644
---- a/packages/server/inbox-launch-tag-busy-gone.test.ts
-+++ b/packages/server/inbox-launch-tag-busy-gone.test.ts
-@@ -92,7 +92,7 @@ type Agent = Awaited<ReturnType<typeof agentOnB>>;
- const PLACES = ["own", "linked"] as const;
- type Place = (typeof PLACES)[number];
- const at = (place: Place) => (place === "own" ? b : a);
--const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", agent_session: by.session, agent_host: by.host });
-+const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", informational: true, agent_session: by.session, agent_host: by.host });
- const offered = (place: Place, thread: string, agent: Agent) =>
-   waitFor(`${place}: offered`, async () => ((await getJson(at(place), `/api/inbox/threads/${thread}/taggable`)).sessions as Json[]).filter((row) => row.session === agent.session && row.kind === "live" && row.project?.name === "project").length === 1, 20_000);
- const tagIn = async (place: Place, thread: string, agent: Agent, words: string, mode?: "add" | "handoff") =>
-diff --git a/packages/server/inbox-linked-agent-wakes.test.ts b/packages/server/inbox-linked-agent-wakes.test.ts
-index ecc662b562761a77cf29f46232210b691ac2ca49..adc6dbe3d6e57d8083ffc450936d2c18db9c38c4 100644
---- a/packages/server/inbox-linked-agent-wakes.test.ts
-+++ b/packages/server/inbox-linked-agent-wakes.test.ts
-@@ -96,7 +96,7 @@ async function linked(offers: "agent" | "thread", ran: { source: string; origina
-   const writes = async (body: string, trigger = "user"): Promise<{ id: string; text: string }> => {
-     const said = (await client.callTool({
-       name: "send_message",
--      arguments: { body, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
-+      arguments: { body, informational: true, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
-       _meta: { threadId: THREAD, "x-codex-turn-metadata": { thread_id: THREAD, turn_started_at_unix_ms: Date.now(), turn_trigger: trigger, codex_version: "0.178.0" } },
-     })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
-     expect(said.isError, said.content[0]?.text).toBeFalsy();
-diff --git a/packages/server/inbox-take-back-kill.test.ts b/packages/server/inbox-take-back-kill.test.ts
-index d55918bc8183ca7f3f6e6a888602e5f950c6a683..6bd16d39c57551c30d3425c2f453c80405cfe941 100644
---- a/packages/server/inbox-take-back-kill.test.ts
-+++ b/packages/server/inbox-take-back-kill.test.ts
-@@ -66,7 +66,7 @@ for (const place of ["own", "linked"] as const)
-     const press = (path: string, body: Json) => (other ? post(other, `/api/inbox/m/${far}${path}`, body) : post(owner.at, `/api/inbox${path}`, body));
-     await waitFor("the computer is online", online, 30_000);
- 
--    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
-+    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", informational: true, project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
-     const thread = /msg_[0-9A-Z]{26}/.exec(await asked.text())![0];
-     const messages = async () => (await getJson(owner.at, `/api/inbox/threads/${thread}`)).thread.messages as InboxMessageWire[];
-     const line = async () => (await messages()).find((m) => m.started_with);

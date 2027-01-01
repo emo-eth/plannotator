@@ -786,10 +786,40 @@ index 27a4c9015188b9cd7b1f7e78aabbad284036f7d9..c8fd9b13704b88f9da900e8727e534fe
              <span className="ib-cp-check" aria-hidden="true">
                {picked === value && <Icon name="check" size={15} />}
 diff --git a/packages/inbox/compose/launchChoice.test.ts b/packages/inbox/compose/launchChoice.test.ts
-index acd058c1507ff7db15235e82ff6f601077652025..0fe88b84add63b749aa106a8bc8720789de8a05b 100644
+index acd058c1507ff7db15235e82ff6f601077652025..ba9bfc6ea8ea8881b4ebb5290546dbca73427306 100644
 --- a/packages/inbox/compose/launchChoice.test.ts
 +++ b/packages/inbox/compose/launchChoice.test.ts
-@@ -70,3 +70,25 @@ describe("the menu says why OpenCode's models are not there", () => {
+@@ -20,7 +20,7 @@ describe("the model button names OpenCode's default", () => {
+ 
+   test('a picked model shows itself, never the default', () => {
+     expect(launchChoiceButtonParts({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBeNull();
+-    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('qwen2.5-coder:32b');
++    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('ollama/qwen2.5-coder:32b');
+   });
+ 
+   test("an unknown default reads exactly as before: \"Default model\"; a host with no models still reads its effort's word", () => {
+@@ -29,14 +29,13 @@ describe("the model button names OpenCode's default", () => {
+     expect(launchChoiceButton({}, { models: [], efforts: ['low', 'high'], effort_word: 'Thinking' })).toBe('Default thinking');
+   });
+ 
+-  test('a name more than one provider lists keeps its provider, picked or as the default; any other name reads as before (#5824)', () => {
++  test('a picked model keeps its whole name when providers share it; the menu rows tell them apart (#5824)', () => {
+     const shared: InboxLaunchChoices = { ...listed, models: ['cliproxyapi/gpt-6.3-astra', 'openai/gpt-6.3-astra', 'openrouter/openai/gpt-6.3-astra', 'openai/gpt-5.5'] };
+-    expect(launchChoiceButton({ model: 'openai/gpt-6.3-astra' }, shared)).toBe('gpt-6.3-astra · openai');
+-    expect(launchChoiceButton({ model: 'openrouter/openai/gpt-6.3-astra', effort: 'high' }, shared)).toBe('gpt-6.3-astra · openrouter/openai · high');
+-    expect(launchChoiceButton({ model: 'openai/gpt-5.5', effort: 'high' }, shared)).toBe('gpt-5.5 · high');
+-    expect(launchChoiceButton({ effort: 'high' }, { ...shared, default_model: 'openai/gpt-6.3-astra' })).toBe('Default (gpt-6.3-astra · openai) · high');
+-    // On a narrow line the name gives way before the provider.
+-    expect(launchChoiceButtonParts({ model: 'openai/gpt-6.3-astra' }, shared)).toEqual({ lead: '', name: 'gpt-6.3-astra', tail: ' · openai' });
++    expect(launchChoiceButton({ model: 'openai/gpt-6.3-astra' }, shared)).toBe('openai/gpt-6.3-astra');
++    expect(launchChoiceButton({ model: 'openrouter/openai/gpt-6.3-astra', effort: 'high' }, shared)).toBe('openrouter/openai/gpt-6.3-astra · high');
++    expect(launchChoiceButton({ model: 'openai/gpt-5.5', effort: 'high' }, shared)).toBe('openai/gpt-5.5 · high');
++    expect(launchChoiceButton({ effort: 'high' }, { ...shared, default_model: 'openai/gpt-6.3-astra' })).toBe('Default (gpt-6.3-astra) · high');
++    expect(launchChoiceButtonParts({ model: 'openai/gpt-6.3-astra' }, shared)).toBeNull();
+   });
+ 
+   test('a list being read or not readable still reads "Default model"', () => {
+@@ -70,3 +69,25 @@ describe("the menu says why OpenCode's models are not there", () => {
      expect(launchChoiceNotice(unread('later' as InboxLaunchChoices['unread']))).toBe("Couldn't read OpenCode's models: OpenCode stopped with an error.");
    });
  });
@@ -811,15 +841,26 @@ index acd058c1507ff7db15235e82ff6f601077652025..0fe88b84add63b749aa106a8bc872078
 +  });
 +
 +  test('a picked model shows itself; a host with no models still names the Inbox model', () => {
-+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('qwen2.5-coder:32b');
++    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('ollama/qwen2.5-coder:32b');
 +    expect(launchChoiceButton({}, { models: [], efforts: ['low'], effort_word: 'Thinking', inbox_default: { model: 'cliproxyapi/claude-opus-5-5' } })).toBe('Default (cliproxyapi/claude-opus-5-5)');
 +  });
 +});
 diff --git a/packages/inbox/compose/launchChoice.ts b/packages/inbox/compose/launchChoice.ts
-index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..9b847d0e101adff96b30e94014a121808c6e375e 100644
+index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..41f97d8da6c3fbe2e79b60f8ba909e65941c886d 100644
 --- a/packages/inbox/compose/launchChoice.ts
 +++ b/packages/inbox/compose/launchChoice.ts
-@@ -22,33 +22,57 @@ export function launchModelProvider(model: string, choices: InboxLaunchChoices):
+@@ -11,44 +11,54 @@ export function pickLaunchModel(choice: InboxLaunchChoice, choices: InboxLaunchC
+ 
+ export const shortLaunchModel = (model: string) => model.slice(model.lastIndexOf('/') + 1);
+ 
+-/** What comes before a model's short name ("openai", "openrouter/openai") when another listed model has that same name; else null. */
+-export function launchModelProvider(model: string, choices: InboxLaunchChoices): string | null {
+-  const name = shortLaunchModel(model);
+-  if (!choices.models.some((other) => other !== model && shortLaunchModel(other) === name)) return null;
+-  return model.slice(0, model.length - name.length - 1) || null;
+-}
+-
+ /** The model menu shows (a Model column): listed models, or OpenCode's list being read or not readable (Default only). */
  export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
  
  /**
@@ -854,17 +895,10 @@ index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..9b847d0e101adff96b30e94014a12180
 -    ? { lead: '', name: shortLaunchModel(model), tail: from + rest }
 -    : { lead: 'Default (', name: shortLaunchModel(model), tail: `${from})${rest}` };
 +  const inbox = choices.inbox_default?.model;
-+  if (choice.model) {
-+    const provider = launchModelProvider(choice.model, choices);
-+    if (!provider) return null;
-+    const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
-+    return { lead: '', name: shortLaunchModel(choice.model), tail: ` · ${provider}${rest}` };
-+  }
 +  const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
-+  if (!model) return null;
-+  const provider = !inbox ? launchModelProvider(model, choices) : null;
++  if (choice.model || !model) return null;
 +  const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
-+  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `${provider ? ` · ${provider}` : ''})${rest ? ` · ${rest}` : ''}` };
++  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
  }
  
  export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
@@ -878,7 +912,7 @@ index 1d73a89dc3cd7a4448e7894b814d6c3c1d8c516e..9b847d0e101adff96b30e94014a12180
 -  if (!choice.model && models) return choice.effort || choice.primary_agent ? ['Default model', choice.effort, choice.primary_agent].filter(Boolean).join(' · ') : fallback;
 -  return launchChoiceLine(choice, shortLaunchModel) ?? fallback;
 +  if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
-+  return launchChoiceLine(shown, shortLaunchModel) ?? fallback;
++  return launchChoiceLine(shown) ?? fallback;
  }
  
 -/** The model menu's Default row: "Default", or with OpenCode's default "Default (big-pickle)" and its provider. */
