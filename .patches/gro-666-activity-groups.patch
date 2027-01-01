@@ -1324,7 +1324,7 @@ index f7b813714546d350398d127c63ba269712ce1505..901dcd21ee5335ed2eb3b3137e468218
    const pile = { ...INBOX_SHIPPING_BAND, threads: shipping.sort((l, r) => r.last_at.localeCompare(l.last_at) || l.thread_id.localeCompare(r.thread_id)) };
    return at < 0 ? [...out, pile] : [...out.slice(0, at), pile, ...out.slice(at)];
 diff --git a/packages/inbox/listViewMenu.test.tsx b/packages/inbox/listViewMenu.test.tsx
-index 5f0f44ad6c160e9b08aa95aa797b5f5977be966f..05324f706dd30d7a4f465c00b313602113f8e395 100644
+index 5f0f44ad6c160e9b08aa95aa797b5f5977be966f..f1679317b6ab649c7d61b08b768024ec8548b4b9 100644
 --- a/packages/inbox/listViewMenu.test.tsx
 +++ b/packages/inbox/listViewMenu.test.tsx
 @@ -4,8 +4,7 @@
@@ -1360,7 +1360,7 @@ index 5f0f44ad6c160e9b08aa95aa797b5f5977be966f..05324f706dd30d7a4f465c00b3136021
 +
 +  test('a browser that kept Smart groups still draws the bands', () => {
 +    stored.set(LIST_VIEW_COOKIE, 'grouped');
-+    const el = render();
++    const el = render({ sort: { epoch: 1, keep: null, whole: true } });
 +    expect(el.querySelector('[data-flat-list]')).toBeNull();
 +    expect(bands(el)).toEqual(['waiting', 'new', 'sent', 'quiet', 'snoozed']);
 +  });
