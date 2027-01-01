@@ -20,7 +20,7 @@ describe("the model button names OpenCode's default", () => {
 
   test('a picked model shows itself, never the default', () => {
     expect(launchChoiceButtonParts({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBeNull();
-    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('qwen2.5-coder:32b');
+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, named)).toBe('ollama/qwen2.5-coder:32b');
   });
 
   test("an unknown default reads exactly as before: \"Default model\"; a host with no models still reads its effort's word", () => {
@@ -29,14 +29,13 @@ describe("the model button names OpenCode's default", () => {
     expect(launchChoiceButton({}, { models: [], efforts: ['low', 'high'], effort_word: 'Thinking' })).toBe('Default thinking');
   });
 
-  test('a name more than one provider lists keeps its provider, picked or as the default; any other name reads as before (#5824)', () => {
+  test('a picked model keeps its whole name when providers share it; the menu rows tell them apart (#5824)', () => {
     const shared: InboxLaunchChoices = { ...listed, models: ['cliproxyapi/gpt-6.3-astra', 'openai/gpt-6.3-astra', 'openrouter/openai/gpt-6.3-astra', 'openai/gpt-5.5'] };
-    expect(launchChoiceButton({ model: 'openai/gpt-6.3-astra' }, shared)).toBe('gpt-6.3-astra · openai');
-    expect(launchChoiceButton({ model: 'openrouter/openai/gpt-6.3-astra', effort: 'high' }, shared)).toBe('gpt-6.3-astra · openrouter/openai · high');
-    expect(launchChoiceButton({ model: 'openai/gpt-5.5', effort: 'high' }, shared)).toBe('gpt-5.5 · high');
-    expect(launchChoiceButton({ effort: 'high' }, { ...shared, default_model: 'openai/gpt-6.3-astra' })).toBe('Default (gpt-6.3-astra · openai) · high');
-    // On a narrow line the name gives way before the provider.
-    expect(launchChoiceButtonParts({ model: 'openai/gpt-6.3-astra' }, shared)).toEqual({ lead: '', name: 'gpt-6.3-astra', tail: ' · openai' });
+    expect(launchChoiceButton({ model: 'openai/gpt-6.3-astra' }, shared)).toBe('openai/gpt-6.3-astra');
+    expect(launchChoiceButton({ model: 'openrouter/openai/gpt-6.3-astra', effort: 'high' }, shared)).toBe('openrouter/openai/gpt-6.3-astra · high');
+    expect(launchChoiceButton({ model: 'openai/gpt-5.5', effort: 'high' }, shared)).toBe('openai/gpt-5.5 · high');
+    expect(launchChoiceButton({ effort: 'high' }, { ...shared, default_model: 'openai/gpt-6.3-astra' })).toBe('Default (gpt-6.3-astra) · high');
+    expect(launchChoiceButtonParts({ model: 'openai/gpt-6.3-astra' }, shared)).toBeNull();
   });
 
   test('a list being read or not readable still reads "Default model"', () => {
@@ -88,7 +87,7 @@ describe("the Inbox's own default", () => {
   });
 
   test('a picked model shows itself; a host with no models still names the Inbox model', () => {
-    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('qwen2.5-coder:32b');
+    expect(launchChoiceButton({ model: 'ollama/qwen2.5-coder:32b' }, inbox)).toBe('ollama/qwen2.5-coder:32b');
     expect(launchChoiceButton({}, { models: [], efforts: ['low'], effort_word: 'Thinking', inbox_default: { model: 'cliproxyapi/claude-opus-5-5' } })).toBe('Default (cliproxyapi/claude-opus-5-5)');
   });
 });

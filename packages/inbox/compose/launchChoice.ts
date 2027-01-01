@@ -11,13 +11,6 @@ export function pickLaunchModel(choice: InboxLaunchChoice, choices: InboxLaunchC
 
 export const shortLaunchModel = (model: string) => model.slice(model.lastIndexOf('/') + 1);
 
-/** What comes before a model's short name ("openai", "openrouter/openai") when another listed model has that same name; else null. */
-export function launchModelProvider(model: string, choices: InboxLaunchChoices): string | null {
-  const name = shortLaunchModel(model);
-  if (!choices.models.some((other) => other !== model && shortLaunchModel(other) === name)) return null;
-  return model.slice(0, model.length - name.length - 1) || null;
-}
-
 /** The model menu shows (a Model column): listed models, or OpenCode's list being read or not readable (Default only). */
 export const launchChoiceHasModels = (choices: InboxLaunchChoices) => choices.models.length > 0 || !!choices.reading || !!choices.unread;
 
@@ -41,17 +34,10 @@ export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLa
  */
 export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
   const inbox = choices.inbox_default?.model;
-  if (choice.model) {
-    const provider = launchModelProvider(choice.model, choices);
-    if (!provider) return null;
-    const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
-    return { lead: '', name: shortLaunchModel(choice.model), tail: ` · ${provider}${rest}` };
-  }
   const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
-  if (!model) return null;
-  const provider = !inbox ? launchModelProvider(model, choices) : null;
+  if (choice.model || !model) return null;
   const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
-  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `${provider ? ` · ${provider}` : ''})${rest ? ` · ${rest}` : ''}` };
+  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
 }
 
 export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
@@ -63,7 +49,7 @@ export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaun
   const models = launchChoiceHasModels(choices);
   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
   if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
-  return launchChoiceLine(shown, shortLaunchModel) ?? fallback;
+  return launchChoiceLine(shown) ?? fallback;
 }
 
 /**
