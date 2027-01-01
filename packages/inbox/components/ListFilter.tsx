@@ -33,6 +33,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject
 import { flushSync } from 'react-dom';
 import { Menu } from '@base-ui/react/menu';
 import { Popover } from '@base-ui/react/popover';
+import { compareProjectNames } from '@plannotator/core/inbox-project-labels';
 import { INBOX_RECENT_ACTIVITY_HOURS, type InboxListRow } from '@plannotator/core/inbox-types';
 import { HostMark, Icon } from '../icons';
 import { Tip } from './Tip';
@@ -54,7 +55,7 @@ import { useShortcutScope } from '@plannotator/ui/shortcuts';
 import { findKeyIs, useFindKeyPanes } from '../shortcuts/findKey';
 import { inboxListShortcuts } from '../shortcuts/list.shortcuts';
 import { FilterMenuRows, rowKeyToField, type FilterSection } from './ListFilterSections';
-import { LIST_VIEWS, PRIORITY_LABEL, anyViewOn, switchListView, useViewsOn, type ListViewKey, VIEW_CHIPS_LABEL, setViewChipsShown, useViewChipsShown } from '../listViewSwitch';
+import { LIST_VIEWS, PRIORITY_LABEL, anyViewOn, priorityOffered, switchListView, useViewsOn, type ListViewKey, VIEW_CHIPS_LABEL, setViewChipsShown, useViewChipsShown } from '../listViewSwitch';
 import { ViewPeekMenu } from './ViewPeekMenu';
 import { focusVisible, useViewPeek } from './useViewPeek';
 export { useTitleFilterList } from './TitleFilter';
@@ -102,18 +103,22 @@ export function FilterGlyph({ size }: { size: number }) {
 export interface ListFilterSource {
   /** The rows the list holds before the filter (its project, machine and away cuts applied): the menu's counts. */
   rows: readonly InboxListRow[];
+  /** In the Done list, the rows outside it: what Not seen counts there. */
+  elsewhere?: readonly InboxListRow[];
   /** A project's page (the sidebar's project): no Project group, and its picks step aside. */
   scoped: boolean;
   /** The window's project names by id. */
   names: ReadonlyMap<string, string>;
   filter: ListFilter;
   onChange: (next: ListFilter) => void;
+  /** Something is in this list's Priority, the filter's picks aside: Priority is offered (listViewSwitch.ts `priorityOffered`). */
+  inPriority?: boolean;
   /** Which list this is (the sidebar's view): Filter by typing's close puts back the scroll of this list only. */
   place?: string;
 }
 
 /** The same source, field by field: App hands a new object on every draw of the window. */
-const sameSource = (a: ListFilterSource, b: ListFilterSource) => a.rows === b.rows && a.scoped === b.scoped && a.names === b.names && a.filter === b.filter && a.onChange === b.onChange && a.place === b.place;
+const sameSource = (a: ListFilterSource, b: ListFilterSource) => a.rows === b.rows && a.elsewhere === b.elsewhere && a.scoped === b.scoped && a.names === b.names && a.filter === b.filter && a.onChange === b.onChange && a.inPriority === b.inPriority && a.place === b.place;
 
 function usePortal(anchor: RefObject<HTMLElement | null>) {
   const [portal, setPortal] = useState<HTMLElement | null>(null);
@@ -207,6 +212,9 @@ export const ListFilterButton = memo(function ListFilterButton({ source, phone }
   const count = picked - (filter.notSeen ? 1 : 0);
   const views = useViewsOn(source);
   const chipsShown = useViewChipsShown();
+  // As the menu opened: no row comes or goes under the pointer while it shows.
+  const priorityRow = useRef({ open: false, offered: false });
+  if (priorityRow.current.open !== open) priorityRow.current = { open, offered: open ? priorityOffered(source, views) : priorityRow.current.offered };
   // The funnel's hover list (ViewPeekMenu.tsx): a mouse on a desktop; never over the whole menu or its range panel.
   const peek = useViewPeek(!phone, open || rangeOpen);
   const switchTo = (key: ListViewKey) => () => switchListView(key, source, views);
@@ -220,7 +228,7 @@ export const ListFilterButton = memo(function ListFilterButton({ source, phone }
     const seen = new Map<string, string>();
     for (const row of rows) if (!seen.has(row.project.id)) seen.set(row.project.id, names.get(row.project.id) ?? row.project.name);
     for (const id of source.filter.projects) if (!seen.has(id)) seen.set(id, names.get(id) ?? 'Project');
-    return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+    return [...seen].map(([id, name]) => ({ id, name })).sort((a, b) => compareProjectNames(a.name, b.name));
   }, [rows, names, source.filter.projects]);
   const agents = useMemo(() => {
     const seen = new Map<string, string | null>();
@@ -270,8 +278,11 @@ export const ListFilterButton = memo(function ListFilterButton({ source, phone }
       rows: [
         { key: 'notSeen', label: 'Not seen', on: views.notSeen, count: unseen, closes: true, onToggle: switchTo('notSeen'), mark: <Icon name="envelope" />, data: { 'data-list-filter-not-seen': '' } },
         { key: 'recent', label: 'Recent activity', on: views.recent, count: null, closes: true, onToggle: switchTo('recent'), mark: <Icon name="clickHere" />, data: { 'data-list-filter-recent': '' } },
+        { key: 'done', label: 'Done', on: views.done, count: null, closes: true, onToggle: switchTo('done'), mark: <Icon name="checkCircle" />, data: { 'data-list-filter-done': '' } },
         { key: 'sent', label: 'Last sent', on: views.sent, count: null, closes: true, onToggle: switchTo('sent'), mark: <Icon name="send" />, data: { 'data-list-filter-sent': '' } },
-        { key: 'priority', label: PRIORITY_LABEL, on: views.priority, count: null, closes: true, onToggle: switchTo('priority'), mark: <Icon name="toTop" />, data: { 'data-list-filter-priority': '' } },
+        ...(priorityRow.current.offered
+          ? [{ key: 'priority', label: PRIORITY_LABEL, on: views.priority, count: null, closes: true, onToggle: switchTo('priority'), mark: <Icon name="toTop" />, data: { 'data-list-filter-priority': '' } }]
+          : []),
       ],
     },
     {
@@ -412,7 +423,7 @@ export const ListFilterButton = memo(function ListFilterButton({ source, phone }
       {/* On a desktop a resting mouse opens the hover list, which names what a click opens ("More filters…"), so the
           tooltip is the keyboard's only: the two never show together. */}
       <Tip content={['Filter', ...said].join(' · ')} when={phone ? undefined : focusVisible}>
-        <Menu.Trigger handle={handle} ref={trigger} className="ib-lflt" aria-label={name} data-set={count > 0 || anyViewOn(views) ? '' : undefined} data-list-filter="" {...peek.funnel}>
+        <Menu.Trigger handle={handle} ref={trigger} className="ib-lflt" aria-label={name} data-set={count > 0 || views.sent || (!chipsShown && anyViewOn(views)) ? '' : undefined} data-list-filter="" {...peek.funnel}>
           <span className="ib-lflt-g ib-cnt-host">
             <FilterGlyph size={phone ? 20 : 16} />
             {count > 0 && <CountBadge count={count} data={{ 'data-list-filter-count': '' }} />}
@@ -502,7 +513,7 @@ function FilterMenu({
  * list all but the Tag picks: they stepped aside there and come back on Inbox.
  */
 export function clearedFrom(filter: ListFilter, scoped: boolean, tagScoped = false): ListFilter {
-  const kept = filter.priority ? { ...NO_LIST_FILTER, priority: true, viewIn: filter.viewIn } : NO_LIST_FILTER;
+  const kept = filter.priority || filter.done ? { ...NO_LIST_FILTER, ...(filter.done ? { done: true } : { priority: true }), viewIn: filter.viewIn } : NO_LIST_FILTER;
   if (!scoped && !tagScoped) return kept;
   return { ...kept, ...(scoped ? { projects: filter.projects } : {}), ...(tagScoped ? { tags: filter.tags } : {}) };
 }
@@ -600,6 +611,14 @@ export function PriorityViewEmpty() {
   return (
     <div className="ib-empty-list" data-priority-view-empty="">
       Nothing in Priority. Add a thread from its menu.
+    </div>
+  );
+}
+
+export function DoneViewEmpty() {
+  return (
+    <div className="ib-empty-list" data-done-view-empty="">
+      Nothing in Done. Threads come here when you move them, or once their pull requests are merged or closed.
     </div>
   );
 }

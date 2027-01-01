@@ -35,7 +35,7 @@ test.describe.configure({ mode: 'serial' });
 const row = (page: Page, name: string) => page.locator('.ib-projrow', { has: page.locator('.ib-name', { hasText: new RegExp(`^${name}$`) }) });
 const menu = (page: Page) => page.locator('[data-project-menu]');
 const dialog = (page: Page) => page.locator('[data-dialog="project-merge"]');
-const toast = (page: Page) => page.locator('.ib-toast');
+const toast = (page: Page) => page.locator('[data-inbox-toast]');
 const get = async (path: string) => (await fetch(`${world.url}${path}`)).json() as Promise<any>;
 const session = async (): Promise<string> => (await get('/api/inbox/projects')).serverSession;
 

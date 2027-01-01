@@ -16,8 +16,8 @@ import { storage } from '@plannotator/ui/utils/storage';
 export const LIST_GROUPS_COOKIE = 'plannotator-inbox-list-groups';
 
 // Tagged you (drawn only from a Spaces server) folds like any group and starts open.
-const GROUPS: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'working', 'stalled', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed']);
-const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'shipping', 'done']);
+const GROUPS: readonly InboxListGroupId[] = inboxEverySection(['priority', 'stopped', 'holding', 'waiting', 'tagged', 'new', 'working', 'stalled', 'sent', 'quiet', 'snoozed', 'shipping', 'done', 'landed', 'waits']);
+const CLOSED_BY_DEFAULT: ReadonlySet<InboxListGroupId> = new Set(['quiet', 'snoozed', 'shipping', 'done', 'waits']);
 const PAGE_LOADED = Date.now();
 
 /** A group's state: open, or closed since a time (ms). */
@@ -83,7 +83,7 @@ export function useListGroups(remember = true): {
   toggle: (id: InboxListGroupId) => void;
   /** Back to its default (closed), as the Snoozed band comes back folded each time it shows. */
   reset: (id: InboxListGroupId) => void;
-  /** Open each of these groups that is closed, as a click on its header does (Show opens the groups its rows land in). */
+  /** Open each of these that is closed, as a click on its header does (Show opens the groups its rows land in). */
   open: (ids: readonly InboxListGroupId[]) => void;
 } {
   const raw = useSyncExternalStore(subscribe, read, () => '');
@@ -111,18 +111,15 @@ export function useListGroups(remember = true): {
       });
     },
     open: (ids) => {
-      if (remember) {
-        const now = parseListGroups(read());
-        const next = opened(now, ids);
-        if (next !== now) write(next);
-        return;
-      }
-      setLocal((last) => opened(last, ids));
+      if (!remember) return setLocal((last) => opened(last, ids));
+      const now = parseListGroups(read());
+      const next = opened(now, ids);
+      if (next !== now) write(next);
     },
   };
 }
 
-/** The choices with each of `ids` open: the toggle's change for each one closed; the same choices when none is. */
+/** The same choices when none of `ids` is closed. */
 function opened(choices: Choices, ids: readonly InboxListGroupId[]): Choices {
   let next = choices;
   for (const id of ids) if (!groupState(next, id).open) next = toggled(next, id, Date.now());

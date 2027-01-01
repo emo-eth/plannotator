@@ -1,6 +1,6 @@
 diff --git a/tests/e2e/inbox-fork-layout.spec.ts b/tests/e2e/inbox-fork-layout.spec.ts
 new file mode 100644
-index 0000000000..b54f2ee0d9
+index 0000000000000000000000000000000000000000..b54f2ee0d9b295f023cde9616b6ab13bd35e4bbb
 --- /dev/null
 +++ b/tests/e2e/inbox-fork-layout.spec.ts
 @@ -0,0 +1,192 @@
@@ -198,7 +198,7 @@ index 0000000000..b54f2ee0d9
 +});
 diff --git a/tests/e2e/layout-invariants.ts b/tests/e2e/layout-invariants.ts
 new file mode 100644
-index 0000000000..ce19ac73e0
+index 0000000000000000000000000000000000000000..ce19ac73e08c4d9856ce633438223973e0426a49
 --- /dev/null
 +++ b/tests/e2e/layout-invariants.ts
 @@ -0,0 +1,115 @@
@@ -318,21 +318,23 @@ index 0000000000..ce19ac73e0
 +  expect(problems, `${what}: layout problems\n  ${problems.join('\n  ')}`).toEqual([]);
 +}
 diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index b5a0f84dad..c619fa7917 100644
+index 63730c90c86b9c015da13f20c6364a9c0f668cdd..29c68faa2945c999ac96ccb636fc45a835ef24ac 100644
 --- a/tests/e2e/shard-times.json
 +++ b/tests/e2e/shard-times.json
-@@ -147,6 +147,9 @@
-   "inbox-filter-section-fields.spec.ts": 8,
-   "inbox-first-run.spec.ts": 25,
-   "inbox-fit-counts.spec.ts": 48,
+@@ -547,5 +547,10 @@
+   "toolstrip-rtl.spec.ts": 8,
+   "toolstrip-stacking.spec.ts": 29,
+   "vscode-guides-answer.spec.ts": 2,
+-  "vscode-guides-sanitize.spec.ts": 11
++  "vscode-guides-sanitize.spec.ts": 11,
 +  "inbox-fork-baselines.spec.ts": 30,
 +  "inbox-fork-layout.spec.ts": 20,
 +  "inbox-action-items-dock.spec.ts": 25,
-   "inbox-floating-comments.spec.ts": 23,
-   "inbox-full-view.spec.ts": 68,
-   "inbox-fullscreen-close.spec.ts": 8,
++  "inbox-project-merge.spec.ts": 2,
++  "inbox-thread-move.spec.ts": 2
+ }
 diff --git a/tests/e2e/slice-rules.ts b/tests/e2e/slice-rules.ts
-index d3f587a006..1b15208542 100644
+index 02360488d8dbfda4ae11032e7629f8a24955de22..748fa2fbfe2ca6aade5ab289de6097346c8398e8 100644
 --- a/tests/e2e/slice-rules.ts
 +++ b/tests/e2e/slice-rules.ts
 @@ -301,6 +301,15 @@ export const SLICE_RULES: SliceRule[] = [

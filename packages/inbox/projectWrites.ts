@@ -5,13 +5,13 @@ import { formatCount } from './format';
 import { projectUrl } from './inboxUrl';
 import { pictureFromFile, type ProjectIconPick } from './projectPictures';
 import { errorToast } from './toastError';
-import type { InboxToastModel } from './components/Toast';
+import type { InboxToastModel, ToastShown } from './components/Toast';
 import type { ListModel } from './api';
 import { because } from './readCauses';
 import { setMoveWindowHost } from './thread/threadMove';
 
 interface ProjectWritesHost {
-  showToast: (toast: Omit<InboxToastModel, 'id'>) => void;
+  showToast: (toast: Omit<InboxToastModel, 'id'>) => ToastShown;
   dismissToast: () => void;
   refreshList: (adopt: boolean) => Promise<unknown>;
   say: (text: string) => void;
@@ -89,17 +89,13 @@ export function projectWrites({ showToast, dismissToast, refreshList, say, lates
     showToast({
       icon: 'check',
       lead,
-      onUndo: () => {
-        void (async () => {
-          const back = await write(undo);
-          because('own-act'); await refreshList(false);
-          if (back.failed !== null) {
-            showToast(errorToast(back.failed, 'The projects did not change.'));
-            return;
-          }
-          dismissToast();
-          say('Combine undone.');
-        })();
+      onUndo: async () => {
+        const back = await write(undo);
+        because('own-act'); await refreshList(false);
+        if (back.failed !== null) {
+          return showToast(errorToast(back.failed, 'The projects did not change.'));
+        }
+        say('Combine undone.');
       },
     });
     say(`${lead}.`);

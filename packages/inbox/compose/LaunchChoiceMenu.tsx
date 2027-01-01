@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { InboxLaunchChoice, InboxLaunchChoices } from '@plannotator/core/inbox-launch-choice';
 import { Icon } from '../icons';
 import { launchEffortsFor } from '@plannotator/core/inbox-launch-choice';
@@ -20,10 +20,11 @@ export function LaunchChoiceButton({ choice, choices, open, onToggle, className 
       onClick={onToggle}
     >
       {parts ? (
-        // A long default gives way inside its brackets only: "Default (qwen2.5-coder:32b-instruc…) · build".
+        // The name gives way first: "Default (qwen2.5-coder:32b-instruc…) · build", "gpt-6.3-as… · openai · high".
         <span className="ib-cp-lchw">
-          <span>{parts.lead}</span>
-          <span className="ib-cp-lchdn">{parts.name}</span>
+          {/* An empty span would set the row's baseline: the button then sits above its line. */}
+          {parts.lead && <span>{parts.lead}</span>}
+          <span className="ib-cp-lchdn" style={{ '--n': parts.name.length } as CSSProperties}>{parts.name}</span>
           <span>{parts.tail}</span>
         </span>
       ) : (

@@ -825,6 +825,8 @@ export interface InboxSearchQuery {
   project?: string | null;
   status?: InboxSearchStatus | null;
   from?: InboxSearchFrom | null;
+  /** Only what is in this Inbox (a project is in every one); null: every Inbox. */
+  inbox?: `box_${string}` | null;
   /** Tag ids: only threads in any of them, and what is in those threads (no projects). An id this Inbox has no tag for matches nothing. */
   tags?: readonly string[] | null;
   /** One group only ('Show all'), from `offset`. */
@@ -842,13 +844,15 @@ export interface InboxSearchQuery {
 
 export interface InboxSearchProjectRef {
   id: string;
-  /** The project's name, with its parent folder when two projects share one ('api · work'). */
+  /** The project's name, with its parent folder when two projects share one ('work/api'). */
   name: string;
   machine?: string;
 }
 
 interface RowBase {
   project: InboxSearchProjectRef;
+  /** The Inbox it is in (`box_…`), in a search of every Inbox once there are several. Additive. */
+  inbox?: string;
   /** The thread's section, and whether it is archived (resolved and not come back). */
   section: InboxSectionId | null;
   archived: boolean;
@@ -910,6 +914,7 @@ export interface InboxSearchProjectRow {
   type: 'project';
   id: string;
   project: InboxSearchProjectRef;
+  inbox?: string;
   name: string;
   name_marks: [number, number][];
   root: string;

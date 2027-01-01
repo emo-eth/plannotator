@@ -1,9 +1,9 @@
 diff --git a/docs/agent-guides/inbox-messages.md b/docs/agent-guides/inbox-messages.md
-index 58e7335914..b502f679c2 100644
+index bb701a38a18301e0ba89220ee85c6ce32e6794f2..318b76d204b3c220903f8ed4ef7e50027ddd16b9 100644
 --- a/docs/agent-guides/inbox-messages.md
 +++ b/docs/agent-guides/inbox-messages.md
-@@ -135,6 +135,7 @@
- - **Starting and writing to agents by command** (`agents start`, `agents message`, `subagents message`; server `inbox-agent-command.ts`): the coordinator's own paths, marked as the calling agent's (`coordinator_note.agent`). A start is New message's Send (`startThread` with the note, as `startForCoordinator`); words into a thread are an Inbox note (`tellAsCoordinator`), with `for_subagent` for a subagent. The window names the agent (the run divider's "<name> started", the message head); the wake's first line is `agentCommandNotice` (owner-approved 2026-12-16): another agent's words, not the person's or their approval; read_thread names that agent. So nothing it writes closes a question, settles a plan, answers a permission prompt or counts as the person's last message. No count or rate limit (the owner: none on agents waking each other, as in a swarm); a command never writes to its own session (`own_session`). An Inbox without the mark `agent-command` is refused by the command (it would store the words as the person's). Tests: `apps/hook/server/inbox-cli/agents-person.test.ts` (one real Inbox: none of it is the person's), `agents-linked.test.ts` (start on a linked computer both ways, a retried `--key`, away).
+@@ -143,6 +146,7 @@
+ - **Starting and writing to agents by command** (`agents start`, `agents message`, `subagents message`; server `inbox-agent-command.ts`): the coordinator's own paths, marked as the calling agent's (`coordinator_note.agent`). A start is New thread's Send (`startThread` with the note, as `startForCoordinator`); words into a thread are an Inbox note (`tellAsCoordinator`), with `for_subagent` for a subagent. The window names the agent (the run divider's "<name> started", the message head); the wake's first line is `agentCommandNotice` (owner-approved 2026-12-16): another agent's words, not the person's or their approval; read_thread names that agent. So nothing it writes closes a question, settles a plan, answers a permission prompt or counts as the person's last message. No count or rate limit (the owner: none on agents waking each other, as in a swarm); a command never writes to its own session (`own_session`). An Inbox without the mark `agent-command` is refused by the command (it would store the words as the person's). Tests: `apps/hook/server/inbox-cli/agents-person.test.ts` (one real Inbox: none of it is the person's), `agents-linked.test.ts` (start on a linked computer both ways, a retried `--key`, away).
  - **Who a change by command is** (`inbox-cli/caller.ts`, `by` on the post): the agent whose session the shell names (or `--session`), else the agent whose mark the shell carries (`inboxShellAgentOf`: CLAUDECODE, GEMINI_CLI, CURSOR_AGENT…); with neither, `{ terminal: true }`, which the thread says as "From the command line · <computer>:". A change by command is never the person's, here or on a linked computer: who types it cannot be told from an agent whose shell carries no mark. Every `by`, an empty one too, is an agent's (`inbox-command-by.ts` `commandSenderOf`, read by each Inbox for itself, a linked one too): it is named by its host's kind ("Claude Code"), an unknown host as "An agent", never by words it sends; a name a line shows never reads as the person (`readsAsYou`: case, spacing, punctuation, zero-width and full-width letters, accents, look-alikes). A Stop by command is recorded as by command (`stopped_by_command`; the run line says "Stopped by command, not by you"), never "You stopped". The session a `by` names is its claim: read_thread never marks such a note `you`. A computer whose Inbox lacks the mark `command-by` cannot record who did it, so a thread change by command there is refused as `update_needed`, as is a rename held for it while it is away. A rename carries the name it saw (`was`): where the name changed since (a rename held for an away computer), or another project has the new name by then, the owner refuses it (`409 renamed_since`, `name_taken`; `inbox-rename-since.ts`) and the held write settles as refused, the outbox's notice saying why.
  - **Combining projects** (approval "project-combine", 2026-11-01). Three ways in, on the projects of one machine: a project is combined only with another of its own machine's (a linked machine's through its forward, mark `project-writes`). The rename warning: when the typed name is another project's (`projectNameMatches` in `packages/inbox/projectCombine.ts`: the name the window shows, whatever its case, else an un-renamed project's folder), a line under the field says "**docs** already exists. Combine them?" with Cancel and Combine, no Keep both. Enter combines, Escape cancels, Tab reaches both buttons without closing the field, and the live region says it. Typing the project's own name or a free name shows nothing. A name several projects match shows a button each ("billing-svc matches 2 projects. Combine with one?") and Enter does not choose. The renamed project goes into the project named; that one keeps its id and name. Tidy's list popover is the second way: a "Combine projects" group under the agents, one ticked row per project that stays ("acme, 2 folders, same repository"; the folders in its tip), counted in "Tidy N", from strong signals only (`packages/server/inbox-combine-suggestions.ts`: the same git `origin`, or a project left in another's `worktrees`, `.worktrees` or `.claude/worktrees` folder, or work split by start folder: "same work, started a folder above", `COMBINE_WHY_STARTED_ABOVE`). The third signal, conservative on purpose: a plain folder P (no `.git`, not home, not `/`, and no name the person gave it) goes into a repository project R only when R is the ONE project strictly inside P (every project folder counts, combined members included: a folder of several projects is a folder of projects), P has at least one agent message, EVERY agent message in P was sent from inside R (its `base_path`) or by a session that also wrote in R, and P holds no other work on disk. One message from P's own folder by a session that never wrote in R, a person's message alone, or two projects inside keeps it off. The disk read (`folderHoldsOtherWork` in `inbox-project-root.ts`, asked last and only for such a pair): P's direct child folders, at most `INBOX_FOLDER_CHILDREN_MAX` (256) entries, and any child besides the one on R's path that has a `.git`, a `worktrees` or `.worktrees` folder, or is one, keeps it off, since the Inbox knows only the repositories that had traffic (`~/code` holding `a`, `b` and `c`, of which only `a` reached the Inbox, is a folder of repositories; #2528 review, F1). An unreadable or bigger folder counts as holding other work. Thread links and names were not used: they say two threads are related, not that a folder is the repository. The function is linear in the projects (each root's parents, not every pair), and the messages come from an index built on the first read and kept up by the store's lines (`agentWorkOf` in `inbox.ts`: only a new agent message adds to it, a mark-read does not; a re-read from disk rebuilds it); no git runs. No AI; the person ticks each; the Board's Tidy has none. A plan read runs no git (`repos.peek`, the cache as startup and new projects left it) and counts threads only for a pair. A project whose combine was undone is not offered back into the project it left, or into whatever that project has gone into (`separated_from`, read through `sameProject`). The window (`combineProjects` in `App.tsx`) shows one toast, "Combined into docs" or "Combined 2 projects", with Undo (Z) for all of them; a partial failure keeps Undo for what landed. Focus goes to the ⋯ of the project that stays, the phone's sheet closes, and a window filtered on the project that went follows to the one that stays (`writeRoute` with `replace`). The toast is the window's only way back (the owner, 2026-11-01): after it, an agent undoes a combine, and the window stays simple. The third way in, and that way back, is `plannotator inbox projects` (`apps/hook/server/inbox-projects-command.ts`; a command, not a tool, so it costs no agent any tokens; its text is in `plannotator inbox --help`, "Projects", and `plannotator inbox projects --help`): the list with each project's folder, thread count and what is in it, then Tidy's suggestions; `combine <project> --into <project>`, which applies right away; `separate <project>` (the old `undo` still works), which takes the project that went in and works from any session, since nothing is remembered but the project line. A thin client over the window's routes on the loopback listener, so the rules stay in the store. A project already in another is refused (`already_combined`: moving it would lose where it was, so the undo comes first). `undo` asks the route first, so an Inbox older than the route reads `not_supported` for both commands; then a project that is not combined exits 1 (`not_combined`, naming what is in it), where the route answers 200 and writes nothing. A project is named by its id or the name the window shows; a name two projects share is refused (`ambiguous`) with each id. The list waits up to 5 s for the repositories: a Tidy plan carries `combine_loading` while `repos.reading()` or before the startup read has begun, no git runs for it, and past the wait the command says suggestions are still loading (`suggestions_loading` with `--json`) rather than show a thin list. "With Undo" in the approval means the `undo` command for an agent's combine: it shows no toast and the open window just follows the list, because the owner wants no more UI or app logic here, so the guide tells the agent to say what it combined. Settings → Storage keeps each folder's row and size: "In docs" under a combined folder, "Deleting it leaves docs-site, as its own project" under the one it is in. The data, the group reads and the delete rule: see "Combined projects" in inbox-foundation.md. People with no duplicates see nothing new: no warning, no group, no new field on any answer. Tests: `packages/shared/inbox/store-project-combine.test.ts`, `packages/server/inbox-project-combine.test.ts` (real clones, agents, sessions, cards, guards), `packages/server/inbox-combine-suggestions.test.ts`, `packages/inbox/projectCombine.test.ts`, `packages/inbox/projectRenameWarning.test.tsx`, `apps/hook/server/inbox-projects-command.test.ts` (real processes: an undo from another session after a killed Inbox) and `tests/e2e/inbox-project-combine.spec.ts` (the whole flow, an undo restoring the messages sent since, the command against an open window and an older Inbox, two windows, opposite combines at once, a killed Inbox).
 +- **Merge into…** (GRO-377). After Rename… and Reset name, when Combine is wired. It opens a picker of the other projects on the same computer, then a confirm that names the source, the target, and how many threads the source lists (`ProjectFolder.threads`). Confirm calls the existing combine (`projectWrites.combineProjects`), so nothing is moved on disk and Undo is the combine toast. The confirm's owner sentence (target's owner keeps the project, the source's owner stops waking) is stale since GRO-324's owner routing was reverted (https://github.com/emo-eth/plannotator/pull/11): `ownedProjectId` is gone, a reply wakes the cloud agent that asked (the thread's author session) in whichever project the thread sits, and combine and undo write nothing on the agents file.
@@ -12,7 +12,7 @@ index 58e7335914..b502f679c2 100644
  - **Server** (`packages/shared/inbox/project-batch.ts`, routes in `packages/server/inbox.ts`): `POST /api/inbox/projects/:id/read`, `/unread` and `/resolve` (see "Inbox Server"), each a loop over the store's per-thread `markRead` / `resolveThread`, so the store stays append-only and gets no new record kind; one synchronous loop, nothing interleaved. The window's guards (same origin, `serverSession`). An optional `batch_id` (1 to 128 of `[A-Za-z0-9_-]`) replays the first answer on a retry (in memory, the last 50; the same id on another project or action is `409 batch_id_reused`); a repeat without one finds nothing eligible and writes nothing. An Undo names its threads; one that is not this project's, or that the store now refuses, is skipped and listed in `skipped`. A write that fails partway stops the loop: the threads already changed get their set-aside notes and are answered (200) with `error: { code: "batch_incomplete", message }` (the cause goes to stderr), the answer is remembered for the `batch_id`, and the window shows the toast as a warning with Undo for what did apply. The toast counts the threads the server's answer names. Also on the phone's door (contract 7.43 to 7.45), whose idempotency log replays a batch's answer. `GET /api/inbox/projects` and the list model's `projects` carry the additive `listed` (threads the window's list holds) and `archived`.
 diff --git a/packages/inbox/components/ProjectMergeDialog.tsx b/packages/inbox/components/ProjectMergeDialog.tsx
 new file mode 100644
-index 0000000000..d2274b35a2
+index 0000000000000000000000000000000000000000..d2274b35a2977630a8f6f84a8aa3052faedcc072
 --- /dev/null
 +++ b/packages/inbox/components/ProjectMergeDialog.tsx
 @@ -0,0 +1,117 @@
@@ -134,18 +134,21 @@ index 0000000000..d2274b35a2
 +  );
 +}
 diff --git a/packages/inbox/components/ProjectRow.tsx b/packages/inbox/components/ProjectRow.tsx
-index 815d9592a1..96f6667670 100644
+index 2d38823a01eedda87f694311e0b5cde6efd0f88b..f351e5862bc70b538cee7521c23d4988c1ea549d 100644
 --- a/packages/inbox/components/ProjectRow.tsx
 +++ b/packages/inbox/components/ProjectRow.tsx
-@@ -15,6 +15,7 @@ import { useProjectTagSwap } from './ProjectTagMenu';
- import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/commentSubmitKey';
+@@ -17,8 +17,9 @@ import { holdsImeEscape, isImeCompositionKey } from '@plannotator/ui/utils/comme
  import { LazyBlockBoundary } from '@plannotator/ui/components/LazyBlockBoundary';
  import { Failed, lazyPart } from '../lazyParts';
-+import { ProjectMergeDialog } from './ProjectMergeDialog';
  
- // Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
+-// Set icon…'s dialog is its own chunk (lazyParts.tsx `lazyPart`): the picker is not in the Inbox's first chunk.
++// Set icon… and Merge into… dialogs are their own chunks (lazyParts.tsx `lazyPart`): neither is in the Inbox's first chunk.
  const IconDialogPart = lazyPart(async () => ({ default: (await import('./ProjectIconDialog')).ProjectIconDialog }));
-@@ -82,6 +83,9 @@ export interface ProjectRowProps {
++const MergeDialogPart = lazyPart(async () => ({ default: (await import('./ProjectMergeDialog')).ProjectMergeDialog }));
+ 
+ export interface ProjectRowProps {
+   project: ProjectFolder;
+@@ -83,6 +84,9 @@ export interface ProjectRowProps {
   * saved. Reset name, offered only once a name is set, goes back to the
   * folder's name. Focus goes back to ⋯ after Enter, Escape or Reset name; a
   * click elsewhere keeps focus where it landed.
@@ -155,15 +158,23 @@ index 815d9592a1..96f6667670 100644
   */
  export function ProjectRow(props: ProjectRowProps) {
    const [menuOpen, setMenuOpen] = useState(false);
-@@ -91,6 +95,7 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -92,10 +96,13 @@ export function ProjectRow(props: ProjectRowProps) {
    const [iconOpen, setIconOpen] = useState(false);
    // A fresh boundary per open after its chunk failed to load (SearchHost.tsx's pattern).
    const [iconAttempt, setIconAttempt] = useState(0);
+-  // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
++  const [mergeAttempt, setMergeAttempt] = useState(0);
 +  const [mergeOpen, setMergeOpen] = useState(false);
-   // The dialog's chunk is fetched as either menu opens, so Set icon… opens at once.
++  // The dialogs' chunks are fetched as either menu opens, so they open at once.
    useEffect(() => {
      if ((menuOpen || contextOpen) && props.onPicture) void IconDialogPart.preload().catch(() => undefined);
-@@ -139,6 +144,7 @@ export function ProjectRow(props: ProjectRowProps) {
+-  }, [menuOpen, contextOpen, props.onPicture]);
++    if ((menuOpen || contextOpen) && props.onCombine) void MergeDialogPart.preload().catch(() => undefined);
++  }, [menuOpen, contextOpen, props.onPicture, props.onCombine]);
+   // Set icon… was picked: the closing menu leaves focus where it is (the dialog takes it, then gives it back to ⋯).
+   const toDialog = useRef(false);
+   const more = useRef<HTMLButtonElement>(null);
+@@ -140,6 +147,7 @@ export function ProjectRow(props: ProjectRowProps) {
        rename={onRename !== undefined}
        named={typeof project.display_name === 'string' && project.display_name !== ''}
        picture={projectMarks && props.onPicture ? (hasSetPicture(project.id) ? 'set' : 'none') : null}
@@ -171,7 +182,7 @@ index 815d9592a1..96f6667670 100644
        onAction={(action) => {
          setMenuOpen(false);
          setContextOpen(false);
-@@ -158,6 +164,12 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -159,6 +167,12 @@ export function ProjectRow(props: ProjectRowProps) {
            setRenaming(true);
            return;
          }
@@ -184,7 +195,7 @@ index 815d9592a1..96f6667670 100644
          if (action === 'reset') {
            void onRename?.(null);
            return;
-@@ -273,11 +285,19 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -274,11 +288,29 @@ export function ProjectRow(props: ProjectRowProps) {
      </Suspense>
      </LazyBlockBoundary>
    );
@@ -192,8 +203,18 @@ index 815d9592a1..96f6667670 100644
 +    toDialog.current = false;
 +    setMergeOpen(false);
 +  };
++  const mergeFailed = () => {
++    MergeDialogPart.retry();
++    setMergeAttempt((n) => n + 1);
++    closeMerge();
++    more.current?.focus();
++  };
 +  const mergeDialog = mergeOpen && props.onCombine && (
-+    <ProjectMergeDialog project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
++    <LazyBlockBoundary key={mergeAttempt} fallback={() => <Failed run={mergeFailed} />}>
++      <Suspense fallback={null}>
++        <MergeDialogPart.Part project={project} others={props.others ?? []} onCombine={props.onCombine} onClose={closeMerge} />
++      </Suspense>
++    </LazyBlockBoundary>
 +  );
    if (props.phone)
      return (
@@ -204,7 +225,7 @@ index 815d9592a1..96f6667670 100644
        </>
      );
    return (
-@@ -294,17 +314,18 @@ export function ProjectRow(props: ProjectRowProps) {
+@@ -295,17 +327,18 @@ export function ProjectRow(props: ProjectRowProps) {
        </ContextMenu.Portal>
      </ContextMenu.Root>
      {dialog}
@@ -226,7 +247,7 @@ index 815d9592a1..96f6667670 100644
   */
  function ProjectMenuItems(props: {
    projectId: string;
-@@ -312,6 +333,8 @@ function ProjectMenuItems(props: {
+@@ -313,6 +346,8 @@ function ProjectMenuItems(props: {
    readable: boolean;
    rename: boolean;
    named: boolean;
@@ -235,7 +256,7 @@ index 815d9592a1..96f6667670 100644
    /** Set icon… is offered (null: not; "set": a picture is set, so it can also be taken away). */
    picture: 'none' | 'set' | null;
    onAction: (action: ProjectMenuAction) => void;
-@@ -375,6 +398,15 @@ function ProjectMenuItems(props: {
+@@ -376,6 +411,15 @@ function ProjectMenuItems(props: {
            )}
          </>
        )}
@@ -252,7 +273,7 @@ index 815d9592a1..96f6667670 100644
    );
  }
 diff --git a/packages/inbox/projectMenu.test.tsx b/packages/inbox/projectMenu.test.tsx
-index 4160dd1551..0447782f4a 100644
+index 71ee3b80f332b045b1b9b8c8da65530c2999c107..8364773943186466cc31d7c92ce632c4c3b25e3b 100644
 --- a/packages/inbox/projectMenu.test.tsx
 +++ b/packages/inbox/projectMenu.test.tsx
 @@ -224,7 +224,7 @@ test.skipIf(!hasDom)('⋯ is a real button beside the row, named for the project
@@ -275,7 +296,7 @@ index 4160dd1551..0447782f4a 100644
  test.skipIf(!hasDom)('Mark all as read: one batch, the warning toast, and one Undo (Z) puts every thread back', async () => {
 diff --git a/packages/inbox/projectMenuMerge.test.tsx b/packages/inbox/projectMenuMerge.test.tsx
 new file mode 100644
-index 0000000000..fa1884a8f0
+index 0000000000000000000000000000000000000000..fa1884a8f09a7ddbcb6e684cfc5f33518599d315
 --- /dev/null
 +++ b/packages/inbox/projectMenuMerge.test.tsx
 @@ -0,0 +1,203 @@
@@ -484,7 +505,7 @@ index 0000000000..fa1884a8f0
 +});
 diff --git a/packages/server/inbox-project-combine-keeps.test.ts b/packages/server/inbox-project-combine-keeps.test.ts
 new file mode 100644
-index 0000000000..8f1509d139
+index 0000000000000000000000000000000000000000..8f1509d139f831d904b8715a89bc21fcfc45b4e3
 --- /dev/null
 +++ b/packages/server/inbox-project-combine-keeps.test.ts
 @@ -0,0 +1,129 @@
@@ -618,10 +639,10 @@ index 0000000000..8f1509d139
 +  expect(w.woken).toEqual(["alphabot"]);
 +});
 diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
-index 11262159fc..ab3d26768f 100644
+index 78df7f114873c0db04cc84e5a9672b5efde6be43..1a9de2dbf5cb3e3e49f3556837fb401b8db3928a 100644
 --- a/tests/dom-test-list.txt
 +++ b/tests/dom-test-list.txt
-@@ -434,6 +434,7 @@ packages/inbox/skipNote.test.tsx
+@@ -439,6 +442,7 @@ packages/inbox/skipNote.test.tsx
  packages/inbox/patchReviewOpen.test.tsx
  packages/inbox/picksWhileComposing.test.tsx
  packages/inbox/projectMenu.test.tsx
@@ -630,7 +651,7 @@ index 11262159fc..ab3d26768f 100644
  packages/inbox/linkedProjectMenu.test.tsx
  packages/inbox/rowMenu.test.tsx
 diff --git a/tests/e2e/inbox-project-combine.spec.ts b/tests/e2e/inbox-project-combine.spec.ts
-index 427aca7b61..285305e31f 100644
+index 2b088e7e9713787b806f02315931b6ce190041bc..748f6e64981931d45baa634519d76b85a547c201 100644
 --- a/tests/e2e/inbox-project-combine.spec.ts
 +++ b/tests/e2e/inbox-project-combine.spec.ts
 @@ -246,6 +246,7 @@ test('keyboard only: Enter combines, Escape cancels, Z undoes, focus lands on th
@@ -659,7 +680,7 @@ index 427aca7b61..285305e31f 100644
    await expect.poll(() => rowProject(page, threads.docs)).toBe('docs');
  });
 diff --git a/tests/e2e/inbox-project-menu.spec.ts b/tests/e2e/inbox-project-menu.spec.ts
-index fe0e69c540..a8e2a10728 100644
+index 2e22c9d8ed0c9f693206a885eda1c19eceb87eb1..dbbae1da8788183bfbdf76bfb7efb88d42658d30 100644
 --- a/tests/e2e/inbox-project-menu.spec.ts
 +++ b/tests/e2e/inbox-project-menu.spec.ts
 @@ -122,7 +122,7 @@ test('the keyboard reaches ⋯, Enter opens the menu, Escape gives focus back',
@@ -673,7 +694,7 @@ index fe0e69c540..a8e2a10728 100644
    await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 diff --git a/tests/e2e/inbox-project-merge.spec.ts b/tests/e2e/inbox-project-merge.spec.ts
 new file mode 100644
-index 0000000000..c8087423f9
+index 0000000000000000000000000000000000000000..27c91b2c2a4f4fa0abae2525fc3b010d464c539a
 --- /dev/null
 +++ b/tests/e2e/inbox-project-merge.spec.ts
 @@ -0,0 +1,156 @@
@@ -714,7 +735,7 @@ index 0000000000..c8087423f9
 +const row = (page: Page, name: string) => page.locator('.ib-projrow', { has: page.locator('.ib-name', { hasText: new RegExp(`^${name}$`) }) });
 +const menu = (page: Page) => page.locator('[data-project-menu]');
 +const dialog = (page: Page) => page.locator('[data-dialog="project-merge"]');
-+const toast = (page: Page) => page.locator('.ib-toast');
++const toast = (page: Page) => page.locator('[data-inbox-toast]');
 +const get = async (path: string) => (await fetch(`${world.url}${path}`)).json() as Promise<any>;
 +const session = async (): Promise<string> => (await get('/api/inbox/projects')).serverSession;
 +
@@ -834,7 +855,7 @@ index 0000000000..c8087423f9
 +  expect(world.errors).toEqual([]);
 +});
 diff --git a/tests/e2e/inbox-project-rename.spec.ts b/tests/e2e/inbox-project-rename.spec.ts
-index 6aa779316f..0c57761321 100644
+index 6aa779316f89cfb9044a0594a0fab363a77aef6b..0c57761321bf7f17a44cac748647bdfc038fab3c 100644
 --- a/tests/e2e/inbox-project-rename.spec.ts
 +++ b/tests/e2e/inbox-project-rename.spec.ts
 @@ -153,7 +153,7 @@ test('Rename… from the sidebar menu: the sidebar, the rows, search and the pro
@@ -880,15 +901,3 @@ index 6aa779316f..0c57761321 100644
    await page.waitForTimeout(300);
    await page.screenshot({ path: join(proofDir, '05-phone-menu.png') });
    await page.locator('[data-project-action="rename"]').tap();
-diff --git a/tests/e2e/shard-times.json b/tests/e2e/shard-times.json
-index 9b529036b8..b5a0f84dad 100644
---- a/tests/e2e/shard-times.json
-+++ b/tests/e2e/shard-times.json
-@@ -259,6 +259,7 @@
-   "inbox-project-combine.spec.ts": 20,
-   "inbox-project-labels.spec.ts": 1,
-   "inbox-project-menu.spec.ts": 4,
-+  "inbox-project-merge.spec.ts": 2,
-   "inbox-project-rename.spec.ts": 12,
-   "inbox-project-tags.spec.ts": 2,
-   "inbox-projects-sort.spec.ts": 9,

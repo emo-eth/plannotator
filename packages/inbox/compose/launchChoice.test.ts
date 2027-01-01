@@ -29,6 +29,15 @@ describe("the model button names OpenCode's default", () => {
     expect(launchChoiceButton({}, { models: [], efforts: ['low', 'high'], effort_word: 'Thinking' })).toBe('Default thinking');
   });
 
+  test('a picked model keeps its whole name when providers share it; the menu rows tell them apart (#5824)', () => {
+    const shared: InboxLaunchChoices = { ...listed, models: ['cliproxyapi/gpt-6.3-astra', 'openai/gpt-6.3-astra', 'openrouter/openai/gpt-6.3-astra', 'openai/gpt-5.5'] };
+    expect(launchChoiceButton({ model: 'openai/gpt-6.3-astra' }, shared)).toBe('openai/gpt-6.3-astra');
+    expect(launchChoiceButton({ model: 'openrouter/openai/gpt-6.3-astra', effort: 'high' }, shared)).toBe('openrouter/openai/gpt-6.3-astra · high');
+    expect(launchChoiceButton({ model: 'openai/gpt-5.5', effort: 'high' }, shared)).toBe('openai/gpt-5.5 · high');
+    expect(launchChoiceButton({ effort: 'high' }, { ...shared, default_model: 'openai/gpt-6.3-astra' })).toBe('Default (gpt-6.3-astra) · high');
+    expect(launchChoiceButtonParts({ model: 'openai/gpt-6.3-astra' }, shared)).toBeNull();
+  });
+
   test('a list being read or not readable still reads "Default model"', () => {
     expect(launchChoiceButton({}, unread('timeout'))).toBe('Default model');
     expect(launchChoiceButton({}, { models: [], efforts: [], effort_word: 'Variant', reading: true })).toBe('Default model');

@@ -103,10 +103,12 @@ export function createInboxAsk(options: {
    * session is asked.
    */
   starts?: { can: (threadId: string, session: string) => boolean; start: (threadId: string, session: string) => Promise<void> };
+  /** Sessions a copy answers for: inbox-antigravity-side.ts. */
+  side?: Parameters<typeof createInboxAskLive>[0]["side"];
   times?: InboxAskTimes;
 }) {
   const { store, serverSession, json } = options;
-  const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, times: options.times });
+  const live = createInboxAskLive({ token: options.token, dir: store.dir, askerOf: options.askerOf, onChange: options.onChange, side: options.side, times: options.times });
   const startWaitMs = options.times?.startWaitMs ?? START_WAIT_MS;
 
   /**

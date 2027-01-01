@@ -6,13 +6,13 @@
 import { describe, expect, test } from 'bun:test';
 import type { InboxRowDone } from '@plannotator/core/inbox-types';
 import type { InboxListRow, InboxListSection, InboxSectionId } from '@plannotator/core/inbox-types';
-import { listGroups as groupAt, settleOwn, settlesOnBack } from './held';
+import { doneAt, doneRowsOf, doneSections, heldNotice, listGroups as groupAt, outsideDone, settleOwn, settlesOnBack, shownAfter } from './held';
 import { flatRows } from './listView';
-import { doneBandWords } from './components/DoneEnd';
+import { inboxTabCount } from './tabCount';
 
 const T = '2026-12-09T10:00:00.000Z';
 const at = (minutes: number) => new Date(Date.parse(T) + minutes * 60_000).toISOString();
-const merged = (n: number, end = T): InboxRowDone => ({ at: end, how: { kind: 'pulls', merged: [`github.com/acme/harbor#${n}`], closed: [] } });
+const merged = (n: number, end = T): InboxRowDone => ({ at: end, end_known: true as const, how: { kind: 'pulls', merged: [`github.com/acme/harbor#${n}`], closed: [] } });
 
 function row(id: string, section: InboxSectionId, extra: Partial<InboxListRow> = {}): InboxListRow {
   return {
@@ -49,12 +49,12 @@ describe('listGroups: the Done band', () => {
       ),
     );
     expect(groups.map((g) => g.id)).toEqual(['priority', 'new', 'working', 'stalled', 'snoozed', 'done']);
-    expect(ids(groups, 'done')).toEqual(['b', 'a']);
-    expect(ids(groups, 'working')).toEqual(['c', 'd']);
+    expect(ids(groups, 'done')).toEqual(['b', 'd', 'a']);
+    expect(ids(groups, 'working')).toEqual(['c']);
   });
 
-  test('a row that came back (someone wrote after the end) is in its own group', () => {
-    const groups = listGroups(model([row('a', 'quiet', { done: { ...merged(1), back: true } })]));
+  test('a done row that news has come back on is no longer in the band', () => {
+    const groups = listGroups(model([row('a', 'quiet', { unread: true, done: { ...merged(1), answer_unread: true } })]));
     expect(ids(groups, 'working')).toEqual(['a']);
     expect(ids(groups, 'done')).toEqual([]);
   });
@@ -63,7 +63,7 @@ describe('listGroups: the Done band', () => {
     const shown = listGroups(model([row('a', 'quiet', { done: merged(1) })]));
     // The person's own read elsewhere settles the list: the row the read still shows done stays in the band.
     expect(ids(settleOwn(shown, listGroups(model([row('a', 'quiet', { done: merged(1) })]))), 'done')).toEqual(['a']);
-    const back = row('a', 'sent', { done: { ...merged(1), back: true }, last_author: 'person', last_at: at(5) });
+    const back = row('a', 'sent', { unread: true, done: { ...merged(1), answer_unread: true }, last_author: 'person', last_at: at(5) });
     expect(ids(settleOwn(shown, listGroups(model([back]))), 'working')).toEqual(['a']);
     expect(settlesOnBack(shown, back)).toBe(true);
   });
@@ -76,14 +76,36 @@ describe("Simple list's run", () => {
   });
 });
 
-describe('the words', () => {
-  const now = new Date(2026, 11, 9, 15, 0);
-  const ended = (day: number, hour: number) => ({ done: merged(1, new Date(2026, 11, day, hour).toISOString()) });
-  test('the band: today and this week; Simple list: this week; nothing this week: how many', () => {
-    const rows = [ended(9, 14), ended(9, 9), ended(7, 10), ended(1, 10)];
-    expect(doneBandWords(rows, false, now)).toBe('2 today · 3 this week');
-    expect(doneBandWords(rows, true, now)).toBe('3 this week');
-    expect(doneBandWords([ended(7, 10)], false, now)).toBe('1 this week');
-    expect(doneBandWords([ended(1, 10)], false, now)).toBe('1');
+describe('the Done list and every other', () => {
+  const unread = (id: string, extra: Partial<InboxListRow> = {}) => row(id, 'new', { unread: true, unseen: 1, last_agent_at: at(-20), ...extra });
+  test('its rows are in it alone, each still in its own section there, read by when they ended', () => {
+    const groups = listGroups(model([unread('u', { last_agent_at: at(-20), done: merged(1, at(-9)) }), row('q', 'quiet', { done: merged(2) }), unread('n')]));
+    expect(doneRowsOf(groups).map((r) => r.thread_id)).toEqual(['q', 'u']);
+    expect(ids(doneSections(groups), 'new')).toEqual(['u']);
+    expect(ids(doneSections(groups), 'quiet')).toEqual(['q']);
+    expect(outsideDone(groups).flatMap((g) => g.threads).map((r) => r.thread_id)).toEqual(['n']);
+    expect(flatRows(doneSections(groups), null, { epoch: 0, keep: null, by: doneAt }).rows.map((r) => r.row.thread_id)).toEqual(['q', 'u']);
+  });
+
+  test('an agent writing in one brings it back as any news: behind "N new", in the tab\'s count, then in its own place by its time', () => {
+    const before = listGroups(model([row('a', 'quiet', { done: merged(1) }), row('q', 'quiet')]));
+    const after = listGroups(model([unread('a', { last_agent_at: at(-10), done: { ...merged(1), answer_unread: true } }), row('q', 'quiet')]));
+    expect(outsideDone(before).flatMap((g) => g.threads).some((r) => r.thread_id === 'q')).toBe(true);
+    expect(heldNotice(before, after).count).toBe(1);
+    expect(inboxTabCount(model([unread('a', { done: { ...merged(1), answer_unread: true } })]).sections)).toBe(1);
+    const shown = shownAfter(before, after, { adopt: true, keep: null, open: null, gone: new Set() });
+    expect(ids(shown, 'working')).toContain('a');
+    expect(doneRowsOf(shown)).toEqual([]);
+  });
+
+  test('one that ends leaves the list at once with no thread open, and stays put while one is; the rest keep their places', () => {
+    const shown = listGroups(model([unread('a'), unread('b'), unread('c')]));
+    const latest = listGroups(model([unread('a', { last_agent_at: at(9) }), unread('b', { last_agent_at: at(-5), done: merged(1) }), unread('c')]));
+    const how = { adopt: false, keep: null, gone: new Set<string>() };
+    const next = shownAfter(shown, latest, { ...how, open: null });
+    expect(ids(next, 'working')).toEqual(['a', 'c']);
+    expect(ids(next, 'done')).toEqual(['b']);
+    expect(ids(shownAfter(shown, latest, { ...how, open: { id: 'b' } as never }), 'working')).toEqual(['a', 'b', 'c']);
   });
 });
+

@@ -29,7 +29,7 @@ import { annotationOwnsHighlight } from '@plannotator/ui/utils/annotationOwnsHig
 import { groupAnnotationsByDocument, type AnnotationScope } from '@plannotator/ui/utils/annotationScope';
 import { InboxApiError, InboxHeldError } from '../api';
 import { unsavedFoot } from '../pictureComments';
-import { editUnsaved, keepNotSaved, removeUnsaved, useNotSavedLine, type ShownComment } from '../unsavedComments';
+import { editUnsaved, keepNotSaved, keepWhileSaving, removeUnsaved, useNotSavedLine, type ShownComment } from '../unsavedComments';
 import { boxDraftScope, boxImages } from '../boxDraftsReload'; import { commentBoxOf, withDraftMark } from '@plannotator/ui/utils/commentDraftStore'; import { onTabHidden } from '../pageLeave'; import { attachmentDrawReady } from '../threadDrawReady';
 import { useFileStage, useStageNeighbours, viewerImageUrl } from '../fileStage';
 import { pageFrameTooLarge, suggestionFor, useInboxFileSource } from '../fileSource';
@@ -38,7 +38,6 @@ import { htmlAssetRouteFromDocument } from '@plannotator/ui/utils/htmlLinkNaviga
 import { ImageLightbox } from '@plannotator/ui/components/ImageLightbox';
 import {
   annotationOf,
-  attachmentBlocks,
   shownSha,
   CODE_HIGHLIGHT_MAX_CHARS,
   CODE_WRAP_LINE_CHARS,
@@ -68,7 +67,7 @@ import { useHeldWrite } from './heldWrite';
 import { FileName } from './FileName';
 import { stillHeld, type RowSave } from '../heldRowComment';
 import { claimedBox, useHeldFileComments } from '../heldFileComment';
-import { useReopenWatch } from './reopenWatch';
+import { useReopenWatch } from './reopenWatch'; import { useLateWords } from '../lateWords';
 import { useNarrowerThan } from '../narrower';
 import { contentsButtonMode, showsContents, useContentsRailWaited, useContentsShown } from '../contents';
 import { scrollerOf } from './fileScroller';
@@ -106,7 +105,7 @@ import { ViewHead } from './ViewHead';
 import { approvalParts } from './AttachmentApproval';
 import { inOverlay, isComposingKey, isEditableTarget, keyboardFocused, keyTarget, modalOpen } from '../shortcuts/guards';
 import { escapeRung, type EscapeRung } from '../escapeLadder';
-import { Tip } from './Tip';
+import { Tip } from './Tip'; import { toastFloor } from '../toastFloor';
 import { CopyFileButton } from './CopyFileButton';
 import { LinkedMarkdown } from './LinkedMarkdown';
 import { PAGE_DESKTOP_WIDTH, desktopFitScale, pageIsWide, readPageSize, shownPageSize, writePageSize, type PageSize } from '../pageSize';
@@ -119,6 +118,7 @@ import { linkedValue, pageStartAt, splitLinked, usePageClear, usePageStart, useP
 import { fileVersions } from './FileVersions';
 import { versionLineWords } from './versionLineWords';
 import { recordKey, type FileMemory } from './fileMemory';
+import { useDrawnLive, useDrawnText } from '../thread/useDrawnText';
 import { useFileAway } from '../data/artifactMarks'; import { FileAwayStage } from './FileAway'; import { useAttachmentView } from '../thread/useAttachmentView'; import { useDraftVersion } from '../thread/useDraftVersion';
 export { unsavedComposer, unsavedComposers };
 import { FOLD_PANEL_BELOW } from './attachmentPaneSize';
@@ -149,8 +149,8 @@ export interface AttachmentPaneProps {
   onOpenDiagramFile?: (ref: NativeDiagramFileReference) => void;
   /** The file's pin (approval "inbox-artifact-stars"), in the viewer's bar and the pane's header: its thread and artifact key. Absent (the tour): none. */
   pin?: { threadId: string; key: string } | null;
-  /** The file is in the person's own message (an image their reply shows): the header and the changed line say "You", not the agent. */
-  fromPerson?: boolean;
+  /** The file is in the person's own message (an image their reply shows): the header and the changed line say "You", not the agent; `noteName` names the agent whose words the store keeps under them. */
+  fromPerson?: boolean; noteName?: string;
   /** Every attachment of the thread, for the panel's files and the strip. */
   attachments: readonly InboxAttachmentState[];
   /** The thread's annotations waiting for a Send. */
@@ -314,7 +314,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   const stage = useFileStage(source);
   const {
     view, kind, effectiveVersion, currentUnavailable, readsText,
-    error, setError, tooLarge, setTooLarge, unanchored, setUnanchored, reportUnanchored,
+    error, setError, tooLarge, setTooLarge, unanchored, setUnanchored, reportUnanchored, showNewer, failed, refreshRef,
   } = useAttachmentView(stage, attachment, version);
   const held = useHeldWrite(setError); // a comment held for the thread's linked computer: a status until it confirms
   const [inputMethod, setInputMethod] = useState<InputMethod>('drag');
@@ -1294,7 +1294,8 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   const annotations = useMemo(() => fileRecords.map(annotationOf), [fileRecords]);
   // The document's blocks keep their identity across saves (the Viewer re-renders on a new array);
   // only code comments, which carry their own lines, derive blocks from the annotations.
-  const documentBlocks = useMemo(() => (view && !isCode ? (source.textBlocks ?? attachmentBlocks)(kind, view.text, attachment.name) : []), [view, kind, isCode, attachment.name, source]);
+  const drawn = useDrawnText(attachment, view, kind, isCode, source);
+  const documentBlocks = drawn.blocks;
   const commentBlocks = useMemo(() => (isCode ? codeCommentBlocks(annotations) : []), [isCode, annotations]);
   const blocks = isCode ? commentBlocks : documentBlocks;
   // The file's question cards, answerable like the body's (issue #2828).
@@ -1340,7 +1341,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
   // a pane under 480 px), when it is hidden, and on a phone: a Contents button over the file (ContentsPanel.tsx).
   const [contentsShown, setContentsShown] = useContentsShown();
   const hasContents = view !== null && kind === 'markdown' && showsContents(documentBlocks);
-  const docKey = `${attachment.id}:${view?.version ?? ''}:${view?.attachment.current?.sha256 ?? ''}`;
+  const docKey = `${attachment.id}:${view?.version ?? ''}`;
   // What the rail last said about this document (null: not measured yet).
   const [railFit, setRailFit] = useState<{ key: string; fits: boolean } | null>(null);
   const railFits = railFit?.key === docKey ? railFit.fits : null;
@@ -1413,16 +1414,11 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     setUnanchored(moved);
   }, [isCode, view, annotations]);
 
-  // Paint the stored text highlights once per document read; a new comment paints itself.
-  const painted = useRef<string | null>(null);
-  useEffect(() => {
-    if (!view || isHtml || isCode) return;
-    const key = `${attachment.id}\0${view.version}\0${view.text.length}`;
-    if (painted.current === key) return;
-    painted.current = key;
-    const id = requestAnimationFrame(() => viewerRef.current?.applySharedAnnotations(annotations.filter(annotationOwnsHighlight)));
-    return () => cancelAnimationFrame(id);
-  }, [view, attachment.kind, attachment.id, annotations]);
+  const liveLayer = useDrawnLive({
+    drawn, attachment, view, kind, scroll: scrollViewport, area: docAreaRef, annotations, viewerRef, lost: unanchored, showNewer, failed, refreshRef,
+    paints: !isHtml && !isCode, on: view !== null && (isText || isCode) && effectiveVersion === 'current' && !linkedTop && !away,
+    announce, holding: () => unsavedComposer(sectionRef.current, savedTextRef.current) !== null,
+  });
 
   // A comment that left the records another way than this pane's Remove (a Send took it, the comments list's Remove,
   // another window) leaves the page too.
@@ -1432,7 +1428,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     for (const id of listedIds.current) if (!ids.has(id)) viewerRef.current?.removeHighlight(id);
     listedIds.current = ids;
   }, [annotations]);
-  const sayNotSaved = useNotSavedLine(props.records, setError);
+  const sayNotSaved = useNotSavedLine(fileRecords, setError); // this file's: another file's refusal is not said here
   const save = useCallback(
     (annotation: Annotation, row?: RowSave): Promise<boolean | 'not-saved'> => {
       // The file is closing (or Escape set a comment aside): the composer's words become its draft, not a comment.
@@ -1449,25 +1445,25 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
       const sent = row || !(isText || isCode) || annotation.diagramAnchor != null ? { annotation, save: row } : fileHeld.write(annotation);
       if (editUnsaved(sent.annotation.id, sent.annotation)) return Promise.resolve(true);
       const answer = (async () => {
+        const place = props.pin?.threadId ? { thread: props.pin.threadId, attachment: attachment.id, version: annotationVersion, path: attachment.path, message: attachment.message_id } : null, saved = recordsRef.current.find((r) => r.id === sent.annotation.id)?.updated_at ?? null, onWay = keepWhileSaving(row || nativePin ? null : place, sent.annotation, saved, sent.save?.key);
         try {
-          const record = await source.saveAnnotation(attachment, annotationVersion, sent.annotation, sent.save?.key, sent.save?.row.on === undefined);
+          const record = await source.saveAnnotation(attachment, annotationVersion, sent.annotation, onWay.key, !!row).finally(onWay.ended);
           if (nativePin) markSaved();
           props.onSaved(fileHeld.saved(sent, record));
           return true;
         } catch (cause) {
-          const thread = props.pin?.threadId;
           const isHeld = cause instanceof InboxHeldError;
           // Reported inside its open editor: held, or a pin the other computer is too old to take.
-          if (nativePin && (!thread || isHeld || cause instanceof DOMException)) throw cause;
+          if (nativePin && (!place || isHeld || cause instanceof DOMException)) throw cause;
           // Not saved: kept and shown with the thread's comments (unsavedComments.ts), which a Send and a verdict wait for.
-          const notSaved = thread ? (why: unknown) => keepNotSaved({ thread, attachment: attachment.id, version: annotationVersion, path: attachment.path, message: attachment.message_id }, sent.annotation, why, recordsRef.current.some((r) => r.id === sent.annotation.id)) : undefined;
+          const notSaved = place ? (why: unknown, unanswered?: string) => keepNotSaved(place, sent.annotation, why, saved, unanswered) : undefined;
           if (notSaved && !isHeld && !stillHeld(sent.save, cause)) {
             if (nativePin) markSaved();
-            notSaved(cause);
-            if (draftKeyRef.current === draftKey) sayNotSaved(cause instanceof InboxApiError ? cause.message : 'The annotation was not saved.');
+            const kept = notSaved(cause, onWay.key);
+            if (draftKeyRef.current === draftKey) sayNotSaved(kept);
             return 'not-saved';
           }
-          held.say(cause, 'The annotation was not saved.', fileHeld.wrote(sent, cause, props.onSaved, notSaved));
+          held.say(cause, 'The annotation was not saved.', fileHeld.wrote(sent, cause, props.onSaved, notSaved && ((why) => void notSaved(why))));
           return false;
         }
       })();
@@ -1730,7 +1726,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
    * opens, which reaches the section through React's tree: `claimBox`). Never another surface's popover.
    */
   const popoverShown = () =>
-    [...document.querySelectorAll<HTMLTextAreaElement>('[data-comment-popover] textarea')].some((a) => ownsBox(a) && a.value.trim() !== '');
+    [...document.querySelectorAll<HTMLTextAreaElement>('[data-comment-popover] textarea')].some((a) => a.value.trim() !== '' && (ownsBox(a) || late.claims(a)));
   /** Whether an edit box for the comment `id` shows (the panel's card, or under a code line in Pierre's shadow root). */
   const editShown = (id: string) => {
     const scope = sectionRef.current;
@@ -1843,6 +1839,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     if (rowOnScreen && reopenNext.current) reopenInViewer();
   };
   const fileHeld = useHeldFileComments({ file: draftKey, listed: annotations, viewer: viewerRef, section: sectionRef, capturing, ownsBox, claim: (area) => ownBoxes.current.add(area), putBack, waiting, reopenNext, reopening });
+  const late = useLateWords({ file: draftKey, section: sectionRef, sha: draftShaRef, savedText: savedTextRef, off: props.readOnly || phoneHtml, claim: (area) => ownBoxes.current.add(area), holds: () => kept.current || waiting.current.length > 0 || reopenNext.current !== null || reopening.current.length > 0 || takeRows(true).length > 0, putBack: (drafts) => (putBack(drafts, false), reopenInViewer()) });
   /** The waiting comment, into the viewer once it is drawn and the pane is still (a phone page's card takes the words when the page hands it the pin). */
   const reopenInViewer = () => {
     if (!reopenNext.current) return;
@@ -1854,6 +1851,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     if (!draft || !view || view.attachment.id !== attachment.id) return;
     reopenNext.current = null;
     const { annotation } = draft;
+    if (late.yields(draft)) return void waiting.current.push(draft);
     const key = draftKeyRef.current;
     let missed = false;
     const missing = () => {
@@ -2004,11 +2002,9 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
         if (draft) rowTook.current = { key, draft };
         return draft;
       },
-      register: (read) => {
-        rowReaders.current.add(read);
-        return () => {
-          rowReaders.current.delete(read);
-        };
+      register: (read, fill = () => false) => {
+        rowReaders.current.add(read), late.rows.add(fill);
+        return () => void (rowReaders.current.delete(read), late.rows.delete(fill));
       },
     }),
     [],
@@ -2071,8 +2067,8 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     unavailable: currentUnavailable ? attachment.unavailable!.message : null,
     version: effectiveVersion,
     onOpen,
-    fromPerson: props.fromPerson === true,
-    agent: props.agent,
+    fromPerson: props.fromPerson === true && !props.noteName,
+    agent: props.noteName ?? props.agent,
     sentAt,
     firstOpened,
   });
@@ -2087,7 +2083,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
     </span>
   );
   const versionAction = kind === 'plannotator-diagram' || currentUnavailable ? null
-    : fileVersions(shown, effectiveVersion, props.fromPerson ? 'you' : props.agent, props.records, props.earlierRecords, chooseVersion);
+    : fileVersions(shown, effectiveVersion, props.noteName ?? (props.fromPerson ? 'you' : props.agent), props.records, props.earlierRecords, chooseVersion);
   let versionChip: { text: string; action: { label: string; to: 'current' | 'sent' } | null; full: string } | null = null;
   if (words) {
     const text = currentUnavailable
@@ -2144,7 +2140,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
 
   const annotate = isHtml && !props.readOnly && !linkedTop ? { armed, onToggleArmed: () => setArmed((v) => !v) } : null;
   const from = (isVideo && inboxVideoMeta(attachment)) || (inline
-    ? `${props.fromPerson ? 'You' : props.agent} · ${sentAt}` : `from ${props.agent} in ${props.projectName}`);
+    ? `${props.noteName ?? (props.fromPerson ? 'You' : props.agent)} · ${sentAt}` : `from ${props.noteName ?? props.agent} in ${props.projectName}`);
   const stepper = multi ? {
     steps, index, choices: optionSet?.choices,
     peek: allSteps !== steps ? { steps: allSteps, index: allIndex, onGo: (target: number) => goTo(target, 'menu', allSteps) } : undefined,
@@ -2453,7 +2449,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
             </div>
           )}
           {(isHtml || kind === 'markdown') && (
-            <div className={`ib-linknote${linkNote ? ' ib-on' : ''}`} aria-hidden={linkNote ? undefined : true} data-link-note={linkNote ? 'shown' : 'hidden'}>
+            <div ref={phone ? toastFloor : undefined} className={`ib-linknote${linkNote ? ' ib-on' : ''}`} aria-hidden={linkNote ? undefined : true} data-link-note={linkNote ? 'shown' : 'hidden'}>
               <Icon name="info" size={13} />
               <span>{linkNote}</span>
             </div>
@@ -2548,7 +2544,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
             </div>
           )}
           {view && isCode && (
-            <div className="ib-codeview" data-code-view="">
+            <div className="ib-codeview" data-code-view="" ref={setScrollViewport}>
               {/* The code's top row: Copy file first (approval "inbox-copy-file"), then how to comment. */}
               <div className="ib-codehint" style={codeClear === null ? undefined : { paddingTop: codeClear }} data-code-row="">
                 <CopyFileButton text={view.text} name={attachment.name} sent={view.version !== 'current'} announce={announce} />
@@ -2557,7 +2553,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
                 )}
               </div>
               <CodeFileView
-                key={`${attachment.id}:${view.version}:${view.attachment.current?.sha256 ?? ''}`}
+                key={`${attachment.id}:${view.version}`}
                 filepath={attachment.name} draftScope={attachment.id}
                 lineScroll="vertical"
                 commentCard="plain"
@@ -2607,7 +2603,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
               <ScrollViewportProvider viewport={scrollViewport}>{kind === 'markdown' && <AttachmentRefCards key={`${attachment.id}:${view.version}:${view.attachment.current?.sha256 ?? ''}`} root={scrollViewport} />}
               <ImageResolverContext.Provider value={resolveImage}><FileQuestionEnlarge>
               <Viewer
-                key={`${attachment.id}:${view.version}:${view.attachment.current?.sha256 ?? ''}`}
+                key={drawn.key}
                 ref={viewerRef}
                 blocks={blocks}
                 markdown={view.text}
@@ -2646,6 +2642,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
               />
               </FileQuestionEnlarge></ImageResolverContext.Provider>
               </ScrollViewportProvider>
+              {liveLayer}
             </div>
           )}
           {view && hasContents && !phone && (
@@ -2876,7 +2873,7 @@ export const AttachmentPane = forwardRef<AttachmentPaneHandle, AttachmentPanePro
       )}
       {full && !optionSet && !touch.bar && (
         // The step chip (full screen without a touch bar): names the new file for a moment, the end note at the ends (a one-file thread: its name once, as full screen starts). The live region says it.
-        <div className={`ib-fvchip${chip ? ' ib-on' : ''}`} aria-hidden="true" data-full-view-chip={chip ? 'shown' : 'hidden'}>
+        <div ref={phone ? toastFloor : undefined} className={`ib-fvchip${chip ? ' ib-on' : ''}`} aria-hidden="true" data-full-view-chip={chip ? 'shown' : 'hidden'}>
           {multi && (
             <span className="ib-stepn">
               {index + 1} of {steps.length}

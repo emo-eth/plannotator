@@ -25,6 +25,7 @@ const hasDom = typeof document !== 'undefined';
 const { InboxList } = (hasDom ? await import('../components/InboxList') : {}) as typeof import('../components/InboxList');
 const { SidebarProvider } = (hasDom ? await import('../shell/sidebar') : {}) as typeof import('../shell/sidebar');
 const { resetScheduledForTests } = (hasDom ? await import('./store') : {}) as typeof import('./store');
+const { adoptSavedRows, resetListLookForTests } = (hasDom ? await import('../listLook') : {}) as typeof import('../listLook');
 
 const AGENT = { kind: 'agent' as const, host: 'claude-code', session: 'ses_a', name: null };
 const RUN1 = '2026-11-24T09:00:00.000Z';
@@ -81,8 +82,15 @@ const routine = (state: 'running' | 'ended', machine?: string) =>
 const listGroups = (input: ReturnType<typeof model>) => groupAt(input, Date.parse(RUN2) + 3 * 86_400_000);
 const after = (shown: InboxListSection[], rows: InboxListRow[], open: OpenThread | null = null) => shownAfter(shown, listGroups(model(rows)), { adopt: false, keep: null, open, gone: new Set() });
 
+/** Settings → Rows' "What the agent is doing" on: Running shows on a row only then. */
+beforeEach(() => {
+  if (!hasDom) return;
+  resetListLookForTests();
+  adoptSavedRows(['smallNames', 'agentDoing'], 1);
+});
+
 let root: Root | null = null;
-beforeEach(() => writeListView('grouped'));
+beforeEach(() => writeListView('smart'));
 afterEach(() => {
   act(() => root?.unmount());
   root = null;
@@ -90,6 +98,8 @@ afterEach(() => {
   resetScheduledForTests(null, false);
   writeListView('list');
   resetListViewForTests();
+  adoptSavedRows(['smallNames'], 2);
+  resetListLookForTests();
 });
 
 function draw(sections: InboxListSection[], phone = false): HTMLElement {
@@ -100,7 +110,7 @@ function draw(sections: InboxListSection[], phone = false): HTMLElement {
     root!.render(
       <SidebarProvider>
         <div className="pn-inbox">
-          <InboxList title="Inbox" path={null} sections={sections} filtered={false} narrow={phone} selectedThreadId={null} notice={null} onShowNew={() => {}} onOpen={() => {}} phone={phone} onRowAction={() => {}} bulk={{} as BulkWrites} onMarkRead={() => {}} />
+          <InboxList title="Inbox" path={null} sections={sections} sort={{ epoch: 0, keep: null, whole: true }} filtered={false} narrow={phone} selectedThreadId={null} notice={null} onShowNew={() => {}} onOpen={() => {}} phone={phone} onRowAction={() => {}} bulk={{} as BulkWrites} onMarkRead={() => {}} />
         </div>
       </SidebarProvider>,
     ),

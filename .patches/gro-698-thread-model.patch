@@ -1,5 +1,5 @@
 diff --git a/apps/mobile/contract/flows/04-thread.md b/apps/mobile/contract/flows/04-thread.md
-index 9fbe1cb04e..7274f2dec8 100644
+index 9fbe1cb04eee28191577c0e2ad7961053302559a..7274f2dec8189159312ba64fddee347ad5189b4c 100644
 --- a/apps/mobile/contract/flows/04-thread.md
 +++ b/apps/mobile/contract/flows/04-thread.md
 @@ -14,7 +14,7 @@ Things in a thread:
@@ -18,10 +18,10 @@ index 9fbe1cb04e..7274f2dec8 100644
 -- [thread-13] The More menu is the window's ⋯: on a started agent's thread first Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
 +- [thread-13] The More menu is the window's ⋯: on a started agent's thread first the model row, Change model…, Copy attach command, Stop and Delete session; then Mark read (or Move back, Mark unread), Snooze, Star thread, Add to Priority (Remove from Priority on a row in it), Add tag, Copy thread, Copy link, Copy thread ID, Request guided review where offered, and Archive thread. (packages/inbox/components/CopyMenus.tsx:244; packages/inbox/components/CopyMenus.tsx:258; packages/inbox/components/CopyMenus.tsx:268)
 diff --git a/packages/inbox/components/CopyMenus.tsx b/packages/inbox/components/CopyMenus.tsx
-index cfeb789966..af16afd347 100644
+index b4382d27169200bc3ffd89900b50680798230fd1..3b60792cca82126df15711eb1be3d45e7ef55003 100644
 --- a/packages/inbox/components/CopyMenus.tsx
 +++ b/packages/inbox/components/CopyMenus.tsx
-@@ -301,15 +301,19 @@ export interface ThreadSnoozeProps {
+@@ -311,15 +314,19 @@ export interface ThreadSnoozeProps {
  }
  
  /**
@@ -44,8 +44,8 @@ index cfeb789966..af16afd347 100644
  }
  
  /**
-@@ -644,8 +648,20 @@ export function ThreadMore(
-               <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); }}>
+@@ -643,8 +675,20 @@ export function ThreadMore(
+               <PhoneMenuSheet phone={phone} title={thread.subject ?? '(no subject)'} onClose={() => { setOpen(false); setView(null); setExportView(false); setTagView(false); setMoveView(false); }}>
                  <WorkerMenuItems trigger={ref} steps={props.chatActions?.steps} />
                  {ship.items}
 -                {launch && (launch.copyAttach || launch.stop || launch.remove) && (
@@ -67,10 +67,10 @@ index cfeb789966..af16afd347 100644
                        <Menu.Item className="ib-pmi" label="Copy attach command" onClick={launch.copyAttach} data-launch-item="attach">
                          <Icon name="copy" size={15} />
 diff --git a/packages/inbox/components/Thread.tsx b/packages/inbox/components/Thread.tsx
-index a31968a198..e9f076a668 100644
+index 3bd44f1e76db70cf1f929ae3cc15e5f325209d5b..9812c9f2246a5b17dec40dcfd23176f53e910ac8 100644
 --- a/packages/inbox/components/Thread.tsx
 +++ b/packages/inbox/components/Thread.tsx
-@@ -317,6 +317,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -327,6 +325,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
    // Launch is on for this thread (a launched thread whose read carries a run line).
    const launchOn = !!launched && runLine !== undefined, promptsOn = promptsAsCards({ launchedAt, otherPrompts }, runLine !== undefined);
    const [confirmDelete, setConfirmDelete] = useState(false);
@@ -78,7 +78,7 @@ index a31968a198..e9f076a668 100644
    const [launchError, setLaunchError] = useState<string | null>(null);
    const htmlArmed = useThreadArmed(thread.thread_id);
    const launchAct = async <T,>(action: () => Promise<T>, done?: string | ((result: T) => { lead: string; detail?: string })) => {
-@@ -338,8 +339,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
+@@ -348,8 +347,7 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
      : undefined;
    // While the agent rests there is no line: the attach command still comes with the thread (a phone has no Open in Terminal).
    const attach = runLine?.attach_command ?? attachCommand;
@@ -88,21 +88,8 @@ index a31968a198..e9f076a668 100644
    const openTerminal = launched && !phone && remote !== true && !machine && !inboxLaunchInRex(launched) && !launched.boat && (launched.session_ref || runLine?.untrusted) ? () => void launchAct(() => inboxApi.launchOpen(launched.id)) : null;
    const launchMenu: ThreadMoreLaunch | null =
      launched && runLine !== undefined && !launched.deleted_at
-@@ -350,9 +350,10 @@ export function ThreadPane({ coordinatorChat = false, showSubagents, fileHost, f
-             : null,
-           // A resting agent (no line) still runs in the background: Stop is offered then too.
-           stop: inboxLaunchStops(!!launched.session_ref, runLine?.state ?? null, inboxLaunchRexUnstoppable(launched), inboxLaunchInT3(launched) || inboxLaunchInOrca(launched), runLine?.turn_error === true) ? () => void launchAct(() => inboxApi.launchStop(launched.id, machine?.id ?? null)) : null,
--          // On a phone too (owner ruling 2026-11-11: one person, the same app on every device).
--          // None for a session it only resumed (`adopted_session`): the Inbox did not start it.
-+          // On a phone too (owner ruling 2026-11-11); none for an adopted session the Inbox did not start.
-           remove: launched.adopted_session ? null : () => setConfirmDelete(true),
-+          model: runLine?.session_model ?? launched.model ?? null,
-+          changeModel: launched.session_ref && !launched.adopted_session && !parked ? () => setSessionOpen((n) => n + 1) : null,
-         }
-       : null;
-   // Archived (resolved): an agent's later writing behaves as an open thread's (questions live, Reply, file comments);
 diff --git a/packages/inbox/launchMenuTailnet.test.tsx b/packages/inbox/launchMenuTailnet.test.tsx
-index fddbc941c7..002a6e5ac3 100644
+index fddbc941c709df03d7f5194bf7a4df1aa026a7ff..002a6e5ac3c033478e0004db8297e850ef875cd6 100644
 --- a/packages/inbox/launchMenuTailnet.test.tsx
 +++ b/packages/inbox/launchMenuTailnet.test.tsx
 @@ -124,13 +124,13 @@ async function launchItems(thread: InboxThread = LAUNCHED, run: InboxRun | null
@@ -162,7 +149,7 @@ index fddbc941c7..002a6e5ac3 100644
    expect(await runButtons(runOf({ state: 'failed', cause: 'Claude Code exited.' }))).toEqual(['retry']);
  });
 diff --git a/tests/e2e/inbox-launch-permission.spec.ts b/tests/e2e/inbox-launch-permission.spec.ts
-index 3884a6a501..bc597580a6 100644
+index 3884a6a5018664b27d3bcd1a0d092bf10db53ac0..ae6cc1853a8ae621285ee19d62012d8d98c2f054 100644
 --- a/tests/e2e/inbox-launch-permission.spec.ts
 +++ b/tests/e2e/inbox-launch-permission.spec.ts
 @@ -389,7 +389,7 @@ test('allow once: the question in the launch thread, the waiting line and the fo
