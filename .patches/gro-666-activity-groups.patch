@@ -1792,10 +1792,20 @@ index 5fb78fd5c3679e5cbc8ca9f5506b3b454aeba8c2..dc555bd83fa5fbe7a62646ca20a50849
    }
    await say(CHAT_SESSION, '', 'The signing fix passed. Alice Moreno still has the changelog.', chat);
 diff --git a/tests/e2e/inbox-list-default.spec.ts b/tests/e2e/inbox-list-default.spec.ts
-index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba74c871cbc 100644
+index ee2c2c63ca96034dfb8cc72891f90e3d061143be..4157a2ae9a58779b1f03bbe812573227632883fe 100644
 --- a/tests/e2e/inbox-list-default.spec.ts
 +++ b/tests/e2e/inbox-list-default.spec.ts
-@@ -133,11 +133,15 @@ test.afterAll(async () => {
+@@ -21,7 +21,8 @@ const VERSION = '0.30.0';
+ const past = '2026-10-01T10:00:00.000Z';
+ const shots: string | null = process.env.PLANNOTATOR_E2E_PROOF_DIR ? resolve(process.env.PLANNOTATOR_E2E_PROOF_DIR, 'list-default') : null;
+ const DIALOG = '[data-dialog="list-default"]';
+-const GROUPS = ['stopped', 'holding', 'waiting', 'new', 'sent', 'quiet'];
++// The fork's activity groups, with the person's Priority rows drawn first.
++const GROUPS = ['priority', 'stopped', 'holding', 'waiting', 'working', 'stalled'];
+ 
+ let scratch = '';
+ let binary = '';
+@@ -133,11 +134,15 @@ test.afterAll(async () => {
  
  test('everyone gets the dialog once, on the new default; a tab shows in the picture; Use Smart groups holds', async ({ browser }) => {
    const w = world('main', { shown: false });
@@ -1813,7 +1823,7 @@ index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba7
    // The picture goes through the tabs once, then rests on All.
    await page.clock.runFor(12_000);
    await expect(page.locator(`${DIALOG} [data-list-default-picture="all"] [data-thread-id]`).first()).toBeVisible();
-@@ -147,9 +151,8 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
+@@ -147,9 +152,8 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
      await expect(page.locator(`${DIALOG} [data-list-default-picture="${key}"]`)).toBeVisible();
      await shot(page, `dialog-${key}`);
    }
@@ -1824,7 +1834,7 @@ index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba7
    await shot(page, 'dialog-smart-picked');
    await page.locator(`${DIALOG} [data-list-default="main"]`).click();
    await expect(page.locator(DIALOG)).toHaveCount(0);
-@@ -158,9 +161,10 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
+@@ -158,9 +162,10 @@ test('everyone gets the dialog once, on the new default; a tab shows in the pict
    await page.reload();
    await expect(group(page, 'waiting')).toBeVisible({ timeout: 30_000 });
    await page.context().close();
@@ -1837,7 +1847,7 @@ index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba7
    for (let i = 0; i < 12; i++) {
      await other.clock.fastForward(5_000);
      await other.waitForTimeout(150);
-@@ -177,7 +181,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
+@@ -177,7 +182,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
    await shot(dark, 'dialog-dark');
    await dark.keyboard.press('Escape');
    await expect(dark.locator(DIALOG)).toHaveCount(0);
@@ -1847,7 +1857,7 @@ index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba7
    await dark.context().close();
  
    const phone = await open(browser, world('main', { shown: false }).url, { phone: true });
-@@ -188,6 +193,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
+@@ -188,6 +194,8 @@ test('the dialog in dark, and on a phone, where Keep Simple list keeps it', asyn
    expect(box.x).toBeGreaterThanOrEqual(0);
    expect(box.x + box.width).toBeLessThanOrEqual(390);
    expect(box.y).toBeGreaterThanOrEqual(0);
@@ -1856,6 +1866,51 @@ index ee2c2c63ca96034dfb8cc72891f90e3d061143be..416500ccc77be9a39f32108aa1fa7ba7
    await phone.locator(`${DIALOG} [data-list-default-tab="notSeen"]`).tap();
    await expect(phone.locator(`${DIALOG} [data-list-default-picture="notSeen"]`)).toBeVisible();
    await phone.locator(`${DIALOG} [data-list-default="main"]`).tap();
+@@ -209,9 +217,8 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
+   await page.mouse.move(1500, 990);
+   await expect(flat(page)).toHaveCount(0);
+   expect((await groups(page)).slice(0, 6)).toEqual(GROUPS);
+-  await expect(group(page, 'stopped').locator('[data-thread-id]')).toHaveCount(2);
+-  await expect(group(page, 'quiet').locator('.ib-band')).toHaveAttribute('aria-expanded', 'false');
+-  await expect(group(page, 'quiet').locator('[data-thread-id]')).toHaveCount(0);
++  await expect(group(page, 'priority').locator('[data-thread-id]')).toHaveCount(2);
++  await expect(group(page, 'stopped').locator('[data-thread-id]')).toHaveCount(1);
+   await shot(page, 'smart-groups');
+ 
+   await page.locator('[data-view-switch-to="notSeen"]').click();
+@@ -219,9 +226,9 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
+   await page.locator('[data-view-switch-new]').click();
+   await expect(flat(page)).toHaveCount(0);
+ 
+-  // New closes; the next message in it waits behind the line, and Show opens the group again.
+-  await group(page, 'new').locator('.ib-band').click();
+-  await expect(group(page, 'new').locator('[data-thread-id]')).toHaveCount(0);
++  // Working closes; the next message in it waits behind the line, and Show opens the group again.
++  await group(page, 'working').locator('.ib-band').click();
++  await expect(group(page, 'working').locator('[data-thread-id]')).toHaveCount(0);
+   const agent = await SimAgent.connect({ binary, env: w.env, name: 'Codex', host: 'codex' });
+   await agent.send({ project_path: join(w.root, 'src', 'storefront'), subject: 'Size guide in centimetres', body: 'Every size has centimetres now.' });
+   await agent.close();
+@@ -229,8 +236,8 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
+   await expect(show).toBeVisible({ timeout: 20_000 });
+   await show.focus();
+   await page.keyboard.press('Enter');
+-  await expect(group(page, 'new').locator('.ib-band')).toHaveAttribute('aria-expanded', 'true');
+-  await expect(group(page, 'new').getByText('Size guide in centimetres').first()).toBeVisible();
++  await expect(group(page, 'working').locator('.ib-band')).toHaveAttribute('aria-expanded', 'true');
++  await expect(group(page, 'working').getByText('Size guide in centimetres').first()).toBeVisible();
+   await expect(page.locator('.ib-lbody :focus')).toContainText('Size guide in centimetres');
+ 
+   await page.locator(`.ib-lbody [data-thread-id="${w.ids['Loyalty points at checkout']}"]`).first().click();
+@@ -242,7 +249,7 @@ test('Smart groups: from the menu, on All only, in one project, beside a thread,
+   const listed = (await (await fetch(`${new URL(w.url).origin}/api/inbox/threads`)).json()) as { sections: { threads: { project: { id: string; name: string } }[] }[] };
+   const help = listed.sections.flatMap((section) => section.threads).find((row) => row.project.name === 'help-center')!.project.id;
+   const one = await open(browser, `${w.url.replace(/\/$/, '')}/#project=${help}`, { view: 'smart' });
+-  await expect(group(one, 'quiet')).toBeVisible();
++  await expect(group(one, 'stalled')).toBeVisible();
+   await expect(flat(one)).toHaveCount(0);
+   await one.mouse.move(1500, 990);
+   await shot(one, 'smart-groups-project');
 diff --git a/tests/e2e/inbox-list-focus-return.spec.ts b/tests/e2e/inbox-list-focus-return.spec.ts
 index 033cac4c0491ac72659448177c10abb7790057f3..84d67087ddf41df8b5bfac36386ab4fec0ae00aa 100644
 --- a/tests/e2e/inbox-list-focus-return.spec.ts
@@ -1871,7 +1926,7 @@ index 033cac4c0491ac72659448177c10abb7790057f3..84d67087ddf41df8b5bfac36386ab4fe
        await expect(row(page, FAR)).toBeFocused();
      });
 diff --git a/tests/e2e/inbox-list-row-leaves.spec.ts b/tests/e2e/inbox-list-row-leaves.spec.ts
-index 3705b0a932ab58b783bbd799add3a2717cf87357..7a8139dc92c53f2cb0a5f442d43e764afd205e07 100644
+index 3705b0a932ab58b783bbd799add3a2717cf87357..c92cd9a7e1ca77082138269adb07b2212284ea90 100644
 --- a/tests/e2e/inbox-list-row-leaves.spec.ts
 +++ b/tests/e2e/inbox-list-row-leaves.spec.ts
 @@ -37,7 +37,8 @@ test.beforeAll(async ({ browser }) => {
@@ -1889,7 +1944,7 @@ index 3705b0a932ab58b783bbd799add3a2717cf87357..7a8139dc92c53f2cb0a5f442d43e764a
  
  test('Shift+E in a thread open from Priority: the list comes back with the next thread in its place', async () => {
 -  for (const place of [3, 9, 12]) {
-+  for (const place of [3, 8, 10]) {
++  for (const place of [2, 5, 7]) {
      await inPriority();
      const before = await seen();
      const { id } = before[place]!;

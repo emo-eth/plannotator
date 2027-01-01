@@ -226,7 +226,8 @@ for (const scheme of ['light', 'dark'] as const)
         await page.reload();
         reloading = false;
         await priorityView(page);
-        await expect(pin(page, id)).toBeVisible();
+        if (id === target) await expect(pin(page, id)).toBeVisible();
+        else await expect(place(page, id)).toHaveText('1');
         await hold(page, id);
         await menu(page).locator('[data-row-action="priority-remove"]').tap();
       };

@@ -7581,7 +7581,7 @@ index 78df7f114873c0db04cc84e5a9672b5efde6be43..1a9de2dbf5cb3e3e49f3556837fb401b
  packages/inbox/rowWatchers.test.tsx
  packages/inbox/actionDraftSend.test.tsx
 diff --git a/tests/e2e/inbox-priority-view.spec.ts b/tests/e2e/inbox-priority-view.spec.ts
-index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e38f25d92 100644
+index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..c7a3e02361272cb611061618c20c988943bfe602 100644
 --- a/tests/e2e/inbox-priority-view.spec.ts
 +++ b/tests/e2e/inbox-priority-view.spec.ts
 @@ -61,16 +61,7 @@ async function start(m: Machine) {
@@ -7659,7 +7659,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
    await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual(whole);
    for (const id of [ids.stopped, ids.linked]) {
      await listRow(page, id).locator('[data-thread-id]').click({ button: 'right' });
-@@ -218,24 +194,28 @@ test('Remove from Priority takes out a row that still asks at once, and Undo bri
+@@ -218,24 +194,29 @@ test('Remove from Priority takes out a row that still asks at once, and Undo bri
  
  test('Add to Priority on a thread here and on a linked computer: each in its place, saying the person added it, through a reload, until Remove from Priority', async ({ browser }) => {
    const page = await open(browser);
@@ -7686,7 +7686,9 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
 -  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([...whole, ...added]);
 +  await expect.poll(() => drawn(page), { timeout: 15_000 }).toEqual([ids.pin, ...added, ...ranked]);
    for (const id of added) {
-     await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
+-    await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
++    if (id === ids.waits) await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveText('Keep the old CSV columns?');
++    else await expect(listRow(page, id).locator('[data-priority-reason]')).toHaveCount(0);
 +    await expect(listRow(page, id).locator('[data-priority-end]')).toContainText('Pinned by you');
      await listRow(page, id).locator('[data-priority-open]').click();
 -    await expect(listRow(page, id).locator('[data-priority-details]')).toContainText('You added this thread.');
@@ -7694,7 +7696,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
      await listRow(page, id).locator('[data-priority-open]').click();
    }
    // The linked computer's own window has it too: one copy, kept there.
-@@ -276,7 +256,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
+@@ -276,7 +257,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
    for (const scheme of ['dark', 'light'] as const)
      for (const width of [320, 390, 700, 1024, 1440]) {
        const page = await open(browser, { width, height: 844, scheme, touch: width < 500 });
@@ -7703,7 +7705,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
        const arrow = listRow(page, ids.linked).locator('[data-priority-open]');
        if (width < 500) await expect(arrow).toHaveCSS('opacity', '1');
        await arrow.click();
-@@ -291,7 +271,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
+@@ -291,7 +272,7 @@ test('every width, light too: nothing spills, and a phone opens a row', async ({
  test('an answered thread leaves; the linked computer away keeps its rows; the thread it held up says so no more', async ({ browser }) => {
    test.setTimeout(120_000);
    const page = await open(browser);
@@ -7712,7 +7714,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
    await listRow(page, ids.palette).locator('[data-thread-id]').click();
    const pane = page.locator('section.ib-pane');
    await pane.getByText('Yes', { exact: true }).first().click();
-@@ -302,7 +282,7 @@ test('an answered thread leaves; the linked computer away keeps its rows; the th
+@@ -302,7 +283,7 @@ test('an answered thread leaves; the linked computer away keeps its rows; the th
    await page.waitForTimeout(3000);
    await page.goto(base(desk));
    await toPriority(page);
@@ -7721,7 +7723,7 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
    await page.screenshot({ path: join(shots, 'linked-away.png') });
  });
  
-@@ -310,14 +290,14 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
+@@ -310,14 +291,15 @@ test('picking shows its marks in the place\'s stead; archived threads leave; not
    test.setTimeout(120_000);
    await start(tower);
    const page = await open(browser);
@@ -7729,7 +7731,9 @@ index 27f129fc675510e1fe44fb5f63fba9599d58ccd1..fe49f95b93af2afecf3462cc25e8ef8e
 +  await expect.poll(async () => (await drawn(page)).length, { timeout: 15_000 }).toBe(3);
    await listRow(page, ids.stopped).locator('[data-thread-id]').click({ button: 'right' });
    await page.locator('[data-row-menu] [data-row-action="select"]').click();
-   await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveCount(0);
+-  await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveCount(0);
++  // The fork's rank badge stays on the row while picking (it is the row's own place, not a hidden label).
++  await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
    await page.screenshot({ path: join(shots, 'picking.png') });
    await page.keyboard.press('Escape');
    await expect(listRow(page, ids.stopped).locator('[data-priority-place]')).toHaveText('1');
