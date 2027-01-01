@@ -41,10 +41,17 @@ export const launchDefaultEffort = (choices: InboxLaunchChoices, choice: InboxLa
  */
 export function launchChoiceButtonParts(choice: InboxLaunchChoice, choices: InboxLaunchChoices): { lead: string; name: string; tail: string } | null {
   const inbox = choices.inbox_default?.model;
+  if (choice.model) {
+    const provider = launchModelProvider(choice.model, choices);
+    if (!provider) return null;
+    const rest = [choice.effort, choice.primary_agent].filter(Boolean).map((word) => ` · ${word}`).join('');
+    return { lead: '', name: shortLaunchModel(choice.model), tail: ` · ${provider}${rest}` };
+  }
   const model = inbox ?? (launchChoiceHasModels(choices) ? choices.default_model : undefined);
-  if (choice.model || !model) return null;
+  if (!model) return null;
+  const provider = !inbox ? launchModelProvider(model, choices) : null;
   const rest = [choice.effort ?? launchDefaultEffort(choices, choice), choice.primary_agent].filter(Boolean).join(' · ');
-  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `)${rest ? ` · ${rest}` : ''}` };
+  return { lead: 'Default (', name: inbox ? model : shortLaunchModel(model), tail: `${provider ? ` · ${provider}` : ''})${rest ? ` · ${rest}` : ''}` };
 }
 
 export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaunchChoices): string {
@@ -56,7 +63,7 @@ export function launchChoiceButton(choice: InboxLaunchChoice, choices: InboxLaun
   const models = launchChoiceHasModels(choices);
   const fallback = models ? 'Default model' : `Default ${choices.effort_word.toLowerCase()}`;
   if (!shown.model && models) return shown.effort || shown.primary_agent ? ['Default model', shown.effort, shown.primary_agent].filter(Boolean).join(' · ') : fallback;
-  return launchChoiceLine(shown) ?? fallback;
+  return launchChoiceLine(shown, shortLaunchModel) ?? fallback;
 }
 
 /**

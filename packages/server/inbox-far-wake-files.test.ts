@@ -40,7 +40,7 @@ const post = (m: Machine, path: string, body: object) =>
 const says = async (m: Machine, args: Json) => {
   const client = new Client({ name: "far-wake-files", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${at(m)}/mcp`)));
-  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
+  const said = (await client.callTool({ name: "send_message", arguments: { project_path: m.folder, informational: true, ...args } })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
   await client.close();
   expect(said.isError, said.content[0]?.text).toBeFalsy();
   return said.structuredContent!;

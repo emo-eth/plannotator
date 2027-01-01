@@ -96,7 +96,7 @@ async function linked(offers: "agent" | "thread", ran: { source: string; origina
   const writes = async (body: string, trigger = "user"): Promise<{ id: string; text: string }> => {
     const said = (await client.callTool({
       name: "send_message",
-      arguments: { body, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
+      arguments: { body, informational: true, reply_to: thread, agent_session: THREAD, agent_host: "codex", project_path: away.folder },
       _meta: { threadId: THREAD, "x-codex-turn-metadata": { thread_id: THREAD, turn_started_at_unix_ms: Date.now(), turn_trigger: trigger, codex_version: "0.178.0" } },
     })) as { content: { text: string }[]; structuredContent?: Json; isError?: boolean };
     expect(said.isError, said.content[0]?.text).toBeFalsy();

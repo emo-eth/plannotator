@@ -111,7 +111,7 @@ describe("a Conductor agent from another linked computer", () => {
     // Offered in A's "@", and tagged with a file in a thread of A: its words and the file, no command, which nothing in Conductor could run.
     const client = new Client({ name: "conductor-linked", version: "1.0.0" });
     await client.connect(new StreamableHTTPClientTransport(new URL(url(a, "/mcp"))));
-    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
+    const asked = (await client.callTool({ name: "send_message", arguments: { project_path: dataA, subject: "Harbor", body: "Which colours?", informational: true, agent_session: "ses-owner", agent_host: "claude-code" } })) as Json;
     await client.close();
     const inA = asked.structuredContent.message_id as string;
     const session = [...fake.sessions.keys()][0]!;
@@ -145,7 +145,7 @@ describe("a Conductor agent from another linked computer", () => {
     for (const [name, server, dataDir, machine] of [["own", b, dataB, undefined], ["linked", a, dataA, B], ["archived", a, dataA, B]] as const) {
       const asker = new Client({ name: "conductor-stopped", version: "1.0.0" });
       await asker.connect(new StreamableHTTPClientTransport(new URL(url(server, "/mcp"))));
-      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
+      const other = ((await asker.callTool({ name: "send_message", arguments: { project_path: dataDir, subject: `Quay ${name}`, body: "Which size?", informational: true, agent_session: `ses-quay-${name}`, agent_host: "claude-code" } })) as Json).structuredContent.message_id as string;
       await asker.close();
       if (name === "linked") {
         await windowPost(b, `/api/inbox/launch/${rootB.launch!.id}/stop`, { idempotency_key: "conductor-stop-again" });

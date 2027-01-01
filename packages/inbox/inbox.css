@@ -1978,7 +1978,7 @@ button.ib-band:is(:hover, [data-menu]) { background: var(--ib-hover); }
 .ib-snav { width: 184px; }
 .ib-snav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .ib-sfind { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 5px 0 9px; margin: 2px 1px 10px; border: 1px solid var(--ib-line); border-radius: var(--ib-rl-sm-s, 7px); color: var(--muted-foreground); background: var(--card); }
-.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 18%, transparent); }
+.ib-sfind:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ring) 18%, transparent); }
 .ib-sfind input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: var(--ib-fs-13, 13px); }
 .pn-inbox .ib-sfind input:focus { outline: none; }
 .ib-sfind input::-webkit-search-cancel-button { display: none; }
@@ -13914,8 +13914,8 @@ button.ib-ctxn-chip:focus-visible { outline: 2px solid color-mix(in oklab, var(-
 /* Priority levels (GRO-244): a row in Priority leads its title with its level ("P1"), the menus' level items carry
    the same chip. P0 in the destructive hue, P1 in the warning hue, P2 and P3 quiet, so the most urgent stand out. */
 .ib-plevel { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ib-fs-10-5, 10.5px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.02em; color: var(--muted-foreground); background: var(--ib-fill); }
-.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklch, var(--destructive) 16%, transparent); }
-.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklch, var(--warning) 18%, transparent); }
+.ib-plevel[data-priority-level="0"] { color: var(--ib-badge-stop-fg-soft); background: color-mix(in oklab, var(--destructive) 16%, transparent); }
+.ib-plevel[data-priority-level="1"] { color: var(--ib-badge-hold-fg-soft); background: color-mix(in oklab, var(--warning) 18%, transparent); }
 .ib-plevel[data-priority-level="3"] { opacity: 0.75; }
 .ib-lm-tt[data-take="level"] { gap: 6px; }
 .ib-mrow .ib-lm-tt[data-take="level"] > .ib-plevel, .ib-nrow .ib-l2 > .ib-lm-tt[data-take="level"] > .ib-plevel { margin-top: 1px; }
@@ -13932,7 +13932,7 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
 /* `flex: none`: the list is a max-height flex column, so a row that may shrink is squashed to its min-height and its
    name and path are cut (GRO-498). A row keeps its content's height; the list scrolls. */
 .ib-tmv-opt { flex: none; display: flex; flex-direction: column; gap: 1px; min-height: 36px; padding: 6px 8px; border-radius: 7px; cursor: default; user-select: none; }
-.ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklch, var(--muted) 80%, transparent); }
+.ib-tmv-opt[aria-selected="true"] { background: color-mix(in oklab, var(--muted) 80%, transparent); }
 :root.light .ib-tmv-opt[aria-selected="true"] { background: var(--muted); }
 .ib-tmv-name { color: var(--foreground); font-size: var(--ib-fs-14, 14px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
 .ib-tmv-root { color: var(--muted-foreground); font-size: var(--ib-fs-12, 12px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
@@ -14114,12 +14114,12 @@ dialog.ib-tmv .ib-tmv-filter:focus { outline: none; border-color: var(--foregrou
 
 /* Open action items (GRO-508): the thread's unanswered questions above the composer. A bounded list that scrolls;
    rows never shrink (`flex: none`, see GRO-498), a long prompt ends in an ellipsis. */
-.pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklch, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklch, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
+.pn-inbox .ib-aidock { margin: 0 0 10px; border: 1px solid color-mix(in oklab, var(--border) 70%, transparent); border-radius: 10px; background: color-mix(in oklab, var(--primary) 4%, var(--card)); display: flex; flex-direction: column; min-width: 0; }
 .pn-inbox .ib-aidock-h { flex: none; margin: 0; padding: 6px 10px 4px; font-size: var(--ib-fs-12, 12px); font-weight: 600; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
-.pn-inbox .ib-aidock-n { font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--primary) 14%, transparent); color: var(--primary); }
+.pn-inbox .ib-aidock-n { font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 999px; background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
 .pn-inbox .ib-aidock-list { list-style: none; margin: 0; padding: 0 4px 4px; max-height: min(168px, 24vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; }
 .pn-inbox .ib-aidock-row { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 6px; border-radius: 7px; min-width: 0; }
-.pn-inbox .ib-aidock-row + .ib-aidock-row { border-top: 1px solid color-mix(in oklch, var(--border) 40%, transparent); }
+.pn-inbox .ib-aidock-row + .ib-aidock-row { border-top: 1px solid color-mix(in oklab, var(--border) 40%, transparent); }
 .pn-inbox .ib-aidock-p { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ib-fs-13, 13px); }
 .pn-inbox .ib-pfoot .ib-btn.ib-aidock-jump { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; font-size: var(--ib-fs-12, 12px); color: var(--primary); }
 @media (pointer: coarse) {

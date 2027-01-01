@@ -52,7 +52,11 @@ async function setup() {
     expect(answer.isError ?? false).toBe(false);
     return { text: answer.content.map((c) => c.text).join("\n"), json: answer.structuredContent! };
   };
-  return { root, server, call, send, windowResolve, read };
+  const ask = async (subject: string) => {
+    const sent = await call("send_message", { project_path: project, agent_session: "ses_arch", agent_name: "compass", subject, body: ":::question\nWhich?\n\n- [ ] Yes\n- [ ] No\n:::" });
+    return String(sent.structuredContent!.thread_id);
+  };
+  return { root, server, call, send, ask, windowResolve, read };
 }
 
 describe("who archived a thread", () => {
@@ -74,10 +78,11 @@ describe("who archived a thread", () => {
     expect(open.json.thread.resolved_by).toBeUndefined();
   });
 
-  test("an agent's resolve_message records the agent by the name its session wrote under", async () => {
-    const { server, call, send, read } = await setup();
+  test("an agent's resolve_message with moved_to archives it under the name its session wrote under", async () => {
+    const { server, call, send, ask, read } = await setup();
     const thread = await send("Agent archive");
-    const answer = await call("resolve_message", { message_id: thread, agent_session: "ses_arch" });
+    const brief = await ask("Brief");
+    const answer = await call("resolve_message", { message_id: thread, agent_session: "ses_arch", moved_to: brief });
     expect(answer.isError ?? false).toBe(false);
     expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: "compass", session: "ses_arch" });
     const archived = await read(thread);
@@ -86,9 +91,9 @@ describe("who archived a thread", () => {
   });
 
   test("an agent with no session or name still reads as an agent, not the person", async () => {
-    const { server, call, send, read } = await setup();
+    const { server, send, read } = await setup();
     const thread = await send("Anonymous archive");
-    await call("resolve_message", { message_id: thread });
+    server.store.resolveThread(thread, true, { kind: "agent", name: null, session: null });
     expect(server.store.message(thread)!.resolved_by).toEqual({ kind: "agent", name: null, session: null });
     expect((await read(thread)).text).toMatch(/Archived .+ by an agent/);
   });

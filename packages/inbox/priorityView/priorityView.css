@@ -17,10 +17,10 @@
 .ib-rk-lead { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
 .ib-rk-why:has(> .ib-rk-rest) > .ib-rk-lead { flex-shrink: 0; max-width: 75%; }
 .ib-rk-rest { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ib-rk-why:not([data-tone="pin"])::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-rk-tone, color-mix(in oklch, var(--muted-foreground) 65%, transparent)); }
+.ib-rk-why:not([data-tone="pin"])::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ib-rk-tone, color-mix(in oklab, var(--muted-foreground) 65%, transparent)); }
 .ib-rk-why[data-tone="pin"] > .ib-rk-lead { color: var(--foreground); }
-[data-tone="stop"] { --ib-rk-tone: color-mix(in oklab, var(--destructive) 80%, var(--foreground)); --ib-rk-fill: color-mix(in oklch, var(--destructive) 13%, transparent); }
-[data-tone="hold"] { --ib-rk-tone: color-mix(in oklab, var(--warning) 65%, var(--foreground)); --ib-rk-fill: color-mix(in oklch, var(--warning) 13%, transparent); }
+[data-tone="stop"] { --ib-rk-tone: color-mix(in oklab, var(--destructive) 80%, var(--foreground)); --ib-rk-fill: color-mix(in oklab, var(--destructive) 13%, transparent); }
+[data-tone="hold"] { --ib-rk-tone: color-mix(in oklab, var(--warning) 65%, var(--foreground)); --ib-rk-fill: color-mix(in oklab, var(--warning) 13%, transparent); }
 .ib-rk-why:is([data-tone="stop"], [data-tone="hold"]) > .ib-rk-lead { color: var(--ib-rk-tone); }
 
 .pn-inbox .ib-prw-why { display: flex; min-width: 0; font-size: var(--ib-fs-13, 13px); line-height: calc(18px * var(--look-t)); color: var(--look-mute); }

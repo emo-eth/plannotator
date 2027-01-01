@@ -66,7 +66,7 @@ for (const place of ["own", "linked"] as const)
     const press = (path: string, body: Json) => (other ? post(other, `/api/inbox/m/${far}${path}`, body) : post(owner.at, `/api/inbox${path}`, body));
     await waitFor("the computer is online", online, 30_000);
 
-    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
+    const asked = await fetch(url(owner.at, "/mcp"), { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "send_message", arguments: { body: "Ship it?", informational: true, project_path: join(root, "harbor"), agent_session: "ses-kill", agent_host: "claude-code" } } }) });
     const thread = /msg_[0-9A-Z]{26}/.exec(await asked.text())![0];
     const messages = async () => (await getJson(owner.at, `/api/inbox/threads/${thread}`)).thread.messages as InboxMessageWire[];
     const line = async () => (await messages()).find((m) => m.started_with);

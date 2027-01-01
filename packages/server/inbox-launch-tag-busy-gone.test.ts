@@ -92,7 +92,7 @@ type Agent = Awaited<ReturnType<typeof agentOnB>>;
 const PLACES = ["own", "linked"] as const;
 type Place = (typeof PLACES)[number];
 const at = (place: Place) => (place === "own" ? b : a);
-const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", agent_session: by.session, agent_host: by.host });
+const askIn = (place: Place, subject: string, by: { session: string; host: string } = { session: `ses-owner-${place}`, host: "opencode" }) => call(at(place), { project_path: join(root, place), subject, body: "Which colours?", informational: true, agent_session: by.session, agent_host: by.host });
 const offered = (place: Place, thread: string, agent: Agent) =>
   waitFor(`${place}: offered`, async () => ((await getJson(at(place), `/api/inbox/threads/${thread}/taggable`)).sessions as Json[]).filter((row) => row.session === agent.session && row.kind === "live" && row.project?.name === "project").length === 1, 20_000);
 const tagIn = async (place: Place, thread: string, agent: Agent, words: string, mode?: "add" | "handoff") =>
