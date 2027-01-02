@@ -537,6 +537,12 @@ describe("plannotator inbox mcp inside an agent session", () => {
       session: "019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b",
       name: "Pi",
     });
+    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "omp-session-1", OMPCODE: "1" })).toBeNull();
+    expect(inboxHostSessionFromEnv({ PI_SESSION_ID: "omp-session-1", OMPCODE: "1", PLANNOTATOR_SESSION_TAG: "pi:omp-session-1" })).toEqual({
+      host: "pi",
+      session: "omp-session-1",
+      name: "Pi",
+    });
     // The Plannotator tag wins over Pi's own variable.
     expect(inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: `claude-code:${CLAUDE_SESSION}`, PI_SESSION_ID: "abc" })?.host).toBe("claude-code");
     for (const tag of [

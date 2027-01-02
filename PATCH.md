@@ -556,6 +556,17 @@ Build name: the fork's version string is set only at build time, `--define __CLI
 - verify: `uvx zizmor --offline .github/workflows/e2e-blame.yml` reports no findings.
 - retire-if: upstream adds the ignore or drops the `GITHUB_PATH` write.
 
+## gro-344-omp-label: an Oh My Pi shell is not filed as a Pi session
+
+- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-344
+- intent: distinguish Oh My Pi from Pi when the Inbox command reads the shell environment.
+- rationale: Oh My Pi sets both `OMPCODE` and `PI_SESSION_ID`; treating the latter alone as proof of Pi files Oh My Pi calls under the wrong agent.
+- behaviour: `inboxHostSessionFromEnv` ignores `PI_SESSION_ID` when `OMPCODE` is set. An explicit Plannotator session tag still wins, because it is an opt-in identity.
+- scope: `apps/hook/server/inbox-mcp-shim.ts` and `apps/hook/server/inbox-cli.test.ts`.
+- reconstruct: `git apply --binary .patches/gro-344-omp-label.patch` after `gro-1362-agent-name`.
+- verify: `bun test apps/hook/server/inbox-cli.test.ts apps/hook/server/inbox-call-command.test.ts apps/hook/server/inbox-mcp-shim-pi.test.ts`.
+- rollback: `git apply -R .patches/gro-344-omp-label.patch`.
+
 ## gro-1362-agent-name: the done screen never names an agent on a guess, and leads back to Corral
 
 - status: active. Ticket: https://linear.app/emo-eth/issue/GRO-1362
