@@ -12,7 +12,7 @@ index 1e733b9ce9..7bfbe3c7fa 100644
  | `JINA_API_KEY` | Jina Reader API key for higher rate limits |
  | `PLANNOTATOR_DATA_DIR` | Base directory for Plannotator-managed files (plans, history, drafts, `config.json`). Default: `~/.plannotator`; if that directory doesn't exist and `$XDG_DATA_HOME` is set to an absolute path, `$XDG_DATA_HOME/plannotator` is used instead (also when `~/.plannotator` holds none of Plannotator's data but the XDG folder does). `plannotator data-dir` prints the folder in use |
 diff --git a/apps/hook/server/detect-origin.test.ts b/apps/hook/server/detect-origin.test.ts
-index 4d0208ce3e..b852e80e57 100644
+index 4d0208ce3e..447e0e28ee 100644
 --- a/apps/hook/server/detect-origin.test.ts
 +++ b/apps/hook/server/detect-origin.test.ts
 @@ -8,7 +8,7 @@
@@ -24,7 +24,7 @@ index 4d0208ce3e..b852e80e57 100644
  
  describe("detectOrigin", () => {
    // Catches: DSH shells (DSH_SHELL=1, set by DSH for every shell child) falling
-@@ -190,3 +190,38 @@ describe("takeOriginFlag", () => {
+@@ -190,3 +190,52 @@ describe("takeOriginFlag", () => {
      expect(takeOriginFlag(["--origin=nope", "review"])).toEqual({ args: ["review"] });
    });
  });
@@ -57,17 +57,31 @@ index 4d0208ce3e..b852e80e57 100644
 +    expect(namedOrigin(env)).toBe("claude-code");
 +  });
 +
-+  test("the other agents and the override stay as detected", () => {
-+    expect(namedOrigin({ ...bronco, OMPCODE: "1" })).toBe("oh-my-pi");
++  const id = "0b6e1c2a-4f1d-4c3e-9a51-2f7d8e9c1a20";
++  test.each([
++    { ...bronco, OMPCODE: "1" },
++    { ...bronco, CODEX_THREAD_ID: id },
++    { CLAUDECODE: "1", PLANNOTATOR_SESSION_TAG: `hermes:${id}` },
++    { CLAUDECODE: "1", DSH_SHELL: "1", PLANNOTATOR_SESSION_TAG: `dsh:${id}` },
++    { CLAUDECODE: "1", MUSE_SESSION_ID: id },
++    { CLAUDECODE: "1", PLANNOTATOR_VIBE_SESSION: id },
++  ])("a marker inherited from another agent names nobody (%o)", (env) => {
++    expect(namedOrigin(env)).toBe("unnamed");
++  });
++
++  test("the other agents and what the caller said stay as detected", () => {
++    expect(namedOrigin({ OMPCODE: "1", CLAUDECODE: "1" })).toBe("oh-my-pi");
 +    expect(namedOrigin({ CODEX_THREAD_ID: "t" })).toBe("codex");
++    expect(namedOrigin({ CLAUDECODE: "1", T3CODE_THREAD_ID: id })).toBe("claude-code");
 +    expect(namedOrigin(bronco, "codex")).toBe("codex");
++    expect(namedOrigin({ ...bronco, PLANNOTATOR_ORIGIN: "codex" })).toBe("codex");
 +  });
 +});
 diff --git a/apps/hook/server/detect-origin.ts b/apps/hook/server/detect-origin.ts
-index 144cb2d846..dff5540c78 100644
+index 144cb2d846..9b480d3854 100644
 --- a/apps/hook/server/detect-origin.ts
 +++ b/apps/hook/server/detect-origin.ts
-@@ -70,6 +70,32 @@ export function detectOrigin(
+@@ -70,6 +70,42 @@ export function detectOrigin(
    env: Record<string, string | undefined>,
    originFlag?: string,
  ): Origin {
@@ -78,17 +92,27 @@ index 144cb2d846..dff5540c78 100644
 + * The origin a page may name (GRO-1362). Claude Code is also `detectOrigin`'s
 + * default for how the CLI behaves, so a page names it only when the shell says
 + * so and shows no other agent: another program must never read as Claude Code.
++ * The flag and PLANNOTATOR_ORIGIN are what the caller said, and win.
 + */
 +export function namedOrigin(
 +  env: Record<string, string | undefined>,
 +  originFlag?: string,
 +): Origin {
-+  const signed = signedOrigin(env, originFlag);
-+  if (signed) return signed;
++  if (isKnownOrigin(originFlag)) return originFlag;
++  if (isKnownOrigin(env.PLANNOTATOR_ORIGIN)) return env.PLANNOTATOR_ORIGIN;
++  // A harness that gives its own name in AI_AGENT (Bronco does) can have
++  // inherited any other agent's variables from the shell that started it.
++  const said = env.AI_AGENT;
++  const claudes = !said || said.startsWith("claude");
++  const signed = signedOrigin(env);
++  if (signed) return claudes || said.startsWith(signed) ? signed : "unnamed";
 +  const claude = env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR ||
 +    inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: env.PLANNOTATOR_SESSION_TAG })?.host === "claude-code";
-+  // Pi and Cursor have no origin here, and one of them can have inherited Claude's variables.
-+  const other = env.PI_SESSION_ID || env.CURSOR_AGENT || (env.AI_AGENT && !env.AI_AGENT.startsWith("claude"));
++  // Another agent's session beside Claude's variables. T3 is the app around a
++  // Claude Code, not another reader of the feedback.
++  const host = inboxHostSessionFromEnv(env)?.host;
++  const other = !claudes || env.PI_SESSION_ID || env.CURSOR_AGENT ||
++    (host && host !== "claude-code" && host !== "t3");
 +  return claude && !other ? "claude-code" : "unnamed";
 +}
 +
@@ -100,7 +124,7 @@ index 144cb2d846..dff5540c78 100644
    if (isKnownOrigin(originFlag)) return originFlag;
    const originOverride = env.PLANNOTATOR_ORIGIN;
    return isKnownOrigin(originOverride) ? originOverride :
-@@ -83,7 +109,7 @@ export function detectOrigin(
+@@ -83,7 +119,7 @@ export function detectOrigin(
      isAntigravityConversationId(env.ANTIGRAVITY_CONVERSATION_ID) && !hasOtherAgentMarker(env) ? "antigravity" :
      env.OMPCODE ? "oh-my-pi" :
      env.DSH_SHELL && !hasOtherAgentMarker(env) ? "dsh" :

@@ -219,9 +219,23 @@ describe("namedOrigin", () => {
     expect(namedOrigin(env)).toBe("claude-code");
   });
 
-  test("the other agents and the override stay as detected", () => {
-    expect(namedOrigin({ ...bronco, OMPCODE: "1" })).toBe("oh-my-pi");
+  const id = "0b6e1c2a-4f1d-4c3e-9a51-2f7d8e9c1a20";
+  test.each([
+    { ...bronco, OMPCODE: "1" },
+    { ...bronco, CODEX_THREAD_ID: id },
+    { CLAUDECODE: "1", PLANNOTATOR_SESSION_TAG: `hermes:${id}` },
+    { CLAUDECODE: "1", DSH_SHELL: "1", PLANNOTATOR_SESSION_TAG: `dsh:${id}` },
+    { CLAUDECODE: "1", MUSE_SESSION_ID: id },
+    { CLAUDECODE: "1", PLANNOTATOR_VIBE_SESSION: id },
+  ])("a marker inherited from another agent names nobody (%o)", (env) => {
+    expect(namedOrigin(env)).toBe("unnamed");
+  });
+
+  test("the other agents and what the caller said stay as detected", () => {
+    expect(namedOrigin({ OMPCODE: "1", CLAUDECODE: "1" })).toBe("oh-my-pi");
     expect(namedOrigin({ CODEX_THREAD_ID: "t" })).toBe("codex");
+    expect(namedOrigin({ CLAUDECODE: "1", T3CODE_THREAD_ID: id })).toBe("claude-code");
     expect(namedOrigin(bronco, "codex")).toBe("codex");
+    expect(namedOrigin({ ...bronco, PLANNOTATOR_ORIGIN: "codex" })).toBe("codex");
   });
 });

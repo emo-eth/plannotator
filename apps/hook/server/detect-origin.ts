@@ -77,17 +77,27 @@ export function detectOrigin(
  * The origin a page may name (GRO-1362). Claude Code is also `detectOrigin`'s
  * default for how the CLI behaves, so a page names it only when the shell says
  * so and shows no other agent: another program must never read as Claude Code.
+ * The flag and PLANNOTATOR_ORIGIN are what the caller said, and win.
  */
 export function namedOrigin(
   env: Record<string, string | undefined>,
   originFlag?: string,
 ): Origin {
-  const signed = signedOrigin(env, originFlag);
-  if (signed) return signed;
+  if (isKnownOrigin(originFlag)) return originFlag;
+  if (isKnownOrigin(env.PLANNOTATOR_ORIGIN)) return env.PLANNOTATOR_ORIGIN;
+  // A harness that gives its own name in AI_AGENT (Bronco does) can have
+  // inherited any other agent's variables from the shell that started it.
+  const said = env.AI_AGENT;
+  const claudes = !said || said.startsWith("claude");
+  const signed = signedOrigin(env);
+  if (signed) return claudes || said.startsWith(signed) ? signed : "unnamed";
   const claude = env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR ||
     inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: env.PLANNOTATOR_SESSION_TAG })?.host === "claude-code";
-  // Pi and Cursor have no origin here, and one of them can have inherited Claude's variables.
-  const other = env.PI_SESSION_ID || env.CURSOR_AGENT || (env.AI_AGENT && !env.AI_AGENT.startsWith("claude"));
+  // Another agent's session beside Claude's variables. T3 is the app around a
+  // Claude Code, not another reader of the feedback.
+  const host = inboxHostSessionFromEnv(env)?.host;
+  const other = !claudes || env.PI_SESSION_ID || env.CURSOR_AGENT ||
+    (host && host !== "claude-code" && host !== "t3");
   return claude && !other ? "claude-code" : "unnamed";
 }
 
