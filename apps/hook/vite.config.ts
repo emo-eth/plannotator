@@ -10,7 +10,7 @@ import { katexWoff2Only } from '../../build/katex-woff2-only';
 export default defineConfig({
   server: {
     port: 3000,
-    host: '0.0.0.0',
+    host: '127.0.0.1',
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
