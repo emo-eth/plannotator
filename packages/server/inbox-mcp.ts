@@ -1055,8 +1055,13 @@ export async function sendAgentMessage(
   const look = readInboxLook(input.look, input.look_name);
   if (!look.ok) throw new InboxError("validation_error", `${look.field}: ${look.reason}`, { field: look.field });
   // Before anything is copied: a question that says it stands for another's must be able to. A replay was checked when it was sent.
-  const first = input.idempotency_key ? store.agentMessageByKey(project.id, input.idempotency_key) : null;
+  const first = input.idempotency_key
+    ? store.allProjects().map((candidate) => store.agentMessageByKey(candidate.id, input.idempotency_key!)).find((message) => message !== null && message.author.kind === "agent" && message.author.host === (input.agent_host?.trim() || null) && message.author.session === (input.agent_session?.trim() || null)) ?? null
+    : null;
   const replayed = !!first;
+  // A moved thread is no longer in the caller's project. Replay against the message's current project so the store's
+  // authoritative idempotency check compares the call instead of treating the moved message as unrelated.
+  if (first) project = store.project(first.project_id)!;
   // Asked once: a git that doesn't answer is not remembered, so each ask would wait for it again.
   const from = (input.project_path && isAbsolute(input.project_path) && (await context.projectRootOf?.(input.project_path).catch(() => null))) || null;
   // A reply names its thread, so nothing above asked where its sender's repository is: unanswered, its folder would be lost.
@@ -1141,7 +1146,7 @@ export async function sendAgentMessage(
   let result: ReturnType<InboxStore["sendMessage"]>;
   try {
     result = store.sendMessage({
-      project_id: project.id,
+      project_id: first?.project_id ?? project.id,
       author: {
         kind: "agent",
         host: input.agent_host?.trim() || null,
@@ -1658,7 +1663,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
         const titled = startsThread && !input.subject?.trim() ? { subject: branchPlan!.field.name } : {};
         // Asked already, or a merge of a look the person approved: not posted; the agent gets the answer (inbox-asked-before.ts).
         const target = { ...message, ...placed, ...own };
-        const sentBefore = !!target.idempotency_key && !!context.store.agentMessageByKey(project.id, target.idempotency_key);
+        const sentBefore = !!target.idempotency_key && context.store.allProjects().some((candidate) => context.store.agentMessageByKey(candidate.id, target.idempotency_key!) !== null);
         const into = target.reply_to ? (context.store.message(ownMessageId(context.store, target.reply_to))?.thread_id ?? null) : target.thread?.trim() ? context.store.threadRoutedBy(project.id, target.thread) : null;
         const inbox = sentBefore ? undefined : sendInbox(store, input.inbox, into);
         if (context.askedBefore && !(target.supersedes && target.supersedes.length > 0) && !sentBefore) {
