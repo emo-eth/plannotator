@@ -40,7 +40,7 @@ function faviconPlugin(): Plugin {
 export default defineConfig({
   server: {
     port: 3001,
-    host: '0.0.0.0',
+    host: '127.0.0.1',
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
