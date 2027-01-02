@@ -1,0 +1,86 @@
+diff --git a/packages/server/inbox-mcp-idempotency-move.test.ts b/packages/server/inbox-mcp-idempotency-move.test.ts
+new file mode 100644
+index 0000000000..2c7edfb9da
+--- /dev/null
++++ b/packages/server/inbox-mcp-idempotency-move.test.ts
+@@ -0,0 +1,43 @@
++import { afterEach, expect, test } from "bun:test";
++import { mkdtempSync, realpathSync, rmSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import { InboxStore } from "@plannotator/shared/inbox/store";
++import { createInboxMcpServer, type InboxMcpContext } from "./inbox-mcp";
++
++const roots: string[] = [];
++afterEach(() => {
++  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
++});
++
++type Result = { content: { text: string }[]; isError?: boolean; structuredContent?: Record<string, unknown> };
++type Tool = { handler: (input: Record<string, unknown>, ctx: unknown) => Promise<Result> };
++
++test("send_message replay finds its key after its thread moves projects", async () => {
++  const root = realpathSync(mkdtempSync(join(tmpdir(), "plannotator-inbox-mcp-move-replay-")));
++  roots.push(root);
++  const store = InboxStore.open(join(root, "data"));
++  const source = store.ensureProject({ name: "source", root: join(root, "source") });
++  const destination = store.ensureProject({ name: "destination", root: join(root, "destination") });
++  const context = { store, baseUrl: () => "http://localhost:1/", resolveProject: async (path: string) => path === source.root ? source : destination } as unknown as InboxMcpContext;
++  const tools = (createInboxMcpServer(context) as unknown as { _registeredTools: Record<string, Tool> })._registeredTools;
++  const send = () => tools.send_message!.handler({
++    project_path: source.root,
++    subject: "Move replay",
++    body: "The retry must not duplicate this message.",
++    idempotency_key: "send-after-move",
++    agent_session: "ses_agent",
++    agent_host: "claude-code",
++  }, {});
++
++  const first = await send();
++  expect(first.isError).toBeUndefined();
++  const messageId = String(first.structuredContent!.message_id);
++  expect(store.moveThread(messageId, destination.id).moved).toBe(true);
++  expect(store.allProjects().map((project) => store.agentMessageByKey(project.id, "send-after-move")?.id)).toContain(messageId);
++  // The route's preflight lookup sees the moved message, but the store's replay check must accept it too.
++  const replay = await send();
++  expect(replay.isError).toBeUndefined();
++  expect(replay.structuredContent!.message_id).toBe(messageId);
++  expect(store.thread(messageId)!.messages.filter((message) => message.idempotency_key === "send-after-move")).toHaveLength(1);
++});
+diff --git a/packages/server/inbox-mcp.ts b/packages/server/inbox-mcp.ts
+index 306e1d3f2e..609da50a4f 100644
+--- a/packages/server/inbox-mcp.ts
++++ b/packages/server/inbox-mcp.ts
+@@ -1055,8 +1055,13 @@ export async function sendAgentMessage(
+   const look = readInboxLook(input.look, input.look_name);
+   if (!look.ok) throw new InboxError("validation_error", `${look.field}: ${look.reason}`, { field: look.field });
+   // Before anything is copied: a question that says it stands for another's must be able to. A replay was checked when it was sent.
+-  const first = input.idempotency_key ? store.agentMessageByKey(project.id, input.idempotency_key) : null;
++  const first = input.idempotency_key
++    ? store.allProjects().map((candidate) => store.agentMessageByKey(candidate.id, input.idempotency_key!)).find((message) => message !== null && message.author.kind === "agent" && message.author.host === (input.agent_host?.trim() || null) && message.author.session === (input.agent_session?.trim() || null)) ?? null
++    : null;
+   const replayed = !!first;
++  // A moved thread is no longer in the caller's project. Replay against the message's current project so the store's
++  // authoritative idempotency check compares the call instead of treating the moved message as unrelated.
++  if (first) project = store.project(first.project_id)!;
+   // Asked once: a git that doesn't answer is not remembered, so each ask would wait for it again.
+   const from = (input.project_path && isAbsolute(input.project_path) && (await context.projectRootOf?.(input.project_path).catch(() => null))) || null;
+   // A reply names its thread, so nothing above asked where its sender's repository is: unanswered, its folder would be lost.
+@@ -1141,7 +1146,7 @@ export async function sendAgentMessage(
+   let result: ReturnType<InboxStore["sendMessage"]>;
+   try {
+     result = store.sendMessage({
+-      project_id: project.id,
++      project_id: first?.project_id ?? project.id,
+       author: {
+         kind: "agent",
+         host: input.agent_host?.trim() || null,
+@@ -1658,7 +1663,7 @@ export function createInboxMcpServer(context: InboxMcpContext): McpServer {
+         const titled = startsThread && !input.subject?.trim() ? { subject: branchPlan!.field.name } : {};
+         // Asked already, or a merge of a look the person approved: not posted; the agent gets the answer (inbox-asked-before.ts).
+         const target = { ...message, ...placed, ...own };
+-        const sentBefore = !!target.idempotency_key && !!context.store.agentMessageByKey(project.id, target.idempotency_key);
++        const sentBefore = !!target.idempotency_key && context.store.allProjects().some((candidate) => context.store.agentMessageByKey(candidate.id, target.idempotency_key!) !== null);
+         const into = target.reply_to ? (context.store.message(ownMessageId(context.store, target.reply_to))?.thread_id ?? null) : target.thread?.trim() ? context.store.threadRoutedBy(project.id, target.thread) : null;
+         const inbox = sentBefore ? undefined : sendInbox(store, input.inbox, into);
+         if (context.askedBefore && !(target.supersedes && target.supersedes.length > 0) && !sentBefore) {
