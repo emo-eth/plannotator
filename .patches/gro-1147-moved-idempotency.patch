@@ -1,0 +1,53 @@
+diff --git a/PATCH.md b/PATCH.md
+index e85a18d2ba..192e8945eb 100644
+--- a/PATCH.md
++++ b/PATCH.md
+@@ -6,7 +6,7 @@ Current upstream base: release tag `v0.29.64` (`a069ba04b62d26c5b2cf32d18b2675ae
+ 
+ Patch order: `gro-244-priority-levels`, `gro-322-agent-profiles`, `gro-376-move-thread`, `gro-377-merge-into`, `gro-498-fork-layout-guard`, `gro-527-for-agent`, `gro-508-action-items-dock`, `gro-512-canonical-projects`, `gro-498-screenshot-baselines`, `gro-573-archived-by`, `relative-clock-static-render`, `gro-666-activity-groups`, `gro-673-agent-controls`, `gro-683-agent-default-model`, `gro-702-side-starts`, `gro-792-rename-coordinators`, `gro-714-phone-list-hold`, `gro-698-thread-model`, `gro-690-settings-search`, `gro-652-archived-search-rank`, `gro-1006-ask-needs-card`, `gro-1135-inbox-sim`, `gro-1169-wrangler-wake`, `gro-1362-agent-name`. Apply all twenty-four in order to a clean `v0.29.64` with `git apply --binary`, then run `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`. The remaining differences are documented fork CI changes, short comments needed to keep upstream's structure limits, the null-project cloud wake test, and the conflict resolutions below; generated output and `.patches/` are not product differences.
+ 
+-`gro-1006-ask-needs-card`, `gro-1135-inbox-sim`, `gro-1147-cloud-wake`, `gro-1147-torn-line` and `gro-1169-wrangler-wake` came after the v0.29.56 round, so the notes on that round count twenty patches. They go last and change none of the others.
++`gro-1006-ask-needs-card`, `gro-1135-inbox-sim`, `gro-1147-cloud-wake`, `gro-1147-torn-line`, `gro-1147-moved-idempotency` and `gro-1169-wrangler-wake` came after the v0.29.56 round, so the notes on that round count twenty patches. They go last and change none of the others.
+ 
+ v0.29.64 round: retain all twenty-three. Upstream's v0.29.57 through v0.29.64 changes are taken as they are, including the new Inbox tabs and Priority list, thread Done, project initials, clearer same-name project paths, and fixes for long messages, large projects, Anthropic reply delivery and light-theme colours. No fork patch is replaced. Where a fork patch and upstream's newer behaviour met, the merge keeps both: upstream's Done action (`resolve_message` archives with `moved_to`) records `resolved_by`, the model picker keeps the fork's visible provider labels and Inbox default, with upstream's shared-name provider test adapted to the fork's button, fork-added CSS colour mixes use `oklab`, and upstream tests that send a prose question through `send_message` pass `informational: true`. The `Merge into…` dialog is its own lazy chunk so unit tests that import `ProjectRow` stay out of browser modules; upstream replaced `.ib-toast` with `[data-inbox-toast]`, so the fork's merge spec reads the new element. Conflicts were resolved by keeping both sides: fork priority levels and pins with upstream's Done and Priority views; Working and Stalled groups with the new tab bands and list groups (the kept Smart-groups test renders the whole list, as All does); thread move, merge, action-items dock, project profiles and archived attribution with upstream's new list and thread code. Fork browser tests that meet upstream's new default list, dialog, Priority view and look expect the fork's Smart groups, Working and Stalled groups, Priority rank badge and wording, taller rows and look: `inbox-list-default`, `inbox-list-row-leaves`, `inbox-priority-view` and `inbox-priority` were adapted, `inbox-soft-polish` and `inbox-coordinator-rename` keep the fork's dock and rename-row radii and heights, and the three Chromium Linux fork screenshot baselines were re-recorded from this build in the CI Playwright image. The refreshed `.patches/*.patch` files are assigned by the patch that owned each changed line before, and replay in documented order on a clean `v0.29.64` with `git apply --binary`. After the replay and `bun run scripts/sync-mod-inbox-tools.ts`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts`, seventeen files differ: `.github/workflows/e2e-blame.yml`, `.github/workflows/inbox-speed.yml`, `.github/workflows/release.yml`, `.github/workflows/test.yml`, `packages/inbox/accountsSection.test.tsx`, `packages/inbox/components/AttachmentPane.tsx`, `packages/server/inbox-cloud-wake.test.ts`, `packages/server/inbox-launch-folder.test.ts`, `packages/server/inbox-local-refs.test.ts`, `packages/server/inbox-scheduled.test.ts`, `packages/server/inbox-spaces.test.ts`, `packages/server/inbox-tailnet-owner.test.ts`, `scripts/ci-affected-map.test.ts`, `scripts/ci-docs-only.test.ts`, `scripts/ci-full-tier.test.ts`, `scripts/release-test-reuse.test.ts`, `tests/coordinator-scale-fixture.test.ts`. They are the fork CI entries below, shortened comments and test-only changes from earlier rounds. `bun run typecheck`, `bun scripts/mobile/all.ts` and `bun scripts/mobile/check.ts` passed on the patched replay tree.
+ 
+@@ -305,6 +305,16 @@ Build name: the fork's version string is set only at build time, `--define __CLI
+ - verify: `bun test packages/shared/inbox/store-log/jsonl-log-torn.test.ts`; `just sim --seed 1111 --faults disk_slow,disk_full --quiet`.
+ - retire-if: upstream discards torn JSONL tails before appending and covers this fault.
+ 
++## gro-1147-moved-idempotency: replay an agent send after its thread moves
++- status: active. Ticket: https://linear.app/emo-eth/issue/GRO-1147
++- intent: A retry with the same idempotency key must find and return the original send after its thread moves to another project.
++- behaviour: Route preflight and store replay look for the same agent/key across projects, and a replay keeps the original project id so the store can validate and return the original message.
++- scope: `packages/server/inbox-mcp.ts`, `packages/server/inbox-mcp-idempotency-move.test.ts`, and `packages/shared/inbox/store.ts`.
++- reconstruct: `git apply --binary .patches/gro-1147-moved-idempotency.patch` after `gro-1135-inbox-sim`.
++- rollback: `git apply -R .patches/gro-1147-moved-idempotency.patch`.
++- verify: `bun test packages/server/inbox-mcp-idempotency-move.test.ts`; `just sim --seed 84 --faults duplicate --quiet`.
++- retire-if: upstream searches moved threads by idempotency key and adds the regression test.
++
+ ## gro-1135-inbox-sim: a seeded simulation of the Inbox server (`just sim`)
+ - status: active. Ticket: https://linear.app/emo-eth/issue/GRO-1135
+ - intent: Any failure of the Inbox server under crashes, retries, lost connections and disk faults can be found by a seed and replayed exactly.
+diff --git a/packages/shared/inbox/store.ts b/packages/shared/inbox/store.ts
+index 2084289165..b20bdd3171 100644
+--- a/packages/shared/inbox/store.ts
++++ b/packages/shared/inbox/store.ts
+@@ -8336,6 +8336,7 @@ export class InboxStore {
+   private appendMessage(message: InboxMessage, at: string, sessionName?: string | null): void {
+     const project = this.projectsById.get(message.project_id);
+     if (!project) throw new InboxError("project_not_found", `No project ${message.project_id}.`);
++    mkdirSync(join(this.dir, "projects", project.key), { recursive: true, mode: 0o700 });
+     const cards = this.cardsOfThread(message.thread_id);
+     const before = cards.length > 0 ? this.messages.get(message.id) : undefined;
+     const named = this.namesAfter(message);
+@@ -8679,8 +8680,8 @@ export class InboxStore {
+     const key = input.idempotency_key?.trim() || null;
+     if (key) {
+       for (const message of this.keyed(key)) {
+-        // Across a combined project: a retry from either folder is the same call.
+-        if (message.idempotency_key !== key || !isAgentAuthor(message.author) || !this.sameProject(message.project_id, projectId)) continue;
++        // Across a combined project, or after its thread moved, a retry from either folder is the same call.
++        if (message.idempotency_key !== key || !isAgentAuthor(message.author) || (!this.sameProject(message.project_id, projectId) && message.thread_id !== threadId)) continue;
+         // A retry is the same call: the same body, reply target, thread
+         // name (a reply's `thread` included; compared as routing compares
+         // names) and superseded ids. The thread it joined is the first

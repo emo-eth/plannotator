@@ -8336,6 +8336,7 @@ export class InboxStore {
   private appendMessage(message: InboxMessage, at: string, sessionName?: string | null): void {
     const project = this.projectsById.get(message.project_id);
     if (!project) throw new InboxError("project_not_found", `No project ${message.project_id}.`);
+    mkdirSync(join(this.dir, "projects", project.key), { recursive: true, mode: 0o700 });
     const cards = this.cardsOfThread(message.thread_id);
     const before = cards.length > 0 ? this.messages.get(message.id) : undefined;
     const named = this.namesAfter(message);
@@ -8679,8 +8680,8 @@ export class InboxStore {
     const key = input.idempotency_key?.trim() || null;
     if (key) {
       for (const message of this.keyed(key)) {
-        // Across a combined project: a retry from either folder is the same call.
-        if (message.idempotency_key !== key || !isAgentAuthor(message.author) || !this.sameProject(message.project_id, projectId)) continue;
+        // Across a combined project, or after its thread moved, a retry from either folder is the same call.
+        if (message.idempotency_key !== key || !isAgentAuthor(message.author) || (!this.sameProject(message.project_id, projectId) && message.thread_id !== threadId)) continue;
         // A retry is the same call: the same body, reply target, thread
         // name (a reply's `thread` included; compared as routing compares
         // names) and superseded ids. The thread it joined is the first
