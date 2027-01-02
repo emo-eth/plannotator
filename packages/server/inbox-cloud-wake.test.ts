@@ -294,6 +294,30 @@ describe("the cloud wake", () => {
     expect(hook.seen).toHaveLength(1);
   });
 
+  test("a failed sending-state write posts no webhook and returns the message for a later sweep", async () => {
+    const hook = stubRoutine();
+    const w = await world({ gapMs: 50, retryMs: 100 });
+    const agent = await w.pair(hook.url);
+    const record = w.server.store.recordCloudWake.bind(w.server.store);
+    let failSending = true;
+    w.server.store.recordCloudWake = ((...args: Parameters<typeof w.server.store.recordCloudWake>) => {
+      if (failSending && args[1].state === "sending") throw new Error("simulated write failure");
+      return record(...args);
+    }) as typeof w.server.store.recordCloudWake;
+
+    const sent = await w.send(agent.session, "Do the thing.");
+    await Bun.sleep(40);
+    expect(hook.seen).toHaveLength(0);
+    expect((await w.wakeOf(sent.thread_id, sent.message.id))?.state).toBe("retrying");
+    expect(w.server.store.handover.handedTo(agent.session)).toContain(sent.message.id);
+
+    failSending = false;
+    await w.server.cloudWake.sweep();
+    await until(() => hook.seen.length === 1);
+    await until(async () => (await w.wakeOf(sent.thread_id, sent.message.id))?.state === "started");
+    w.server.store.recordCloudWake = record;
+  });
+
   test("a 5xx retries on the backoff; a 429 waits for its Retry-After and says when; then it starts", async () => {
     const hook = stubRoutine();
     hook.replies.push({ status: 503 }, { status: 429, headers: { "Retry-After": "1" } });
