@@ -17,9 +17,6 @@ import { Wrangler } from "./wrangler";
 export { FAULTS };
 /** Rules that a recorded, unfixed bug breaks: why each one is not a failure here. */
 export const KNOWN: Record<string, string> = {
-  "message-doubled-after-move": "send_message looks for its idempotency key only in the project the caller names, so a retry after the thread moved to another project posts a second thread",
-  "answer-doubled-unrecorded": "a cloud agent's wake is posted even when the disk refused to record it, so the next start wakes the agent with the same answer again",
-  "answer-lost-unrecorded": "a cloud agent's wake that failed while the disk refused to record it stays \"sending\", so it is never sent again",
   "send-half-written": "a send that a crash or a full disk cut after its message line is answered as sent when it is tried again, without its card and without replacing the old one",
 
   "unreadable-after-move": "a move that a full disk broke off leaves the store pointing at the old files: reads fail until the next write reads the files again",
