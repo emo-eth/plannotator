@@ -202,7 +202,7 @@ index 606ed8b64e..87312c4c37 100644
      shareBaseUrl,
 diff --git a/apps/hook/server/shown-origin-cli.test.ts b/apps/hook/server/shown-origin-cli.test.ts
 new file mode 100644
-index 0000000000..620d668fcb
+index 0000000000..6c6bd0e08e
 --- /dev/null
 +++ b/apps/hook/server/shown-origin-cli.test.ts
 @@ -0,0 +1,61 @@
@@ -237,7 +237,7 @@ index 0000000000..620d668fcb
 +  const child = Bun.spawn([process.execPath, join(import.meta.dir, "index.ts"), "annotate", "notes.md", "--gate"], {
 +    cwd: folder,
 +    // Nothing of the shell that runs the tests: its own markers would answer.
-+    env: { PATH: process.env.PATH, HOME: folder, ...NO_BROWSER, PLANNOTATOR_DATA_DIR: data, PLANNOTATOR_REMOTE: "0", ...shell },
++    env: { PATH: process.env.PATH, HOME: folder, ...NO_BROWSER, PLANNOTATOR_DATA_DIR: data, PLANNOTATOR_REMOTE: "0", PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9", ...shell },
 +    stdout: "ignore",
 +    stderr: "ignore",
 +  });
@@ -436,3 +436,12 @@ index 0000000000..9191b13706
 +  if (new URLSearchParams(search).get('from') === 'corral') return 'Corral';
 +  return agentLabel === AGENT_CONFIG.unnamed.name ? null : agentLabel;
 +}
+diff --git a/tests/dom-test-list.txt b/tests/dom-test-list.txt
+index 1a9de2dbf5..58296a4690 100644
+--- a/tests/dom-test-list.txt
++++ b/tests/dom-test-list.txt
+@@ -1386,3 +1386,4 @@ packages/ui/components/ResizeHandle.dom.test.tsx
+ packages/inbox/replyStarts.test.tsx
+ packages/inbox/startedLines.test.tsx
+ packages/ui/hooks/useAnnotationHighlighter.redrawBeside.test.tsx
++packages/ui/components/CompletionOverlay.dom.test.tsx

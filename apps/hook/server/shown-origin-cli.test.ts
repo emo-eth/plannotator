@@ -29,7 +29,7 @@ async function originOfReviewFrom(name: string, shell: Record<string, string>): 
   const child = Bun.spawn([process.execPath, join(import.meta.dir, "index.ts"), "annotate", "notes.md", "--gate"], {
     cwd: folder,
     // Nothing of the shell that runs the tests: its own markers would answer.
-    env: { PATH: process.env.PATH, HOME: folder, ...NO_BROWSER, PLANNOTATOR_DATA_DIR: data, PLANNOTATOR_REMOTE: "0", ...shell },
+    env: { PATH: process.env.PATH, HOME: folder, ...NO_BROWSER, PLANNOTATOR_DATA_DIR: data, PLANNOTATOR_REMOTE: "0", PLANNOTATOR_RELAY_URL: "http://127.0.0.1:9", ...shell },
     stdout: "ignore",
     stderr: "ignore",
   });
