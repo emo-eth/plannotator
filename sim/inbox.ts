@@ -21,7 +21,7 @@ export const KNOWN: Record<string, string> = {
   "answer-doubled-unrecorded": "a cloud agent's wake is posted even when the disk refused to record it, so the next start wakes the agent with the same answer again",
   "answer-lost-unrecorded": "a cloud agent's wake that failed while the disk refused to record it stays \"sending\", so it is never sent again",
   "send-half-written": "a send that a crash or a full disk cut after its message line is answered as sent when it is tried again, without its card and without replacing the old one",
-  "refused-line-kept": "a refused write that lacks only its newline counts at the next start, and the next write takes the same line number: what was refused is there after all, and one of the two is missing from the list of changes",
+
   "unreadable-after-move": "a move that a full disk broke off leaves the store pointing at the old files: reads fail until the next write reads the files again",
 };
 
