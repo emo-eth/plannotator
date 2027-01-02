@@ -99,14 +99,18 @@ export function createInboxCloudWake(options: {
     }
   };
 
-  const setWake = (item: InboxMessage, session: string, wake: InboxCloudWake) => {
+  const setWake = (item: InboxMessage, session: string, wake: InboxCloudWake): boolean => {
     const latest = store.message(item.id);
     const before = latest ? store.cloudWakeOf(latest, session) : null;
-    if (before && before.state === wake.state && before.next_at === wake.next_at && before.run_url === wake.run_url && before.status === wake.status) return;
+    if (before && before.state === wake.state && before.next_at === wake.next_at && before.run_url === wake.run_url && before.status === wake.status) return true;
     try {
       store.recordCloudWake(item.id, wake, session, inboxCloudHostOf(agents.agent(session)?.preset ?? wake.preset ?? "other"));
     } catch {
+      return false;
     }
+    const recorded = store.message(item.id);
+    const after = recorded ? store.cloudWakeOf(recorded, session) : null;
+    return !!after && after.state === wake.state && after.at === wake.at && after.next_at === wake.next_at && after.run_url === wake.run_url && after.status === wake.status;
   };
 
   // The gap and the backoff are a thread's; in a ghost thread (Swarm) each member's own, as its wake state is.
@@ -159,8 +163,50 @@ export function createInboxCloudWake(options: {
     if (items.length === 0) return null;
     const at = now();
     const slot = slotOf(threadId, agent.session);
+    const previous = items.map((item) => {
+      const message = store.message(item.id);
+      return message ? store.cloudWakeOf(message, agent.session) : null;
+    });
+    const done = now();
+    const settle = (wake: Omit<InboxCloudWake, "name" | "at">): boolean => {
+      let recorded = true;
+      for (const item of items) recorded = setWake(item, agent.session, { ...wake, name: agent.name, preset: agent.preset, at: iso(done) } as InboxCloudWake) && recorded;
+      return recorded;
+    };
+    const giveBack = () => {
+      for (const item of items) store.handover.giveBack(item.id, agent.session);
+    };
+    const retryLater = (status?: number): number => {
+      giveBack();
+      for (const item of items) store.handover.hand(item, agent.session, "cloud");
+      const wait = Math.min((backoff.get(slot) ?? (options.retryMs ?? RETRY_FIRST_MS) / 2) * 2, RETRY_MAX_MS);
+      backoff.set(slot, wait);
+      lastWake.set(slot, 0);
+      const recorded = settle({ state: "retrying", next_at: iso(done + wait), ...(status ? { status } : {}) });
+      if (!recorded) {
+        for (let i = 0; i < items.length; i++) {
+          const before = previous[i];
+          if (before) setWake(items[i]!, agent.session, before);
+        }
+      }
+      log(`Could not wake the cloud agent "${agent.name}"${status ? ` (it answered ${status})` : " (no connection)"}. Trying again later${recorded ? "." : "; restoring its previous state for the next sweep."}`);
+      return done + wait;
+    };
+    const sending = { state: "sending" as const, name: agent.name, preset: agent.preset, at: iso(at) };
+    // A posted webhook cannot be recalled. Persist every item's sending marker before crossing that boundary.
+    // If one write fails, restore any markers already written and give the whole batch back.
+    let prepared = 0;
+    for (const item of items) {
+      if (!setWake(item, agent.session, sending)) {
+        for (let i = 0; i < prepared; i++) {
+          const before = previous[i];
+          if (before) setWake(items[i]!, agent.session, before);
+        }
+        return retryLater();
+      }
+      prepared++;
+    }
     lastWake.set(slot, at);
-    for (const item of items) setWake(item, agent.session, { state: "sending", name: agent.name, preset: agent.preset, at: iso(at) });
     const viaWebhook = () => {
       const context = store.wakeContext(items[items.length - 1]!, agent.session);
       const rules = options.rules?.(agent.session) ?? "";
@@ -177,22 +223,6 @@ export function createInboxCloudWake(options: {
       return postCloudWebhook(agent, body, { fetch: options.fetch, timeoutMs: options.timeoutMs });
     };
     const sent = (await options.wrangler?.cloudWake(agent, items)) ?? (await viaWebhook());
-    const done = now();
-    const settle = (wake: Omit<InboxCloudWake, "name" | "at">) => {
-      for (const item of items) setWake(item, agent.session, { ...wake, name: agent.name, preset: agent.preset, at: iso(done) } as InboxCloudWake);
-    };
-    const giveBack = () => {
-      for (const item of items) store.handover.giveBack(item.id, agent.session);
-    };
-    const retryLater = (status?: number): number => {
-      giveBack();
-      const wait = Math.min((backoff.get(slot) ?? (options.retryMs ?? RETRY_FIRST_MS) / 2) * 2, RETRY_MAX_MS);
-      backoff.set(slot, wait);
-      lastWake.set(slot, 0);
-      settle({ state: "retrying", next_at: iso(done + wait), ...(status ? { status } : {}) });
-      log(`Could not wake the cloud agent "${agent.name}"${status ? ` (it answered ${status})` : " (no connection)"}. Trying again later.`);
-      return done + wait;
-    };
     if (sent.kind === "timeout") {
       settle({ state: "uncertain" });
       log(`The cloud agent "${agent.name}" did not answer in time; that wake is not sent again.`);
