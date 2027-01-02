@@ -16,6 +16,7 @@ export function resolveTemplate(
 
 export const PLAN_TOOL_NAMES: Record<PromptRuntime, string> = {
   "claude-code": "ExitPlanMode",
+  unnamed: "ExitPlanMode",
   amp: "ExitPlanMode",
   droid: "ExitPlanMode",
   "kiro-cli": "ExitPlanMode",
