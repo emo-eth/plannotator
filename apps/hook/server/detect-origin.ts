@@ -70,6 +70,32 @@ export function detectOrigin(
   env: Record<string, string | undefined>,
   originFlag?: string,
 ): Origin {
+  return signedOrigin(env, originFlag) ?? "claude-code";
+}
+
+/**
+ * The origin a page may name (GRO-1362). Claude Code is also `detectOrigin`'s
+ * default for how the CLI behaves, so a page names it only when the shell says
+ * so and shows no other agent: another program must never read as Claude Code.
+ */
+export function namedOrigin(
+  env: Record<string, string | undefined>,
+  originFlag?: string,
+): Origin {
+  const signed = signedOrigin(env, originFlag);
+  if (signed) return signed;
+  const claude = env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR ||
+    inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: env.PLANNOTATOR_SESSION_TAG })?.host === "claude-code";
+  // Pi and Cursor have no origin here, and one of them can have inherited Claude's variables.
+  const other = env.PI_SESSION_ID || env.CURSOR_AGENT || (env.AI_AGENT && !env.AI_AGENT.startsWith("claude"));
+  return claude && !other ? "claude-code" : "unnamed";
+}
+
+/** The agent that a flag or a variable of its own points to; undefined when none does. */
+function signedOrigin(
+  env: Record<string, string | undefined>,
+  originFlag?: string,
+): Origin | undefined {
   if (isKnownOrigin(originFlag)) return originFlag;
   const originOverride = env.PLANNOTATOR_ORIGIN;
   return isKnownOrigin(originOverride) ? originOverride :
@@ -83,7 +109,7 @@ export function detectOrigin(
     isAntigravityConversationId(env.ANTIGRAVITY_CONVERSATION_ID) && !hasOtherAgentMarker(env) ? "antigravity" :
     env.OMPCODE ? "oh-my-pi" :
     env.DSH_SHELL && !hasOtherAgentMarker(env) ? "dsh" :
-    "claude-code";
+    undefined;
 }
 
 /**

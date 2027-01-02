@@ -211,7 +211,7 @@ import {
   waitForPlanReviewDecision,
 } from "@plannotator/shared/plan-review-lifecycle";
 import type { Origin } from "@plannotator/shared/agents";
-import { detectOrigin, takeOriginFlag } from "./detect-origin";
+import { detectOrigin, namedOrigin, takeOriginFlag } from "./detect-origin";
 import {
   findDroidSessionLogsByAncestorWalk,
   findDroidSessionLogsForCwd,
@@ -1467,6 +1467,8 @@ const pasteApiUrl = resolvePasteApiUrl();
 // Detect calling agent from environment variables set by agent runtimes.
 // The priority chain (and how to add an agent) is documented on detectOrigin.
 const detectedOrigin: Origin = detectOrigin(process.env, originFlag);
+// What the pages name: `detectedOrigin` without its Claude Code default (GRO-1362).
+const shownOrigin: Origin = namedOrigin(process.env, originFlag);
 
 type OpenCodeBridgeAgent = {
   name: string;
@@ -1673,7 +1675,7 @@ if (args[0] === "sessions") {
 
   const server = await startGoalSetupServer({
     bundle,
-    origin: detectedOrigin,
+    origin: shownOrigin,
     htmlContent: planHtmlContent(),
     onReady: (url, isRemote, port) => handleGoalSetupServerReady(url, isRemote, port),
   });
@@ -2103,7 +2105,7 @@ if (args[0] === "sessions") {
     gitRef,
     patchCwd: reviewArgs.patchFile ? process.env.PLANNOTATOR_CWD || process.cwd() : undefined,
     error: diffError,
-    origin: detectedOrigin,
+    origin: shownOrigin,
     project: reviewProject,
     // `--title`: the tab names what the caller chose (#2289).
     title: sessionTitle,
@@ -2418,7 +2420,7 @@ if (args[0] === "sessions") {
     sessionBridge: cliSessionBridge,
     markdown,
     filePath: absolutePath,
-    origin: detectedOrigin,
+    origin: shownOrigin,
     mode: liveAppResolved ? "annotate-app" : annotateMode,
     liveApp: liveAppResolved
       ? {
@@ -2783,7 +2785,7 @@ if (args[0] === "sessions") {
     sessionBridge: cliSessionBridge,
     markdown: annotatedMessage.text,
     filePath: "last-message",
-    origin: lastOrigin,
+    origin: copilotDetected ? "copilot-cli" : shownOrigin,
     mode: "annotate-last",
     title: sessionTitle,
     sharingEnabled,
@@ -2862,7 +2864,7 @@ if (args[0] === "sessions") {
 
   const server = await startPlannotatorServer({
     plan: "",
-    origin: detectedOrigin,
+    origin: shownOrigin,
     mode: "archive",
     sharingEnabled,
     shareBaseUrl,

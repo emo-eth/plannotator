@@ -1,0 +1,347 @@
+diff --git a/README.md b/README.md
+index 1e733b9ce9..7bfbe3c7fa 100644
+--- a/README.md
++++ b/README.md
+@@ -541,7 +541,7 @@ implementation architecture.
+ | `PLANNOTATOR_SHARE` | `disabled` to turn off URL sharing |
+ | `PLANNOTATOR_SHARE_URL` | Custom base URL for share links (self-hosted portal) |
+ | `PLANNOTATOR_PASTE_URL` | Base URL of the paste service API |
+-| `PLANNOTATOR_ORIGIN` | Override agent detection: `claude-code`, `amp`, `droid`, `opencode`, `codex`, `copilot-cli`, `gemini-cli`, `kiro-cli`, `pi`, `oh-my-pi`, `mistral-vibe`, `qwen-code`, `dsh`, `zcode`, `antigravity` |
++| `PLANNOTATOR_ORIGIN` | Override agent detection: `claude-code`, `amp`, `droid`, `opencode`, `codex`, `copilot-cli`, `gemini-cli`, `kiro-cli`, `pi`, `oh-my-pi`, `mistral-vibe`, `qwen-code`, `dsh`, `zcode`, `antigravity`, `unnamed` |
+ | `PLANNOTATOR_JINA` | `0`/`false` to disable Jina Reader for URL annotation |
+ | `JINA_API_KEY` | Jina Reader API key for higher rate limits |
+ | `PLANNOTATOR_DATA_DIR` | Base directory for Plannotator-managed files (plans, history, drafts, `config.json`). Default: `~/.plannotator`; if that directory doesn't exist and `$XDG_DATA_HOME` is set to an absolute path, `$XDG_DATA_HOME/plannotator` is used instead (also when `~/.plannotator` holds none of Plannotator's data but the XDG folder does). `plannotator data-dir` prints the folder in use |
+diff --git a/apps/hook/server/detect-origin.test.ts b/apps/hook/server/detect-origin.test.ts
+index 4d0208ce3e..b852e80e57 100644
+--- a/apps/hook/server/detect-origin.test.ts
++++ b/apps/hook/server/detect-origin.test.ts
+@@ -8,7 +8,7 @@
+  */
+ 
+ import { describe, expect, test } from "bun:test";
+-import { detectOrigin, takeOriginFlag } from "./detect-origin";
++import { detectOrigin, namedOrigin, takeOriginFlag } from "./detect-origin";
+ 
+ describe("detectOrigin", () => {
+   // Catches: DSH shells (DSH_SHELL=1, set by DSH for every shell child) falling
+@@ -190,3 +190,38 @@ describe("takeOriginFlag", () => {
+     expect(takeOriginFlag(["--origin=nope", "review"])).toEqual({ args: ["review"] });
+   });
+ });
++
++describe("namedOrigin", () => {
++  // Catches (GRO-1362): a review sent by a Bronco bot that read "Claude Code will address your feedback".
++  const bronco = { AI_AGENT: "bronco", PI_SESSION_ID: "s1", PI_CODING_AGENT: "true" };
++
++  test("a shell that shows no sign of its agent names none", () => {
++    expect(namedOrigin({})).toBe("unnamed");
++    expect(namedOrigin(bronco)).toBe("unnamed");
++    expect(namedOrigin({ PI_SESSION_ID: "pi-1" })).toBe("unnamed");
++    expect(namedOrigin({ CURSOR_AGENT: "1" })).toBe("unnamed");
++  });
++
++  test.each([bronco, { PI_SESSION_ID: "pi-1" }, { CURSOR_AGENT: "1" }, { AI_AGENT: "bronco" }])(
++    "another agent started from Claude Code is not Claude Code (%o)",
++    (other) => {
++      expect(namedOrigin({ ...other, CLAUDECODE: "1" })).toBe("unnamed");
++    },
++  );
++
++  test.each([
++    { CLAUDECODE: "1" },
++    { CLAUDECODE: "1", AI_AGENT: "claude-code_2-1-317_harness" },
++    { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" },
++    { CLAUDE_PROJECT_DIR: "/p" },
++    { PLANNOTATOR_SESSION_TAG: "claude-code:0b6e1c2a-4f1d-4c3e-9a51-2f7d8e9c1a20" },
++  ])("Claude Code by its own variables is named (%o)", (env) => {
++    expect(namedOrigin(env)).toBe("claude-code");
++  });
++
++  test("the other agents and the override stay as detected", () => {
++    expect(namedOrigin({ ...bronco, OMPCODE: "1" })).toBe("oh-my-pi");
++    expect(namedOrigin({ CODEX_THREAD_ID: "t" })).toBe("codex");
++    expect(namedOrigin(bronco, "codex")).toBe("codex");
++  });
++});
+diff --git a/apps/hook/server/detect-origin.ts b/apps/hook/server/detect-origin.ts
+index 144cb2d846..dff5540c78 100644
+--- a/apps/hook/server/detect-origin.ts
++++ b/apps/hook/server/detect-origin.ts
+@@ -70,6 +70,32 @@ export function detectOrigin(
+   env: Record<string, string | undefined>,
+   originFlag?: string,
+ ): Origin {
++  return signedOrigin(env, originFlag) ?? "claude-code";
++}
++
++/**
++ * The origin a page may name (GRO-1362). Claude Code is also `detectOrigin`'s
++ * default for how the CLI behaves, so a page names it only when the shell says
++ * so and shows no other agent: another program must never read as Claude Code.
++ */
++export function namedOrigin(
++  env: Record<string, string | undefined>,
++  originFlag?: string,
++): Origin {
++  const signed = signedOrigin(env, originFlag);
++  if (signed) return signed;
++  const claude = env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT || env.CLAUDE_PROJECT_DIR ||
++    inboxHostSessionFromEnv({ PLANNOTATOR_SESSION_TAG: env.PLANNOTATOR_SESSION_TAG })?.host === "claude-code";
++  // Pi and Cursor have no origin here, and one of them can have inherited Claude's variables.
++  const other = env.PI_SESSION_ID || env.CURSOR_AGENT || (env.AI_AGENT && !env.AI_AGENT.startsWith("claude"));
++  return claude && !other ? "claude-code" : "unnamed";
++}
++
++/** The agent that a flag or a variable of its own points to; undefined when none does. */
++function signedOrigin(
++  env: Record<string, string | undefined>,
++  originFlag?: string,
++): Origin | undefined {
+   if (isKnownOrigin(originFlag)) return originFlag;
+   const originOverride = env.PLANNOTATOR_ORIGIN;
+   return isKnownOrigin(originOverride) ? originOverride :
+@@ -83,7 +109,7 @@ export function detectOrigin(
+     isAntigravityConversationId(env.ANTIGRAVITY_CONVERSATION_ID) && !hasOtherAgentMarker(env) ? "antigravity" :
+     env.OMPCODE ? "oh-my-pi" :
+     env.DSH_SHELL && !hasOtherAgentMarker(env) ? "dsh" :
+-    "claude-code";
++    undefined;
+ }
+ 
+ /**
+diff --git a/apps/hook/server/index.ts b/apps/hook/server/index.ts
+index 606ed8b64e..87312c4c37 100644
+--- a/apps/hook/server/index.ts
++++ b/apps/hook/server/index.ts
+@@ -211,7 +211,7 @@ import {
+   waitForPlanReviewDecision,
+ } from "@plannotator/shared/plan-review-lifecycle";
+ import type { Origin } from "@plannotator/shared/agents";
+-import { detectOrigin, takeOriginFlag } from "./detect-origin";
++import { detectOrigin, namedOrigin, takeOriginFlag } from "./detect-origin";
+ import {
+   findDroidSessionLogsByAncestorWalk,
+   findDroidSessionLogsForCwd,
+@@ -1467,6 +1467,8 @@ const pasteApiUrl = resolvePasteApiUrl();
+ // Detect calling agent from environment variables set by agent runtimes.
+ // The priority chain (and how to add an agent) is documented on detectOrigin.
+ const detectedOrigin: Origin = detectOrigin(process.env, originFlag);
++// What the pages name: `detectedOrigin` without its Claude Code default (GRO-1362).
++const shownOrigin: Origin = namedOrigin(process.env, originFlag);
+ 
+ type OpenCodeBridgeAgent = {
+   name: string;
+@@ -1673,7 +1675,7 @@ if (args[0] === "sessions") {
+ 
+   const server = await startGoalSetupServer({
+     bundle,
+-    origin: detectedOrigin,
++    origin: shownOrigin,
+     htmlContent: planHtmlContent(),
+     onReady: (url, isRemote, port) => handleGoalSetupServerReady(url, isRemote, port),
+   });
+@@ -2103,7 +2105,7 @@ if (args[0] === "sessions") {
+     gitRef,
+     patchCwd: reviewArgs.patchFile ? process.env.PLANNOTATOR_CWD || process.cwd() : undefined,
+     error: diffError,
+-    origin: detectedOrigin,
++    origin: shownOrigin,
+     project: reviewProject,
+     // `--title`: the tab names what the caller chose (#2289).
+     title: sessionTitle,
+@@ -2418,7 +2420,7 @@ if (args[0] === "sessions") {
+     sessionBridge: cliSessionBridge,
+     markdown,
+     filePath: absolutePath,
+-    origin: detectedOrigin,
++    origin: shownOrigin,
+     mode: liveAppResolved ? "annotate-app" : annotateMode,
+     liveApp: liveAppResolved
+       ? {
+@@ -2783,7 +2785,7 @@ if (args[0] === "sessions") {
+     sessionBridge: cliSessionBridge,
+     markdown: annotatedMessage.text,
+     filePath: "last-message",
+-    origin: lastOrigin,
++    origin: copilotDetected ? "copilot-cli" : shownOrigin,
+     mode: "annotate-last",
+     title: sessionTitle,
+     sharingEnabled,
+@@ -2862,7 +2864,7 @@ if (args[0] === "sessions") {
+ 
+   const server = await startPlannotatorServer({
+     plan: "",
+-    origin: detectedOrigin,
++    origin: shownOrigin,
+     mode: "archive",
+     sharingEnabled,
+     shareBaseUrl,
+diff --git a/apps/skills/core/plannotator/SKILL.md b/apps/skills/core/plannotator/SKILL.md
+index afa87eaa15..0147bf8f44 100644
+--- a/apps/skills/core/plannotator/SKILL.md
++++ b/apps/skills/core/plannotator/SKILL.md
+@@ -248,7 +248,7 @@ plannotator improve-context
+ | --- | --- |
+ | `PLANNOTATOR_REMOTE=1` | Force remote mode (fixed port 19432, wide bind) for SSH/devcontainer sessions; `0` forces local. Unset means SSH auto-detection. |
+ | `PLANNOTATOR_PORT` | Fix the port instead of a random one. |
+-| `PLANNOTATOR_ORIGIN` | Override agent-origin detection (`claude-code`, `codex`, `opencode`, `pi`, `oh-my-pi`, `amp`, `droid`, `copilot-cli`, `gemini-cli`, `kiro-cli`, `mistral-vibe`, `qwen-code`, `dsh`, `zcode`, `antigravity`). Set it when launching Plannotator from a wrapper the detection cannot see through. |
++| `PLANNOTATOR_ORIGIN` | Override agent-origin detection (`claude-code`, `codex`, `opencode`, `pi`, `oh-my-pi`, `amp`, `droid`, `copilot-cli`, `gemini-cli`, `kiro-cli`, `mistral-vibe`, `qwen-code`, `dsh`, `zcode`, `antigravity`, `unnamed`). Set it when launching Plannotator from a wrapper the detection cannot see through. |
+ | `PLANNOTATOR_AI=disabled` | Disable Ask AI and agent-launched review surfaces in the UI. |
+ | `PLANNOTATOR_SHARE=disabled` | Disable URL sharing, including guide share links. |
+ | `PLANNOTATOR_DATA_DIR` | Move the data directory: plans, history, drafts, config. Unset, the default is `~/.plannotator` or `$XDG_DATA_HOME/plannotator`; `plannotator data-dir` prints which one this install uses. |
+diff --git a/packages/core/agents.ts b/packages/core/agents.ts
+index 8cca79535c..ca09e2d6c2 100644
+--- a/packages/core/agents.ts
++++ b/packages/core/agents.ts
+@@ -32,6 +32,8 @@ export const AGENT_CONFIG = {
+   'dsh':         { name: 'DeepSeek Harness', badge: 'bg-teal-500/15 text-teal-400' },
+   'zcode':       { name: 'ZCode',       badge: 'bg-red-500/15 text-red-400' },
+   'antigravity': { name: 'Antigravity', badge: 'bg-yellow-500/15 text-yellow-400' },
++  // A caller that showed no sign of which agent it is (GRO-1362): the pages name none.
++  'unnamed':     { name: 'Coding Agent', badge: 'bg-zinc-500/20 text-zinc-400' },
+ } as const satisfies Record<string, AgentConfigEntry>;
+ 
+ /** All recognized origin values. */
+diff --git a/packages/shared/config.ts b/packages/shared/config.ts
+index 18a466cdda..83fcd48652 100644
+--- a/packages/shared/config.ts
++++ b/packages/shared/config.ts
+@@ -53,6 +53,7 @@ export type PromptSectionOverrides = Record<string, string | undefined>;
+ 
+ export type PromptRuntime =
+   | "claude-code"
++  | "unnamed"
+   | "amp"
+   | "droid"
+   | "kiro-cli"
+diff --git a/packages/shared/prompts.ts b/packages/shared/prompts.ts
+index dc5447e823..4667493841 100644
+--- a/packages/shared/prompts.ts
++++ b/packages/shared/prompts.ts
+@@ -16,6 +16,7 @@ export function resolveTemplate(
+ 
+ export const PLAN_TOOL_NAMES: Record<PromptRuntime, string> = {
+   "claude-code": "ExitPlanMode",
++  unnamed: "ExitPlanMode",
+   amp: "ExitPlanMode",
+   droid: "ExitPlanMode",
+   "kiro-cli": "ExitPlanMode",
+diff --git a/packages/ui/components/CompletionOverlay.dom.test.tsx b/packages/ui/components/CompletionOverlay.dom.test.tsx
+new file mode 100644
+index 0000000000..1926a39803
+--- /dev/null
++++ b/packages/ui/components/CompletionOverlay.dom.test.tsx
+@@ -0,0 +1,34 @@
++import { afterEach, describe, expect, test } from 'bun:test';
++import React, { act } from 'react';
++import { createRoot } from 'react-dom/client';
++import { CompletionOverlay } from './CompletionOverlay';
++
++const hasDom = typeof document !== 'undefined';
++const at = (search: string) =>
++  (window as unknown as { happyDOM: { setURL: (url: string) => void } }).happyDOM.setURL(`http://localhost:19432/${search}`);
++
++async function lastLine(agentLabel: string): Promise<string> {
++  const host = document.createElement('div');
++  const root = createRoot(host);
++  await act(async () => root.render(<CompletionOverlay submitted="feedback" title="Feedback Sent" subtitle="" agentLabel={agentLabel} />));
++  const text = [...host.querySelectorAll('p')].find((p) => p.textContent?.startsWith('You can close'))!.textContent!;
++  await act(async () => root.unmount());
++  return text;
++}
++
++// The sentence James read (GRO-1362): where the done screen sends him.
++describe.skipIf(!hasDom)('the done screen', () => {
++  const previous = hasDom ? window.location.search : '';
++  afterEach(() => at(previous));
++
++  test('a link Corral opened leads back to Corral', async () => {
++    at('?from=corral');
++    expect(await lastLine('Claude Code')).toBe('You can close this tab and return to Corral.');
++  });
++
++  test('else it names the agent, and nobody when none is known', async () => {
++    at('');
++    expect(await lastLine('Codex')).toBe('You can close this tab and return to Codex.');
++    expect(await lastLine('Coding Agent')).toBe('You can close this tab.');
++  });
++});
+diff --git a/packages/ui/components/CompletionOverlay.tsx b/packages/ui/components/CompletionOverlay.tsx
+index 40c6d40896..3d4dcd1324 100644
+--- a/packages/ui/components/CompletionOverlay.tsx
++++ b/packages/ui/components/CompletionOverlay.tsx
+@@ -1,5 +1,6 @@
+ import type { ReactNode } from 'react';
+ import { useAutoClose } from '../hooks/useAutoClose';
++import { returnPlace } from '../utils/returnPlace';
+ 
+ // ---------------------------------------------------------------------------
+ // Icons
+@@ -54,6 +55,8 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
+ 
+   if (!submitted) return null;
+ 
++  const place = returnPlace(window.location.search, agentLabel);
++
+   const isApproved = submitted === 'approved';
+   const isDone = submitted === 'done';
+   const sentNothing = isDone || submitted === 'exited';
+@@ -112,14 +115,17 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
+               <p className="text-sm text-muted-foreground">
+                 Could not close this tab automatically. Please close it manually.
+               </p>
+-              <p className="text-xs text-muted-foreground/60">
+-                Auto-close works when the tab is opened by {agentLabel}.
+-              </p>
++              {place && (
++                <p className="text-xs text-muted-foreground/60">
++                  Auto-close works when the tab is opened by {place}.
++                </p>
++              )}
+             </>
+           ) : (
+             <>
+               <p className="text-sm text-muted-foreground">
+-                You can close this tab and return to <span className="text-foreground font-medium">{agentLabel}</span>.
++                You can close this tab
++                {place && <> and return to <span className="text-foreground font-medium">{place}</span></>}.
+               </p>
+               {state.phase === 'prompt' ? (
+                 <>
+diff --git a/packages/ui/utils/returnPlace.test.ts b/packages/ui/utils/returnPlace.test.ts
+new file mode 100644
+index 0000000000..6ce2eaa42b
+--- /dev/null
++++ b/packages/ui/utils/returnPlace.test.ts
+@@ -0,0 +1,15 @@
++import { describe, expect, test } from 'bun:test';
++import { getAgentName } from '@plannotator/core/agents';
++import { returnPlace } from '../utils/returnPlace';
++
++describe('where the done screen sends the person (GRO-1362)', () => {
++  test('a link Corral opened leads back to Corral, whichever agent reads it', () => {
++    expect(returnPlace('?from=corral', getAgentName('claude-code'))).toBe('Corral');
++    expect(returnPlace('?from=corral', getAgentName('unnamed'))).toBe('Corral');
++  });
++
++  test('else it is the agent, and nothing when none is known', () => {
++    expect(returnPlace('', getAgentName('codex'))).toBe('Codex');
++    expect(returnPlace('', getAgentName('unnamed'))).toBeNull();
++  });
++});
+diff --git a/packages/ui/utils/returnPlace.ts b/packages/ui/utils/returnPlace.ts
+new file mode 100644
+index 0000000000..9191b13706
+--- /dev/null
++++ b/packages/ui/utils/returnPlace.ts
+@@ -0,0 +1,10 @@
++import { AGENT_CONFIG } from '@plannotator/core/agents';
++
++/**
++ * Where the done screen sends the person (GRO-1362). Corral adds `from=corral` to a review link it opens, and that wins:
++ * the person came from there, whichever agent reads the answer. Else it is the agent, and null when no agent is known.
++ */
++export function returnPlace(search: string, agentLabel: string): string | null {
++  if (new URLSearchParams(search).get('from') === 'corral') return 'Corral';
++  return agentLabel === AGENT_CONFIG.unnamed.name ? null : agentLabel;
++}

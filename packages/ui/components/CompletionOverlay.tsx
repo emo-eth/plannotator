@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useAutoClose } from '../hooks/useAutoClose';
+import { returnPlace } from '../utils/returnPlace';
 
 // ---------------------------------------------------------------------------
 // Icons
@@ -53,6 +54,8 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
   const { state, enableAndStart } = useAutoClose(!!submitted);
 
   if (!submitted) return null;
+
+  const place = returnPlace(window.location.search, agentLabel);
 
   const isApproved = submitted === 'approved';
   const isDone = submitted === 'done';
@@ -112,14 +115,17 @@ export function CompletionOverlay({ submitted, title, subtitle, agentLabel, link
               <p className="text-sm text-muted-foreground">
                 Could not close this tab automatically. Please close it manually.
               </p>
-              <p className="text-xs text-muted-foreground/60">
-                Auto-close works when the tab is opened by {agentLabel}.
-              </p>
+              {place && (
+                <p className="text-xs text-muted-foreground/60">
+                  Auto-close works when the tab is opened by {place}.
+                </p>
+              )}
             </>
           ) : (
             <>
               <p className="text-sm text-muted-foreground">
-                You can close this tab and return to <span className="text-foreground font-medium">{agentLabel}</span>.
+                You can close this tab
+                {place && <> and return to <span className="text-foreground font-medium">{place}</span></>}.
               </p>
               {state.phase === 'prompt' ? (
                 <>

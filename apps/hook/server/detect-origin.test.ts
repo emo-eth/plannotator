@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { detectOrigin, takeOriginFlag } from "./detect-origin";
+import { detectOrigin, namedOrigin, takeOriginFlag } from "./detect-origin";
 
 describe("detectOrigin", () => {
   // Catches: DSH shells (DSH_SHELL=1, set by DSH for every shell child) falling
@@ -188,5 +188,40 @@ describe("takeOriginFlag", () => {
     expect(takeOriginFlag(["--origin", "review"])).toEqual({ args: ["review"] });
     expect(takeOriginFlag(["--origin", "typo", "review"])).toEqual({ args: ["typo", "review"] });
     expect(takeOriginFlag(["--origin=nope", "review"])).toEqual({ args: ["review"] });
+  });
+});
+
+describe("namedOrigin", () => {
+  // Catches (GRO-1362): a review sent by a Bronco bot that read "Claude Code will address your feedback".
+  const bronco = { AI_AGENT: "bronco", PI_SESSION_ID: "s1", PI_CODING_AGENT: "true" };
+
+  test("a shell that shows no sign of its agent names none", () => {
+    expect(namedOrigin({})).toBe("unnamed");
+    expect(namedOrigin(bronco)).toBe("unnamed");
+    expect(namedOrigin({ PI_SESSION_ID: "pi-1" })).toBe("unnamed");
+    expect(namedOrigin({ CURSOR_AGENT: "1" })).toBe("unnamed");
+  });
+
+  test.each([bronco, { PI_SESSION_ID: "pi-1" }, { CURSOR_AGENT: "1" }, { AI_AGENT: "bronco" }])(
+    "another agent started from Claude Code is not Claude Code (%o)",
+    (other) => {
+      expect(namedOrigin({ ...other, CLAUDECODE: "1" })).toBe("unnamed");
+    },
+  );
+
+  test.each([
+    { CLAUDECODE: "1" },
+    { CLAUDECODE: "1", AI_AGENT: "claude-code_2-1-317_harness" },
+    { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" },
+    { CLAUDE_PROJECT_DIR: "/p" },
+    { PLANNOTATOR_SESSION_TAG: "claude-code:0b6e1c2a-4f1d-4c3e-9a51-2f7d8e9c1a20" },
+  ])("Claude Code by its own variables is named (%o)", (env) => {
+    expect(namedOrigin(env)).toBe("claude-code");
+  });
+
+  test("the other agents and the override stay as detected", () => {
+    expect(namedOrigin({ ...bronco, OMPCODE: "1" })).toBe("oh-my-pi");
+    expect(namedOrigin({ CODEX_THREAD_ID: "t" })).toBe("codex");
+    expect(namedOrigin(bronco, "codex")).toBe("codex");
   });
 });

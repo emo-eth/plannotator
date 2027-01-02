@@ -32,6 +32,8 @@ export const AGENT_CONFIG = {
   'dsh':         { name: 'DeepSeek Harness', badge: 'bg-teal-500/15 text-teal-400' },
   'zcode':       { name: 'ZCode',       badge: 'bg-red-500/15 text-red-400' },
   'antigravity': { name: 'Antigravity', badge: 'bg-yellow-500/15 text-yellow-400' },
+  // A caller that showed no sign of which agent it is (GRO-1362): the pages name none.
+  'unnamed':     { name: 'Coding Agent', badge: 'bg-zinc-500/20 text-zinc-400' },
 } as const satisfies Record<string, AgentConfigEntry>;
 
 /** All recognized origin values. */
