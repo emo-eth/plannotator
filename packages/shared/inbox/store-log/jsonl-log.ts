@@ -10,7 +10,7 @@
  * chunk at a time, never whole.
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, ftruncateSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { InboxCard, InboxLine, InboxProject } from "@plannotator/core/inbox-types";
 import {
@@ -177,6 +177,7 @@ class JsonlInboxLog implements InboxLog {
         if (!reader) continue;
         this.replayed.set(path, { size: reader.size, ino: reader.ino });
         for (let raw = reader.next(); raw; raw = reader.next()) {
+          if (reader.torn) continue;
           const line = parseInboxLine(raw.toString("utf8"));
           if (line) lines.push({ line, place: { file: path, offset: reader.at, length: raw.length } });
         }
@@ -224,6 +225,10 @@ class JsonlInboxLog implements InboxLog {
   /** The file's next readable line into `head`; false at its end (a torn last line noted). */
   private advance(head: Head): boolean {
     for (let raw = head.lines.next(); raw; raw = head.lines.next()) {
+      if (head.lines.torn) {
+        this.tornFiles.add(head.path);
+        return false;
+      }
       const line = parseInboxLine(raw.toString("utf8"));
       if (!line) continue;
       head.line = line;
@@ -619,11 +624,12 @@ class JsonlInboxLog implements InboxLog {
 
   /** One line appended at `file`, where it lands returned: a torn last line gets a newline first, and a failed write notes it. */
   private appendLine(file: string, line: InboxLine): InboxLinePlace {
-    const prefix = this.tornFiles.has(file) ? "\n" : "";
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    if (this.tornFiles.has(file)) truncateTornLine(file);
     const text = JSON.stringify(line);
-    const place = { file, offset: fileSize(file) + prefix.length, length: Buffer.byteLength(text) };
+    const place = { file, offset: fileSize(file), length: Buffer.byteLength(text) };
     try {
-      appendFileSync(file, `${prefix}${text}\n`, { mode: 0o600 });
+      appendFileSync(file, `${text}\n`, { mode: 0o600 });
     } catch (error) {
       // A failed append may have left part of the line (disk full): the next
       // append starts on a fresh line so it cannot be glued to the fragment.
@@ -1074,6 +1080,27 @@ function movedBy(cuts: readonly Cut[]): (offset: number) => number {
     }
     return offset - removed[low]!;
   };
+}
+
+function truncateTornLine(path: string): void {
+  const fd = openSync(path, "r+");
+  try {
+    const size = fstatSync(fd).size;
+    const buf = Buffer.allocUnsafe(MIN_READ);
+    for (let end = size; end > 0; ) {
+      const start = Math.max(0, end - buf.length);
+      const read = readSync(fd, buf, 0, end - start, start);
+      const newline = buf.subarray(0, read).lastIndexOf(10);
+      if (newline !== -1) {
+        ftruncateSync(fd, start + newline + 1);
+        return;
+      }
+      end = start;
+    }
+    ftruncateSync(fd, 0);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function fileSize(path: string): number {
